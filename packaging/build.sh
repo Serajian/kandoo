@@ -27,6 +27,16 @@ cp packaging/Info.plist "$app/Contents/"
 plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$version" "$app/Contents/Info.plist"
 
+# The licenses of the libraries ask to travel with the program.
+{
+	go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}|{{.Dir}}{{end}}{{end}}' ./cmd/kandoo ./cmd/kandoo-app | sort -u | while IFS='|' read -r name dir; do
+		printf '\n===== %s =====\n\n' "$name"
+		find "$dir" -maxdepth 1 -type f \( -iname 'LICENSE*' -o -iname 'COPYING*' -o -iname 'NOTICE*' -o -iname 'PATENTS*' \) -exec cat {} +
+	done
+	for f in desktop/ui/vendor/*.LICENSE; do printf '\n===== %s =====\n\n' "$(basename "$f" .LICENSE)"; cat "$f"; done
+	printf '\n===== Go =====\n\n'; cat "$(go env GOROOT)/LICENSE"
+} > "$app/Contents/Resources/licenses.txt"
+
 # No Apple Developer account: signed for this build only, so people allow it by hand once.
 codesign --force --sign - "$app/Contents/Resources/bin/kandoo"
 codesign --force --sign - "$app"

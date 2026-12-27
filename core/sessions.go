@@ -202,7 +202,7 @@ func (c *Core) claim(ctx context.Context, roleID, sessionID string, kinds []Kind
 // ready lists what may go to an agent of the role now: urgent first, then the
 // oldest, without what the user holds back.
 func (c *Core) ready(ctx context.Context, q querier, roleID string) ([]Message, error) {
-	all, err := messages(ctx, q, `WHERE m.to_role = ? AND m.status = ?`, roleID, Approved)
+	all, err := messages(ctx, q, `WHERE m.to_role = ? AND m.status = ? AND NOT m.wiped`, roleID, Approved)
 	if err != nil || len(all) == 0 {
 		return nil, err
 	}

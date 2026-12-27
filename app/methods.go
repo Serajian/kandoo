@@ -723,7 +723,8 @@ func (a *App) send(ctx context.Context, m core.NewMessage) (any, error) {
 	return a.core.Send(ctx, m)
 }
 
-// wipe clears messages wherever they are kept. What has not left yet stays.
+// wipe clears messages wherever they are kept. What has not left yet or waits
+// for a decision stays.
 func (a *App) wipe(ctx context.Context, in struct{ IDs []string }) (any, error) {
 	here, there := []string{}, map[string][]string{}
 	for _, id := range in.IDs {
@@ -739,7 +740,7 @@ func (a *App) wipe(ctx context.Context, in struct{ IDs []string }) (any, error) 
 		if err != nil {
 			return nil, err
 		}
-		if m.Status != core.Sent && m.Status != core.Held && !m.Wiped {
+		if m.Status != core.Sent && m.Status != core.Held && m.Status != core.Waiting && !m.Wiped {
 			here = append(here, id)
 		}
 	}

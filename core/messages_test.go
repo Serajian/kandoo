@@ -421,3 +421,41 @@ func TestProposeCard_WaitsForTheUserUnlessTheRoleSaysOtherwise(t *testing.T) {
 		t.Errorf("want the card published, got %v, %v", out, err)
 	}
 }
+
+func TestWipe_LeavesNothingToReadAndTheMessageDoesNotReachAnAgent(t *testing.T) {
+	t.Parallel()
+	p := newPair(t)
+	p.set(t, p.api, func(s *core.Side) { s.AskIn = false })
+	first := p.send(t, p.web, core.Notice, "Secret plan", "", "")
+	second := p.send(t, p.web, core.Notice, "More of it", first.ID, "")
+	if err := p.c.Wipe(t.Context(), []string{first.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(t, p.c, first.ID).Title; got != "Secret plan" {
+		t.Errorf("the thread goes on: want its title kept, got %q", got)
+	}
+	if err := p.c.Wipe(t.Context(), []string{second.ID}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{first.ID, second.ID} {
+		if got := get(t, p.c, id); got.Title != "" || got.Body != "" || !got.Wiped {
+			t.Errorf("want nothing left to read, got title %q, body %q, wiped %v", got.Title, got.Body, got.Wiped)
+		}
+	}
+	p.session(t, p.api, "s")
+	if got, err := p.c.Claim(t.Context(), "s"); got.ID != "" {
+		t.Errorf("want no cleared message for the agent, got %+v, %v", got, err)
+	}
+}
+
+func TestWipe_RefusesAMessageThatWaitsForADecision(t *testing.T) {
+	t.Parallel()
+	p := newPair(t)
+	m := p.send(t, p.web, core.Notice, "Decide first", "", "")
+	if err := p.c.Wipe(t.Context(), []string{m.ID}); !errors.Is(err, core.ErrWrongStatus) {
+		t.Errorf("want ErrWrongStatus, got %v", err)
+	}
+	if got := get(t, p.c, m.ID); got.Wiped || got.Title != "Decide first" {
+		t.Errorf("want the message as it was, got %+v", got)
+	}
+}

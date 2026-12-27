@@ -27,7 +27,12 @@ export function take(state){
   D.Channels.forEach(c => { c.Sides ||= []; c.Sides.forEach(s => s.AutoKinds ||= []); });
   D.Messages.forEach(m => { m.Files ||= []; m.Reminders ||= []; });
   D.Roles.forEach(r => r.Agents ||= []);
-  I.ws = by(D.Workspaces); I.proj = by(D.Projects); I.role = by(D.Roles); I.chan = by(D.Channels); I.msg = by(D.Messages);
+  I.role = by(D.Roles);
+  // A cleared thread is gone for the user; only the core still knows its ids.
+  const kept = new Set(D.Messages.filter(m => !m.Wiped || needsMe(m)).map(m => m.ThreadID));
+  D.Messages = D.Messages.filter(m => kept.has(m.ThreadID));
+  D.Messages.forEach(m => { m.Title ||= T('پیام پاک‌شده', 'Cleared message'); m.Files = m.Files.filter(f => f.Name); });
+  I.ws = by(D.Workspaces); I.proj = by(D.Projects); I.chan = by(D.Channels); I.msg = by(D.Messages);
   I.peer = by(D.Peers); I.dev = by(D.Devices); I.store = by(D.Stores); I.kept = by(D.Kept); I.wait = by(D.Commands, 'About');
   I.thread = {};
   D.Messages.forEach(m => (I.thread[m.ThreadID] ||= []).push(m));
@@ -156,7 +161,7 @@ export const snoozed = scope => D.Snoozes[scope] && new Date(D.Snoozes[scope]) >
 /* ---------- sizes ---------- */
 export const sizeOf = m => m.Wiped ? 0 : new Blob([m.Body]).size + m.Files.reduce((n, f) => n + f.Size, 0);
 export const inStore = m => [m.ID, ...m.Files.map(f => f.ID)].map(id => I.kept[id]).filter(Boolean);
-export const canWipe = m => !m.Wiped && m.Status !== 'sent' && m.Status !== 'held';
+export const canWipe = m => !m.Wiped && !['sent', 'held', 'waiting'].includes(m.Status);
 
 /* ---------- icons ---------- */
 export const MAG = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>';

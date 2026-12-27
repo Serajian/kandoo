@@ -391,8 +391,9 @@ func messages(ctx context.Context, q querier, where string, args ...any) ([]Mess
 		ORDER BY urgent DESC, m.id DESC`, args...)
 }
 
-// Wipe clears the text and the files of messages. The title and the sender stay
-// in the list.
+// Wipe clears the text and the files of messages, and once a whole thread is
+// cleared also its titles. The bare rows stay: without them a message that the
+// other side sends once more would come back.
 func (c *Core) Wipe(ctx context.Context, ids []string) error {
 	var gone []File
 	err := c.inTx(ctx, func(tx *sql.Tx) error {
@@ -413,8 +414,8 @@ func (c *Core) wipe(ctx context.Context, tx *sql.Tx, ids []string) ([]File, erro
 		if err != nil {
 			return nil, err
 		}
-		if m.Status == Sent || m.Status == Held {
-			return nil, fmt.Errorf("the message has not left yet: %w", ErrWrongStatus)
+		if m.Status == Sent || m.Status == Held || m.Status == Waiting {
+			return nil, fmt.Errorf("the message has not left yet or waits for a decision: %w", ErrWrongStatus)
 		}
 		gone = append(gone, m.Files...)
 		if _, err := tx.ExecContext(ctx, `UPDATE message SET body = '', wiped = 1 WHERE id = ?`, id); err != nil {
@@ -424,7 +425,11 @@ func (c *Core) wipe(ctx context.Context, tx *sql.Tx, ids []string) ([]File, erro
 			return nil, err
 		}
 	}
-	return gone, nil
+	if _, err := tx.ExecContext(ctx, `UPDATE message SET title = '' WHERE wiped AND thread_id NOT IN (SELECT thread_id FROM message WHERE NOT wiped)`); err != nil {
+		return nil, err
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE attachment SET name = '' WHERE message_id IN (SELECT id FROM message WHERE wiped AND title = '')`)
+	return gone, err
 }
 
 // WipeClosedThreads clears every thread in which nothing is open any more. It

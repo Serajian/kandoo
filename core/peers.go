@@ -14,15 +14,12 @@ import (
 
 // Peer is another person with a Kandoo of their own.
 type Peer struct {
-	ID       string // their public signing key
-	BoxKey   string // what is encrypted for them
-	Name     string
-	Email    string
-	Avatar   string
-	Node     string // where their Kandoo listens; empty when only they can dial
-	Version  string
-	Blocked  bool
-	LastSeen time.Time
+	ID      string // their public signing key
+	BoxKey  string // what is encrypted for them
+	Name    string
+	Email   string
+	Avatar  string
+	Blocked bool
 }
 
 // Profile is what others see of this user.
@@ -60,10 +57,10 @@ func (c *Core) tellPeers(ctx context.Context, tx *sql.Tx, kind envelopeKind, bod
 	}
 	told := map[string]bool{}
 	for _, ch := range all {
-		if told[ch.PeerID] {
+		if told[ch.RemoteDevice] {
 			continue
 		}
-		told[ch.PeerID] = true
+		told[ch.RemoteDevice] = true
 		if err := c.enqueue(ctx, tx, ch, newID(), kind, body, ""); err != nil {
 			return err
 		}
@@ -114,13 +111,8 @@ func (c *Core) Peer(ctx context.Context, id string) (Peer, error) {
 func peers(ctx context.Context, q querier, where string, args ...any) ([]Peer, error) {
 	return list(ctx, q, func(scan func(...any) error) (Peer, error) {
 		var p Peer
-		var seen int64
-		err := scan(&p.ID, &p.BoxKey, &p.Name, &p.Email, &p.Avatar, &p.Node, &p.Version, &p.Blocked, &seen)
-		if seen > 0 {
-			p.LastSeen = time.UnixMilli(seen)
-		}
-		return p, err
-	}, `SELECT id, box_key, name, email, avatar, node, version, blocked, last_seen FROM peer `+where, args...)
+		return p, scan(&p.ID, &p.BoxKey, &p.Name, &p.Email, &p.Avatar, &p.Blocked)
+	}, `SELECT id, box_key, name, email, avatar, blocked FROM peer `+where, args...)
 }
 
 // Block keeps a person from opening any new channel, and closes theirs.
@@ -145,15 +137,11 @@ func (c *Core) Block(ctx context.Context, peerID string, blocked bool) error {
 	})
 }
 
-// SawPeer notes that a peer is connected and with which version.
-func (c *Core) SawPeer(ctx context.Context, id, version string) error {
-	return c.update(ctx, `UPDATE peer SET last_seen = ?, version = ? WHERE id = ?`, c.now().UnixMilli(), version, id)
-}
-
 // NewExternal is a channel both people have agreed on.
 type NewExternal struct {
 	ID        string
 	Peer      Peer
+	Device    Device // where the other role lives
 	Remote    Remote
 	Side      Side
 	FileCapMB int
@@ -169,7 +157,7 @@ func (c *Core) OpenExternal(ctx context.Context, n NewExternal) (Channel, error)
 	if n.Peer.ID == c.Identity().ID() {
 		return Channel{}, fmt.Errorf("this invite is your own: %w", ErrInvalid)
 	}
-	if n.ID == "" || n.Remote.RoleID == "" || n.FileCapMB <= 0 {
+	if n.ID == "" || n.Remote.RoleID == "" || n.Device.ID == "" || n.FileCapMB <= 0 {
 		return Channel{}, fmt.Errorf("the channel is incomplete: %w", ErrInvalid)
 	}
 	err := c.inTx(ctx, func(tx *sql.Tx) error {
@@ -180,16 +168,18 @@ func (c *Core) OpenExternal(ctx context.Context, n NewExternal) (Channel, error)
 		if len(known) > 0 && known[0].Blocked {
 			return ErrBlocked
 		}
-		// An address that is known is kept when the new channel brings none.
-		if _, err := tx.ExecContext(ctx, `INSERT INTO peer (id, box_key, name, email, avatar, node, version) VALUES (?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT (id) DO UPDATE SET box_key = excluded.box_key, name = excluded.name, email = excluded.email, avatar = excluded.avatar,
-				node = CASE excluded.node WHEN '' THEN node ELSE excluded.node END, version = excluded.version`,
-			n.Peer.ID, n.Peer.BoxKey, n.Peer.Name, n.Peer.Email, n.Peer.Avatar, n.Peer.Node, n.Peer.Version); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO peer (id, box_key, name, email, avatar) VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT (id) DO UPDATE SET box_key = excluded.box_key, name = excluded.name, email = excluded.email, avatar = excluded.avatar`,
+			n.Peer.ID, n.Peer.BoxKey, n.Peer.Name, n.Peer.Email, n.Peer.Avatar); err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, `INSERT INTO channel (id, peer_id, remote_role_id, remote_role, remote_project, remote_card, file_cap_mb, test, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
-			n.ID, n.Peer.ID, n.Remote.RoleID, n.Remote.Role, n.Remote.Project, n.Remote.Card, n.FileCapMB, n.Test, c.now().UnixMilli())
+		n.Device.PeerID = n.Peer.ID
+		if err := saveDevice(ctx, tx, n.Device); err != nil {
+			return err
+		}
+		res, err := tx.ExecContext(ctx, `INSERT INTO channel (id, peer_id, remote_device, remote_role_id, remote_role, remote_project, remote_card, file_cap_mb, test, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
+			n.ID, n.Peer.ID, n.Device.ID, n.Remote.RoleID, n.Remote.Role, n.Remote.Project, n.Remote.Card, n.FileCapMB, n.Test, c.now().UnixMilli())
 		if err != nil {
 			return err
 		}
@@ -284,20 +274,20 @@ type wireProfile struct {
 }
 
 func (c *Core) enqueue(ctx context.Context, tx *sql.Tx, ch Channel, id string, kind envelopeKind, body any, attachmentID string) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO outbox (id, peer_id, channel_id, kind, body, attachment_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		id, ch.PeerID, ch.ID, kind, toJSON(body), attachmentID, c.now().UnixMilli())
+	_, err := tx.ExecContext(ctx, `INSERT INTO outbox (id, device_id, channel_id, kind, body, attachment_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		id, ch.RemoteDevice, ch.ID, kind, toJSON(body), attachmentID, c.now().UnixMilli())
 	return err
 }
 
-// Outgoing is an envelope that waits for its peer.
+// Outgoing is an envelope that waits for its device.
 type Outgoing struct {
 	Envelope
 	FilePath string // the bytes that go with a file envelope
 	Tries    int
 }
 
-// Outbox lists what waits for a peer, in the order it has to go.
-func (c *Core) Outbox(ctx context.Context, peerID string) ([]Outgoing, error) {
+// Outbox lists what waits for a device, in the order it has to go.
+func (c *Core) Outbox(ctx context.Context, deviceID string) ([]Outgoing, error) {
 	return list(ctx, c.db, func(scan func(...any) error) (Outgoing, error) {
 		var o Outgoing
 		var body, file string
@@ -307,7 +297,7 @@ func (c *Core) Outbox(ctx context.Context, peerID string) ([]Outgoing, error) {
 			o.FilePath = c.filePath(file)
 		}
 		return o, err
-	}, `SELECT id, channel_id, kind, body, attachment_id, tries FROM outbox WHERE peer_id = ? ORDER BY rowid`, peerID)
+	}, `SELECT id, channel_id, kind, body, attachment_id, tries FROM outbox WHERE device_id = ? ORDER BY rowid`, deviceID)
 }
 
 // Arrived drops an envelope the peer has confirmed.
@@ -317,9 +307,9 @@ func (c *Core) Arrived(ctx context.Context, envelopeID string) error {
 	return err
 }
 
-// SendFailed counts a failed try for everything that waits for a peer.
-func (c *Core) SendFailed(ctx context.Context, peerID, reason string) error {
-	_, err := c.db.ExecContext(ctx, `UPDATE outbox SET tries = tries + 1, error = ? WHERE peer_id = ?`, reason, peerID)
+// SendFailed counts a failed try for everything that waits for a device.
+func (c *Core) SendFailed(ctx context.Context, deviceID, reason string) error {
+	_, err := c.db.ExecContext(ctx, `UPDATE outbox SET tries = tries + 1, error = ? WHERE device_id = ?`, reason, deviceID)
 	c.changed()
 	return err
 }

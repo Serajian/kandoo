@@ -1,0 +1,518 @@
+// Package link keeps the encrypted connections to the Kandoos of other people
+// and moves the outbox of the core over them.
+package link
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"math/rand/v2"
+	"net"
+	"sync"
+	"time"
+
+	"github.com/Serajian/kandoo/core"
+)
+
+// What this version speaks. A newer one keeps minProtocol low enough to talk to
+// the versions before it.
+const (
+	protocol    = 1
+	minProtocol = 1
+)
+
+// Network reaches other Kandoos. A Kandoo that was shared by somebody can be
+// dialed but cannot dial back, so an address may be known on one end only.
+type Network interface {
+	Node() string // the own address, "" while there is none
+	Listen(ctx context.Context) (net.Listener, error)
+	Dial(ctx context.Context, node string) (net.Conn, error)
+}
+
+type Hub struct {
+	core    *core.Core
+	net     Network
+	log     *slog.Logger
+	version string
+
+	mu     sync.Mutex
+	conns  map[string]*conn // by device
+	offers map[string]*offer
+	next   map[string]attempt // when to dial a device again
+}
+
+type attempt struct {
+	at      time.Time
+	wait    time.Duration
+	running bool
+}
+
+func NewHub(c *core.Core, n Network, version string, log *slog.Logger) *Hub {
+	return &Hub{core: c, net: n, version: version, log: log, conns: map[string]*conn{}, offers: map[string]*offer{}, next: map[string]attempt{}}
+}
+
+// Online says whether a device is connected right now.
+func (h *Hub) Online(deviceID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.conns[deviceID] != nil
+}
+
+// Run listens and dials until ctx ends, and returns when all connections are
+// closed.
+func (h *Hub) Run(ctx context.Context) {
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	wg.Go(func() { h.listen(ctx, &wg) })
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	for {
+		h.dialAll(ctx, &wg)
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+func (h *Hub) listen(ctx context.Context, wg *sync.WaitGroup) {
+	for ctx.Err() == nil {
+		err := h.accept(ctx, wg)
+		if ctx.Err() != nil {
+			return
+		}
+		h.log.WarnContext(ctx, "listen for other Kandoos", "error", err)
+		select {
+		case <-ctx.Done():
+		case <-time.After(5 * time.Second):
+		}
+	}
+}
+
+func (h *Hub) accept(ctx context.Context, wg *sync.WaitGroup) error {
+	ln, err := h.net.Listen(ctx)
+	if err != nil {
+		return err
+	}
+	stop := context.AfterFunc(ctx, func() { ln.Close() })
+	defer stop()
+	defer ln.Close()
+	for {
+		raw, err := ln.Accept()
+		if err != nil {
+			return err
+		}
+		wg.Go(func() {
+			if err := h.answer(ctx, raw); err != nil && ctx.Err() == nil {
+				h.log.InfoContext(ctx, "incoming connection ended", "error", err)
+			}
+		})
+	}
+}
+
+// dialAll starts a connection to each device that has an address and none yet.
+func (h *Hub) dialAll(ctx context.Context, wg *sync.WaitGroup) {
+	if h.net.Node() == "" {
+		return
+	}
+	all, err := h.core.Devices(ctx)
+	if err != nil {
+		h.log.ErrorContext(ctx, "read devices", "error", err)
+		return
+	}
+	for _, d := range all {
+		if d.Node == "" || !h.due(d.ID) {
+			continue
+		}
+		wg.Go(func() {
+			started := time.Now()
+			err := h.dial(ctx, d)
+			if ctx.Err() == nil {
+				h.log.InfoContext(ctx, "connection ended", "device", d.ID, "error", err)
+			}
+			h.dialed(d.ID, time.Since(started) > time.Minute)
+		})
+	}
+}
+
+func (h *Hub) due(id string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	a := h.next[id]
+	if a.running || h.conns[id] != nil || time.Now().Before(a.at) {
+		return false
+	}
+	a.running = true
+	h.next[id] = a
+	return true
+}
+
+// dialed plans the next try: soon after a good connection, later and later
+// after failures, and never at the same moment for both ends.
+func (h *Hub) dialed(id string, good bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	wait := time.Second
+	if !good {
+		wait = min(max(2*h.next[id].wait, time.Second), 30*time.Second)
+	}
+	h.next[id] = attempt{wait: wait, at: time.Now().Add(wait/2 + rand.N(wait))}
+}
+
+// hello is the first thing both ends say.
+type hello struct {
+	Protocol int    `json:"protocol"`
+	Min      int    `json:"min"`
+	Version  string `json:"version"`
+	Device   string `json:"device"`
+	Purpose  string `json:"purpose,omitempty"` // of the end that dialed
+}
+
+const purposeLink, purposeAsk = "link", "ask"
+
+var (
+	errUpdateHere  = errors.New("this Kandoo is too old for the other one")
+	errUpdateThere = errors.New("the other Kandoo is too old for this one")
+)
+
+// greet exchanges the first frames. The other hello is returned even when the
+// versions do not match.
+func (h *Hub) greet(c *conn, purpose string) (hello, error) {
+	body, err := json.Marshal(hello{Protocol: protocol, Min: minProtocol, Version: h.version, Device: h.core.DeviceID(), Purpose: purpose})
+	if err != nil {
+		return hello{}, err
+	}
+	if err := c.send(frame{Type: "hello", Body: body}, nil); err != nil {
+		return hello{}, err
+	}
+	var it hello
+	f, err := c.read(maxFrame)
+	if err != nil {
+		return it, err
+	}
+	if err := json.Unmarshal(f.Body, &it); err != nil || f.Type != "hello" || it.Device == "" {
+		return it, fmt.Errorf("no greeting: %w", core.ErrInvalid)
+	}
+	switch {
+	case it.Min > protocol:
+		return it, errUpdateHere
+	case it.Protocol < minProtocol:
+		return it, errUpdateThere
+	}
+	return it, nil
+}
+
+func (h *Hub) open(ctx context.Context, node, person, purpose string) (*conn, hello, error) {
+	dialCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	raw, err := h.net.Dial(dialCtx, node)
+	if err != nil {
+		return nil, hello{}, err
+	}
+	t, who, err := secure(ctx, raw, h.core.Identity(), true, person)
+	if err != nil {
+		return nil, hello{}, err
+	}
+	c := &conn{tls: t, person: who, dialer: h.core.DeviceID()}
+	it, err := h.greet(c, purpose)
+	return c, it, err
+}
+
+func (h *Hub) dial(ctx context.Context, d core.Device) error {
+	person := d.PeerID
+	if person == "" {
+		person = h.core.Identity().ID()
+	}
+	c, it, err := h.open(ctx, d.Node, person, purposeLink)
+	if c != nil {
+		defer c.tls.Close()
+	}
+	if err != nil {
+		return h.note(ctx, d.ID, it, err)
+	}
+	if it.Device != d.ID {
+		return fmt.Errorf("device %s answered for %s", it.Device, d.ID)
+	}
+	c.device = d
+	return h.run(ctx, c, it)
+}
+
+// note shows a mismatch of versions to the user.
+func (h *Hub) note(ctx context.Context, deviceID string, it hello, err error) error {
+	switch {
+	case errors.Is(err, errUpdateHere):
+		return errors.Join(err, h.core.SawDevice(ctx, deviceID, it.Version, core.ProblemUpdateHere))
+	case errors.Is(err, errUpdateThere):
+		return errors.Join(err, h.core.SawDevice(ctx, deviceID, it.Version, core.ProblemUpdateThere))
+	}
+	return err
+}
+
+func (h *Hub) answer(ctx context.Context, raw net.Conn) error {
+	t, person, err := secure(ctx, raw, h.core.Identity(), false, "")
+	if err != nil {
+		return err
+	}
+	defer t.Close()
+	c := &conn{tls: t, person: person}
+	it, err := h.greet(c, "")
+	c.dialer = it.Device
+	if it.Purpose == purposeAsk {
+		if err != nil {
+			return err
+		}
+		return h.answerAsk(ctx, c, it)
+	}
+	d, known := h.core.Knows(ctx, person, it.Device)
+	if known != nil {
+		return errors.Join(err, known)
+	}
+	if err != nil {
+		return h.note(ctx, d.ID, it, err)
+	}
+	c.device = d
+	return h.run(ctx, c, it)
+}
+
+// ask opens a connection for one question, trying again until ctx ends or the
+// other end has answered.
+func (h *Hub) ask(ctx context.Context, node, person, what string, question, answer any) (core.Device, error) {
+	body, err := json.Marshal(question)
+	if err != nil {
+		return core.Device{}, err
+	}
+	for {
+		d, final, err := h.askOnce(ctx, node, person, frame{Type: what, Body: body}, answer)
+		if err == nil || final {
+			return d, err
+		}
+		h.log.InfoContext(ctx, "the other Kandoo does not answer yet", "error", err)
+		select {
+		case <-ctx.Done():
+			return d, errors.Join(ctx.Err(), err)
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
+func (h *Hub) askOnce(ctx context.Context, node, person string, q frame, answer any) (d core.Device, final bool, err error) {
+	c, it, err := h.open(ctx, node, person, purposeAsk)
+	if c != nil {
+		defer c.tls.Close()
+	}
+	if err != nil {
+		return d, errors.Is(err, errUpdateHere) || errors.Is(err, errUpdateThere), err
+	}
+	if err := c.send(q, nil); err != nil {
+		return d, false, err
+	}
+	f, err := c.read(maxFrame)
+	if err != nil {
+		return d, false, err
+	}
+	if f.Error != "" {
+		return d, f.Final, refusal(f.Error)
+	}
+	return core.Device{ID: it.Device, Version: it.Version}, false, json.Unmarshal(f.Body, answer)
+}
+
+// refusals that the user interface explains in its own words.
+func refusal(text string) error {
+	for _, known := range []error{ErrInvite, core.ErrBlocked} {
+		if text == known.Error() {
+			return known
+		}
+	}
+	return errors.New(text)
+}
+
+func (h *Hub) answerAsk(ctx context.Context, c *conn, it hello) error {
+	f, err := c.read(maxFrame)
+	if err != nil {
+		return err
+	}
+	var out any
+	switch f.Type {
+	case "redeem":
+		var in introduction
+		if err = json.Unmarshal(f.Body, &in); err == nil {
+			out, err = h.redeem(ctx, c.person, core.Device{ID: it.Device, Version: it.Version}, in)
+		}
+	default:
+		err = fmt.Errorf("unknown question %q", f.Type)
+	}
+	if err != nil {
+		return errors.Join(err, c.send(frame{Type: "answer", Error: err.Error(), Final: true}, nil))
+	}
+	body, err := json.Marshal(out)
+	if err != nil {
+		return err
+	}
+	return c.send(frame{Type: "answer", Body: body}, nil)
+}
+
+// join makes c the connection of its device. When both ends dialed at once they
+// have to keep the same one: that of the smaller id. A second one from the same
+// end means that the first is dead.
+func (h *Hub) join(c *conn) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if old := h.conns[c.device.ID]; old != nil {
+		if old.dialer != c.dialer && old.dialer < c.dialer {
+			return false
+		}
+		old.stop(errors.New("a newer connection took over"))
+	}
+	h.conns[c.device.ID] = c
+	return true
+}
+
+func (h *Hub) leave(c *conn) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.conns[c.device.ID] == c {
+		delete(h.conns, c.device.ID)
+	}
+}
+
+// run serves a connection until it breaks.
+func (h *Hub) run(ctx context.Context, c *conn, it hello) error {
+	outer := ctx
+	ctx, c.stop = context.WithCancelCause(ctx)
+	defer c.stop(nil)
+	c.acks = make(chan frame, 1)
+	if !h.join(c) {
+		return nil
+	}
+	closed := context.AfterFunc(ctx, func() { c.tls.NetConn().Close() })
+	defer closed()
+	if err := h.core.SawDevice(ctx, c.device.ID, it.Version, ""); err != nil {
+		h.leave(c)
+		return err
+	}
+	var wg sync.WaitGroup
+	wg.Go(func() { c.stop(h.empty(ctx, c)) })
+	wg.Go(func() { c.stop(ping(ctx, c)) })
+	c.stop(h.receive(ctx, c))
+	wg.Wait()
+	h.leave(c)
+	err := context.Cause(ctx)
+	// The device is offline from now on, and the user wants to see that.
+	if outer.Err() == nil {
+		err = errors.Join(err, h.core.SawDevice(outer, c.device.ID, it.Version, ""))
+	}
+	return err
+}
+
+func ping(ctx context.Context, c *conn) error {
+	tick := time.NewTicker(pingEvery)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-tick.C:
+			if err := c.send(frame{Type: "ping"}, nil); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+// empty sends the outbox of a device, one envelope after the other.
+func (h *Hub) empty(ctx context.Context, c *conn) error {
+	changed, stop := h.core.Watch()
+	defer stop()
+	var pause <-chan time.Time
+	for {
+		if pause == nil {
+			out, err := h.core.Outbox(ctx, c.device.ID)
+			if err != nil {
+				return err
+			}
+			for _, o := range out {
+				ack, err := c.deliver(ctx, o)
+				if err != nil {
+					return err
+				}
+				switch {
+				case ack.Error == "":
+					err = h.core.Arrived(ctx, o.ID)
+				case ack.Final:
+					err = h.core.Refused(ctx, o.ID, ack.Error)
+				default:
+					err = h.core.SendFailed(ctx, c.device.ID, ack.Error)
+					pause = time.After(10 * time.Second)
+				}
+				if err != nil {
+					return err
+				}
+				if pause != nil {
+					break
+				}
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-pause:
+			pause = nil
+		case <-changed:
+		}
+	}
+}
+
+func (h *Hub) receive(ctx context.Context, c *conn) error {
+	for {
+		f, err := c.read(maxFrame)
+		if err != nil {
+			return err
+		}
+		switch f.Type {
+		case "envelope":
+			if err := h.store(ctx, c, f); err != nil {
+				return err
+			}
+		case "ack":
+			select {
+			case c.acks <- f:
+			default: // nobody waits for it
+			}
+		}
+	}
+}
+
+func (h *Hub) store(ctx context.Context, c *conn, f frame) error {
+	file := &io.LimitedReader{R: c.tls, N: max(f.Size, 0)}
+	var e core.Envelope
+	err := json.Unmarshal(f.Body, &e)
+	if err != nil {
+		err = errors.Join(core.ErrInvalid, err)
+	} else {
+		err = h.core.Receive(ctx, c.person, e, file, "")
+	}
+	// What was not read of a refused file still stands before the next frame.
+	if _, err := io.Copy(io.Discard, file); err != nil {
+		return err
+	}
+	ack := frame{Type: "ack", ID: f.ID}
+	if err != nil {
+		h.log.WarnContext(ctx, "refused an envelope", "device", c.device.ID, "kind", e.Kind, "error", err)
+		ack.Error, ack.Final = err.Error(), Permanent(err)
+	}
+	return c.send(ack, nil)
+}
+
+// Permanent tells a refusal from trouble that may pass.
+func Permanent(err error) bool {
+	for _, e := range []error{core.ErrInvalid, core.ErrNotAllowed, core.ErrTooBig, core.ErrNotFound} {
+		if errors.Is(err, e) {
+			return true
+		}
+	}
+	return false
+}

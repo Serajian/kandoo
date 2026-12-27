@@ -58,9 +58,17 @@ var migrations = []string{
 		name      TEXT NOT NULL,
 		email     TEXT NOT NULL DEFAULT '',
 		avatar    TEXT NOT NULL DEFAULT '',
+		blocked   INTEGER NOT NULL DEFAULT 0
+	);
+	-- Another computer with Kandoo: of a peer, or of the user when peer_id is
+	-- null. The node is empty when only the other one can dial.
+	CREATE TABLE device (
+		id        TEXT PRIMARY KEY,
+		peer_id   TEXT REFERENCES peer(id) ON UPDATE CASCADE ON DELETE CASCADE,
+		name      TEXT NOT NULL DEFAULT '',
 		node      TEXT NOT NULL DEFAULT '',
 		version   TEXT NOT NULL DEFAULT '',
-		blocked   INTEGER NOT NULL DEFAULT 0,
+		problem   TEXT NOT NULL DEFAULT '',
 		last_seen INTEGER NOT NULL DEFAULT 0
 	);
 	-- remote_* describe the other end when it belongs to a peer.
@@ -71,6 +79,7 @@ var migrations = []string{
 		remote_role    TEXT NOT NULL DEFAULT '',
 		remote_project TEXT NOT NULL DEFAULT '',
 		remote_card    TEXT NOT NULL DEFAULT '',
+		remote_device  TEXT NOT NULL DEFAULT '',
 		status         TEXT NOT NULL DEFAULT 'open',
 		file_cap_mb    INTEGER NOT NULL DEFAULT 50,
 		cap_asked_mb   INTEGER NOT NULL DEFAULT 0,
@@ -147,10 +156,10 @@ var migrations = []string{
 		here       INTEGER NOT NULL DEFAULT 0
 	);
 	CREATE INDEX attachment_by_message ON attachment (message_id);
-	-- What still has to reach a peer, oldest first.
+	-- What still has to reach the device of a peer, oldest first.
 	CREATE TABLE outbox (
 		id            TEXT PRIMARY KEY,
-		peer_id       TEXT NOT NULL REFERENCES peer(id) ON UPDATE CASCADE ON DELETE CASCADE,
+		device_id     TEXT NOT NULL REFERENCES device(id) ON DELETE CASCADE,
 		channel_id    TEXT NOT NULL,
 		kind          TEXT NOT NULL,
 		body          TEXT NOT NULL,
@@ -159,7 +168,7 @@ var migrations = []string{
 		error         TEXT NOT NULL DEFAULT '',
 		created_at    INTEGER NOT NULL
 	);
-	CREATE INDEX outbox_by_peer ON outbox (peer_id, id);
+	CREATE INDEX outbox_by_device ON outbox (device_id);
 	CREATE TABLE snooze (
 		scope TEXT PRIMARY KEY,
 		until INTEGER NOT NULL

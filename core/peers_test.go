@@ -35,7 +35,7 @@ func newTwo(t *testing.T) two {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = at.OpenExternal(t.Context(), core.NewExternal{ID: x.ch, Peer: core.Peer{ID: peer.ID, BoxKey: peer.BoxKey, Name: "peer"}, Remote: remote, Side: side, FileCapMB: mb})
+		_, err = at.OpenExternal(t.Context(), core.NewExternal{ID: x.ch, Peer: core.Peer{ID: peer.ID, BoxKey: peer.BoxKey, Name: "peer"}, Device: core.Device{ID: other.DeviceID()}, Remote: remote, Side: side, FileCapMB: mb})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -47,7 +47,7 @@ func newTwo(t *testing.T) two {
 
 func (x two) carry(t *testing.T, from, to *core.Core) {
 	t.Helper()
-	out, err := from.Outbox(t.Context(), to.Identity().ID())
+	out, err := from.Outbox(t.Context(), to.DeviceID())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +156,7 @@ func TestReceive_TakesNothingFromAStrangerAndNothingTwice(t *testing.T) {
 	if _, err := x.sara.Send(t.Context(), core.NewMessage{ChannelID: x.ch, FromRole: x.saraRole.ID, Kind: core.Notice, Title: "hi"}); err != nil {
 		t.Fatal(err)
 	}
-	out, err := x.sara.Outbox(t.Context(), x.ali.Identity().ID())
+	out, err := x.sara.Outbox(t.Context(), x.ali.DeviceID())
 	if err != nil || len(out) != 1 {
 		t.Fatalf("want one envelope, got %d, %v", len(out), err)
 	}
@@ -189,7 +189,7 @@ func TestBlock_ClosesTheChannelOnBothEndsAndRefusesANewOne(t *testing.T) {
 	if ch.Open {
 		t.Error("want the channel closed at the other end too")
 	}
-	_, err = x.ali.OpenExternal(t.Context(), core.NewExternal{ID: "c2", Peer: core.Peer{ID: sara, BoxKey: "x"}, Remote: core.Remote{RoleID: "r"},
+	_, err = x.ali.OpenExternal(t.Context(), core.NewExternal{ID: "c2", Peer: core.Peer{ID: sara, BoxKey: "x"}, Device: core.Device{ID: "d"}, Remote: core.Remote{RoleID: "r"},
 		Side: core.Side{RoleID: x.aliRole.ID}, FileCapMB: 1})
 	if !errors.Is(err, core.ErrBlocked) {
 		t.Errorf("want ErrBlocked, got %v", err)

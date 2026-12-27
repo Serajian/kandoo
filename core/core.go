@@ -40,6 +40,8 @@ type Core struct {
 	secrets Secrets
 	now     func() time.Time
 
+	deviceID string
+
 	mu       sync.Mutex
 	watchers map[chan struct{}]bool
 	identity *Identity
@@ -67,7 +69,7 @@ func Open(ctx context.Context, dir string, secrets Secrets) (*Core, error) {
 	if err := migrate(ctx, db); err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
-	if err := errors.Join(c.loadIdentity(), c.tidyFiles(ctx)); err != nil {
+	if err := errors.Join(c.loadIdentity(), c.loadDeviceID(ctx), c.tidyFiles(ctx)); err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
 	return c, nil

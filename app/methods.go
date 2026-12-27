@@ -94,6 +94,8 @@ func init() {
 		"role.install":      {about: "ID", run: act((*App).installAgain)},
 		"role.skill":        {about: "ID", run: do((*App).skillChange)},
 		"role.skillInstall": {about: "ID", run: act((*App).installSkill)},
+		"role.open":         {run: act((*App).openRole)}, // only from this device: it opens a window
+		"agent.signIn":      {run: act((*App).signIn)},
 		"role.undelivered":  {about: "ID", run: do((*App).undelivered)},
 		"role.remove":       {about: "ID", run: act((*App).removeRole)},
 

@@ -25,6 +25,7 @@ import (
 	"github.com/Serajian/kandoo/app"
 	"github.com/Serajian/kandoo/cli"
 	"github.com/Serajian/kandoo/core"
+	"github.com/Serajian/kandoo/core/agent"
 	"github.com/Serajian/kandoo/core/secrets"
 	"github.com/Serajian/kandoo/core/tailnet"
 )
@@ -121,7 +122,8 @@ func run(log *slog.Logger) error {
 		Network: func(dir, hostname string, changed func()) app.Network {
 			return &tailnet.Net{Dir: filepath.Join(dir, "tailscale"), Hostname: hostname, Log: log, Changed: changed}
 		},
-		Changed: func() { s.wails.Event.Emit("changed") },
+		Changed:   func() { s.wails.Event.Emit("changed") },
+		SignedOut: agent.SignedOut,
 	}, dir)
 	if s.ui.err != nil {
 		log.Error("open the data", "error", s.ui.err)

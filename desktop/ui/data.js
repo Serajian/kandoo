@@ -23,7 +23,7 @@ const by = (list, key = 'ID') => Object.fromEntries(list.map(x => [x[key], x]));
 export function take(state){
   D = state; LANG = D.Lang === 'en' ? 'en' : 'fa';
   for(const k of ['Workspaces','Projects','Roles','Channels','Messages','Sessions','Events','Devices','Peers','Stores','Kept','Commands']) D[k] ||= [];
-  D.Snoozes ||= {};
+  D.Snoozes ||= {}; D.SignedOut ||= {};
   D.Channels.forEach(c => { c.Sides ||= []; c.Sides.forEach(s => s.AutoKinds ||= []); });
   D.Messages.forEach(m => { m.Files ||= []; m.Reminders ||= []; });
   D.Roles.forEach(r => r.Agents ||= []);

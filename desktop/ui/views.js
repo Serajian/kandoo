@@ -91,13 +91,19 @@ function fileList(m){
     <span class="s">${bytes(f.Size)}</span>${f.Here && !m.Wiped ? btn(T('نشان دادن در Finder', 'Show in Finder'), 'file|' + f.ID, 'quiet', 'style="padding:4px 10px"') : `<span class="s">${gone(f)}</span>`}</div>`).join('');
 }
 
+// signedOut warns about the agents of a role on this device that nobody is signed in to.
+const signedOut = (r, agents) => r?.DeviceID || !r ? '' : agents.filter(a => D.SignedOut[a]).map(a => `<p class="errbox">${T(`به <bdi>${AGENTS[a]}</bdi> وارد نشده‌ای. تا وارد نشوی به پیام‌ها جواب نمی‌دهد.`, `You are not signed in to ${AGENTS[a]}. It cannot answer messages until you are.`)}<br>
+  ${btn(T('ورود در ترمینال', 'Sign in, in Terminal'), 'signin|' + a, '', 'style="margin-top:8px"')}</p>`).join('');
+const openAgent = r => r.DeviceID ? '' : btn(T('باز کردن ایجنت', 'Open the agent'), 'openrole|' + r.ID);
+
 export function trail(m){
-  const c = I.chan[m.ChannelID], out = [];
+  const c = I.chan[m.ChannelID], to = I.role[m.ToRole], out = [];
+  if(to && ['approved', 'delivered'].includes(m.Status)) out.push(signedOut(to, [to.DefaultAgent]));
   if(m.Error) out.push(`<p class="errbox">${t('errRetry')}<br><bdi>${esc(m.Error)}</bdi></p>`);
   else if(m.Status === 'sent' && c && !c.Online) out.push(`<p class="hint">${esc(chState(c))}</p>`);
-  if(m.Status === 'approved' && isIn(m) && !sessions(m.ToRole).length) out.push(`<p class="hint">${I.role[m.ToRole]?.OpenSession
+  if(m.Status === 'approved' && to && !sessions(m.ToRole).length) out.push(`<p class="hint">${to.OpenSession
     ? T('سشنی باز نیست. کندو یک پنجرهٔ ترمینال برایش باز می‌کند.', 'No session is open. Kandoo opens a Terminal window for it.')
-    : T('سشنی در این پوشه باز نیست. پیام در صندوق می‌ماند تا ایجنت را باز کنی.', 'No session is open in this folder. The message stays in the mailbox until you open the agent.')}</p>`);
+    : T('سشنی در این پوشه باز نیست. پیام در صندوق می‌ماند تا ایجنت را باز کنی.', 'No session is open in this folder. The message stays in the mailbox until you open the agent.')}</p>${to.OpenSession ? '' : `<div class="row2" style="margin-top:10px">${openAgent(to)}</div>`}`);
   if(m.Status === 'rejected' && m.Reason) out.push(`<p class="hint">${T('دلیل رد: ', 'Reason: ')}${txt(m.Reason)}</p>`);
   if(m.DecidedOn && m.DecidedOn !== D.DeviceName) out.push(`<p class="hint">${m.Status === 'rejected' ? T('رد شد از ', 'Rejected on ') : t('approvedOn', '')}<bdi>${esc(m.DecidedOn)}</bdi></p>`);
   if(m.Reminders.length) out.push(`<div class="sect">${t('reminders')}</div><p class="quiet">${m.Reminders.map(exact).join(' · ')}</p>`);
@@ -414,6 +420,7 @@ export function vRole(){
   const right = S.roleMsg && I.thread[S.sel] ? `<section class="detail anim"><div style="padding-top:16px">${btn(T('صفحهٔ نقش', 'Role page') + ' ' + T('←', '→'), 'roleback', 'quiet')}</div>${threadBody(threadOf(I.thread[S.sel][0]))}</section>` : `<section class="detail anim">
       <div class="head" style="padding-bottom:8px"><h1 style="font-size:20px">${t('roleCard')}</h1><p class="sub">${t('cardNote')}</p></div>
       ${r.InstallError ? `<p class="errbox">${t('errInstall')}<br><bdi>${esc(r.InstallError)}</bdi><br>${btn(t('tryAgain'), 'reinstall', 'quiet', 'style="margin-top:8px"')}</p>` : ''}
+      ${signedOut(r, r.Agents)}
       ${r.Skill ? `<div class="note">${T('نسخهٔ تازهٔ اسکیل کندو آماده است. اول تغییرش را ببین، بعد نصب کن.', 'A newer Kandoo skill is ready. Look at what changed, then install it.')} ${btn(T('دیدن تغییر', 'See the change'), 'skill')}</div>` : ''}
       ${r.CardNew ? `<div class="box"><b>${T('ایجنت کارت را عوض کرده و منتظر توست', 'The agent changed the card and waits for you')}</b>${diff(r.Card, r.CardNew)}
           <div class="row2" style="margin-top:12px">${btn(t('approveShort'), 'cardok', 'pri')}${btn(t('reject'), 'cardno', 'quiet')}</div></div>` : ''}
@@ -423,7 +430,7 @@ export function vRole(){
       <div class="rows" style="margin-top:10px">${tog(T('ایجنت کارت را بدون پرسیدن عوض کند', 'The agent may change the card without asking'), r.CardDirect, 'roleset|CardDirect|' + !r.CardDirect)}</div>
       <div class="sect">${t('sessions')}</div>
       <div class="rows">${ses.map(s => `<div class="lrow"><span class="pdot live"></span><span class="l"><b>${txt(s.Topic || AGENTS[s.Agent])}</b><span class="path" style="direction:inherit"><bdi>${AGENTS[s.Agent]}</bdi> · ${s.Busy ? T('مشغول کار', 'working') : T('بیکار', 'idle')}</span></span><span class="v">${when(s.LastActive)}</span></div>`).join('')
-        || `<p class="quiet">${T('هیچ سشنی باز نیست. پیام‌ها در صندوق می‌مانند تا ایجنت را در این پوشه باز کنی.', 'No session is open. Messages stay in the mailbox until you open the agent in this folder.')}</p>`}
+        || `<p class="quiet">${T('هیچ سشنی باز نیست. پیام‌ها در صندوق می‌مانند تا ایجنت را در این پوشه باز کنی.', 'No session is open. Messages stay in the mailbox until you open the agent in this folder.')}</p><div class="row2" style="margin:10px 0">${openAgent(r)}</div>`}
         ${tog(T('اگر سشنی باز نبود، خودش باز کند', 'Open a session when none is open'), r.OpenSession, 'roleset|OpenSession|' + !r.OpenSession, T('در یک پنجرهٔ ترمینال، وقتی پیامی تأیید شد', 'In a Terminal window, once a message was approved'))}
         ${r.Agents.length > 1 ? lrow(t('defAgent'), T('ایجنتی که آن پنجره با آن باز می‌شود', 'The agent that window starts'), seg(r.Agents.map(a => [a, `<bdi>${AGENTS[a]}</bdi>`]), r.DefaultAgent, 'roleset|DefaultAgent')) : ''}</div>
       ${done.length ? `<div class="sect">${T('کارهایی که تازه تمام شده', 'Finished lately')}</div><div class="rows">${done.map(e => `<div class="lrow"><span class="l">${txt(e.Text)}</span><span class="v">${when(e.At)}</span></div>`).join('')}</div>` : ''}

@@ -71,6 +71,13 @@ type spy struct {
 	path      string // what the next dialog returns
 	newer     string // the version the update server has
 	fetched   int
+	out       map[core.Agent]bool // agents without a sign-in
+}
+
+func (s *spy) signedOut(_ context.Context, a core.Agent) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.out[a]
 }
 
 func (s *spy) Notify(n Note) { s.mu.Lock(); defer s.mu.Unlock(); s.notes = append(s.notes, n) }
@@ -120,7 +127,7 @@ func newDesk(t *testing.T) *desk {
 		Version: "1.0.0", Command: command, Home: root, Lang: "en",
 		Secrets: func(test bool) core.Secrets { return keys[test] },
 		Network: func(string, string, func()) Network { return d.net },
-		Shell:   d.shell, Log: slog.New(slog.DiscardHandler), Changed: func() {},
+		Shell:   d.shell, Log: slog.New(slog.DiscardHandler), Changed: func() {}, SignedOut: d.shell.signedOut,
 	}, d.dir)
 	if err != nil {
 		t.Fatal(err)
@@ -447,5 +454,33 @@ func TestMoveProject_MovesTheOthersNamedWithIt(t *testing.T) {
 		if p.WorkspaceID != ws.ID {
 			t.Errorf("project %s stayed behind", p.Name)
 		}
+	}
+}
+
+func TestAskSignIns_WarnsOnlyAboutTheAgentThatGetsMessagesUntilTheUserSignedIn(t *testing.T) {
+	d := newDesk(t)
+	d.shell.out = map[core.Agent]bool{core.Claude: true, core.Codex: true}
+	must[[]core.Role](d, "roles.add", obj{"Folders": []obj{{"Path": t.TempDir(), "Agents": []string{"claude", "codex"}, "Project": "Shop", "Name": "web"}}})
+	eventually(t, "a note about Claude Code", func() bool { return d.shell.noted("signin:claude") })
+	if got := d.state().SignedOut; !got[core.Claude] || !got[core.Codex] {
+		t.Errorf("want both agents signed out in the state, got %v", got)
+	}
+	if d.shell.noted("signin:codex") {
+		t.Error("want no note about Codex, which gets no messages here")
+	}
+
+	d.shell.mu.Lock()
+	d.shell.out = nil
+	d.shell.mu.Unlock()
+	if _, err := d.app.askSignIns(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.state().SignedOut; got[core.Claude] || got[core.Codex] {
+		t.Errorf("want nobody signed out after the sign-in, got %v", got)
+	}
+	d.shell.mu.Lock()
+	defer d.shell.mu.Unlock()
+	if !slices.Contains(d.shell.withdrawn, "signin:claude") {
+		t.Errorf("want the note taken back, got %v", d.shell.withdrawn)
 	}
 }

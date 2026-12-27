@@ -31,7 +31,7 @@ func NewDeliverer(c *core.Core, log *slog.Logger) *Deliverer {
 	d.Queue = func(ctx context.Context, folder, session, text string) error {
 		return runIn(ctx, folder, "codex", "queue", "--thread", session, "--message", text)
 	}
-	d.Open = func(ctx context.Context, r core.Role, a core.Agent) error { return openTerminal(ctx, c.Dir(), r, a) }
+	d.Open = func(ctx context.Context, r core.Role, a core.Agent) error { return OpenTerminal(ctx, c.Dir(), r, a) }
 	return d
 }
 
@@ -125,17 +125,19 @@ func (d *Deliverer) queue(ctx context.Context, s core.Session) error {
 	return nil
 }
 
-// openTerminal starts the agent in a window of the Terminal app. A command file
-// needs no permission to control another app.
-func openTerminal(ctx context.Context, dir string, r core.Role, a core.Agent) error {
+// OpenTerminal starts the agent of a role in a window of the Terminal app.
+func OpenTerminal(ctx context.Context, dir string, r core.Role, a core.Agent) error {
 	start := "claude"
 	if a == core.Codex {
 		// Codex has no session to queue into before its first turn.
 		start = "codex " + quote("Check the Kandoo mailbox of this folder and handle what is there.")
 	}
-	path := filepath.Join(dir, "open-"+r.ID+".command")
-	script := "#!/bin/zsh -il\ncd " + quote(r.Folder) + " && exec " + start + "\n"
-	if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
+	return inTerminal(ctx, filepath.Join(dir, "open-"+r.ID+".command"), "cd "+quote(r.Folder)+" && exec "+start)
+}
+
+// inTerminal uses a command file, which needs no permission to control another app.
+func inTerminal(ctx context.Context, path, command string) error {
+	if err := os.WriteFile(path, []byte("#!/bin/zsh -il\n"+command+"\n"), 0o700); err != nil {
 		return err
 	}
 	return exec.CommandContext(ctx, "/usr/bin/open", path).Run()

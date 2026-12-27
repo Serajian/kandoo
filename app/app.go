@@ -62,6 +62,8 @@ type Config struct {
 	Shell   Shell
 	Log     *slog.Logger
 	Changed func() // the state is not what it was
+	// SignedOut asks an agent whether the user has to sign in to it.
+	SignedOut func(ctx context.Context, a core.Agent) bool
 }
 
 // App is one open data folder with everything that works on it.
@@ -79,11 +81,12 @@ type App struct {
 	wg     sync.WaitGroup
 	poke   chan struct{}
 
-	mu       sync.Mutex
-	tokens   map[string]string // the keychain is slow to ask
-	repos    map[string]*watched
-	problem  string // why agents cannot reach this Kandoo
-	pictured bool   // the picture of the profile was asked for
+	mu        sync.Mutex
+	tokens    map[string]string // the keychain is slow to ask
+	repos     map[string]*watched
+	problem   string              // why agents cannot reach this Kandoo
+	pictured  bool                // the picture of the profile was asked for
+	signedOut map[core.Agent]bool // what each agent in use said last
 }
 
 func open(ctx context.Context, cfg Config, dir string, test bool) (*App, error) {
@@ -117,6 +120,7 @@ func open(ctx context.Context, cfg Config, dir string, test bool) (*App, error) 
 	a.wg.Go(func() { a.watchRepos(ctx) })
 	a.wg.Go(func() { a.follow(ctx) })
 	a.wg.Go(func() { a.installAll(ctx) })
+	a.wg.Go(func() { a.watchSignIns(ctx) })
 	return a, nil
 }
 

@@ -1,0 +1,142 @@
+package app
+
+import (
+	"context"
+	"maps"
+	"time"
+
+	"github.com/Serajian/kandoo/core"
+	"github.com/Serajian/kandoo/core/agent"
+)
+
+const (
+	askSignedIn  = 5 * time.Minute
+	askSignedOut = 15 * time.Second // the warning goes soon after the sign-in
+)
+
+// watchSignIns keeps asking the agents in use whether the user is signed in to
+// them. Without that nobody answers a message, and nothing says why.
+func (a *App) watchSignIns(ctx context.Context) {
+	changed, stop := a.core.Watch()
+	defer stop()
+	for {
+		out, err := a.askSignIns(ctx)
+		if err != nil && ctx.Err() == nil {
+			a.Log.ErrorContext(ctx, "ask the agents for their sign-in", "error", err)
+		}
+		pause := askSignedIn
+		if out {
+			pause = askSignedOut
+		}
+		wait := time.After(pause)
+		for again := false; !again; {
+			select {
+			case <-ctx.Done():
+				return
+			case <-wait:
+				again = true
+			case <-changed:
+				used, err := a.agentsInUse(ctx)
+				again = err == nil && a.anyUnasked(used) // a new role
+			}
+		}
+	}
+}
+
+// agentsInUse are the agents of the roles on this device. The value is true for
+// those that get the messages of a role.
+func (a *App) agentsInUse(ctx context.Context) (map[core.Agent]bool, error) {
+	roles, err := a.core.Roles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	used := map[core.Agent]bool{}
+	for _, r := range roles {
+		if r.Removed || r.DeviceID != "" {
+			continue
+		}
+		for _, x := range r.Agents {
+			used[x] = used[x] || x == r.DefaultAgent
+		}
+	}
+	return used, nil
+}
+
+func (a *App) anyUnasked(used map[core.Agent]bool) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for x := range used {
+		if _, asked := a.signedOut[x]; !asked {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *App) askSignIns(ctx context.Context) (anyOut bool, err error) {
+	used, err := a.agentsInUse(ctx)
+	if err != nil {
+		return false, err
+	}
+	now := map[core.Agent]bool{}
+	for x := range used {
+		now[x] = a.SignedOut(ctx, x)
+		anyOut = anyOut || now[x]
+	}
+	if ctx.Err() != nil {
+		return false, nil // a cut off answer is none
+	}
+	a.mu.Lock()
+	before := a.signedOut
+	a.signedOut = now
+	a.mu.Unlock()
+	if maps.Equal(before, now) {
+		return anyOut, nil
+	}
+	a.changed()
+	return anyOut, a.tellSignIns(ctx, before, now, used)
+}
+
+// tellSignIns notifies only about an agent that gets messages. One that is
+// merely installed next to it may well stay signed out.
+func (a *App) tellSignIns(ctx context.Context, before, now, used map[core.Agent]bool) error {
+	l := loader{ctx: ctx}
+	settings, held := load(&l, a.core.Settings), load(&l, a.core.Snoozes)
+	if l.err != nil {
+		return l.err
+	}
+	n := names{fa: a.lang(settings) == "fa"}
+	_, quiet := held[core.SnoozeAll]
+	for x, out := range now {
+		id := "signin:" + string(x)
+		switch {
+		case out && !before[x] && used[x] && !quiet:
+			a.Shell.Notify(Note{ID: id, Title: n.say("به %s وارد نشده‌ای", "You are not signed in to %s", agentNames[string(x)]),
+				Body: n.say("تا وارد نشوی به پیام‌ها جواب نمی‌دهد", "It cannot answer messages until you are")})
+		case !out && before[x]:
+			a.Shell.Withdraw(id)
+		}
+	}
+	return nil
+}
+
+func (a *App) openRole(ctx context.Context, in byID) error {
+	roles, err := a.core.Roles(ctx)
+	if err != nil {
+		return err
+	}
+	for _, r := range roles {
+		if r.ID != in.ID || r.Removed {
+			continue
+		}
+		if r.DeviceID != "" {
+			return core.ErrElsewhere
+		}
+		return agent.OpenTerminal(ctx, a.core.Dir(), r, r.DefaultAgent)
+	}
+	return core.ErrNotFound
+}
+
+func (a *App) signIn(ctx context.Context, in struct{ Agent core.Agent }) error {
+	return agent.SignIn(ctx, a.core.Dir(), in.Agent)
+}

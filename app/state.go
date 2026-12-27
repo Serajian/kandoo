@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"maps"
 	"slices"
 	"time"
 
@@ -15,12 +16,13 @@ import (
 // shortcut: all messages are in it each time, send only what changed if that
 // gets slow with many thousand messages.
 type State struct {
-	Version string
-	Test    bool
-	Lang    string // the language to show, fa or en
-	Problem string // why agents cannot reach this Kandoo
-	Link    string // a kandoo:// link that waits for the user
-	Update  Update
+	Version   string
+	Test      bool
+	Lang      string              // the language to show, fa or en
+	Problem   string              // why agents cannot reach this Kandoo
+	SignedOut map[core.Agent]bool // agents the user has to sign in to
+	Link      string              // a kandoo:// link that waits for the user
+	Update    Update
 
 	Me         core.Profile
 	DeviceID   string
@@ -112,7 +114,7 @@ func (a *App) State(ctx context.Context) (State, error) {
 		return State{}, l.err
 	}
 	a.mu.Lock()
-	s.Problem = a.problem
+	s.Problem, s.SignedOut = a.problem, maps.Clone(a.signedOut)
 	a.mu.Unlock()
 	s.Net = netView(a.net.State())
 	s.Net.Node, s.Net.Token = a.net.Node(), a.secret(core.SecretTailscale) != ""

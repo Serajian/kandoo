@@ -331,6 +331,7 @@ const DO = {
   },
   savecard:async () => { if((await call('role.card', {ID:S.role, Card:$('card').value.trim()})).ok){ S.cardEdit = false; await load(); } },
   cardok:() => call('role.card', {ID:S.role, Card:I.role[S.role].CardNew}), cardno:() => call('role.cardReject', {ID:S.role}), reinstall:() => call('role.install', {ID:S.role}),
+  openrole:id => call('role.open', {ID:id}), signin:a => call('agent.signIn', {Agent:a}),
   skill:async () => { const r = await call('role.skill', {ID:S.role}); if(r.ok) open('skill', r.value); }, skillinstall:async () => { if((await call('role.skillInstall', {ID:S.role})).ok) close(); },
   rmrole:async () => { const r = await call('role.undelivered', {ID:S.role}); if(r.ok) open('rmrole', {left:r.value}); },
   rmrolego:async () => { const p = I.role[S.role].ProjectID; if((await call('role.remove', {ID:S.role})).ok) show('project', {project:p, pTab:'role'}); },

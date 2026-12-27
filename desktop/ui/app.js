@@ -1,0 +1,491 @@
+// The window: asks Go for the state, draws it, and turns clicks into calls.
+import {Call, Events} from '/wails/runtime.js';
+import {D, I, S, POP, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, projRoles, projOf, chTitle, sideOf, canWipe} from './data.js';
+import {sidebar, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn} from './views.js';
+import {modal, onboarding, paletteHits, spacePicked} from './dialogs.js';
+
+const $ = id => document.getElementById(id);
+const val = id => $(id)?.value.trim() ?? '';
+const go = (method, ...args) => Call.ByName('github.com/Serajian/kandoo/desktop.UI.' + method, ...args);
+
+/* ---------- calls ---------- */
+const SAYS = {
+  elsewhere:['این مال دستگاه دیگری از توست', 'This belongs to another device of yours'], closed:['این کانال بسته شده', 'This channel is closed'],
+  blocked:['این شخص مسدود است', 'This person is blocked'], too_big:['فایل از سقف این کانال بزرگ‌تر است', 'A file is larger than this channel allows'],
+  too_late:['این پیام دیگر در این مرحله نیست', 'This message has moved on already'], reminders:['سقف یادآوری این پیام پر شده', 'No more reminders are allowed for this message'],
+  password:['رمز درست نیست، یا کمتر از ۸ حرف است', 'The password is wrong, or shorter than 8 characters'], offline:['کندو به Tailscale وصل نیست', 'Kandoo is not connected to Tailscale'],
+  invite:['این لینک کار نمی‌کند: یا کامل نیست، یا وقتش تمام شده، یا قبلاً استفاده شده. یکی تازه بگیر', 'This link does not work: it is cut off, too old or used already. Ask for a new one'],
+  device_off:['آن دستگاه روشن نیست. این کار را وقتی روشن بود انجام بده', 'That device is off. Do this once it is on'], need_token:['برای این کار توکن Tailscale لازم است', 'This needs a Tailscale token'],
+  ts_token:['Tailscale این توکن را قبول نکرد', 'Tailscale did not accept the token'], no_answer:['از آن طرف جوابی نیامد. ببین کندوی آن طرف باز است و دوباره بزن', 'No answer from the other side. Check that Kandoo is open there and try again'],
+  token:['سرویس این توکن را قبول نکرد', 'The service did not accept the token'], access:['این توکن به این ریپو راه ندارد', 'This token cannot reach the repository'],
+  not_allowed:['این کار اجازه ندارد', 'This is not allowed'], exists:['چنین چیزی از قبل هست', 'This is there already'], not_found:['پیدا نشد', 'Not found'],
+  invalid:['چیزی خالی مانده یا درست نیست', 'Something is empty or not right'],
+};
+export const sentence = r => SAYS[r.Code] ? T(...SAYS[r.Code]) : T('نشد: ', 'Did not work: ') + r.Error;
+
+// call returns {ok, value, text}. Trouble shows as a toast unless quiet.
+async function call(method, args = {}, quiet){
+  let r;
+  try { r = await go('Call', method, args); } catch(e){ r = {Code:'other', Error:String(e?.message || e)}; }
+  if(!r.Code) return {ok:true, value:r.Value};
+  const text = sentence(r);
+  if(!quiet) toast(text, true);
+  return {ok:false, code:r.Code, text};
+}
+let toastEnd;
+function toast(text, bad){
+  const el = $('toast');
+  el.textContent = text; el.className = 'toast on' + (bad ? ' bad' : '');
+  clearTimeout(toastEnd); toastEnd = setTimeout(() => el.className = 'toast' + (bad ? ' bad' : ''), bad ? 7000 : 3500);
+}
+const note = (key, r, good) => { S.msg[key] = {bad:!r.ok, text:r.ok ? good : r.text}; };
+
+let loading = false, again = false;
+async function load(){
+  if(loading){ again = true; return; }
+  loading = true;
+  try {
+    do {
+      again = false;
+      take(await go('State'));
+      arrived();
+      render();
+    } while(again);
+  } catch(e){
+    if(!D) $('shell').innerHTML = `<div class="ob"><div style="max-width:520px"><h1>${T('کندو باز نشد', 'Kandoo could not open')}</h1><p class="errbox" style="margin-top:14px"><bdi>${esc(e?.message || e)}</bdi></p>
+      <div class="row2" style="margin-top:14px">${btn(T('دوباره', 'Try again'), 'reload', 'pri')}${btn(T('بستن کندو', 'Quit'), 'quit', 'quiet')}</div></div></div>`;
+  } finally { loading = false; }
+}
+
+// What a new state changes in this window by itself.
+function arrived(){
+  if(POP) return;
+  if(S.test !== undefined && S.test !== D.Test){ S.ob = null; if(S.view !== 'prefs') show('all'); } // other data, other pages
+  S.test = D.Test;
+  if(D.Settings.welcomed !== '1' && !D.Roles.length && !D.Peers.length) S.ob ||= {step:1, folders:null, agent:'claude', ws:'+'};
+  if(S.modal === 'wiz' && S.m.link && !S.m.done){
+    const c = D.chans.find(c => c.PeerID && !S.m.before.has(c.ID) && c.Sides.some(s => s.RoleID === S.m.role));
+    if(c) S.m.done = c.ID;
+  }
+  if(D.Link && D.Link !== S.link){
+    S.link = D.Link;
+    call('link.done');
+    if(/^kandoo:\/\/device/.test(S.link)) open('join', {link:S.link});
+    else { open('invite', {link:S.link}); readInvite(S.link); }
+  } else if(!D.Link) S.link = '';
+}
+
+/* ---------- drawing ---------- */
+const VIEW = {pending:vPending, all:vAll, ws:vWs, project:vProject, role:vRole, prefs:vPrefs};
+function crumb(){
+  if(S.ob) return t('onboarding');
+  if(['pending', 'all', 'prefs'].includes(S.view)) return t(S.view);
+  if(S.view === 'ws') return I.ws[S.ws]?.Name || '';
+  const p = I.proj[S.project];
+  return names(I.ws[p?.WorkspaceID]?.Name, p?.Name, S.view === 'role' && I.role[S.role]?.Name);
+}
+function page(){
+  if(POP) return popover();
+  const problem = D.Problem ? `<div class="testbar" role="alert" style="color:var(--bad)"><span>${T('ایجنت‌ها به کندو وصل نمی‌شوند: ', 'Agents cannot reach Kandoo: ')}<bdi>${esc(D.Problem)}</bdi></span></div>` : '';
+  return `<div class="tbar"><span class="ttl">${t('brand')} · ${esc(crumb())}</span></div>${D.Test ? testBar() : ''}${problem}
+    ${S.ob ? onboarding() : `<div class="body">${sidebar()}${(VIEW[S.view] || vAll)()}</div>`}`;
+}
+
+const last = {};
+// paint replaces a part of the page and keeps what the user typed, where the
+// focus is and how far things are scrolled, as long as it is the same page.
+function paint(part, el, html, sig){
+  const same = last[part]?.sig === sig;
+  if(same && last[part].html === html) return;
+  const act = el.contains(document.activeElement) ? document.activeElement : null;
+  const typed = {}, scroll = [];
+  if(same){
+    el.querySelectorAll('input[id],textarea[id]').forEach(x => { if(x.value !== x.defaultValue) typed[x.id] = x.value; });
+    el.querySelectorAll('.pane,.list,.detail,.side,.rows,.c,.modal,.ob,.map').forEach(x => scroll.push([x.scrollTop, x.scrollLeft]));
+  }
+  const focus = act && {id:act.id, a:act.dataset.a, from:act.selectionStart, to:act.selectionEnd, dir:act.selectionDirection};
+  el.classList.toggle('still', same);
+  el.innerHTML = html;
+  last[part] = {html, sig};
+  if(same){
+    for(const id in typed){ const x = $(id); if(x) x.value = typed[id]; }
+    el.querySelectorAll('.pane,.list,.detail,.side,.rows,.c,.modal,.ob,.map').forEach((x, i) => { if(scroll[i]){ [x.scrollTop, x.scrollLeft] = scroll[i]; } });
+  }
+  if(focus && !S.focus){
+    const x = focus.id ? $(focus.id) : focus.a ? el.querySelector(`[data-a="${CSS.escape(focus.a)}"]`) : null;
+    if(x && el.contains(x)){ x.focus({preventScroll:true}); if(focus.from != null) try { x.setSelectionRange(focus.from, focus.to, focus.dir); } catch {} }
+  }
+}
+
+function render(){
+  if(!D) return;
+  const root = document.documentElement;
+  root.lang = LANG; root.dir = LANG === 'en' ? 'ltr' : 'rtl';
+  if(D.Settings.theme) root.dataset.theme = D.Settings.theme; else delete root.dataset.theme;
+  document.title = t('brand') + ' · ' + crumb();
+  const where = [S.view, S.ws, S.project, S.role, S.wsTab, S.pTab, S.prefTab, S.connTab, S.roleMsg, LANG, S.ob?.step].join('|');
+  paint('page', $('shell'), page(), where);
+  let dialog = POP ? '' : modal();
+  if(!dialog) S.modal = null;
+  const opened = dialog && last.modal?.sig.split('|')[0] !== String(S.serial);
+  paint('modal', $('modal'), dialog, S.modal ? S.serial + '|' + (S.m.step || '') + '|' + !!S.m.info + '|' + LANG : '');
+  $('shell').inert = !!S.modal;
+  if(opened && !S.focus) ($('modal').querySelector('input:not([type=password]),textarea') || $('modal').querySelector('.modal button'))?.focus();
+  if(S.focus){ const x = $(S.focus); S.focus = null; if(x){ x.focus(); x.select?.(); } }
+  if(S.scroll){ S.scroll = false; document.querySelector('.row.on,.prow.on')?.scrollIntoView({block:'nearest'}); }
+  clearTimeout(render.known);
+  const ids = new Set(D.Messages.map(m => m.ID));
+  render.known = setTimeout(() => S.known = ids, S.known ? 400 : 0);
+}
+
+/* ---------- moving around ---------- */
+let back = null;
+function open(name, m = {}){
+  if(!S.modal) back = document.activeElement?.dataset?.a;
+  S.modal = name; S.m = m; S.serial = (S.serial || 0) + 1; S.nodeMenu = null;
+  render();
+}
+function close(){
+  S.modal = null; S.m = {};
+  render();
+  if(back){ document.querySelector(`#shell [data-a="${CSS.escape(back)}"]`)?.focus({preventScroll:true}); back = null; }
+}
+function show(view, more = {}){
+  Object.assign(S, {view, modal:null, nodeMenu:null, cardEdit:false, editName:false, roleMsg:false, sel:'', msg:{}}, more);
+  const p = view === 'project' || view === 'role' ? I.proj[S.project] : null;
+  if(p?.WorkspaceID){ S.ws = p.WorkspaceID; S.open[S.ws] = true; }
+  render();
+}
+const ofProject = c => { const s = c.Sides.find(s => I.role[s.RoleID]?.ProjectID === S.project) || c.Sides[0]; return s?.RoleID; };
+const showChannel = id => { const c = I.chan[id], p = c && (chansOf(S.project).includes(c) ? I.proj[S.project] : projOf(c.Sides[0]?.RoleID)); if(p) show('project', {project:p.ID, pTab:'chan', chan:id}); };
+
+/* ---------- what clicks do ---------- */
+const parse = v => v === 'true' ? true : v === 'false' ? false : v === 'null' ? null : v;
+const digits = v => v.replace(/[۰-۹٠-٩]/g, d => d.charCodeAt(0) & 15);
+const whole = v => { const n = Number(digits(v.trim())); return v.trim() && Number.isInteger(n) && n >= 0 ? n : NaN; };
+const NEVER = '0001-01-01T00:00:00Z';
+const until = k => { const d = new Date(); if(k === '1') d.setHours(d.getHours() + 1); else { d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); } return d.toISOString(); };
+
+const role = () => { const {Skill, Repo, ...r} = I.role[S.role]; return r; };
+const setRole = change => call('role.set', {...role(), ...change});
+const setProject = change => call('project.set', {...I.proj[S.project], ...change});
+const setSpace = change => call('workspace.set', {...I.ws[S.ws], ...change});
+const setRepo = change => { const {URL, On, Poll, Every, Own} = I.role[S.role].Repo; return call('repo.set', {RoleID:S.role, Repo:{URL, On, Poll, Every, Own, ...change}}); };
+const mySide = () => { const c = I.chan[S.m.id]; return c.Sides.find(s => s.RoleID === S.m.role) || c.Sides[0]; };
+const setSide = change => call('channel.side', {ID:S.m.id, Side:{...mySide(), ...change}});
+const toggle = (list, x) => list.includes(x) ? list.filter(y => y !== x) : [...list, x];
+
+async function move(ids, ws){
+  const args = {ID:ids[0], With:ids.slice(1), WorkspaceID:ws, Keep:true};
+  const lost = await call('project.lost', args);
+  if(!lost.ok) return;
+  if(lost.value?.length) return open('movech', {args, lost:lost.value.filter(id => I.chan[id])});
+  if((await call('project.move', args)).ok) S.modal && close();
+}
+async function decide(yes, id){
+  document.querySelector(`[data-a="ok|${CSS.escape(id)}"]`)?.closest('.prow,.mb .lrow')?.classList.add('leaving');
+  const r = await call(yes ? 'message.approve' : 'message.reject', yes ? {ID:id} : {ID:id, Reason:val('why-' + id)});
+  if(!r.ok) document.querySelectorAll('.leaving').forEach(x => x.classList.remove('leaving'));
+  else if(S.modal === 'msg') close();
+}
+async function loadFolders(m){
+  const r = await call('folders');
+  m.folders = (r.value || []).map(f => ({...f, on:false, use:[...f.Agents]}));
+  if(m.folders.length && !m.folders.some(f => f.Agents.includes(m.agent))) m.agent = m.folders[0].Agents[0];
+  render();
+}
+async function addFolders(m){
+  let ws = m.ws || '';
+  const picked = m.folders.map((f, i) => ({f, i})).filter(x => x.f.on);
+  if(picked.some(({f}) => !f.use.length)) return toast(T('برای هر پوشه دست‌کم یک ایجنت انتخاب کن', 'Pick at least one agent for every folder'), true);
+  if(!m.project && ws === '+'){
+    const r = await call('workspace.add', {Name:val('ws-new'), Note:''});
+    if(!r.ok) return S.focus = 'ws-new';
+    m.ws = ws = r.value.ID;
+  }
+  const mine = D.Projects.filter(p => !p.DeviceID);
+  const r = await call('roles.add', {WorkspaceID:m.project ? '' : ws, Folders:picked.map(({f, i}) => {
+    const name = val('f-proj-' + i), id = m.project || mine.find(p => p.Name === name)?.ID || '';
+    return {Path:f.Path, Agents:f.use, ProjectID:id, Project:id ? '' : name, Name:val('f-role-' + i)};
+  })});
+  if(ws) S.open[ws] = true;
+  if(!r.ok) await loadFolders(m); // some of them may be in
+  return r.ok;
+}
+async function readInvite(link){
+  const m = S.m, r = await call('invite.read', {Link:link});
+  if(r.ok){ m.link = link; m.info = r.value; render(); }
+}
+async function sideFor(m, id){
+  m.role = id;
+  const r = await call('channel.defaults', {ID:id});
+  if(r.ok){ m.side = {...r.value.Side, RoleID:id}; m.cap = r.value.FileCapMB; }
+}
+const afterChange = async (key, promise, good) => { const r = await promise; note(key, r, good); render(); return r.ok; };
+
+const OPEN = { // what a dialog starts with
+  addroles:id => { const m = {folders:null, agent:'claude', project:id, ws:S.view === 'ws' || S.view === 'project' ? S.ws : ''}; if(I.ws[m.ws]?.DeviceID) m.ws = ''; loadFolders(m); return m; },
+  newws:() => ({sel:{}}), space:() => ({sel:{}, age:'all', q:''}), snooze:() => ({scope:'all'}), palette:() => ({q:'', at:0}),
+};
+
+const DO = {
+  reload:() => load(), quit:() => go('Quit'), window:page => go('ShowWindow', page || ''),
+  close, open:(name, id) => open(name, OPEN[name]?.(id) || {id}), set:(k, v) => { S[k] = v; if(k === 'editName' && v) S.focus = 'pname'; if(k === 'cardEdit' && v) S.focus = 'card'; if(k.endsWith('Tab')){ S.msg = {}; S.sel = ''; } render(); },
+  m:(k, v) => { S.m[k] = v; if(k === 'chan') S.m.from = ''; if(S.ob && !S.modal) S.ob[k] = v; render(); },
+  go:view => show(view), prefs:(a, b) => show('prefs', {prefTab:a, connTab:b}), sysview:() => show('all', {fDir:'sys'}),
+  project:id => show('project', {project:id, pTab:S.view === 'project' ? S.pTab : 'msg', chan:chansOf(id)[0]?.ID || ''}),
+  role:id => show('role', {role:id, project:I.role[id].ProjectID}),
+  ws:id => { if(S.view === 'ws' && S.ws === id){ S.open[id] = !S.open[id]; render(); } else { S.open[id] = true; show('ws', {ws:id, wsTab:S.view === 'ws' ? S.wsTab : 'in'}); } },
+  gochan:showChannel, gomsg:id => show('all', {sel:I.msg[id].ThreadID, fDir:'all', fSt:'all', fKind:'', fRole:'', q:'', scroll:true}),
+  sel:id => { S.sel = id; if(S.view === 'role') S.roleMsg = true; render(); }, roleback:() => { S.roleMsg = false; render(); },
+  chan:id => { S.chan = id; render(); }, node:id => { S.nodeMenu = S.nodeMenu === id ? null : id; render(); },
+  f:(k, v) => { S[k] = v; if(k === 'fDir') S.sel = ''; render(); }, fopen:() => { S.fOpen = !S.fOpen; render(); }, fclear:() => { Object.assign(S, {fSt:'all', fKind:'', fRole:'', q:'', fDir:'all'}); render(); },
+  qopen:() => { S.qOpen = !(S.qOpen || S.q); if(S.qOpen) S.focus = 'q'; else S.q = ''; render(); },
+
+  ok:id => decide(true, id), no:id => decide(false, id),
+  okall:async () => { for(const m of pending()) if(!(await call('message.approve', {ID:m.ID})).ok) break; close(); },
+  reopen:id => call('message.reopen', {ID:id}), file:id => call('file.show', {ID:id}),
+  remind:async id => { if((await call('message.remind', {ID:id, Role:I.msg[id].FromRole})).ok) toast(T('یادآوری فرستاده شد', 'The reminder was sent')); },
+  url:id => call('url.open', {URL:D.Events.find(e => e.ID === id).URL}), openurl:u => call('url.open', {URL:u}), login:() => call('net.login'),
+  wipe:async () => { const ids = I.thread[S.m.id].filter(canWipe).map(m => m.ID); if((await call('message.wipe', {IDs:ids})).ok) close(); },
+
+  compose:id => {
+    const c = I.chan[id] || (S.view === 'project' && I.chan[S.chan]) || D.chans[0];
+    open('compose', {chan:c?.ID, from:c && ofProject(c), fixed:!!id, kind:'notice', urgent:'', files:[]});
+  },
+  reply:id => { const m = I.msg[id]; open('compose', {chan:m.ChannelID, from:m.ToRole, fixed:true, replyTo:id, kind:m.Kind === 'task' ? 'result' : 'answer', urgent:'', files:[]}); },
+  pickfiles:async () => { const r = await call('pick.files'); if(r.ok && r.value){ S.m.files = [...new Set([...S.m.files, ...r.value])]; render(); } },
+  unfile:i => { S.m.files.splice(i, 1); render(); },
+  send:async () => {
+    const m = S.m, c = I.chan[m.chan] || D.chans[0], from = c.Sides.find(s => s.RoleID === m.from) || c.Sides[0];
+    const r = await call('message.send', {ChannelID:c.ID, FromRole:from.RoleID, Kind:m.kind, Urgent:!!m.urgent, Manual:true, Title:val('c-sub'), Body:$('c-body').value.trim(), ReplyTo:m.replyTo || '', Files:m.files});
+    if(r.ok){ close(); toast(T('پیام در راه است', 'The message is on its way')); }
+  },
+
+  wiz:id => {
+    const here = S.view === 'project' || S.view === 'role' ? S.project : '';
+    open('wiz', {step:1, project:id ? projOf(id).ID : here, role:id || (S.view === 'role' ? S.role : ''), fixed:!!id || S.view === 'role'});
+  },
+  wizkind:async k => {
+    const m = S.m, mine = projRoles(m.project).filter(r => k !== 'out' || !r.DeviceID);
+    m.kind = k;
+    if(k === 'out' && I.role[m.role]?.DeviceID){ m.role = ''; m.fixed = false; }
+    if(!m.role && mine.length === 1) m.role = mine[0].ID;
+    m.step = m.role && m.fixed ? 3 : 2;
+    if(m.step === 3 && k === 'out') await sideFor(m, m.role);
+    render();
+  },
+  wiznext:async () => { S.m.step = 3; if(S.m.kind === 'out') await sideFor(S.m, S.m.role); render(); },
+  wizback:() => { const m = S.m; m.step = m.step === 3 && m.fixed ? 1 : m.step - 1; m.side = null; render(); },
+  mkchan:async id => {
+    const r = await call(S.m.kind === 'own' ? 'channel.openOwn' : 'channel.open', {A:S.m.role, B:id});
+    if(!r.ok) return;
+    S.project = I.role[S.m.role].ProjectID;
+    await load(); showChannel(r.value.ID); toast(T('کانال ساخته شد', 'The channel is open'));
+  },
+  side:(k, v) => { S.m.side[k] = parse(v); render(); },
+  mkinvite:async () => {
+    const m = S.m, cap = whole(val('w-cap'));
+    if(!cap) return S.focus = 'w-cap', toast(sentence({Code:'invalid'}), true), render();
+    m.before = new Set(D.Channels.map(c => c.ID));
+    const r = await call('invite.new', {Side:m.side, FileCapMB:cap, Here:!!m.here});
+    if(r.ok){ m.link = r.value; render(); }
+  },
+  copylink:async () => { if((await call('copy', {Text:S.m.link.Link})).ok) toast(T('کپی شد', 'Copied')); },
+  readinvite:() => readInvite(val('i-link')), inviterole:async id => { await sideFor(S.m, id); render(); },
+  acceptinvite:async () => {
+    const m = S.m; m.waiting = true; render();
+    const r = await call('invite.accept', {Link:m.link, Side:m.side});
+    m.waiting = false;
+    if(!r.ok) return render();
+    await load();
+    if(S.m === m) showChannel(r.value.ID);
+    toast(T('کانال ساخته شد', 'The channel is open'));
+  },
+
+  chanprefs:id => open('chanprefs', {id, role:ofProject(I.chan[id])}), chside:(k, v) => setSide({[k]:parse(v)}), autokind:k => setSide({AutoKinds:toggle(mySide().AutoKinds, k)}),
+  access:yes => call('channel.accessAnswer', {ID:S.m.id, Yes:!!yes}), capanswer:yes => call('channel.capAnswer', {ID:S.m.id, Yes:!!yes}),
+  closechan:async () => { if((await call('channel.close', {ID:S.m.id, Drop:!!S.m.drop})).ok) close(); },
+  block:async (id, yes) => { if((await call('peer.block', {ID:id, Blocked:!!yes})).ok && S.modal) close(); },
+  chanstore:async (id, store) => { if((await call('channel.store', {ID:id, StoreID:store})).ok && S.modal) close(); },
+  snz:async (k, scope) => { if((await call('snooze', {Scope:scope, Until:until(k)})).ok && S.modal === 'snooze') close(); },
+  unsnooze:async scope => { if((await call('snooze', {Scope:scope, Until:NEVER})).ok && S.modal === 'snooze') close(); },
+  snooze1:() => call('snooze', {Scope:'all', Until:until('1')}),
+
+  mkws:async () => {
+    const m = S.m, ids = Object.keys(m.sel).filter(k => m.sel[k]), r = await call('workspace.add', {Name:val('nw-name'), Note:val('nw-note')});
+    if(!r.ok) return;
+    await load(); show('ws', {ws:r.value.ID, wsTab:'in'}); S.open[r.value.ID] = true;
+    if(ids.length) await move(ids, r.value.ID);
+  },
+  msel:id => { S.m.sel[id] = !S.m.sel[id]; render(); }, move:(id, ws) => move([id], ws),
+  moved:async keep => { if((await call('project.move', {...S.m.args, Keep:!!keep})).ok) close(); },
+  wsset:(k, v) => setSpace({[k]:parse(v)}), projset:(k, v) => setProject({[k]:parse(v)}),
+  rmws:async () => { if((await call('workspace.remove', {ID:S.ws})).ok) show('all'); }, rmproj:async () => { if((await call('project.remove', {ID:S.project})).ok) show('all'); },
+
+  roleset:(k, v) => setRole({[k]:parse(v)}),
+  roleagent:a => {
+    const r = I.role[S.role], now = toggle(r.Agents, a);
+    if(!now.length) return toast(T('دست‌کم یک ایجنت باید بماند', 'At least one agent has to stay'), true);
+    return setRole({Agents:now, DefaultAgent:now.includes(r.DefaultAgent) ? r.DefaultAgent : now[0]});
+  },
+  savecard:async () => { if((await call('role.card', {ID:S.role, Card:$('card').value.trim()})).ok){ S.cardEdit = false; await load(); } },
+  cardok:() => call('role.card', {ID:S.role, Card:I.role[S.role].CardNew}), cardno:() => call('role.cardReject', {ID:S.role}), reinstall:() => call('role.install', {ID:S.role}),
+  skill:async () => { const r = await call('role.skill', {ID:S.role}); if(r.ok) open('skill', r.value); }, skillinstall:async () => { if((await call('role.skillInstall', {ID:S.role})).ok) close(); },
+  rmrole:async () => { const r = await call('role.undelivered', {ID:S.role}); if(r.ok) open('rmrole', {left:r.value}); },
+  rmrolego:async () => { const p = I.role[S.role].ProjectID; if((await call('role.remove', {ID:S.role})).ok) show('project', {project:p, pTab:'role'}); },
+
+  repo:(k, v) => setRepo({[k]:k === 'Every' ? Number(v) : parse(v)}),
+  repofind:async () => { const r = await call('repo.find', {RoleID:S.role}); if(!r.ok) return; if(r.value) setRepo({URL:r.value}); else toast(T('این پوشه ریپویی با آدرس ندارد', 'This folder has no repository with an address'), true); },
+  repotest:() => { let r; return afterChange('repo', call('repo.check', {RoleID:S.role}, true).then(x => r = x), '').then(ok => { if(ok){ S.msg.repo = {text:T('جواب داد. آخرین خبر: ', 'It answers. Latest: ') + (r.value?.Title || r.value?.Ref || '—')}; render(); } }); },
+  repotoken:off => afterChange('repo', call('repo.token', {RoleID:S.role, Token:off ? '' : val('r-tok')}, true), off ? T('توکن پاک شد', 'The token is gone') : T('ذخیره شد', 'Saved')).then(() => wipeField('r-tok')),
+  gittoken:(k, off) => afterChange('git-' + k, call('git.token', {Service:k, Token:off ? '' : val('g-' + k)}, true), off ? T('توکن پاک شد', 'The token is gone') : T('درست است و ذخیره شد', 'Works, saved')).then(ok => ok && wipeField('g-' + k)),
+  gittest:k => afterChange('git-' + k, call('git.check', {Service:k}, true), GITS[k] + T(' جواب داد', ' answers')),
+  tstoken:off => afterChange('ts', call('net.token', {Token:off ? '' : val('ts-tok')}, true), off ? T('توکن پاک شد', 'The token is gone') : T('درست است و ذخیره شد', 'Works, saved')).then(ok => ok && wipeField('ts-tok')),
+
+  setting:(k, v) => call('setting', {Key:k, Value:v}), savename:async () => { if((await call('profile.set', {Name:val('pname')})).ok){ S.editName = false; await load(); } },
+  adddev:async () => { const m = {}; open('adddev', m); const r = await call('device.link'); if(r.ok){ m.link = r.value; render(); } else if(S.m === m) close(); },
+  join:async () => {
+    if(!(await call('device.join', {Link:val('j-link')})).ok) return;
+    await call('setting', {Key:'welcomed', Value:'1'});
+    S.ob = null; close(); toast(T('این مک وصل شد. صندوقت تا چند لحظهٔ دیگر اینجاست', 'This Mac is joined. Your mailbox is here in a moment'));
+  },
+  rmdev:async () => { if((await call('device.remove', {ID:S.m.id})).ok) close(); },
+  editstore:id => open('store', {id, kind:I.store[id]?.Kind || 'r2', keep:I.store[id]?.Keep ? 1 : ''}),
+  savestore:async () => {
+    const m = S.m, r = await call('store.put', {Store:{ID:m.id || '', Kind:m.kind, Name:val('s-name'), Endpoint:val('s-end'), Admin:val('s-admin'), Bucket:val('s-bucket'), KeyID:val('s-key'), Keep:!!m.keep}, Secret:val('s-secret')});
+    if(r.ok){ close(); toast(T('آزمایش شد و کار می‌کند', 'Tested, it works')); }
+  },
+  rmstore:async () => { if((await call('store.remove', {ID:S.m.id})).ok) close(); },
+  spacesel:k => { S.m.sel[k] = !S.m.sel[k]; render(); },
+  purge:async () => { const ids = spacePicked(S.m), r = await call('message.wipe', {IDs:ids}); if(r.ok){ S.msg.purge = {text:t('purgeDone', fa(ids.length))}; close(); } },
+
+  test:on => call('test.set', {On:!!on}), testreset:async () => { const r = await call('test.reset'); note('test', r, t('testDone')); close(); },
+  report:async () => { const r = await call('report.make'); if(r.ok && r.value){ S.msg.report = {text:t('reportMade', r.value)}; render(); } },
+  backup:async () => {
+    if(val('b-pw') !== val('b-pw2')) return toast(T('دو رمز یکی نیستند', 'The two passwords differ'), true);
+    const r = await call('backup.make', {Password:$('b-pw').value});
+    if(r.ok){ if(r.value) S.msg.backup = {text:t('backupMade', r.value)}; close(); }
+  },
+  restore:async () => { const r = await call('backup.restore', {Password:$('b-pw').value}); if(r.ok && r.value){ show('all'); toast(T('پشتیبان برگشت', 'The backup is back')); } },
+  logout:async wipe => { if((await call('logout', {Wipe:!!wipe})).ok){ S.ob = null; show('all'); } },
+  updcheck:() => afterChange('update', call('update.check', {}, true), t('updLatest')), updinstall:() => call('update.install'), updrestart:() => call('update.restart'),
+
+  folder:i => { const f = area().folders[i]; f.on = !f.on; render(); }, folderagent:(i, a) => { const f = area().folders[i]; f.use = toggle(f.use, a); render(); },
+  pickfolder:async () => {
+    const m = area(), r = await call('pick.folder');
+    if(!r.ok || !r.value) return;
+    if(D.roles.some(x => !x.DeviceID && x.Folder === r.value)) return toast(T('این پوشه از قبل صندوق دارد', 'This folder has a mailbox already'), true);
+    let f = m.folders.find(f => f.Path === r.value);
+    if(!f) m.folders.unshift(f = {Path:r.value, Agents:[], use:[m.agent]});
+    f.on = f.added = true; render();
+  },
+  addroles:async () => { if(await addFolders(S.m)) close(); },
+  ob:n => { S.ob.step = Number(n); if(S.ob.step === 3) loadFolders(S.ob); render(); },
+  obname:async () => { if((await call('profile.set', {Name:val('ob-name')})).ok) DO.ob(3); },
+  obroles:async () => { if(await addFolders(S.ob)) DO.ob(4); else render(); },
+  obdone:async next => { await call('setting', {Key:'welcomed', Value:'1'}); S.ob = null; await load(); show(D.Projects[0] && next ? 'project' : 'all', {project:D.Projects[0]?.ID || ''}); if(next === 'wiz') DO.wiz(); if(next === 'invite') open('invite', {}); },
+};
+const area = () => S.modal ? S.m : S.ob;
+const wipeField = id => { const x = $(id); if(x) x.value = ''; };
+
+const SAVE = { // fields that save when the user leaves them
+  ws:(k, v) => setSpace({[k]:k === 'FileCapMB' ? whole(v) : v.trim()}), proj:(k, v) => setProject({[k]:k === 'FileCapMB' ? v.trim() ? whole(v) : null : v.trim()}),
+  role:(k, v) => setRole({[k]:v.trim()}), repo:(k, v) => setRepo({[k]:v.trim()}), side:(k, v) => setSide({[k]:whole(v)}),
+  cap:(_, v) => call('channel.cap', {ID:S.m.id, MB:whole(v)}), device:(_, v) => call('setting', {Key:'device_name', Value:v.trim()}),
+};
+const CHANGE = {moveTo:v => move([S.project], v), chanStore:v => call('channel.store', {ID:S.m.id, StoreID:v})};
+
+document.addEventListener('click', async e => {
+  if(e.target.dataset?.close) return close();
+  const el = e.target.closest('[data-a]');
+  if(!el){ if(S.nodeMenu){ S.nodeMenu = null; render(); } return; }
+  if(el.classList.contains('busy')) return;
+  const [name, ...args] = el.dataset.a.split('|'), work = DO[name]?.(...args);
+  if(!(work instanceof Promise)) return;
+  const slow = setTimeout(() => el.classList.add('busy'), 150); // only what takes a moment shows it
+  try { await work; } finally { clearTimeout(slow); el.classList.remove('busy'); if(S.focus) render(); }
+});
+document.addEventListener('change', async e => {
+  const d = e.target.dataset || {};
+  if(d.change) await CHANGE[d.change](e.target.value);
+  else if(d.save){
+    const el = e.target, old = el.defaultValue, [name, k] = d.save.split('|');
+    el.defaultValue = el.value;
+    const r = await SAVE[name](k, el.value);
+    if(r?.ok === false && el.isConnected) el.value = el.defaultValue = old;
+  } else return;
+  last.page = last.modal = undefined; // what could not be saved goes back to what it was
+  load();
+});
+document.addEventListener('input', e => {
+  const live = e.target.dataset?.live;
+  if(live === 'q'){ S.q = e.target.value; render(); }
+  if(live === 'mq'){ S.m.q = e.target.value; S.m.at = 0; render(); }
+});
+
+document.addEventListener('keydown', e => {
+  if(!D) return;
+  const cmd = e.metaKey || e.ctrlKey, key = e.key.toLowerCase(), typing = e.target.matches?.('input,textarea,select');
+  if(e.key === 'Escape'){
+    if(S.modal) close(); else if(S.nodeMenu){ S.nodeMenu = null; render(); } else if(S.q || S.qOpen){ S.q = ''; S.qOpen = false; render(); } else if(POP) go('HidePopover');
+    return;
+  }
+  if(cmd && !POP && !S.ob && ['k', 'n', ','].includes(key)){
+    e.preventDefault();
+    if(key === 'k') open('palette', OPEN.palette()); else if(key === 'n') DO.compose(); else show('prefs');
+    return;
+  }
+  if(S.modal){
+    if(e.key === 'Tab') return trap(e);
+    if(S.modal === 'palette' && ['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)){
+      e.preventDefault();
+      const hits = paletteHits(), at = S.m.at || 0;
+      if(e.key === 'Enter'){ const [name, ...args] = (hits[at]?.[2] || 'close').split('|'); if(hits[at]){ S.modal = null; DO[name](...args); } }
+      else { S.m.at = Math.max(0, Math.min(hits.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))); render(); }
+    } else if(e.key === 'Enter' && e.target.matches?.('input')) $('modal').querySelector('.btn.pri:not(:disabled)')?.click();
+    return;
+  }
+  if(typing || cmd || e.altKey || S.ob) return;
+  if(e.key === '?') return open('keys');
+  const at = e.target.dataset?.a || '', onRow = !at || /^(sel|open\|msg)\|/.test(at) || POP && !/^(ok|no)\|/.test(at) && !e.target.matches('button');
+  const list = POP ? pending().map(m => m.ID) : ['all', 'pending'].includes(S.view) || S.view === 'ws' && S.wsTab === 'in' || S.view === 'project' && S.pTab === 'msg' ? S.list : [];
+  if(!list.length) return;
+  if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+    e.preventDefault();
+    const i = list.indexOf(S.sel);
+    S.sel = list[Math.max(0, Math.min(list.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]; S.scroll = true;
+    if(onRow && at) document.activeElement.blur();
+    return render();
+  }
+  if(!onRow || !['Enter', 'Backspace', 'Delete'].includes(e.key)) return;
+  const m = I.msg[S.sel] || (I.thread[S.sel] || []).find(needsMe);
+  if(m && needsMe(m) && !I.wait[m.ID]){ e.preventDefault(); decide(e.key === 'Enter', m.ID); }
+});
+function trap(e){
+  const all = [...$('modal').querySelectorAll('button:not(:disabled),input,textarea,select')].filter(x => x.offsetParent);
+  const i = all.indexOf(document.activeElement), next = e.shiftKey ? i <= 0 ? all.length - 1 : -1 : i === all.length - 1 || i < 0 ? 0 : -1;
+  if(next >= 0 && all[next]){ e.preventDefault(); all[next].focus(); }
+}
+
+/* ---------- moving a project by hand ---------- */
+let drag = null;
+const target = e => e.target.closest?.('[data-drop]');
+document.addEventListener('dragstart', e => { drag = e.target.closest?.('[data-drag]')?.dataset.drag; if(drag){ e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', drag); } });
+document.addEventListener('dragend', () => { drag = null; document.querySelectorAll('.drop').forEach(x => x.classList.remove('drop')); });
+document.addEventListener('dragover', e => { const x = target(e); if(x && drag){ e.preventDefault(); x.classList.add('drop'); } });
+document.addEventListener('dragleave', e => target(e)?.classList.remove('drop'));
+document.addEventListener('drop', e => {
+  e.preventDefault();
+  const x = target(e), id = drag; drag = null;
+  if(x && id && (I.proj[id].WorkspaceID || '') !== x.dataset.drop){ x.classList.remove('drop'); move([id], x.dataset.drop); }
+});
+
+/* ---------- start ---------- */
+if(POP) document.documentElement.classList.add('popover');
+Events.On('changed', load);
+Events.On('page', e => { if(!POP && D && !S.ob){ const p = [].concat(e.data)[0]; if(I.msg[p]) DO.gomsg(p); else if(p) show(p); } });
+setInterval(() => document.hidden || render(), 60000); // “yesterday” and a snooze end by themselves
+document.addEventListener('visibilitychange', () => document.hidden || load());
+load();
+if(!POP) import('./splash.js').then(s => s.splash(t('brand')));

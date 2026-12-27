@@ -1,0 +1,213 @@
+// Package desktop is Kandoo as a Mac app: a window, an icon in the menu bar and
+// notifications around the package app.
+package desktop
+
+import (
+	"cmp"
+	"context"
+	_ "embed"
+	"encoding/base64"
+	"errors"
+	"log/slog"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+	"github.com/wailsapp/wails/v3/pkg/services/dock"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
+	"github.com/wailsapp/wails/v3/pkg/updater"
+	"github.com/wailsapp/wails/v3/pkg/updater/providers/endpoint"
+
+	"github.com/Serajian/kandoo/app"
+	"github.com/Serajian/kandoo/cli"
+	"github.com/Serajian/kandoo/core"
+	"github.com/Serajian/kandoo/core/secrets"
+	"github.com/Serajian/kandoo/core/tailnet"
+)
+
+// Version is set by the build.
+var Version = "0.0.0"
+
+// Where newer versions come from, and the key they have to be signed with. The
+// other half of the key is not in the repository.
+const updateURL = "https://github.com/Serajian/kandoo-app/releases/latest/download/update.json"
+
+//go:embed icons/update.pub
+var updateKey string
+
+//go:embed icons/tray.png
+var trayIcon []byte
+
+const quietFlag = "-quiet" // start in the menu bar, without a window
+
+func Main() int {
+	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	if err := run(log); err != nil {
+		log.Error("run Kandoo", "error", err)
+		return 1
+	}
+	return 0
+}
+
+func run(log *slog.Logger) error {
+	dir, err := cli.DataDir()
+	if err != nil {
+		return err
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	assets, err := Assets()
+	if err != nil {
+		return err
+	}
+	s := &shell{log: log, exe: exe, quietly: filepath.Join(dir, "start-quietly"), dock: dock.New(), categories: map[string]bool{}}
+	s.ui = &UI{shell: s}
+	services := []application.Service{application.NewService(s.ui), application.NewService(s.dock)}
+	if s.inBundle() {
+		s.notes = notifications.New()
+		s.notes.OnNotificationResponse(s.answered)
+		services = append(services, application.NewService(s.notes))
+	}
+	quiet := slices.Contains(os.Args[1:], quietFlag) || os.Remove(s.quietly) == nil
+	policy := application.ActivationPolicyRegular
+	if quiet {
+		policy = application.ActivationPolicyAccessory
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	// While an update is put in place this program runs once more as a helper,
+	// and New does not return then. So nothing may touch the data before it.
+	s.wails = application.New(application.Options{
+		Name: "Kandoo", Description: "Mailboxes for coding agents", Services: services, Assets: assets, Logger: log,
+		Mac: application.MacOptions{ActivationPolicy: policy},
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID:               agentLabel + "." + base64.RawURLEncoding.EncodeToString([]byte(dir)), // one per data folder
+			OnSecondInstanceLaunch: func(application.SecondInstanceData) { s.show("") },
+		},
+		OnShutdown: func() {
+			cancel()
+			if s.ui.host != nil {
+				if err := s.ui.host.Stop(); err != nil {
+					log.Error("close the data", "error", err)
+				}
+			}
+		},
+	})
+	if err := s.setUpdater(); err != nil {
+		return err
+	}
+	menu := s.wails.NewMenu()
+	menu.AddRole(application.AppMenu)
+	menu.AddRole(application.EditMenu)
+	menu.AddRole(application.WindowMenu)
+	s.wails.Menu.Set(menu)
+	s.windows(quiet)
+
+	s.ui.host, s.ui.err = app.Start(ctx, app.Config{
+		Version: Version, Command: command(exe), Home: home, Lang: language(ctx), Shell: s, Log: log,
+		Secrets: func(test bool) core.Secrets { return secrets.Keychain{Service: keychain(dir, test)} },
+		Network: func(dir, hostname string, changed func()) app.Network {
+			return &tailnet.Net{Dir: filepath.Join(dir, "tailscale"), Hostname: hostname, Log: log, Changed: changed}
+		},
+		Changed: func() { s.wails.Event.Emit("changed") },
+	}, dir)
+	if s.ui.err != nil {
+		log.Error("open the data", "error", s.ui.err)
+		s.ui.host = nil
+	}
+
+	s.wails.Event.OnApplicationEvent(events.Common.ApplicationLaunchedWithUrl, func(e *application.ApplicationEvent) {
+		if s.ui.host != nil {
+			s.ui.host.OpenLink(e.Context().URL())
+		}
+		s.show("")
+	})
+	s.wails.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) { go s.started(ctx) })
+	return s.wails.Run()
+}
+
+// started does what needs the running app.
+func (s *shell) started(ctx context.Context) {
+	if s.notes != nil {
+		if ok, err := s.notes.RequestNotificationAuthorization(); err != nil || !ok {
+			s.log.Info("notifications are off", "error", err)
+		}
+	}
+	if s.ui.host == nil {
+		return
+	}
+	state, err := s.ui.host.State(ctx)
+	if err != nil {
+		s.log.Error("read the settings", "error", err)
+		return
+	}
+	// On by default, and written anew at each start because the app may have moved.
+	if state.Settings["open_at_login"] != "0" {
+		if err := s.OpenAtLogin(true); err != nil {
+			s.log.Warn("open at login", "error", err)
+		}
+	}
+	s.ui.host.WatchUpdates(ctx)
+}
+
+func (s *shell) setUpdater() error {
+	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(updateKey))
+	if err != nil {
+		return err
+	}
+	if !s.inBundle() || Version == "0.0.0" {
+		return nil // a build for trying things out
+	}
+	from, err := endpoint.New(endpoint.Config{URL: updateURL})
+	if err != nil {
+		return err
+	}
+	s.updates = true
+	return s.wails.Updater.Init(updater.Config{CurrentVersion: Version, Providers: []updater.Provider{from}, PublicKey: key, Window: updater.WindowNone})
+}
+
+// keychain names the place of the keys. Another data folder has its own, or it
+// would overwrite those of the real one.
+func keychain(dir string, test bool) string {
+	name := "Kandoo"
+	if os.Getenv("KANDOO_DIR") != "" {
+		name += " " + dir
+	}
+	if test {
+		name += " Test"
+	}
+	return name
+}
+
+// command finds the kandoo command: in the app, or beside the program while developing.
+func command(exe string) string {
+	in := filepath.Join(filepath.Dir(exe), "..", "Resources", "bin", "kandoo")
+	if _, err := os.Stat(in); errors.Is(err, os.ErrNotExist) {
+		return filepath.Join(filepath.Dir(exe), "kandoo")
+	}
+	return in
+}
+
+func language(ctx context.Context) string {
+	out, _ := exec.CommandContext(ctx, "/usr/bin/defaults", "read", "-g", "AppleLanguages").Output()
+	return firstLanguage(string(out))
+}
+
+// firstLanguage reads a list like ("fa-IR", "en-US"). Kandoo knows two languages.
+func firstLanguage(list string) string {
+	first, _, _ := strings.Cut(strings.Trim(list, "( \n"), ",")
+	if strings.HasPrefix(strings.Trim(cmp.Or(first, "en"), "\" \n"), "fa") {
+		return "fa"
+	}
+	return "en"
+}

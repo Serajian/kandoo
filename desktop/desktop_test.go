@@ -1,0 +1,45 @@
+package desktop
+
+import (
+	"encoding/xml"
+	"io/fs"
+	"strings"
+	"testing"
+)
+
+func TestFirstLanguage_IsPersianOnlyWhenPersianIsFirst(t *testing.T) {
+	for list, want := range map[string]string{
+		"(\n    \"fa-IR\",\n    \"en-US\"\n)\n": "fa",
+		"(\n    \"en-US\",\n    \"fa-IR\"\n)\n": "en",
+		"(\n    fa\n)\n":                        "fa",
+		"":                                      "en",
+	} {
+		if got := firstLanguage(list); got != want {
+			t.Errorf("firstLanguage(%q) = %q, want %q", list, got, want)
+		}
+	}
+}
+
+func TestLaunchAgent_KeepsAnOddPathWhole(t *testing.T) {
+	const exe = "/Applications/A & <B>/Kandoo"
+	var list struct {
+		Args []string `xml:"dict>array>string"`
+	}
+	if err := xml.Unmarshal(launchAgent(exe), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Args) != 2 || list.Args[0] != exe || list.Args[1] != quietFlag {
+		t.Errorf("arguments = %q", list.Args)
+	}
+}
+
+// The name in the script is the only link between it and the service.
+func TestAssets_CallTheServiceByItsRealName(t *testing.T) {
+	js, err := fs.ReadFile(files, "ui/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(js), "'github.com/Serajian/kandoo/desktop.UI.'") {
+		t.Error("app.js calls the service by another name")
+	}
+}

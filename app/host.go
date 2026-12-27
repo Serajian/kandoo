@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,13 +25,6 @@ type Host struct {
 	small  sync.Mutex // for what follows
 	link   string     // a kandoo:// link that waits for the user
 	update Update
-}
-
-// Update is what is known about a newer version.
-type Update struct {
-	Version string // the newer version, "" for none
-	Ready   bool   // it is on the disk and starts with the next start
-	Error   string
 }
 
 var errNotOpen = errors.New("Kandoo could not open its data")
@@ -162,6 +154,7 @@ func init() {
 		"link.done":      onHost(func(h *Host, _ context.Context, _ none) (any, error) { h.OpenLink(""); return nil, nil }),
 		"update.check":   onHost(func(h *Host, ctx context.Context, _ none) (any, error) { return h.CheckUpdate(ctx) }),
 		"update.install": onHost(func(h *Host, ctx context.Context, _ none) (any, error) { return nil, h.InstallUpdate(ctx) }),
+		"update.restart": onHost(func(h *Host, ctx context.Context, _ none) (any, error) { return nil, h.cfg.Shell.Restart(ctx) }),
 	}
 }
 
@@ -255,35 +248,4 @@ func (a *App) uninstallAll(ctx context.Context) error {
 		}
 	}
 	return errors.Join(errs...)
-}
-
-// CheckUpdate looks for a newer version, and remembers what it found.
-func (h *Host) CheckUpdate(ctx context.Context) (Update, error) {
-	version, err := h.cfg.Shell.CheckUpdate(ctx)
-	return h.setUpdate(func(u *Update) {
-		if version != u.Version {
-			*u = Update{Version: version}
-		}
-	}, err), err
-}
-
-// InstallUpdate puts the newer version in place. It runs after the next start.
-func (h *Host) InstallUpdate(ctx context.Context) error {
-	err := h.cfg.Shell.InstallUpdate(ctx)
-	h.setUpdate(func(u *Update) { u.Ready = true }, err)
-	return err
-}
-
-func (h *Host) setUpdate(apply func(*Update), err error) Update {
-	h.small.Lock()
-	h.update.Error = ""
-	if err != nil {
-		h.update.Error = fmt.Sprint(err)
-	} else {
-		apply(&h.update)
-	}
-	u := h.update
-	h.small.Unlock()
-	h.cfg.Changed()
-	return u
 }

@@ -1,0 +1,270 @@
+package desktop
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+	"github.com/wailsapp/wails/v3/pkg/services/dock"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
+	"github.com/wailsapp/wails/v3/pkg/updater"
+
+	"github.com/Serajian/kandoo/app"
+)
+
+// shell is the Mac around the app: windows, menu bar, dialogs, notifications.
+type shell struct {
+	wails   *application.App
+	ui      *UI
+	log     *slog.Logger
+	exe     string // this program
+	quietly string // a file that says: start without a window
+
+	main, popover *application.WebviewWindow
+	tray          *application.SystemTray
+	wanted        atomic.Bool // the popover was opened by a click
+	dock          *dock.DockService
+	notes         *notifications.NotificationService // nil outside of a bundle
+	updates       bool                               // the updater is set up
+
+	mu         sync.Mutex
+	categories map[string]bool
+}
+
+var _ app.Shell = (*shell)(nil)
+
+// inBundle: the system offers notifications and the login item only to an .app.
+func (s *shell) inBundle() bool { return strings.HasSuffix(filepath.Dir(s.exe), ".app/Contents/MacOS") }
+
+func (s *shell) windows(quiet bool) {
+	s.main = s.wails.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name: "main", Title: "Kandoo", Width: 1180, Height: 780, MinWidth: 860, MinHeight: 560, URL: "/", Hidden: quiet,
+		Mac: application.MacWindow{TitleBar: application.MacTitleBarHidden, InvisibleTitleBarHeight: 38},
+	})
+	s.popover = s.wails.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name: "popover", Title: "Kandoo", Width: 380, Height: 500, URL: "/#popover", Hidden: true,
+		Frameless: true, AlwaysOnTop: true, DisableResize: true, HideOnFocusLost: true, HideOnEscape: true,
+	})
+	// Kandoo lives in the menu bar. Closing the window only puts it away.
+	s.main.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		e.Cancel()
+		s.main.Hide()
+		s.dock.HideAppIcon()
+		s.renew()
+	})
+	// A click on the Dock shows every hidden window, and the popover is not meant.
+	s.popover.OnWindowEvent(events.Common.WindowShow, func(*application.WindowEvent) {
+		if !s.wanted.Swap(false) {
+			s.popover.Hide()
+		}
+	})
+	s.tray = s.wails.SystemTray.New()
+	s.tray.SetTemplateIcon(trayIcon)
+	s.tray.SetTooltip("Kandoo")
+	s.tray.AttachWindow(s.popover).WindowOffset(6)
+	s.tray.OnClick(func() {
+		if s.popover.IsVisible() {
+			s.popover.Hide()
+			return
+		}
+		s.wanted.Store(true)
+		s.tray.ShowWindow()
+	})
+}
+
+// show brings the window up, on a page or on a message when one is named.
+func (s *shell) show(page string) {
+	s.popover.Hide()
+	s.dock.ShowAppIcon()
+	s.main.UnMinimise()
+	s.main.Show().Focus()
+	if page != "" {
+		s.wails.Event.Emit("page", page)
+	}
+}
+
+func (s *shell) OpenURL(url string) error { return s.wails.Browser.OpenURL(url) }
+func (s *shell) Reveal(path string) error { return s.wails.Env.OpenFileManager(path, true) }
+func (s *shell) Copy(text string)         { s.wails.Clipboard.SetText(text) }
+
+func (s *shell) PickFolder() (string, error) {
+	return s.wails.Dialog.OpenFile().CanChooseDirectories(true).CanChooseFiles(false).AttachToWindow(s.main).PromptForSingleSelection()
+}
+
+func (s *shell) PickFiles() ([]string, error) {
+	return s.wails.Dialog.OpenFile().CanChooseFiles(true).AttachToWindow(s.main).PromptForMultipleSelection()
+}
+
+func (s *shell) PickBackup() (string, error) {
+	return s.wails.Dialog.OpenFile().CanChooseFiles(true).AddFilter("Kandoo", "*.kandoo-backup").AttachToWindow(s.main).PromptForSingleSelection()
+}
+
+func (s *shell) SaveAs(name string) (string, error) {
+	return s.wails.Dialog.SaveFile().SetFilename(name).AttachToWindow(s.main).PromptForSingleSelection()
+}
+
+func (s *shell) Badge(waiting int, trouble bool) {
+	if s.tray == nil {
+		return // before the first window
+	}
+	label := ""
+	if waiting > 0 {
+		label = strconv.Itoa(waiting)
+	}
+	if trouble {
+		label += "!"
+	}
+	s.tray.SetLabel(label)
+}
+
+/* ---------- notifications ---------- */
+
+const yes, no = "yes", "no"
+
+func (s *shell) Notify(n app.Note) {
+	if s.notes == nil {
+		return
+	}
+	o := notifications.NotificationOptions{ID: n.ID, Title: n.Title, Subtitle: n.Subtitle, Body: n.Body, Data: map[string]any{"message": ""}}
+	send := s.notes.SendNotification
+	if n.Decide {
+		o.Data["message"], o.CategoryID = n.ID, s.category(n)
+		send = s.notes.SendNotificationWithActions
+	}
+	if err := send(o); err != nil {
+		s.log.Warn("send a notification", "error", err)
+	}
+}
+
+// category is the pair of buttons under a notification, once per language.
+func (s *shell) category(n app.Note) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := n.Yes + "|" + n.No
+	if !s.categories[id] {
+		err := s.notes.RegisterNotificationCategory(notifications.NotificationCategory{ID: id, Actions: []notifications.NotificationAction{
+			{ID: yes, Title: n.Yes}, {ID: no, Title: n.No, Destructive: true},
+		}})
+		if err != nil {
+			s.log.Warn("register the buttons of a notification", "error", err)
+		}
+		s.categories[id] = err == nil
+	}
+	return id
+}
+
+func (s *shell) Withdraw(id string) {
+	if s.notes != nil {
+		_ = s.notes.RemoveDeliveredNotification(id) // it may be gone already
+	}
+}
+
+func (s *shell) answered(r notifications.NotificationResult) {
+	if r.Error != nil {
+		s.log.Warn("answer to a notification", "error", r.Error)
+		return
+	}
+	id, _ := r.Response.UserInfo["message"].(string)
+	method := map[string]string{yes: "message.approve", no: "message.reject"}[r.Response.ActionIdentifier]
+	if method == "" || id == "" {
+		s.show(cmp.Or(id, "all"))
+		return
+	}
+	args, _ := json.Marshal(struct{ ID string }{id}) // a string always marshals
+	if s.ui.Call(context.Background(), method, args).Error != "" {
+		s.show(id) // the message says what is the matter
+	}
+}
+
+/* ---------- start at login ---------- */
+
+const agentLabel = "com.serajian.kandoo"
+
+// OpenAtLogin writes a launch agent, because a login item of the system cannot
+// be told to start without a window.
+func (s *shell) OpenAtLogin(on bool) error {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(home, "Library", "LaunchAgents", agentLabel+".plist")
+	if !on {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	// The system runs a fresh download from a folder that is gone after it.
+	if !s.inBundle() || strings.Contains(s.exe, "/AppTranslocation/") {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, launchAgent(s.exe), 0o644)
+}
+
+func launchAgent(exe string) []byte {
+	var name strings.Builder
+	_ = xml.EscapeText(&name, []byte(exe)) // a Builder does not fail
+	return fmt.Appendf(nil, `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+	<key>Label</key><string>%s</string>
+	<key>ProgramArguments</key><array><string>%s</string><string>%s</string></array>
+	<key>RunAtLoad</key><true/>
+	<key>ProcessType</key><string>Interactive</string>
+</dict></plist>
+`, agentLabel, name.String(), quietFlag)
+}
+
+/* ---------- updates ---------- */
+
+func (s *shell) CheckUpdate(ctx context.Context) (string, error) {
+	if !s.updates || s.wails.Updater.State() == updater.StateReady {
+		return "", nil
+	}
+	r, err := s.wails.Updater.Check(ctx)
+	if err != nil || r == nil {
+		return "", err
+	}
+	return r.Version, nil
+}
+
+// InstallUpdate downloads the newer version and checks its signature. The swap
+// needs a restart, which happens by itself while no window is open.
+func (s *shell) InstallUpdate(ctx context.Context) error {
+	if !s.updates {
+		return nil
+	}
+	if err := s.wails.Updater.DownloadAndInstall(ctx); err != nil {
+		return err
+	}
+	s.renew()
+	return nil
+}
+
+func (s *shell) renew() {
+	if s.updates && s.wails.Updater.State() == updater.StateReady && !s.main.IsVisible() && !s.popover.IsVisible() {
+		if err := os.WriteFile(s.quietly, nil, 0o600); err != nil {
+			s.log.Warn("mark a quiet restart", "error", err)
+		}
+		if err := s.Restart(context.Background()); err != nil {
+			s.log.Warn("restart into the newer version", "error", err)
+		}
+	}
+}
+
+func (s *shell) Restart(ctx context.Context) error { return s.wails.Updater.Restart(ctx) }

@@ -69,6 +69,8 @@ type spy struct {
 	notes     []Note
 	withdrawn []string
 	path      string // what the next dialog returns
+	newer     string // the version the update server has
+	fetched   int
 }
 
 func (s *spy) Notify(n Note) { s.mu.Lock(); defer s.mu.Unlock(); s.notes = append(s.notes, n) }
@@ -77,9 +79,11 @@ func (s *spy) Withdraw(id string) {
 	defer s.mu.Unlock()
 	s.withdrawn = append(s.withdrawn, id)
 }
-func (s *spy) Badge(int, bool)               {}
-func (s *spy) SaveAs(string) (string, error) { return s.path, nil }
-func (s *spy) PickBackup() (string, error)   { return s.path, nil }
+func (s *spy) Badge(int, bool)                             {}
+func (s *spy) SaveAs(string) (string, error)               { return s.path, nil }
+func (s *spy) PickBackup() (string, error)                 { return s.path, nil }
+func (s *spy) CheckUpdate(context.Context) (string, error) { return s.newer, nil }
+func (s *spy) InstallUpdate(context.Context) error         { s.fetched++; return nil }
 func (s *spy) noted(id string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -405,5 +409,43 @@ func TestLook_HoldsBackWhileSnoozedAndTellsAfterwards(t *testing.T) {
 	}
 	if notes, _, _, _ := n.look(in(core.Done)); len(notes) != 1 || notes[0].Decide {
 		t.Errorf("done: %v, want one note", notes)
+	}
+}
+
+func TestLookForUpdate_TellsOnceAndFetchesOnlyWhenAllowed(t *testing.T) {
+	d := newDesk(t)
+	must[any](d, "setting", obj{"Key": "auto_update", "Value": "0"})
+	d.shell.newer = "1.1.0"
+	for range 2 {
+		if err := d.lookForUpdate(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if u := d.state().Update; u != (Update{Version: "1.1.0"}) || len(d.shell.notes) != 1 || d.shell.fetched != 0 {
+		t.Errorf("after two looks: %+v, %d notes, fetched %d times", u, len(d.shell.notes), d.shell.fetched)
+	}
+	must[any](d, "setting", obj{"Key": "auto_update", "Value": "1"})
+	if err := d.lookForUpdate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	d.shell.newer = "" // what the desktop says once the new version waits for a restart
+	want := Update{Version: "1.1.0", Ready: true}
+	if u := must[Update](d, "update.check", obj{}); u != want || d.state().Update != want {
+		t.Errorf("a check forgot the version that is ready: %+v", u)
+	}
+}
+
+func TestMoveProject_MovesTheOthersNamedWithIt(t *testing.T) {
+	d := newDesk(t)
+	ws := must[core.Workspace](d, "workspace.add", obj{"Name": "Shop"})
+	roles := must[[]core.Role](d, "roles.add", obj{"Folders": []obj{
+		{"Path": d.t.TempDir(), "Agents": []string{"codex"}, "Project": "One", "Name": "a"},
+		{"Path": d.t.TempDir(), "Agents": []string{"codex"}, "Project": "Two", "Name": "b"},
+	}})
+	must[any](d, "project.move", obj{"ID": roles[0].ProjectID, "With": []string{roles[1].ProjectID}, "WorkspaceID": ws.ID, "Keep": true})
+	for _, p := range d.state().Projects {
+		if p.WorkspaceID != ws.ID {
+			t.Errorf("project %s stayed behind", p.Name)
+		}
 	}
 }

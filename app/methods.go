@@ -116,6 +116,7 @@ func init() {
 
 		"channel.defaults": {about: "ID", run: do((*App).defaults)},
 		"channel.open":     {about: "A", run: do(func(a *A, ctx C, in struct{ A, B string }) (any, error) { return a.core.OpenInternal(ctx, in.A, in.B) })},
+		"channel.openOwn":  {about: "A", run: do(func(a *A, ctx C, in struct{ A, B string }) (any, error) { return a.core.OpenOwnInvite(ctx, in.A, in.B) })},
 		"channel.side": {about: "ID", run: act(func(a *A, ctx C, in struct {
 			ID   string
 			Side core.Side
@@ -280,16 +281,19 @@ func (a *App) addWorkspace(ctx context.Context, in struct {
 
 type move struct {
 	ID          string
+	With        []string // more projects of the same device that move along
 	WorkspaceID string
 	Keep        bool
 }
 
+func (m move) all() []string { return append([]string{m.ID}, m.With...) }
+
 func (a *App) lostChannels(ctx context.Context, in move) (any, error) {
-	return a.core.LostChannels(ctx, []string{in.ID}, in.WorkspaceID)
+	return a.core.LostChannels(ctx, in.all(), in.WorkspaceID)
 }
 
 func (a *App) moveProject(ctx context.Context, in move) error {
-	return a.core.MoveProjects(ctx, []string{in.ID}, in.WorkspaceID, in.Keep)
+	return a.core.MoveProjects(ctx, in.all(), in.WorkspaceID, in.Keep)
 }
 
 func (a *App) removeProject(ctx context.Context, in byID) error {

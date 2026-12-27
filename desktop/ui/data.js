@@ -1,0 +1,170 @@
+// What the interface knows: the last state from Go, the choices of the user in
+// this window, and how to name and write things.
+import {L} from './texts.js';
+
+export let D = null, LANG = 'fa';
+export const I = {}; // the state by id
+export const POP = location.hash === '#popover';
+
+export const S = {
+  view:'all', ws:'', project:'', role:'', chan:'', sel:'', wsTab:'in', pTab:'msg', prefTab:'gen', connTab:'ts', open:{},
+  fDir:'all', fSt:'all', fKind:'', fRole:'', q:'', fOpen:false, qOpen:false,
+  modal:null, m:{}, nodeMenu:null, cardEdit:false, editName:false, msg:{}, list:[], focus:null,
+};
+
+export const KINDS = {question:['سؤال','Question'], answer:['جواب','Answer'], task:['درخواست کار','Task'], result:['گزارش نتیجه','Result'],
+  status:['وضعیت کار','Progress'], notice:['اطلاعیه','Notice'], cancel:['لغو','Cancelled']};
+export const AGENTS = {claude:'Claude Code', codex:'Codex'};
+export const STORES = {r2:'Cloudflare R2', s3:'Amazon S3', b2:'Backblaze B2', minio:'MinIO', garage:'Garage'};
+export const GITS = {github:'GitHub', gitlab:'GitLab', hamgit:'Hamgit'};
+
+const by = (list, key = 'ID') => Object.fromEntries(list.map(x => [x[key], x]));
+
+export function take(state){
+  D = state; LANG = D.Lang === 'en' ? 'en' : 'fa';
+  for(const k of ['Workspaces','Projects','Roles','Channels','Messages','Sessions','Events','Devices','Peers','Stores','Kept','Commands']) D[k] ||= [];
+  D.Snoozes ||= {};
+  D.Channels.forEach(c => { c.Sides ||= []; c.Sides.forEach(s => s.AutoKinds ||= []); });
+  D.Messages.forEach(m => { m.Files ||= []; m.Reminders ||= []; });
+  D.Roles.forEach(r => r.Agents ||= []);
+  I.ws = by(D.Workspaces); I.proj = by(D.Projects); I.role = by(D.Roles); I.chan = by(D.Channels); I.msg = by(D.Messages);
+  I.peer = by(D.Peers); I.dev = by(D.Devices); I.store = by(D.Stores); I.kept = by(D.Kept); I.wait = by(D.Commands, 'About');
+  I.thread = {};
+  D.Messages.forEach(m => (I.thread[m.ThreadID] ||= []).push(m));
+  Object.values(I.thread).forEach(ms => ms.sort((a, b) => a.CreatedAt < b.CreatedAt ? -1 : 1));
+  D.roles = D.Roles.filter(r => !r.Removed);
+  D.chans = D.Channels.filter(c => c.Open);
+}
+
+/* ---------- words ---------- */
+export const T = (f, e) => LANG === 'en' ? e : f;
+export const t = (k, a, b) => {
+  let s = L[k] ? T(...L[k]) : k;
+  if(a !== undefined) s = s.replace('%1', () => a);
+  if(b !== undefined) s = s.replace('%2', () => b);
+  return s;
+};
+export const fa = n => LANG === 'en' ? String(n) : Number(n).toLocaleString('fa-IR', {useGrouping:false});
+// iso keeps the direction of a name from changing the order of the text around it.
+export const iso = s => '\u2068' + s + '\u2069';
+export const names = (...parts) => parts.filter(Boolean).map(iso).join(' · ');
+export const SEP = () => T('، ', ', ');
+export const ARROW = () => T('←', '→');
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Latin words inside a Persian sentence keep their own direction.
+export const txt = s => String(s ?? '').split(/([A-Za-z0-9./][\w./@:+-]*(?: [A-Za-z0-9./][\w./@:+-]*)*)/)
+  .map((part, i) => i % 2 && /[A-Za-z]/.test(part) ? '<bdi>' + esc(part) + '</bdi>' : esc(part)).join('');
+export const count = (n, one, en) => fa(n) + ' ' + T(one, en);
+export const kind = k => T(...(KINDS[k] || [k, k]));
+export const zero = d => !d || d.startsWith('0001-');
+const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+const fmt = (d, o) => new Intl.DateTimeFormat(LANG === 'en' ? 'en-GB' : 'fa-IR', o).format(d);
+export function when(iso){
+  if(zero(iso)) return '';
+  const d = new Date(iso), days = Math.round((day(new Date()) - day(d)) / 864e5), clock = fmt(d, {hour:'2-digit', minute:'2-digit'});
+  if(days === 0) return clock;
+  if(days === 1) return T('دیروز ', 'Yesterday ') + clock;
+  if(days === -1) return T('فردا ', 'Tomorrow ') + clock;
+  return fmt(d, {day:'numeric', month:'long', ...(d.getFullYear() === new Date().getFullYear() ? {} : {year:'numeric'})});
+}
+export const exact = iso => zero(iso) ? '' : fmt(new Date(iso), {dateStyle:'medium', timeStyle:'medium'});
+export const bytes = n => n < 1024 * 1024 ? fa(Math.max(1, Math.round(n / 1024))) + T(' کیلوبایت', ' KB') : fa((n / 1048576).toFixed(1)) + T(' مگابایت', ' MB');
+
+/* ---------- who and what ---------- */
+export const roleName = id => I.role[id]?.Name || '';
+export const projOf = roleID => I.proj[I.role[roleID]?.ProjectID];
+export const projRoles = id => D.roles.filter(r => r.ProjectID === id);
+export const wsProjects = id => D.Projects.filter(p => p.WorkspaceID === id);
+export const chansOfRole = id => D.chans.filter(c => c.Sides.some(s => s.RoleID === id));
+export const chansOf = id => D.chans.filter(c => c.Sides.some(s => I.role[s.RoleID]?.ProjectID === id));
+export const sessions = roleID => D.Sessions.filter(s => s.RoleID === roleID);
+export const deviceName = id => id ? I.dev[id]?.Name || T('دستگاه دیگر', 'another device') : D.DeviceName;
+// ext: with another person, int: inside one project, xp: between two own projects
+export const chKind = c => c.PeerID ? 'ext' : new Set(c.Sides.map(s => I.role[s.RoleID]?.ProjectID)).size > 1 ? 'xp' : 'int';
+export const peerName = c => I.peer[c.PeerID]?.Name || '?';
+export const sideOf = (c, projectID) => c.Sides.find(s => I.role[s.RoleID]?.ProjectID === projectID) || c.Sides[0];
+export function otherEnd(c, roleID){
+  if(c.PeerID) return {who:peerName(c), role:c.Remote.Role, project:c.Remote.Project};
+  const o = c.Sides.find(s => s.RoleID !== roleID) || c.Sides[0];
+  return {who:'', role:roleName(o?.RoleID), project:projOf(o?.RoleID)?.Name || '', id:o?.RoleID};
+}
+export const endName = (c, roleID) => { const o = otherEnd(c, roleID); return names(o.who, o.project, o.role); };
+export const chTitle = (c, projectID) => { const me = sideOf(c, projectID); return me ? endName(c, me.RoleID) + ' ↔ ' + iso(roleName(me.RoleID)) : ''; };
+export const chError = c => c.Error === 'store.peer' ? T('فضای ذخیره‌سازی طرف مقابل جواب نمی‌دهد. پیام‌ها می‌مانند تا مستقیم برسند', 'Their storage space does not answer. Messages wait until they can go directly')
+  : c.Error;
+export const chProblem = c => c.Problem === 'update.here' ? T('نسخهٔ کندوی تو قدیمی است. تا به‌روزش نکنی پیام‌ها در صف می‌مانند', 'Your Kandoo is too old. Messages wait until you update it')
+  : c.Problem === 'update.there' ? T('نسخهٔ کندوی طرف مقابل قدیمی است. تا به‌روزش نکند پیام‌ها در صف می‌مانند', 'Their Kandoo is too old. Messages wait until they update it') : '';
+export const chBad = c => !!(c.Error || c.Problem);
+export const chState = c => c.Problem ? chProblem(c) : c.Error ? chError(c) : !c.PeerID ? T('روی همین کندو', 'Inside this Kandoo') : c.Online ? T('وصل است', 'Connected')
+  : c.AccessKind ? T('خاموش است، پیام‌ها در فضای ذخیره‌سازی او منتظر می‌مانند', 'Offline, messages wait in their storage space')
+  : zero(c.LastSeen) ? T('طرف مقابل خاموش است', 'They are offline') : T('طرف مقابل خاموش است، آخرین بار ', 'They are offline, last seen ') + when(c.LastSeen);
+
+export const isIn = m => !!I.role[m.ToRole], isOut = m => !!I.role[m.FromRole];
+export const needsMe = m => m.Status === 'waiting' && isIn(m) || m.Status === 'held' && isOut(m);
+export function endOf(m, roleID){
+  const c = I.chan[m.ChannelID], r = I.role[roleID];
+  if(r) return {who:'', role:r.Name, project:I.proj[r.ProjectID]?.Name || ''};
+  return c ? {who:peerName(c), role:c.Remote.Role, project:c.Remote.Project} : {who:'?', role:'', project:''};
+}
+export const whoWrote = m => { const e = endOf(m, m.FromRole); return e.who || e.role; };
+export const route = m => { const f = endOf(m, m.FromRole), o = endOf(m, m.ToRole);
+  return esc(names(f.project, f.role)) + ' ' + ARROW() + ' ' + esc(names(o.who, o.project, o.role)); };
+export const manualBy = m => m.Manual ? t('manual', iso(esc(I.role[m.FromRole] ? D.Me.Name : whoWrote(m)))) : '';
+export const statusText = m => {
+  if(m.Error) return t('errRetry');
+  switch(m.Status){
+    case 'held': return isOut(m) ? T('منتظر اجازهٔ تو برای رفتن', 'Waits for your yes to leave') : T('منتظر', 'Waiting');
+    case 'sent': return T('در راه', 'On its way');
+    case 'waiting': return isIn(m) ? t('stPending') : T('منتظر تأیید او', 'Waiting on them');
+    case 'approved': return T('تأیید شد، منتظر ایجنت', 'Approved, waits for an agent');
+    case 'delivered': return t('stSent');
+    case 'done': return t('stDone');
+    case 'rejected': return t('stRej');
+  }
+  return m.Status;
+};
+export const statusClass = m => m.Error ? 'err' : needsMe(m) ? 'pending' : m.Status === 'done' ? 'done' : '';
+
+export const threadOf = m => {
+  const all = I.thread[m.ThreadID] || [m];
+  return {id:m.ThreadID, all, root:all[0], last:all.at(-1), ask:all.find(needsMe), err:all.find(x => x.Error && x.Status !== 'rejected'),
+    urgent:all.some(x => x.Urgent && x.Status !== 'done' && x.Status !== 'rejected')};
+};
+export function threads(ms){
+  const seen = new Set(), out = [];
+  ms.forEach(m => { if(!seen.has(m.ThreadID)){ seen.add(m.ThreadID); out.push(threadOf(m)); } });
+  return out.sort((a, b) => b.urgent - a.urgent || (a.last.CreatedAt < b.last.CreatedAt ? 1 : -1));
+}
+export const pending = () => D.Messages.filter(needsMe).sort((a, b) => b.Urgent - a.Urgent || (a.CreatedAt < b.CreatedAt ? 1 : -1));
+export const msgsOfRole = id => D.Messages.filter(m => m.FromRole === id || m.ToRole === id);
+export const msgsOf = id => D.Messages.filter(m => projOf(m.ToRole)?.ID === id || projOf(m.FromRole)?.ID === id);
+export const msgsOfWs = id => D.Messages.filter(m => projOf(m.ToRole)?.WorkspaceID === id || projOf(m.FromRole)?.WorkspaceID === id);
+// a message that waits counts where the one who has to decide sits
+export const pendP = id => D.Messages.filter(m => needsMe(m) && projOf(m.Status === 'held' ? m.FromRole : m.ToRole)?.ID === id).length;
+export const errP = id => msgsOf(id).some(m => m.Error && m.Status !== 'rejected') || chansOf(id).some(chBad) || projRoles(id).some(r => r.InstallError);
+export const anyErr = () => D.Messages.some(m => m.Error && m.Status !== 'rejected') || D.chans.some(chBad) || D.roles.some(r => r.InstallError);
+export const snoozed = scope => D.Snoozes[scope] && new Date(D.Snoozes[scope]) > new Date() ? D.Snoozes[scope] : null;
+
+/* ---------- sizes ---------- */
+export const sizeOf = m => m.Wiped ? 0 : new Blob([m.Body]).size + m.Files.reduce((n, f) => n + f.Size, 0);
+export const inStore = m => [m.ID, ...m.Files.map(f => f.ID)].map(id => I.kept[id]).filter(Boolean);
+export const canWipe = m => !m.Wiped && m.Status !== 'sent' && m.Status !== 'held';
+
+/* ---------- icons ---------- */
+export const MAG = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>';
+export const FLASK = '<svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2.6h4M8.8 2.6v5L4.9 15a1.4 1.4 0 0 0 1.2 2.1h7.8a1.4 1.4 0 0 0 1.2-2.1l-3.9-7.4v-5"/></svg>';
+export const CLIP = '<svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M14.5 9.3 9.6 14.2a3.1 3.1 0 0 1-4.4-4.4l5.6-5.6a2.1 2.1 0 1 1 3 3l-5.6 5.6a1.1 1.1 0 0 1-1.5-1.5l4.9-4.9"/></svg>';
+export const LAPTOP = '<svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3.5" y="4.5" width="13" height="8.5" rx="1.2"/><path d="M1.8 16h16.4"/></svg>';
+export const CLOUD = '<svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5.6 14.5a3.4 3.4 0 0 1 .5-6.8 4.5 4.5 0 0 1 8.6 1.3 2.8 2.8 0 0 1-.6 5.5Z"/></svg>';
+export const TRASH = '<svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3.8 5.6h12.4M8 5.6V4.2h4v1.4M5.4 5.6l.7 10.2h7.8l.7-10.2M8.6 8.4v4.6M11.4 8.4v4.6"/></svg>';
+const gearPath = (function(){
+  var teeth = 8, ri = 5.5, ro = 8.3, pts = [], i, a, w1 = Math.PI / teeth * 0.56, w2 = Math.PI / teeth * 0.40;
+  for(i = 0; i < teeth; i++){ a = i * 2 * Math.PI / teeth;
+    pts.push([ri, a - w1], [ro, a - w2], [ro, a + w2], [ri, a + w1]); }
+  return pts.map(function(q, j){
+    return (j ? 'L' : 'M') + (10 + q[0] * Math.cos(q[1])).toFixed(2) + ' ' + (10 + q[0] * Math.sin(q[1])).toFixed(2);
+  }).join('') + 'Z';
+})();
+export const GEAR = '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><path d="' + gearPath + '"/><circle cx="10" cy="10" r="2.5"/></svg>';
+export const MOON = '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M16.2 12.4A6.8 6.8 0 0 1 7.6 3.8a6.8 6.8 0 1 0 8.6 8.6Z"/></svg>';
+export const HEX = '<svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true"><path d="M10 1.4 17.4 5.7 17.4 14.3 10 18.6 2.6 14.3 2.6 5.7Z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';

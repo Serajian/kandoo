@@ -40,7 +40,8 @@ type Shell interface {
 	Badge(waiting int, trouble bool)
 	OpenAtLogin(on bool) error
 	CheckUpdate(ctx context.Context) (version string, err error)
-	InstallUpdate(ctx context.Context) error
+	InstallUpdate(ctx context.Context) error // gets it ready
+	Restart(ctx context.Context) error       // into the version that is ready
 }
 
 // Network is how this Kandoo is reached. The real one is a tailnet.Net.

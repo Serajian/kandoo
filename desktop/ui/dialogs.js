@@ -1,0 +1,263 @@
+// The dialogs and the first run. S.m holds what the user chose inside the open one.
+import {D, I, S, T, t, fa, esc, txt, count, when, bytes, SEP, iso, names, KINDS, AGENTS, STORES, ARROW, kind,
+  roleName, projOf, projRoles, chansOfRole, deviceName, chKind, otherEnd, endName, chTitle, chState, chBad,
+  threadOf, pending, needsMe, snoozed, sizeOf, inStore, canWipe, HEX, CLIP} from './data.js';
+import {sw, seg, lrow, tog, btn, inp, face, diff, threadBody, tokenForm} from './views.js';
+
+const close = () => btn(T('بستن', 'Close'), 'close', 'quiet');
+const cancel = () => btn(t('cancel'), 'close', 'quiet');
+const box = (title, body, o = {}) => `<div class="ovl ${o.top ? 'top' : ''}" data-close="1"><div class="modal ${o.cls || ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}" ${o.w ? `style="width:min(${o.w}px,100%)"` : ''}>
+    ${o.bare ? '' : `<div class="row2" style="justify-content:space-between"><h2 style="font-size:var(--t4)">${txt(title)}</h2>${o.w ? '' : close()}</div>`}${body}</div></div>`;
+const ask = (title, text, yes, action, o = {}) => box(title, `<p class="quiet" style="margin-top:8px">${text}</p>${o.more || ''}<div class="row2" style="margin-top:20px">${btn(yes, action, o.bad ? 'del' : 'pri')}${cancel()}</div>`, {w:o.w || 480});
+const row2 = (html, top = 20) => `<div class="row2" style="margin-top:${top}px">${html}</div>`;
+const pickRow = (on, action, title, note, right = '') => `<button class="lrow ${on ? 'on' : ''}" aria-pressed="${!!on}" data-a="${action}"><span class="tickbox">${on ? '✓' : ''}</span><span class="l"><b>${title}</b><span class="path" style="direction:inherit">${note}</span></span><span class="v">${right}</span></button>`;
+const none = text => `<p class="quiet" style="padding:10px 0">${text}</p>`;
+const delivers = () => `<p class="note">${txt(t('notKandoo'))}</p>`;
+const mbUnit = () => `<span class="v">${T('مگابایت', 'MB')}</span>`;
+
+const sideForm = (s, cap) => `<div class="sect">${t('mySide')}</div><div class="rows">
+    ${lrow(t('incoming'), T('اول از من بپرس، یا مستقیم به ایجنت بده', 'Ask me first, or hand straight to the agent'), seg([[true, t('withOk')], [false, t('direct')]], s.AskIn, 'side|AskIn'))}
+    ${lrow(t('outgoing'), T('چیزی که ایجنتت می‌نویسد', 'What your agent writes'), seg([[true, t('withOk')], [false, t('auto')]], s.AskOut, 'side|AskOut'))}
+    ${cap || ''}</div>${s.AskIn ? '' : delivers()}`;
+
+export const linkBox = l => `${l.QR ? `<div style="display:flex;justify-content:center;margin-top:16px"><svg viewBox="-2 -2 ${l.Size + 4} ${l.Size + 4}" width="230" height="230" role="img" aria-label="QR" shape-rendering="crispEdges"><rect x="-2" y="-2" width="${l.Size + 4}" height="${l.Size + 4}" fill="#fff"/><path d="${l.QR}" fill="#1B1915"/></svg></div>` : ''}
+  ${row2(`<span class="link" style="white-space:nowrap;font-size:var(--t2);font-weight:500">${esc(l.Link)}</span>${btn(T('کپی', 'Copy'), 'copylink', 'pri')}`, 14)}
+  <p class="hint" style="margin-top:7px">${T('یک‌بارمصرف · تا ۱۰ دقیقه معتبر · تا آن موقع کندو را باز نگه دار', 'One time · expires in 10 minutes · keep Kandoo open until then')}</p>`;
+
+/* ---------- picking folders ---------- */
+export function folders(m, project){
+  if(!m.folders) return `<p class="wait" style="margin-top:14px">${T('در حال پیدا کردن پوشه‌هایی که ایجنت‌ها در آن‌ها کار کرده‌اند', 'Looking for folders your agents worked in')}</p>`;
+  const list = m.folders.filter(f => f.added || f.Agents.includes(m.agent));
+  return `<div class="row2" style="margin-top:12px">${seg(Object.keys(AGENTS).map(a => [a, `<bdi>${AGENTS[a]}</bdi>`]), m.agent, 'm|agent')}
+      <span style="margin-inline-start:auto">${btn(T('افزودن پوشهٔ دستی', 'Add a folder by hand'), 'pickfolder', 'quiet')}</span></div>
+    <datalist id="projects">${D.Projects.filter(p => !p.DeviceID).map(p => `<option value="${esc(p.Name)}">`).join('')}</datalist>
+    <div class="rows" style="margin-top:10px;max-height:380px;overflow:auto">${list.map(f => {
+      const i = m.folders.indexOf(f), name = f.Path.split('/').pop();
+      return pickRow(f.on, 'folder|' + i, `<bdi>${esc(name)}</bdi>`, `<bdi>${esc(f.Path)}</bdi>`, f.Agents.map(a => AGENTS[a]).join(SEP())) + (f.on ? `<div class="pick2">
+        <label>${t('role')}<input id="f-role-${i}" class="field" value="${esc(name)}" autocomplete="off"></label>
+        ${project ? '<span></span>' : `<label>${t('project')}<input id="f-proj-${i}" class="field" list="projects" value="${esc(name)}" autocomplete="off"></label>`}
+        <span class="row2"><span class="hint">${t('agents')}</span>${Object.keys(AGENTS).map(a => `<button class="chip ${f.use.includes(a) ? 'on' : ''}" aria-pressed="${f.use.includes(a)}" data-a="folderagent|${i}|${a}"><bdi>${AGENTS[a]}</bdi></button>`).join('')}</span></div>` : '');
+    }).join('') || none(T('چیزی پیدا نشد. یک پوشه را دستی اضافه کن.', 'Nothing found. Add a folder by hand.'))}</div>`;
+}
+const wsPick = m => `<div class="sect">${T('در کدام فضای کاری بنشینند؟', 'Which workspace should they sit in?')}</div>
+    <div class="row2">${seg([...D.Workspaces.filter(w => !w.DeviceID).map(w => [w.ID, esc(w.Name)]), ['+', t('newSpace')], ['', t('noSpace')]], m.ws, 'm|ws')}
+    ${m.ws === '+' ? inp('ws-new', '', {w:'200px', ph:T('مثلاً فروشگاه آنلاین', 'Online store, for example'), label:T('نام فضای کاری', 'Workspace name')}) : ''}</div><p class="hint" style="margin-top:8px">${t('ruleInNote')}</p>`;
+
+/* ---------- first run ---------- */
+export function onboarding(){
+  const m = S.ob, n = D.Net, picked = (m.folders || []).filter(f => f.on).length;
+  const step = (i, name, note) => `<div class="step"><b class="${m.step > i ? 'ok' : m.step === i ? 'now' : ''}">${m.step > i ? '✓' : fa(i)}</b><span><span class="d">${name}</span><span class="m">${note}</span></span></div>`;
+  const now = i => m.step > i ? T('انجام شد', 'Done') : m.step === i ? T('همین حالا', 'Now') : T('قدم بعد', 'Next');
+  const head = (title, sub) => `<div class="head" style="padding-top:0"><h1>${title}</h1><p class="sub">${sub}</p></div>`;
+  let main;
+  if(m.step === 1) main = head(T('اول به Tailscale وارد شو', 'First, sign in to Tailscale'), T('کندو سرور ندارد. دو کندو مستقیم و رمزشده با هم حرف می‌زنند و Tailscale راه را بین آن‌ها باز می‌کند. نام و عکست هم از همان‌جا می‌آید.', 'Kandoo has no server. Two Kandoos talk directly and encrypted, and Tailscale opens the way between them. Your name and picture come from there too.')) +
+    (n.Running ? `<p class="quiet">${T('وارد شدی: ', 'Signed in: ')}<bdi>${esc(n.Name)}</bdi></p>${row2(btn(T('ادامه', 'Continue'), 'ob|2', 'pri'))}`
+    : n.Login ? row2(btn(T('ورود در مرورگر', 'Sign in with the browser'), 'login', 'pri') + btn(T('فعلاً بدون آن', 'Without it for now'), 'ob|2', 'quiet')) + `<p class="hint" style="margin-top:12px">${T('بدون Tailscale هم کانال بین پروژه‌های خودت روی همین مک کار می‌کند. هر وقت خواستی از تنظیمات وارد شو.', 'Channels between your own projects on this Mac work without Tailscale. Sign in from the settings whenever you want.')}</p>`
+    : `<p class="wait">${n.Approval ? T('مدیر شبکه باید این دستگاه را تأیید کند', 'The admin of the network has to approve this device') : n.Error ? esc(n.Error) : T('در حال آماده شدن', 'Getting ready')}</p>${row2(btn(T('فعلاً بدون آن', 'Without it for now'), 'ob|2', 'quiet'))}`)
+    + `<div class="sect">${T('کندو را روی دستگاه دیگری داری؟', 'Do you have Kandoo on another device?')}</div>${row2(btn(T('این مک را به آن وصل کن', 'Join this Mac to it'), 'open|join'), 6)}`;
+  else if(m.step === 2) main = head(T('تو را به چه نامی بشناسند؟', 'What should people call you?'), T('این نام را کسی می‌بیند که با او کانال داری.', 'Whoever has a channel with you sees this name.')) +
+    `<div class="row2">${face(D.Me, true)}${inp('ob-name', D.Me.Name, {w:'260px', label:t('nameLbl')})}</div>${row2(btn(T('ادامه', 'Continue'), 'obname', 'pri') + btn(T('قبلی', 'Back'), 'ob|1', 'quiet'))}`;
+  else if(m.step === 3) main = head(T('کدام پوشه‌ها صندوق پستی بگیرند؟', 'Which folders get a mailbox?'), T('هر پوشه‌ای که تیک بخورد یک نقش می‌شود و MCP و hook و اسکیل کندو خودکار برایش نصب می‌شود. پوشه‌هایی که با هم یک محصول‌اند، نام پروژهٔ یکسان بگیرند.', 'Every folder you tick becomes a role, and Kandoo installs its MCP, hook and skill there. Folders that make one product get the same project name.')) +
+    folders(m) + wsPick(m) + row2(btn(t('continueWith', fa(picked)), 'obroles', 'pri', picked ? '' : 'disabled') + btn(t('skip'), 'ob|4', 'quiet'), 22);
+  else main = head(t('firstChannel'), T('کانال یک لولهٔ دوطرفه بین یکی از نقش‌های تو و یک نقش دیگر است، مال خودت یا همکارت.', 'A channel is a pipe between one of your roles and another role, your own or a colleague’s.')) + delivers() +
+    row2((D.roles.length ? btn(t('newChannel'), 'obdone|wiz', 'pri') + btn(T('لینک دعوت دارم', 'I have an invite'), 'obdone|invite') : '') + btn(T('تمام', 'Finish'), 'obdone', D.roles.length ? 'quiet' : 'pri'), 22);
+  return `<div class="ob anim"><div class="obin"><div class="obside"><div class="row2" style="gap:7px;color:var(--accent)">${HEX}<b style="font-size:19px;color:var(--ink)">${t('brand')}</b></div>
+      ${step(1, '<bdi>Tailscale</bdi>', now(1))}${step(2, t('profile'), esc(D.Me.Name) || now(2))}${step(3, T('پوشه‌ها و فضای کاری', 'Folders and workspace'), now(3))}${step(4, t('firstChannel'), now(4))}</div>
+    <div class="obmain">${main}</div></div></div>`;
+}
+
+/* ---------- a new channel ---------- */
+const taken = (a, b) => chansOfRole(a).some(c => c.Sides.some(s => s.RoleID === b));
+const roleRow = (r, on, action, note) => pickRow(on, action, esc(r.Name), note ?? `<bdi>${esc(r.Folder)}</bdi>`, esc(projOf(r.ID)?.Name));
+
+function wizard(m){
+  const r = I.role[m.role], p = projOf(m.role), w = I.ws[p?.WorkspaceID];
+  const title = (h, text) => `<h2 style="font-size:var(--t4)">${h}</h2><p class="quiet" style="margin-top:8px">${text}</p>`;
+  const choice = (k, name, note, right) => `<button class="lrow" data-a="wizkind|${k}"><span class="l"><b>${name}</b><span class="path" style="direction:inherit">${note}</span></span><span class="v">${right}</span></button>`;
+  const others = D.roles.filter(x => x.ID !== m.role && x.DeviceID === (r?.DeviceID || '') && !taken(m.role, x.ID));
+  let body, foot = '';
+  if(m.step === 1) body = title(T('آن سر این کانال کیست؟', 'Who is on the other end of this channel?'), T('کانال یک لولهٔ دوطرفه بین یکی از نقش‌های توست و یک نقش آن طرف.', 'A channel is a pipe between one of your roles and one role on the other side.')) + `<div class="rows" style="margin-top:14px">
+      ${choice('in', T('نقش دیگری از خودم', 'Another role of mine'), T('در همین پروژه یا پروژهٔ دیگری از همین فضای کاری. همان لحظه ساخته می‌شود و چیزی از این مک بیرون نمی‌رود.', 'In this project or another project of the same workspace. It opens right away and nothing leaves this Mac.'), t('free'))}
+      ${D.Workspaces.some(x => x.InviteOther) ? choice('own', T('نقشی در فضای کاری دیگرِ خودم', 'A role in another workspace of mine'), T('فقط فضاهایی که در تنظیماتشان دعوت از فضاهای دیگر روشن است.', 'Only workspaces that allow invites from the others in their settings.'), t('needInvite')) : ''}
+      ${choice('out', T('یک نفر دیگر', 'Another person'), T('یک لینک دعوت یک‌بارمصرف می‌سازی و می‌فرستی. طرف مقابل آن را در کندوی خودش باز می‌کند و نقش خودش را انتخاب می‌کند.', 'You make a one time invite link and send it. They open it in their own Kandoo and pick their role.'), t('needInvite'))}
+      <button class="lrow" data-a="open|invite"><span class="l"><b>${T('من یک لینک دعوت گرفته‌ام', 'I was given an invite link')}</b></span><span class="v">${T('باز کردن', 'Open it')}</span></button></div>`;
+  else if(m.step === 2){
+    const mine = D.roles.filter(x => (!m.project || x.ProjectID === m.project) && (m.kind !== 'out' || !x.DeviceID));
+    body = title(m.project ? T('این کانال به کدام نقش تو در پروژهٔ ' + esc(I.proj[m.project].Name) + ' وصل شود؟', 'Which of your roles in ' + esc(I.proj[m.project].Name) + ' should this channel reach?') : T('این کانال به کدام نقش تو وصل شود؟', 'Which of your roles should this channel reach?'),
+      T('هر پیامی که از این کانال بیاید به ایجنت همان نقش، در پوشهٔ همان نقش، تحویل می‌شود. به نقش‌های دیگرت نمی‌رسد.', 'Every message that arrives on this channel is handed to that role agent, in that role folder. Nothing reaches your other roles.')) +
+      `<div class="rows" style="margin-top:14px">${mine.map(x => roleRow(x, m.role === x.ID, 'm|role|' + x.ID)).join('') || none(T('نقشی برای این کار نیست.', 'No role fits here.'))}</div>`;
+    if(m.role) foot = btn(T('قدم بعد', 'Next'), 'wiznext', 'pri');
+  } else if(m.kind !== 'out'){
+    const list = others.filter(x => { const q = projOf(x.ID); return m.kind === 'own' ? q?.WorkspaceID && q.WorkspaceID !== p?.WorkspaceID && I.ws[q.WorkspaceID]?.InviteOther : q?.ID === p?.ID || q?.WorkspaceID && q.WorkspaceID === p?.WorkspaceID; });
+    body = title(T(esc(r?.Name) + ' با کدام نقش حرف بزند؟', 'Which role should ' + esc(r?.Name) + ' talk to?'), m.kind === 'own' ? T('هر دو سر مال خودت‌اند، پس با انتخابت هر دو طرف قبول کرده‌اند.', 'Both ends are yours, so your choice accepts for both.')
+      : w ? T('نقش‌های همین پروژه و پروژه‌های دیگر ' + esc(w.Name) + ' اینجا می‌آیند.', 'Roles of this project and of the other projects in ' + esc(w.Name) + ' are listed.') : T('این پروژه در هیچ فضای کاری نیست، پس فقط نقش‌های خودش اینجا می‌آیند.', 'This project sits in no workspace, so only its own roles are listed.')) +
+      `<div class="rows" style="margin-top:12px">${list.map(x => roleRow(x, false, 'mkchan|' + x.ID, x.ProjectID === r?.ProjectID ? t('insideProj') : T('پروژهٔ دیگر: ', 'Other project: ') + esc(projOf(x.ID)?.Name))).join('') || none(T('نقش دیگری که کانال نداشته باشد نیست.', 'There is no other role without a channel.'))}</div>`;
+  } else if(m.done){
+    const c = I.chan[m.done];
+    body = title(T('کانال ساخته شد', 'The channel is open'), esc(c ? chTitle(c) : ''));
+    foot = btn(t('newMsg'), 'compose|' + m.done, 'pri') + btn(t('chanPrefs'), 'chanprefs|' + m.done);
+  } else if(m.link) body = title(T('این دعوت را برای طرف مقابل بفرست', 'Send this invite to the other person'), T('طرف مقابل لینک را در کندوی خودش باز می‌کند، کارت نقش تو را می‌بیند و انتخاب می‌کند کدام نقشش جواب بدهد. تا قبول نکند چیزی به اشتراک گذاشته نمی‌شود.', 'They open the link in their own Kandoo, see your role card, and pick which of their roles answers. Until they accept nothing is shared.')) +
+      linkBox(m.link) + `<p class="wait" style="margin-top:12px">${T('منتظر قبول کردن طرف مقابل', 'Waiting for them to accept')}</p>${D.Test ? `<p class="hint" style="margin-top:6px;color:var(--accent-ink)">${t('testChanNote')}</p>` : ''}`;
+  else if(!m.side) body = `<p class="wait">${T('یک لحظه', 'One moment')}</p>`;
+  else {
+    const need = !m.here && !D.Net.Token;
+    body = title(T('سمت تو چطور باشد؟', 'How should your side work?'), T('این‌ها را بعداً هم می‌شود عوض کرد. طرف مقابل سمت خودش را خودش تنظیم می‌کند.', 'You can change these later. The other side decides about its own end.')) +
+      sideForm(m.side, `<div class="lrow"><label class="l" for="w-cap">${t('fileCap')}</label>${inp('w-cap', fa(m.cap), {cls:'num', label:t('fileCap')})}${mbUnit()}</div>`) +
+      `<div class="rows">${tog(T('طرف مقابل در همین شبکهٔ Tailscale من است', 'They are in my own Tailscale network'), m.here, 'm|here|' + (m.here ? '' : 1), T('مثلاً هر دو با حساب یک شرکت وارد شده‌اید. آن وقت اشتراک دستگاه لازم نیست.', 'For example, both of you use the account of one company. Then no device has to be shared.'))}</div>` +
+      (D.Net.Running ? '' : `<p class="errbox" style="margin-top:10px">${T('کندو به Tailscale وصل نیست. اول از تنظیمات وارد شو.', 'Kandoo is not connected to Tailscale. Sign in from the settings first.')} ${btn(t('connTs'), 'prefs|conn|ts', 'quiet')}</p>`) +
+      (need ? `<div class="note">${T('برای ساختن دعوت یک بار توکن Tailscale لازم است. از صفحهٔ توکن‌ها یک Access token بساز و اینجا بگذار.', 'To make an invite, Kandoo needs a Tailscale token once. Make an access token on the token page and put it here.')}</div>${tokenForm()}` : '');
+    foot = btn(T('ساختن لینک دعوت', 'Make the invite link'), 'mkinvite', 'pri', need || !D.Net.Running ? 'disabled' : '');
+  }
+  return box(t('newChannel'), `<div class="row2" style="justify-content:space-between"><span class="hint">${t('newChannel')} · ${T('قدم ' + fa(m.step) + ' از ۳', 'step ' + m.step + ' of 3')}</span>${close()}</div>
+    <div class="bar"><i class="on"></i><i class="${m.step > 1 ? 'on' : ''}"></i><i class="${m.step > 2 ? 'on' : ''}"></i></div>${body}
+    ${row2((m.step > 1 && !m.link ? btn(T('قدم قبل', 'Back'), 'wizback', 'quiet') : '') + foot, 22)}`, {bare:true});
+}
+
+function invite(m){
+  const v = m.info;
+  if(!v) return box(t('invite'), `<p class="quiet" style="margin-top:8px">${T('لینک دعوتی را که گرفته‌ای اینجا بگذار. با kandoo://invite شروع می‌شود.', 'Paste the invite link you were given. It starts with kandoo://invite.')}</p>
+    <input id="i-link" class="field ltr" style="max-width:100%;margin-top:14px" value="${esc(m.link || '')}" autocomplete="off" aria-label="${t('invite')}">${row2(btn(T('ادامه', 'Continue'), 'readinvite', 'pri') + cancel())}`);
+  const bad = v.Own ? T('این دعوت را خودت ساخته‌ای. باید همکارت بازش کند.', 'You made this invite yourself. Your colleague has to open it.')
+    : v.Expired ? T('وقت این دعوت تمام شده. یک لینک تازه بگیر.', 'This invite has expired. Ask for a new link.') : v.Blocked ? T('این شخص را مسدود کرده‌ای.', 'You blocked this person.')
+    : v.Test !== D.Test ? (v.Test ? T('این دعوت مال حالت آزمایشی است. اول آن را از تنظیمات روشن کن.', 'This invite is for the test mode. Turn it on in the settings first.') : T('این دعوت واقعی است و حالا در حالت آزمایشی هستی.', 'This is a real invite and you are in test mode.'))
+    : !D.Net.Running ? T('کندو به Tailscale وصل نیست. اول از تنظیمات وارد شو.', 'Kandoo is not connected to Tailscale. Sign in from the settings first.') : '';
+  return box(t('invite'), `<div class="row2" style="justify-content:space-between"><div class="row2" style="gap:11px">${face({Name:v.Name}, true)}<div><div style="font-weight:600">${esc(v.Name)}</div><div class="hint">${v.Known ? T('با او کانال داری', 'You have a channel with them') : T('هنوز با او کانالی نداری. مطمئن شو لینک را خودش فرستاده.', 'No channel with them yet. Make sure they sent the link themselves.')}</div></div></div>${close()}</div>
+    <h1 style="font-size:22px;margin-top:14px">${t('inviteFrom', esc(v.Name))}</h1>
+    <p class="quiet" style="margin-top:6px">${T('با قبول کردن، یک کانال دوطرفه ساخته می‌شود. تا قبول نکنی هیچ پیامی رد و بدل نمی‌شود.', 'Accepting opens a two way channel. Nothing is sent until you say so.')}</p>
+    <div class="sect">${t('theirSide')}</div><div class="rows">${lrow(t('project'), '', `<span class="v">${esc(v.Role.Project)}</span>`)}${lrow(t('role'), '', `<span class="v">${esc(v.Role.Role)}</span>`)}${lrow(t('fileCap'), '', `<span class="v">${fa(v.FileCapMB)}</span>${mbUnit()}`)}</div>
+    <div class="sect">${t('theirCard')}</div><p class="quiet body" dir="auto">${esc(v.Role.Card) || T('هنوز ننوشته', 'Not written yet')}</p>
+    ${bad ? `<p class="errbox" style="margin-top:16px">${bad}</p>` : `<div class="sect">${t('pickMyRole')}</div><p class="hint">${t('pickMyRoleNote')}</p>
+    <div class="rows">${D.roles.filter(r => !r.DeviceID).map(r => roleRow(r, m.role === r.ID, 'inviterole|' + r.ID)).join('') || none(T('اول از ستون کناری یک پوشه اضافه کن.', 'Add a folder from the sidebar first.'))}</div>${m.side ? sideForm(m.side) : ''}`}
+    ${m.waiting ? `<p class="wait" style="margin-top:18px">${T('در حال وصل شدن به کندوی او. اگر صفحهٔ Tailscale در مرورگر باز شد، آن‌جا هم اشتراک را قبول کن.', 'Connecting to their Kandoo. If a Tailscale page opened in the browser, accept the share there too.')}</p>` : ''}
+    ${row2(btn(t('accept'), 'acceptinvite', 'pri', bad || !m.role || m.waiting ? 'disabled' : '') + btn(t('decline'), 'close', 'quiet'), 22)}`, {bare:true});
+}
+
+/* ---------- a channel ---------- */
+function chanPrefs(m){
+  const c = I.chan[m.id];
+  if(!c) return '';
+  const s = c.Sides.find(x => x.RoleID === m.role) || c.Sides[0], peer = I.peer[c.PeerID], held = snoozed('channel:' + c.ID);
+  const num = (k, l, n) => lrow(l, n, inp('ch-' + k, fa(s[k]), {save:'side|' + k, cls:'num', label:l}));
+  return box(chTitle(c, projOf(s.RoleID)?.ID), `
+    <p class="${chBad(c) ? 'errbox' : 'hint'}" style="margin-top:10px">${txt(chState(c))}</p>
+    ${c.AccessNew ? `<div class="note">${T('طرف مقابل فضای ذخیره‌سازی‌اش را به ' + STORES[c.AccessNew] + ' روی سرور دیگری عوض کرده. تا قبول نکنی پیام‌ها فقط مستقیم می‌روند.', 'They moved their storage to ' + STORES[c.AccessNew] + ' on another server. Until you accept, messages only go directly.')}${row2(btn(t('approveShort'), 'access|1', 'pri') + btn(t('reject'), 'access|', 'quiet'), 8)}</div>` : ''}
+    ${c.CapAskedMB && !c.CapAskedHere ? `<div class="note">${T('طرف مقابل سقف فایل ' + fa(c.CapAskedMB) + ' مگابایت می‌خواهد.', 'They ask for a file cap of ' + c.CapAskedMB + ' MB.')}${row2(btn(t('approveShort'), 'capanswer|1', 'pri') + btn(t('reject'), 'capanswer|', 'quiet'), 8)}</div>` : ''}
+    ${c.Sides.length > 1 ? `<div class="sect">${T('تنظیم کدام سر؟', 'Which end?')}</div>${seg(c.Sides.map(x => [x.RoleID, esc(roleName(x.RoleID))]), s.RoleID, 'm|role')}` : ''}
+    ${c.PeerID && c.Remote.Card ? `<div class="sect">${t('theirCard')}</div><p class="quiet body" dir="auto">${esc(c.Remote.Card)}</p>` : ''}
+    <div class="sect">${t('incoming')}</div><div class="rows">${lrow(T('همهٔ پیام‌های این کانال', 'Everything from this channel'), '', seg([[true, t('withOk')], [false, t('direct')]], s.AskIn, 'chside|AskIn'))}
+      ${tog(T('پیام فوری بپذیر', 'Accept urgent messages'), s.AcceptUrgent, 'chside|AcceptUrgent|' + !s.AcceptUrgent)}</div>
+    ${s.AskIn ? `<div class="sect">${t('autoRules')}</div><p class="hint">${t('autoRulesNote')}</p><div class="rows" style="margin-top:6px">${Object.keys(KINDS).map(k => tog(kind(k), s.AutoKinds.includes(k), 'autokind|' + k)).join('')}</div>` : delivers()}
+    <div class="sect">${t('outgoing')}</div><div class="rows">${lrow(T('چیزی که ایجنتم می‌نویسد', 'What my agent writes'), '', seg([[true, t('withOk')], [false, t('auto')]], s.AskOut, 'chside|AskOut'))}</div>
+    <div class="sect">${t('reminders')}</div><div class="rows">${num('RemindIn', T('حداکثر یادآوری که می‌پذیرم', 'Reminders I accept'), t('remCapNote'))}${num('RemindOut', T('حداکثر یادآوری که ایجنتم می‌فرستد', 'Reminders my agent may send'), T('برای هر پیام', 'For one message'))}</div>
+    <div class="sect">${t('notifs')}</div><div class="rows">${tog(T('اعلان پیام‌های این کانال', 'Notifications for this channel'), s.Notify, 'chside|Notify|' + !s.Notify)}
+      ${lrow(t('snooze'), held ? t('snoozeOn', when(held)) : '', held ? btn(t('snoozeOff'), 'unsnooze|channel:' + c.ID, 'quiet') : btn(t('snoozeHour'), 'snz|1|channel:' + c.ID, 'quiet') + btn(t('snoozeTomorrow'), 'snz|2|channel:' + c.ID, 'quiet'))}</div>
+    <div class="sect">${t('storage')}</div><div class="rows">
+      ${c.PeerID && !c.DeviceID ? lrow(T('وقتی این مک خاموش است، پیام‌ها کجا منتظر بمانند؟', 'Where should messages wait while this Mac is off?'), '', `<select id="ch-store" class="field" data-change="chanStore" aria-label="${t('storage')}"><option value="">${T('نزد فرستنده', 'With the sender')}</option>${D.Stores.map(x => `<option value="${x.ID}" ${x.ID === c.StoreID ? 'selected' : ''}>${esc(x.Name)}</option>`).join('')}</select>`) : ''}
+      ${lrow(t('fileCap'), c.CapAskedMB && c.CapAskedHere ? T('منتظر قبول طرف مقابل: ', 'Waiting for their yes: ') + fa(c.CapAskedMB) : c.PeerID ? T('بیشتر کردنش قبول طرف مقابل را می‌خواهد', 'A change needs their yes') : '', inp('ch-cap', fa(c.FileCapMB), {save:'cap', cls:'num', label:t('fileCap')}) + mbUnit())}</div>
+    ${row2(btn(t('newMsg'), 'compose|' + c.ID, 'pri') + btn(t('closeChan'), 'open|close|' + c.ID, 'del') + (peer ? btn(T('مسدود کردن ', 'Block ') + esc(peer.Name), 'open|block|' + peer.ID, 'quiet') : ''), 24)}`);
+}
+
+function compose(m){
+  const c = I.chan[m.chan] || D.chans[0];
+  if(!c) return box(t('composeTitle'), none(t('emptyChans')) + row2(btn(t('newChannel'), 'wiz', 'pri')));
+  const from = c.Sides.find(s => s.RoleID === m.from) || c.Sides[0], re = I.msg[m.replyTo];
+  return box(re ? t('reply') : t('composeTitle'), `
+    ${re ? `<p class="hint" style="margin-top:8px">${T('در جواب: ', 'In reply to: ')}${txt(re.Title)}</p>` : ''}
+    <div class="sect">${t('toChan')}</div>${m.fixed ? `<div class="row2"><span class="where" style="font-size:var(--t2);padding:6px 12px">${esc(endName(c, from.RoleID))}</span>${re ? '' : btn(t('changeChan'), 'm|fixed|', 'quiet', 'style="padding:4px 10px"')}</div>`
+      : `<div class="chips">${D.chans.map(x => `<button class="chip ${x.ID === c.ID ? 'on' : ''}" aria-pressed="${x.ID === c.ID}" data-a="m|chan|${x.ID}">${esc(chTitle(x))}</button>`).join('')}</div>`}
+    ${c.Sides.length > 1 && !re ? `<div class="sect">${t('fromRole')}</div><div class="chips">${c.Sides.map(s => `<button class="chip ${s === from ? 'on' : ''}" aria-pressed="${s === from}" data-a="m|from|${s.RoleID}">${esc(roleName(s.RoleID))}</button>`).join('')}</div>` : ''}
+    <p class="hint" style="margin-top:8px">${iso(esc(roleName(from.RoleID)))} ${ARROW()} ${esc(endName(c, from.RoleID))} · ${txt(chState(c))}</p>
+    <div class="sect">${t('msgType')}</div>${seg((re ? ['answer', 'result', 'status'] : ['notice', 'question', 'task']).map(k => [k, kind(k)]), m.kind, 'm|kind')}
+    <div class="sect">${t('priority')}</div>${seg([['', t('normal')], ['1', t('urgent')]], m.urgent || '', 'm|urgent')}
+    <div class="sect"><label for="c-sub">${t('subject')}</label></div><input id="c-sub" class="field" style="max-width:100%" dir="auto" value="${esc(re?.Title || '')}" placeholder="${T('یک خط، همین در فهرست طرف مقابل دیده می‌شود', 'One line, this is what they see in the list')}">
+    <div class="sect"><label for="c-body">${t('bodyLbl')}</label></div><textarea id="c-body" class="field" style="max-width:100%" dir="auto"></textarea>
+    ${m.files.map((f, i) => `<div class="att"><span style="color:var(--mut)">${CLIP}</span><span class="n"><bdi>${esc(f.split('/').pop())}</bdi></span>${btn(t('remove'), 'unfile|' + i, 'quiet', 'style="padding:4px 10px"')}</div>`).join('')}
+    ${row2(btn(CLIP + ' ' + t('attach'), 'pickfiles') + `<span class="hint">${T('تا ', 'Up to ')}${fa(c.FileCapMB)} ${T('مگابایت', 'MB')}</span>`, 12)}
+    <p class="hint" style="margin-top:12px">${t('manualNote')}</p>${row2(btn(t('send'), 'send', 'pri') + cancel())}`, {cls:'wide'});
+}
+
+/* ---------- storage ---------- */
+const HINT = {r2:'https://<account>.r2.cloudflarestorage.com', s3:'https://s3.eu-central-1.amazonaws.com', b2:'https://s3.us-west-004.backblazeb2.com', minio:'https://minio.example.com', garage:'https://garage.example.com'};
+const NEEDS = {r2:['کلید باید «Admin Read & Write» باشد، چون کندو برای هر کانال یک سطل و یک کلید محدود می‌سازد.', 'The key has to be “Admin Read & Write”, because Kandoo makes a bucket and a limited key for each channel.'],
+  s3:['کلید یک کاربر IAM که بتواند در این سطل بخواند و بنویسد و کاربر محدود بسازد.', 'The key of an IAM user that may read and write this bucket and create limited users.'], b2:['کلید اصلی، یا کلیدی که بتواند کلید بسازد.', 'The master key, or a key that may create keys.'],
+  minio:['کلیدی که بتواند حساب سرویس بسازد.', 'A key that may create service accounts.'], garage:['توکن مدیریت Garage. کندو برای هر کانال یک سطل و یک کلید می‌سازد.', 'The admin token of Garage. Kandoo makes a bucket and a key for each channel.']};
+function storeForm(m){
+  const s = I.store[m.id] || {}, k = m.kind;
+  const f = (id, l, v, ph, type) => `<div class="lrow"><label class="l" for="${id}">${l}</label><input id="${id}" class="field ltr" style="max-width:320px" value="${esc(v || '')}" placeholder="${esc(ph || '')}" type="${type || 'text'}" autocomplete="off" spellcheck="false"></div>`;
+  return box(m.id ? s.Name : t('newStore'), `<div class="sect">${t('storeKind')}</div>${seg(Object.entries(STORES).map(([v, l]) => [v, `<bdi>${l}</bdi>`]), k, 'm|kind')}<p class="hint" style="margin-top:8px">${txt(T(...NEEDS[k]))}</p>
+    <div class="rows" style="margin-top:8px"><div class="lrow"><label class="l" for="s-name">${t('storeName')}</label><input id="s-name" class="field" style="max-width:320px" value="${esc(s.Name || '')}"></div>
+      ${f('s-end', t('storeEp'), s.Endpoint, HINT[k])}${k === 'garage' ? f('s-admin', T('آدرس مدیریت', 'Admin address'), s.Admin, 'https://garage.example.com:3903') : ''}
+      ${k === 'r2' || k === 'garage' ? '' : f('s-bucket', t('storeBucket'), s.Bucket)}${k === 'garage' ? '' : f('s-key', T('شناسهٔ کلید', 'Key ID'), s.KeyID)}
+      ${f('s-secret', k === 'garage' ? T('توکن مدیریت', 'Admin token') : T('رمز کلید', 'Secret'), '', m.id ? '••••••••' : '', 'password')}
+      ${tog(T('بعد از گرفتن هم آن‌جا بماند', 'Keep things there after they were picked up'), m.keep, 'm|keep|' + (m.keep ? '' : 1), T('خاموش که باشد، کندو هر پیام را بعد از گرفتن از فضا پاک می‌کند', 'When off, Kandoo deletes each message from the space once it has it'))}</div>
+    <p class="hint" style="margin-top:8px">${T('رمز در Keychain مک می‌ماند.', 'The secret stays in the macOS Keychain.')}</p>${row2(btn(T('آزمایش و ذخیره', 'Test and save'), 'savestore', 'pri') + cancel())}`);
+}
+export function spaceRows(m){
+  const old = {all:0, d1:1, d7:7, d30:30}[m.age] * 864e5, q = (m.q || '').trim().toLowerCase();
+  const ok = x => canWipe(x) && new Date() - new Date(x.CreatedAt) >= old;
+  const rows = D.Projects.map(p => ({key:'p:' + p.ID, name:p.Name, kind:t('kindProject'), ms:D.Messages.filter(x => ok(x) && (projOf(x.ToRole)?.ID === p.ID || projOf(x.FromRole)?.ID === p.ID))}))
+    .concat(D.Channels.map(c => ({key:'c:' + c.ID, name:chTitle(c), kind:t('kindChannel'), ms:D.Messages.filter(x => ok(x) && x.ChannelID === c.ID)})));
+  return rows.map(r => ({...r, size:r.ms.reduce((n, x) => n + sizeOf(x) + inStore(x).reduce((a, k) => a + k.Size, 0), 0), files:r.ms.reduce((n, x) => n + x.Files.length, 0)}))
+    .filter(r => r.ms.length && r.name.toLowerCase().includes(q)).sort((a, b) => b.size - a.size);
+}
+export const spacePicked = m => [...new Set(spaceRows({...m, q:''}).filter(r => m.sel[r.key]).flatMap(r => r.ms.map(x => x.ID)))];
+function space(m){
+  const rows = spaceRows(m), ids = spacePicked(m), files = ids.reduce((n, id) => n + I.msg[id].Files.length, 0);
+  return box(t('manageTitle'), `<p class="quiet" style="margin-top:8px">${t('manageNote')}</p>
+    <input id="sq" class="srch" style="margin-top:14px" placeholder="${t('searchHere')}" aria-label="${t('searchHere')}" value="${esc(m.q || '')}" data-live="mq">
+    <div class="chips" style="margin-top:8px;align-items:center"><span class="hint">${t('purgeBy3')}</span>${['all', 'd1', 'd7', 'd30'].map(k => `<button class="chip ${m.age === k ? 'on' : ''}" aria-pressed="${m.age === k}" data-a="m|age|${k}">${t(k === 'all' ? 'olderAll' : k)}</button>`).join('')}</div>
+    <div class="rows" style="margin-top:10px;max-height:330px;overflow:auto">${rows.map(r => pickRow(m.sel[r.key], 'spacesel|' + r.key, esc(r.name), r.kind + SEP() + count(r.ms.length, 'پیام', 'messages') + SEP() + count(r.files, 'پیوست', 'files'), bytes(r.size))).join('') || none(t('purgeNone'))}</div>
+    <div class="row2" style="margin-top:18px;justify-content:space-between"><span class="hint">${ids.length ? t('purgeCount', fa(ids.length), fa(files)) + '. ' + T('برگشت ندارد.', 'This cannot be undone.') : ''}</span>${btn(t('purgeDo'), 'purge', 'del', ids.length ? '' : 'disabled')}</div><p class="hint" style="margin-top:10px">${t('purgeKeep')}</p>`, {cls:'wide'});
+}
+
+export function paletteHits(){
+  const q = (S.m.q || '').trim().toLowerCase(), hit = [];
+  D.Projects.forEach(p => hit.push([t('project'), p.Name, 'project|' + p.ID]));
+  D.roles.forEach(r => hit.push([t('role'), names(r.Name, projOf(r.ID)?.Name), 'role|' + r.ID]));
+  D.Workspaces.forEach(w => hit.push([t('spaces'), w.Name, 'ws|' + w.ID]));
+  D.chans.forEach(c => hit.push([t('tabChans'), chTitle(c), 'gochan|' + c.ID]));
+  pending().forEach(m => hit.push([t('approveShort'), m.Title, 'open|msg|' + m.ID]));
+  D.Messages.filter(m => !needsMe(m)).slice(0, 200).forEach(m => hit.push([t('tabMsgs'), m.Title, 'gomsg|' + m.ID]));
+  hit.push(['', t('newMsg'), 'compose'], ['', t('newChannel'), 'wiz'], ['', T('لینک دعوت دارم', 'I have an invite link'), 'open|invite'], ['', t('prefs'), 'go|prefs'], ['', t('snooze'), 'open|snooze']);
+  return hit.filter(h => !q || (h[1] + ' ' + h[0]).toLowerCase().includes(q)).slice(0, 9);
+}
+const pw = (id, l) => `<div class="lrow"><label class="l" for="${id}">${l}</label><input id="${id}" type="password" class="field ltr" style="max-width:240px" autocomplete="new-password"></div>`;
+
+const DIALOGS = {
+  wiz:wizard, invite, chanprefs:chanPrefs, compose, store:storeForm, space,
+  newws:m => box(t('newSpace'), `<p class="quiet" style="margin-top:8px">${t('ruleInNote')}</p><div class="rows" style="margin-top:14px">${lrow(t('nameLbl'), '', inp('nw-name', '', {label:t('nameLbl')}))}${lrow(T('یک خط توضیح', 'One line'), '', inp('nw-note', '', {label:T('یک خط توضیح', 'One line')}))}</div>
+    ${D.Projects.length ? `<div class="sect">${T('پروژه‌هایی که از حالا داخلش بروند', 'Projects to move in now')}</div><div class="rows">${D.Projects.filter(p => !p.DeviceID).map(p => pickRow(m.sel[p.ID], 'msel|' + p.ID, esc(p.Name), p.WorkspaceID ? T('الان در ', 'now in ') + esc(I.ws[p.WorkspaceID]?.Name) : t('noSpace'))).join('')}</div>` : ''}${row2(btn(t('make'), 'mkws', 'pri') + cancel())}`),
+  addproj:() => { const out = D.Projects.filter(p => p.WorkspaceID !== S.ws && p.DeviceID === I.ws[S.ws]?.DeviceID);
+    return box(t('addProject'), `<p class="quiet" style="margin-top:8px">${T('پروژه از فضای فعلی‌اش بیرون می‌آید و اینجا می‌نشیند.', 'The project leaves its current workspace and sits here.')}</p><div class="rows" style="margin-top:12px">${out.map(p => `<button class="lrow" data-a="move|${p.ID}|${S.ws}"><span class="l"><b>${esc(p.Name)}</b><span class="path" style="direction:inherit">${p.WorkspaceID ? T('الان در ', 'now in ') + esc(I.ws[p.WorkspaceID]?.Name) : t('noSpace')}</span></span><span class="v">${T('افزودن', 'Add')}</span></button>`).join('') || none(T('همهٔ پروژه‌ها همین حالا اینجا هستند.', 'Every project is already here.'))}</div>${row2(btn(T('افزودن پوشهٔ تازه', 'Add a new folder'), 'open|addroles'))}`); },
+  addroles:m => box(T('افزودن پوشه', 'Add a folder'), `<p class="quiet" style="margin-top:8px">${T('هر پوشه یک نقش می‌شود و MCP و hook و اسکیل کندو در آن نصب می‌شود.', 'Each folder becomes a role, and Kandoo installs its MCP, hook and skill there.')}</p>${folders(m, m.project)}${m.project ? '' : wsPick(m)}${row2(btn(T('افزودن', 'Add'), 'addroles', 'pri', m.folders?.some(f => f.on) ? '' : 'disabled') + cancel())}`, {cls:'wide'}),
+  movech:m => box(T('کانال‌های بین‌پروژه‌ای', 'Cross project channels'), `<p class="quiet" style="margin-top:8px">${T('این جابه‌جایی ' + fa(m.lost.length) + ' کانال را از قاعدهٔ بدون دعوت بیرون می‌برد، چون دو سرشان دیگر در یک فضای کاری نیستند. نگهشان دارم یا ببندم؟', 'This move takes ' + m.lost.length + ' channels out of the no invite rule, because their two ends no longer share a workspace. Keep them or close them?')}</p>
+    <div class="rows" style="margin-top:12px">${m.lost.map(id => `<div class="lrow"><span class="l"><b>${esc(chTitle(I.chan[id]))}</b></span></div>`).join('')}</div>${row2(btn(T('نگهشان دار', 'Keep them'), 'moved|1', 'pri') + btn(T('ببند', 'Close them'), 'moved|', 'del') + cancel())}<p class="hint" style="margin-top:10px">${T('کانالی که نگه داشته شود با نشان «از قبل» می‌آید. بستن کانال، پیام‌های گذشته را پاک نمی‌کند.', 'A kept channel is marked grandfathered. Closing one does not delete past messages.')}</p>`, {w:560}),
+  msg:m => I.msg[m.id] ? box(I.msg[m.id].Title, `<div class="row2" style="justify-content:flex-end;margin-bottom:-26px">${close()}</div>${threadBody(threadOf(I.msg[m.id]), 'h2')}`, {bare:true}) : '',
+  wipe:m => { const ms = (I.thread[m.id] || []).filter(canWipe); return ask(t('purgeTitle'), t('purgeCount', fa(ms.length), fa(ms.reduce((n, x) => n + x.Files.length, 0))) + '. ' + t('purgeKeep') + ' ' + T('برگشت ندارد.', 'This cannot be undone.'), t('purgeDo'), 'wipe', {bad:true}); },
+  okall:() => ask(t('approveAll'), T(fa(pending().length) + ' پیام بدون باز کردن تأیید می‌شود و به ایجنت‌ها می‌رسد.', pending().length + ' messages are approved unread and go to the agents.'), t('approveAll'), 'okall'),
+  close:m => { const c = I.chan[m.id]; return c ? ask(t('closeChan'), esc(chTitle(c)) + '<br>' + T('به طرف مقابل خبر داده می‌شود. پیام‌های گذشته در فهرست می‌مانند.', 'The other side is told. Past messages stay in the list.'), t('closeChan'), 'closechan', {bad:true, more:`<div class="rows" style="margin-top:10px">${tog(T('پیام‌هایی که هنوز به ایجنت نرسیده‌اند هم پاک شوند', 'Also delete messages no agent has seen yet'), m.drop, 'm|drop|' + (m.drop ? '' : 1))}</div>`}) : ''; },
+  block:m => ask(T('مسدود کردن ', 'Block ') + esc(I.peer[m.id]?.Name), T('هیچ پیام و دعوتی از این شخص قبول نمی‌شود تا از تنظیمات Tailscale رفعش کنی.', 'No message or invite of this person is accepted until you unblock them in the Tailscale settings.'), T('مسدود کن', 'Block'), 'block|' + m.id + '|1', {bad:true}),
+  rmws:() => ask(t('remove'), T('فضای کاری «' + esc(I.ws[S.ws]?.Name) + '» حذف می‌شود. پروژه‌هایش می‌مانند و کانال‌های بینشان استثنا می‌شوند.', 'The workspace “' + esc(I.ws[S.ws]?.Name) + '” goes. Its projects stay, and the channels between them become exceptions.'), t('rmDo'), 'rmws', {bad:true}),
+  rmproj:() => ask(t('remove'), T('پروژهٔ «' + esc(I.proj[S.project]?.Name) + '» با ' + count(projRoles(S.project).length, 'نقش', '') + 'ش حذف می‌شود. کانال‌هایشان بسته می‌شوند و پیام‌هایی که هنوز تحویل نشده‌اند پاک می‌شوند.', 'The project “' + esc(I.proj[S.project]?.Name) + '” goes with its ' + projRoles(S.project).length + ' roles. Their channels close and messages not yet delivered are deleted.'), t('rmDo'), 'rmproj', {bad:true}),
+  rmrole:m => ask(T('حذف صندوق ', 'Remove the mailbox of ') + esc(roleName(S.role)), m.left.Channels || m.left.Messages ? T(fa(m.left.Channels) + ' کانال باز بسته می‌شود و ' + fa(m.left.Messages) + ' پیام که هنوز تحویل نشده پاک می‌شود. به طرف‌های مقابل خبر داده می‌شود.', m.left.Channels + ' open channels close and ' + m.left.Messages + ' messages not yet delivered are deleted. The other sides are told.') : T('MCP و hook و اسکیل کندو از پوشه پاک می‌شوند.', 'Kandoo MCP, hook and skill leave the folder.'), t('rmDo'), 'rmrolego', {bad:true}),
+  skill:m => box(T('نسخهٔ تازهٔ اسکیل', 'A newer skill'), `<p class="quiet" style="margin-top:8px">${T('ایجنت در سشن بعدی‌اش نسخهٔ تازه را می‌خواند.', 'The agent reads the new version in its next session.')}</p>${diff(m.Old, m.New)}${row2(btn(T('نصب کن', 'Install'), 'skillinstall', 'pri') + cancel())}`, {cls:'wide'}),
+  treset:() => ask(t('testReset'), t('testResetNote'), t('testResetDo'), 'testreset', {bad:true}),
+  logout:() => box(t('logoutTitle'), `<div class="rows" style="margin-top:14px"><button class="lrow" data-a="logout|"><span class="l"><b>${t('logoutOnly')}</b><span class="path" style="direction:inherit">${t('logoutOnlyNote')}</span></span></button>
+    <button class="lrow" data-a="open|wipeall"><span class="l" style="color:var(--bad)"><b>${t('logoutWipe')}</b><span class="path" style="direction:inherit;color:var(--bad)">${t('logoutWipeNote')}</span></span></button></div>${row2(cancel(), 18)}`, {w:500}),
+  wipeall:() => ask(t('logoutWipe'), T('همهٔ پیام‌ها، کانال‌ها، کلیدها و توکن‌های این مک پاک می‌شوند و کندو از پوشه‌ها بیرون می‌رود. برگشت ندارد. اگر شاید لازمشان داشته باشی، اول پشتیبان بگیر.', 'All messages, channels, keys and tokens on this Mac are erased, and Kandoo leaves the folders. This cannot be undone. Make a backup first if you may need them.'), T('همه را پاک کن', 'Erase everything'), 'logout|1', {bad:true}),
+  adddev:m => box(t('addDevTitle'), `<p class="quiet" style="margin-top:8px">${T('کندو را روی دستگاه تازه باز کن، با همین حساب Tailscale وارد شو و این لینک را در «وصل کردن این مک» بگذار. این لینک را به کسی نده، همهٔ صندوقت را باز می‌کند.', 'Open Kandoo on the new device, sign in with the same Tailscale account and paste this link under “Join this Mac”. Give it to nobody, it opens your whole mailbox.')}</p>${m.link ? linkBox(m.link) : `<p class="wait" style="margin-top:14px">${T('یک لحظه', 'One moment')}</p>`}`, {cls:''}),
+  join:m => box(T('وصل کردن این مک به کندوی دیگرم', 'Join this Mac to my other Kandoo'), `<p class="quiet" style="margin-top:8px">${T('در کندوی دستگاه دیگر از تنظیمات، دستگاه‌ها، «افزودن دستگاه» را بزن و لینکش را اینجا بگذار. فقط لینکی را بگذار که خودت ساخته‌ای.', 'In Kandoo on the other device choose “Add a device” under Devices in the settings, and paste its link here. Only use a link you made yourself.')}</p>
+    <input id="j-link" class="field ltr" style="max-width:100%;margin-top:14px" value="${esc(m.link || '')}" placeholder="kandoo://device/..." aria-label="${T('لینک', 'Link')}" autocomplete="off">${D.Net.Running ? '' : `<p class="errbox" style="margin-top:10px">${T('اول باید به Tailscale وارد شوی.', 'You have to sign in to Tailscale first.')} ${D.Net.Login ? btn(T('ورود', 'Sign in'), 'login', 'quiet') : ''}</p>`}${row2(btn(T('وصل کن', 'Join'), 'join', 'pri', D.Net.Running ? '' : 'disabled') + cancel())}`),
+  rmdev:m => ask(t('rmDevTitle', esc(I.dev[m.id]?.Name)), t('rmDevNote') + ' ' + T('نقش‌هایش حذف و کانال‌هایشان بسته می‌شوند.', 'Its roles go and their channels close.'), t('rmDo'), 'rmdev', {bad:true, more:D.Net.Token ? '' : `<div class="note">${T('برای بیرون انداختن دستگاه از شبکه، توکن Tailscale لازم است.', 'Kandoo needs a Tailscale token to throw the device out of the network.')}</div>${tokenForm()}`}),
+  rmstore:m => ask(t('rmStoreTitle', esc(I.store[m.id]?.Name)), t('rmStoreBody'), t('rmDo'), 'rmstore', {bad:true}),
+  storechan:m => { const free = D.chans.filter(c => c.PeerID && !c.DeviceID && c.StoreID !== m.id); return box(t('addChanToStore'), `<div class="rows" style="margin-top:12px">${free.map(c => `<button class="lrow" data-a="chanstore|${c.ID}|${m.id}"><span class="l" style="color:var(--accent-ink);font-weight:600">${esc(chTitle(c))}</span><span class="v">${I.store[c.StoreID] ? T('الان: ', 'now: ') + esc(I.store[c.StoreID].Name) : ''}</span></button>`).join('') || none(t('allChansSet'))}</div>`); },
+  backup:() => box(t('backup'), `<p class="quiet" style="margin-top:8px">${T('با این رمز قفل می‌شود. اگر گمش کنی، فایل دیگر باز نمی‌شود.', 'It is locked with this password. Without it nobody can open the file, you included.')}</p><div class="rows" style="margin-top:10px">${pw('b-pw', T('رمز، دست‌کم ۸ حرف', 'Password, at least 8 characters'))}${pw('b-pw2', T('دوباره', 'Again'))}</div>${row2(btn(t('backupMake'), 'backup', 'pri') + cancel())}`, {w:480}),
+  restore:() => box(t('restoreTitle'), `<p class="quiet" style="margin-top:8px">${t('restoreNote')}</p><div class="rows" style="margin-top:10px">${pw('b-pw', T('رمز فایل', 'Password of the file'))}</div>${row2(btn(t('restoreDo'), 'restore', 'pri') + cancel())}`, {w:480}),
+  snooze:m => { const p = I.proj[S.project], held = snoozed(m.scope); return box(t('snooze'), `<p class="quiet" style="margin-top:8px">${T('پیام‌ها می‌آیند و در صف می‌مانند. نه نشانی، نه اعلانی، و تا برنگردانی چیزی به ایجنت نمی‌رسد.', 'Messages keep arriving and wait in the queue. No badge, no notification, nothing reaches an agent until you resume.')}</p>
+    <div class="sect">${t('snoozeScope')}</div>${seg([['all', t('scopeAll')], ...(p ? [['project:' + p.ID, t('scopeProj', esc(p.Name))]] : [])], m.scope, 'm|scope')}${held ? `<p class="hint" style="margin-top:10px;color:var(--accent-ink)">${t('snoozeOn', when(held))}</p>` : ''}
+    ${row2(btn(t('snoozeHour'), 'snz|1|' + m.scope, 'pri') + btn(t('snoozeTomorrow'), 'snz|2|' + m.scope) + (held ? btn(t('snoozeOff'), 'unsnooze|' + m.scope, 'quiet') : ''))}<p class="hint" style="margin-top:12px">${T('برای نگه داشتن فقط یک کانال، از تنظیمات همان کانال.', 'To hold a single channel, use the settings of that channel.')}</p>`, {w:460}); },
+  keys:() => { const k = (key, l) => `<div class="lrow"><span class="l">${l}</span><span class="v"><kbd style="border:1px solid var(--line2);border-radius:3px;padding:1px 6px">${key}</kbd></span></div>`;
+    return box(t('shortcuts'), `<div class="rows" style="margin-top:14px">${k('↑ ↓', t('keyNav'))}${k('↵', t('keyOk'))}${k('⌫', t('keyNo'))}${k('⌘K', t('keyPal'))}${k('⌘N', t('keyNew'))}${k('⌘,', t('prefs'))}${k('?', t('keyHelp'))}${k('Esc', t('keyEsc'))}</div>${row2(close())}`, {w:460}); },
+  palette:() => box(t('keyPal'), `<input id="pq" placeholder="${t('palettePh')}" aria-label="${t('palettePh')}" value="${esc(S.m.q || '')}" data-live="mq" autocomplete="off"><div class="rows">${paletteHits().map(([k, n, a], i) => `<button class="lrow ${i === (S.m.at || 0) ? 'on' : ''}" data-a="${a}" style="margin:0;border-radius:0"><span class="l">${txt(n)}</span><span class="v">${k}</span></button>`).join('') || `<p class="quiet" style="padding:14px">${t('emptySearch')}</p>`}</div>`, {bare:true, top:true, cls:'pal', w:520}),
+};
+export const modal = () => S.modal ? DIALOGS[S.modal]?.(S.m) || '' : '';

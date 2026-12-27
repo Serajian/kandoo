@@ -52,6 +52,7 @@ type attempt struct {
 	at      time.Time
 	wait    time.Duration
 	running bool
+	said    string // the last failure in the log
 }
 
 func NewHub(c *core.Core, n Network, version string, log *slog.Logger) *Hub {
@@ -84,12 +85,18 @@ func (h *Hub) Run(ctx context.Context) {
 }
 
 func (h *Hub) listen(ctx context.Context, wg *sync.WaitGroup) {
+	last := ""
 	for ctx.Err() == nil {
+		began := time.Now()
 		err := h.accept(ctx, wg)
 		if ctx.Err() != nil {
 			return
 		}
-		h.log.WarnContext(ctx, "listen for other Kandoos", "error", err)
+		// Offline, the same answer comes every five seconds: once is enough.
+		if text := fmt.Sprint(err); text != last || time.Since(began) > time.Minute {
+			h.log.WarnContext(ctx, "listen for other Kandoos", "error", err)
+			last = text
+		}
 		select {
 		case <-ctx.Done():
 		case <-time.After(5 * time.Second):
@@ -135,10 +142,9 @@ func (h *Hub) dialAll(ctx context.Context, wg *sync.WaitGroup) {
 		wg.Go(func() {
 			started := time.Now()
 			err := h.dial(ctx, d)
-			if ctx.Err() == nil {
+			if h.dialed(d.ID, err, time.Since(started) > time.Minute) && ctx.Err() == nil {
 				h.log.InfoContext(ctx, "connection ended", "device", d.ID, "error", err)
 			}
-			h.dialed(d.ID, time.Since(started) > time.Minute)
 		})
 	}
 }
@@ -156,15 +162,19 @@ func (h *Hub) due(id string) bool {
 }
 
 // dialed plans the next try: soon after a good connection, later and later
-// after failures, and never at the same moment for both ends.
-func (h *Hub) dialed(id string, good bool) {
+// after failures, and never at the same moment for both ends. It reports whether
+// the end is news: a device that is off gives the same answer all day.
+func (h *Hub) dialed(id string, err error, good bool) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	wait := time.Second
 	if !good {
 		wait = min(max(2*h.next[id].wait, time.Second), 30*time.Second)
 	}
-	h.next[id] = attempt{wait: wait, at: time.Now().Add(wait/2 + rand.N(wait))}
+	said := fmt.Sprint(err)
+	news := good || said != h.next[id].said
+	h.next[id] = attempt{wait: wait, at: time.Now().Add(wait/2 + rand.N(wait)), said: said}
+	return news
 }
 
 // hello is the first thing both ends say.

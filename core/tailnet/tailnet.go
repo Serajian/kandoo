@@ -58,13 +58,18 @@ func (n *Net) Run(ctx context.Context) {
 	n.mu.Lock()
 	n.again = make(chan struct{}, 1)
 	n.mu.Unlock()
+	last := ""
 	for ctx.Err() == nil {
+		began := time.Now()
 		err := n.serve(ctx)
 		if ctx.Err() != nil {
 			return
 		}
 		if err != nil {
-			n.Log.WarnContext(ctx, "tailscale", "error", err)
+			if err.Error() != last || time.Since(began) > time.Minute {
+				n.Log.WarnContext(ctx, "tailscale", "error", err)
+				last = err.Error()
+			}
 			n.set(State{Error: err.Error()})
 			select {
 			case <-ctx.Done():

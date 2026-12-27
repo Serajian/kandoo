@@ -104,7 +104,7 @@ export function trail(m){
   else if(m.Status === 'sent' && c && !c.Online) out.push(`<p class="hint">${esc(chState(c))}</p>`);
   if(m.Status === 'approved' && to && !sessions(m.ToRole).length) out.push(`<p class="hint">${to.OpenSession
     ? T('سشنی باز نیست. کندو یک پنجرهٔ ترمینال برایش باز می‌کند.', 'No session is open. Kandoo opens a Terminal window for it.')
-    : T('سشنی در این پوشه باز نیست. پیام در صندوق می‌ماند تا ایجنت را باز کنی.', 'No session is open in this folder. The message stays in the mailbox until you open the agent.')}</p>${to.OpenSession ? '' : `<div class="row2" style="margin-top:10px">${openAgent(to)}</div>`}`);
+    : T('سشنی در این پوشه باز نیست. پیام در صندوق می‌ماند تا ایجنت را باز کنی.', 'No session is open in this folder. The message stays in the mailbox until you open the agent.')}</p>${to.OpenSession ? '' : `<div class="row2" style="margin:10px 0">${openAgent(to)}</div>`}`);
   if(m.Status === 'rejected' && m.Reason) out.push(`<p class="hint">${T('دلیل رد: ', 'Reason: ')}${txt(m.Reason)}</p>`);
   if(m.DecidedOn && m.DecidedOn !== D.DeviceName) out.push(`<p class="hint">${m.Status === 'rejected' ? T('رد شد از ', 'Rejected on ') : t('approvedOn', '')}<bdi>${esc(m.DecidedOn)}</bdi></p>`);
   if(m.Reminders.length) out.push(`<div class="sect">${t('reminders')}</div><p class="quiet">${m.Reminders.map(exact).join(' · ')}</p>`);

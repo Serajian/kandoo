@@ -99,6 +99,9 @@ func (c *Core) Send(ctx context.Context, n NewMessage) (Message, error) {
 	if err != nil {
 		return Message{}, err
 	}
+	if ch.DeviceID != "" {
+		return Message{}, ErrElsewhere
+	}
 	from, ok := ch.side(n.FromRole)
 	if !ok {
 		return Message{}, fmt.Errorf("role is not on this channel: %w", ErrNotAllowed)
@@ -228,7 +231,7 @@ func (c *Core) settle(ctx context.Context, tx *sql.Tx, m Message) error {
 // Approve lets a message pass the user it waits for: the sender's own first,
 // the receiver's after that.
 func (c *Core) Approve(ctx context.Context, id string) (Message, error) {
-	return c.decide(ctx, id, deviceName(ctx, c.db), func(tx *sql.Tx, ch Channel, m *Message) error {
+	return c.decide(ctx, id, c.deciding(ctx), func(tx *sql.Tx, ch Channel, m *Message) error {
 		switch m.Status {
 		case Held:
 			if !ch.Open {
@@ -245,7 +248,7 @@ func (c *Core) Approve(ctx context.Context, id string) (Message, error) {
 
 // Reject stops a message. The reason is optional and reaches the sender.
 func (c *Core) Reject(ctx context.Context, id, reason string) (Message, error) {
-	return c.decide(ctx, id, deviceName(ctx, c.db), func(_ *sql.Tx, _ Channel, m *Message) error {
+	return c.decide(ctx, id, c.deciding(ctx), func(_ *sql.Tx, _ Channel, m *Message) error {
 		if m.Status != Held && m.Status != Waiting {
 			return ErrWrongStatus
 		}
@@ -275,6 +278,9 @@ func (c *Core) decide(ctx context.Context, id, device string, change func(*sql.T
 		ch, err := channel(ctx, tx, m.ChannelID)
 		if err != nil {
 			return err
+		}
+		if ch.DeviceID != "" {
+			return ErrElsewhere
 		}
 		if err := change(tx, ch, &m); err != nil {
 			return err
@@ -427,7 +433,8 @@ func (c *Core) WipeClosedThreads(ctx context.Context) error {
 	if on, err := c.Setting(ctx, SettingAutoDelete); err != nil || on != "1" {
 		return err
 	}
-	ids, err := list(ctx, c.db, scanString, `SELECT id FROM message WHERE NOT wiped AND thread_id NOT IN
+	ids, err := list(ctx, c.db, scanString, `SELECT id FROM message WHERE NOT wiped AND to_role NOT IN (SELECT id FROM role WHERE device_id <> '')
+		AND from_role NOT IN (SELECT id FROM role WHERE device_id <> '') AND thread_id NOT IN
 		(SELECT thread_id FROM message WHERE status NOT IN (?, ?))`, Done, Rejected)
 	if err != nil || len(ids) == 0 {
 		return err

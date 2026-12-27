@@ -51,7 +51,7 @@ func (c *Core) SetProfile(ctx context.Context, name, email, avatar string) error
 
 // tellPeers queues something for everyone with an open channel.
 func (c *Core) tellPeers(ctx context.Context, tx *sql.Tx, kind envelopeKind, body any) error {
-	all, err := channels(ctx, tx, `WHERE c.status = 'open' AND c.peer_id IS NOT NULL`)
+	all, err := channels(ctx, tx, `WHERE c.status = 'open' AND c.peer_id IS NOT NULL AND r.device_id = ''`)
 	if err != nil {
 		return err
 	}
@@ -124,7 +124,7 @@ func (c *Core) Block(ctx context.Context, peerID string, blocked bool) error {
 		if !blocked {
 			return nil
 		}
-		open, err := channels(ctx, tx, `WHERE c.status = 'open' AND c.peer_id = ?`, peerID)
+		open, err := channels(ctx, tx, `WHERE c.status = 'open' AND c.peer_id = ? AND r.device_id = ''`, peerID)
 		if err != nil {
 			return err
 		}
@@ -276,6 +276,9 @@ type wireProfile struct {
 }
 
 func (c *Core) enqueue(ctx context.Context, tx *sql.Tx, ch Channel, id string, kind envelopeKind, body any, attachmentID string) error {
+	if ch.DeviceID != "" {
+		return ErrElsewhere
+	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO outbox (id, device_id, channel_id, kind, body, attachment_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		id, ch.RemoteDevice, ch.ID, kind, toJSON(body), attachmentID, c.now().UnixMilli())
 	return err

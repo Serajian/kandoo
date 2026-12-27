@@ -9,14 +9,17 @@ import (
 // migrations run in order and only once; user_version remembers how many ran.
 // Never edit one that was released, append a new one.
 var migrations = []string{
-	`CREATE TABLE workspace (
+	`-- device_id names the device of the user that owns a row, '' for this one.
+	-- Rows of another device are a copy; changes are made over there.
+	CREATE TABLE workspace (
 		id           TEXT PRIMARY KEY,
 		name         TEXT NOT NULL,
 		note         TEXT NOT NULL DEFAULT '',
 		ask_in       INTEGER NOT NULL DEFAULT 1,
 		file_cap_mb  INTEGER NOT NULL DEFAULT 50,
 		notify       INTEGER NOT NULL DEFAULT 1,
-		invite_other INTEGER NOT NULL DEFAULT 0
+		invite_other INTEGER NOT NULL DEFAULT 0,
+		device_id    TEXT NOT NULL DEFAULT ''
 	);
 	-- A null default is inherited from the workspace.
 	CREATE TABLE project (
@@ -26,7 +29,8 @@ var migrations = []string{
 		ask_in       INTEGER,
 		ask_out      INTEGER,
 		file_cap_mb  INTEGER,
-		removed      INTEGER NOT NULL DEFAULT 0
+		removed      INTEGER NOT NULL DEFAULT 0,
+		device_id    TEXT NOT NULL DEFAULT ''
 	);
 	-- A removed role stays, so that old messages keep a name.
 	CREATE TABLE role (
@@ -44,9 +48,10 @@ var migrations = []string{
 		done_message  INTEGER NOT NULL DEFAULT 1,
 		done_direct   INTEGER NOT NULL DEFAULT 1,
 		install_error TEXT NOT NULL DEFAULT '',
-		removed       INTEGER NOT NULL DEFAULT 0
+		removed       INTEGER NOT NULL DEFAULT 0,
+		device_id     TEXT NOT NULL DEFAULT ''
 	);
-	CREATE UNIQUE INDEX role_folder ON role (folder) WHERE NOT removed;
+	CREATE UNIQUE INDEX role_folder ON role (folder) WHERE NOT removed AND device_id = '';
 	CREATE TABLE setting (
 		key   TEXT PRIMARY KEY,
 		value TEXT NOT NULL
@@ -194,6 +199,14 @@ var migrations = []string{
 		created_at    INTEGER NOT NULL
 	);
 	CREATE INDEX outbox_by_device ON outbox (device_id);
+	-- What the user decided here for another device of theirs that is off.
+	CREATE TABLE command (
+		id         TEXT PRIMARY KEY,
+		device_id  TEXT NOT NULL REFERENCES device(id) ON DELETE CASCADE,
+		method     TEXT NOT NULL,
+		args       TEXT NOT NULL,
+		about      TEXT NOT NULL DEFAULT ''
+	);
 	CREATE TABLE snooze (
 		scope TEXT PRIMARY KEY,
 		until INTEGER NOT NULL

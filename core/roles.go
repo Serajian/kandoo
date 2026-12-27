@@ -23,7 +23,8 @@ type Workspace struct {
 	AskIn          bool
 	FileCapMB      int
 	Notify         bool
-	InviteOther    bool // invites from my own other workspaces are welcome
+	InviteOther    bool   // invites from my own other workspaces are welcome
+	DeviceID       string // the device of the user that owns it, "" for this one
 }
 
 // Project defaults that are nil come from the workspace.
@@ -34,6 +35,7 @@ type Project struct {
 	AskIn       *bool
 	AskOut      *bool
 	FileCapMB   *int
+	DeviceID    string
 }
 
 // Role is one folder with a mailbox.
@@ -52,6 +54,7 @@ type Role struct {
 	DoneDirect   bool   // notify when the user's own work ends
 	InstallError string
 	Removed      bool
+	DeviceID     string // the device that has the folder, "" for this one
 }
 
 type NewRole struct {
@@ -101,8 +104,8 @@ func (c *Core) RemoveWorkspace(ctx context.Context, id string) error {
 func (c *Core) Workspaces(ctx context.Context) ([]Workspace, error) {
 	return list(ctx, c.db, func(scan func(...any) error) (Workspace, error) {
 		var w Workspace
-		return w, scan(&w.ID, &w.Name, &w.Note, &w.AskIn, &w.FileCapMB, &w.Notify, &w.InviteOther)
-	}, `SELECT id, name, note, ask_in, file_cap_mb, notify, invite_other FROM workspace ORDER BY id`)
+		return w, scan(&w.ID, &w.Name, &w.Note, &w.AskIn, &w.FileCapMB, &w.Notify, &w.InviteOther, &w.DeviceID)
+	}, `SELECT id, name, note, ask_in, file_cap_mb, notify, invite_other, device_id FROM workspace ORDER BY id`)
 }
 
 func (c *Core) AddProject(ctx context.Context, name, workspaceID string) (Project, error) {
@@ -126,8 +129,8 @@ func (c *Core) SetProject(ctx context.Context, p Project) error {
 func (c *Core) Projects(ctx context.Context) ([]Project, error) {
 	return list(ctx, c.db, func(scan func(...any) error) (Project, error) {
 		var p Project
-		return p, scan(&p.ID, &p.WorkspaceID, &p.Name, &p.AskIn, &p.AskOut, &p.FileCapMB)
-	}, `SELECT id, COALESCE(workspace_id, ''), name, ask_in, ask_out, file_cap_mb FROM project WHERE NOT removed ORDER BY id`)
+		return p, scan(&p.ID, &p.WorkspaceID, &p.Name, &p.AskIn, &p.AskOut, &p.FileCapMB, &p.DeviceID)
+	}, `SELECT id, COALESCE(workspace_id, ''), name, ask_in, ask_out, file_cap_mb, device_id FROM project WHERE NOT removed ORDER BY id`)
 }
 
 // projectIDs answers with nothing on an error; the next statement of the same
@@ -158,7 +161,7 @@ func lostChannels(ctx context.Context, q querier, projects []string, workspaceID
 		JOIN side a ON a.channel_id = c.id JOIN side b ON b.channel_id = c.id AND b.role_id > a.role_id
 		JOIN role r1 ON r1.id = a.role_id JOIN role r2 ON r2.id = b.role_id
 		JOIN project p1 ON p1.id = r1.project_id JOIN project p2 ON p2.id = r2.project_id
-		WHERE c.status = 'open' AND p1.id <> p2.id`)
+		WHERE c.status = 'open' AND p1.id <> p2.id AND r1.device_id = '' AND r2.device_id = ''`)
 	if err != nil {
 		return nil, err
 	}
@@ -236,7 +239,7 @@ func (c *Core) AddRole(ctx context.Context, n NewRole) (Role, error) {
 
 	return r, c.inTx(ctx, func(tx *sql.Tx) error {
 		var taken bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM role WHERE folder = ? AND NOT removed)`, folder).Scan(&taken); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM role WHERE folder = ? AND NOT removed AND device_id = '')`, folder).Scan(&taken); err != nil {
 			return err
 		}
 		if taken {
@@ -250,13 +253,13 @@ func (c *Core) AddRole(ctx context.Context, n NewRole) (Role, error) {
 }
 
 const roleColumns = `id, project_id, name, folder, claude, codex, default_agent, card, card_new, card_direct,
-	open_session, done_message, done_direct, install_error, removed`
+	open_session, done_message, done_direct, install_error, removed, device_id`
 
 func scanRole(scan func(...any) error) (Role, error) {
 	var r Role
 	var claude, codex bool
 	err := scan(&r.ID, &r.ProjectID, &r.Name, &r.Folder, &claude, &codex, &r.DefaultAgent, &r.Card, &r.CardNew, &r.CardDirect,
-		&r.OpenSession, &r.DoneMessage, &r.DoneDirect, &r.InstallError, &r.Removed)
+		&r.OpenSession, &r.DoneMessage, &r.DoneDirect, &r.InstallError, &r.Removed, &r.DeviceID)
 	r.Agents = agentList(claude, codex)
 	return r, err
 }
@@ -281,7 +284,7 @@ func (c *Core) RoleByFolder(ctx context.Context, dir string) (Role, error) {
 		return Role{}, err
 	}
 	for {
-		all, err := list(ctx, c.db, scanRole, `SELECT `+roleColumns+` FROM role WHERE folder = ? AND NOT removed`, dir)
+		all, err := list(ctx, c.db, scanRole, `SELECT `+roleColumns+` FROM role WHERE folder = ? AND NOT removed AND device_id = ''`, dir)
 		r, err := one(all, err, "role")
 		if !errors.Is(err, ErrNotFound) {
 			return r, err
@@ -398,7 +401,7 @@ func (c *Core) removeRole(ctx context.Context, tx *sql.Tx, id string) error {
 // RemoveProject removes a project with all its roles.
 func (c *Core) RemoveProject(ctx context.Context, id string) error {
 	return c.inTx(ctx, func(tx *sql.Tx) error {
-		roles, err := list(ctx, tx, scanString, `SELECT id FROM role WHERE project_id = ? AND NOT removed`, id)
+		roles, err := list(ctx, tx, scanString, `SELECT id FROM role WHERE project_id = ? AND NOT removed AND device_id = ''`, id)
 		if err != nil {
 			return err
 		}

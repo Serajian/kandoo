@@ -47,6 +47,10 @@ type conn struct {
 
 	write sync.Mutex
 	acks  chan frame
+	have  chan map[string]string // what the other device already has, see own.go
+
+	mu    sync.Mutex
+	calls map[string]chan frame // questions that wait for an answer, by id
 	stop  context.CancelCauseFunc
 }
 

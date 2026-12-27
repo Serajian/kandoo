@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net"
@@ -72,7 +73,11 @@ func newKandoo(t *testing.T, name string) *kandoo {
 }
 
 func (k *kandoo) start(t *testing.T) {
+	old := k.hub
 	k.hub = link.NewHub(k.core, k.net, "test", slog.New(slog.DiscardHandler))
+	if old != nil {
+		k.hub.Handle = old.Handle
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); k.hub.Run(ctx) }()
@@ -242,10 +247,12 @@ func TestHub_KeepsOneConnectionWhenBothCanDial(t *testing.T) {
 func TestHub_TellsAStrangerNothing(t *testing.T) {
 	t.Parallel()
 	ali := newKandoo(t, "Ali")
-	c, err := tls.Dial("tcp", ali.net.Node(), &tls.Config{InsecureSkipVerify: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	var c *tls.Conn
+	eventually(t, "Ali listens", func() (ok bool) {
+		var err error
+		c, err = tls.Dial("tcp", ali.net.Node(), &tls.Config{InsecureSkipVerify: true})
+		return err == nil
+	})
 	defer c.Close()
 	c.SetDeadline(time.Now().Add(5 * time.Second))
 	if n, err := c.Read(make([]byte, 1)); err == nil {
@@ -262,5 +269,102 @@ func TestParseInvite_RefusesAForeignShareLink(t *testing.T) {
 	}
 	if _, err := link.ParseInvite(i.Link()); !errors.Is(err, core.ErrInvalid) {
 		t.Errorf("want ErrInvalid, got %v", err)
+	}
+}
+
+// joined returns two devices of Ali.
+func joined(t *testing.T) (first, second *kandoo) {
+	t.Helper()
+	first, second = newKandoo(t, "Ali"), newKandoo(t, "nobody")
+	for _, k := range []*kandoo{first, second} {
+		k.hub.Handle = func(ctx context.Context, method string, args json.RawMessage) (any, error) {
+			var id string
+			if err := json.Unmarshal(args, &id); err != nil {
+				return nil, err
+			}
+			return k.core.Approve(core.OnDevice(ctx, "other"), id)
+		}
+	}
+	l, err := first.hub.NewDeviceLink()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := second.hub.Join(t.Context(), l); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.hub.Join(t.Context(), l); err == nil {
+		t.Error("second use of the link: want an error, got nil")
+	}
+	eventually(t, "both devices are connected", func() bool {
+		return first.hub.Online(second.core.DeviceID()) && second.hub.Online(first.core.DeviceID())
+	})
+	return first, second
+}
+
+func TestJoin_ShowsMessagesOnBothDevicesAndDecidesFromEither(t *testing.T) {
+	t.Parallel()
+	mac, laptop := joined(t)
+	if p, err := laptop.core.Profile(t.Context()); err != nil || p.Name != "Ali" || p.ID != mac.core.Identity().ID() {
+		t.Fatalf("want the profile of Ali, got %+v, %v", p, err)
+	}
+	sara := newKandoo(t, "Sara")
+	ch := join(t, mac, sara)
+	m := sara.send(t, ch.ID, "Which path?")
+	eventually(t, "the message is on both devices", func() bool {
+		return mac.status(m.ID) == core.Waiting && laptop.status(m.ID) == core.Waiting
+	})
+	if owner, err := laptop.core.OwnerOf(t.Context(), m.ID); err != nil || owner != mac.core.DeviceID() {
+		t.Errorf("want it owned by the Mac, got %q, %v", owner, err)
+	}
+	if _, err := laptop.core.Approve(t.Context(), m.ID); !errors.Is(err, core.ErrElsewhere) {
+		t.Errorf("approve a copy: want ErrElsewhere, got %v", err)
+	}
+	args, err := json.Marshal(m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := laptop.hub.Call(t.Context(), mac.core.DeviceID(), "approve", args); err != nil {
+		t.Fatal(err)
+	}
+	for name, k := range map[string]*kandoo{"mac": mac, "laptop": laptop, "sara": sara} {
+		eventually(t, name+" sees the approval", func() bool { return k.status(m.ID) == core.Approved })
+	}
+	if got, err := sara.core.Message(t.Context(), m.ID); err != nil || got.DecidedOn != "other" {
+		t.Errorf("want the deciding device named, got %q, %v", got.DecidedOn, err)
+	}
+
+	// Decided while the Mac is off, done as soon as it is back.
+	late := sara.send(t, ch.ID, "And this one?")
+	eventually(t, "the second message is on the laptop", func() bool { return laptop.status(late.ID) == core.Waiting })
+	mac.stop()
+	if _, err := laptop.hub.Call(t.Context(), mac.core.DeviceID(), "approve", args); !errors.Is(err, link.ErrDeviceOff) {
+		eventually(t, "the laptop notices", func() bool { return !laptop.hub.Online(mac.core.DeviceID()) })
+	}
+	args, _ = json.Marshal(late.ID)
+	if err := laptop.core.AddCommand(t.Context(), core.Command{DeviceID: mac.core.DeviceID(), Method: "approve", Args: string(args), About: late.ID}); err != nil {
+		t.Fatal(err)
+	}
+	mac.start(t)
+	eventually(t, "the Mac does what was decided", func() bool { return mac.status(late.ID) == core.Approved })
+}
+
+func TestRemoveDevice_TakesOverItsProjectsAndLocksItOut(t *testing.T) {
+	t.Parallel()
+	mac, laptop := joined(t)
+	eventually(t, "the laptop's role shows on the Mac", func() bool {
+		r, err := mac.core.Role(context.Background(), laptop.role.ID)
+		return err == nil && r.DeviceID == laptop.core.DeviceID()
+	})
+	if err := mac.core.RemoveDevice(t.Context(), laptop.core.DeviceID()); err != nil {
+		t.Fatal(err)
+	}
+	r, err := mac.core.Role(t.Context(), laptop.role.ID)
+	if err != nil || !r.Removed || r.DeviceID != "" {
+		t.Errorf("want the role removed, got %+v, %v", r, err)
+	}
+	mac.hub.Drop(laptop.core.DeviceID())
+	eventually(t, "the laptop is cut off", func() bool { return !mac.hub.Online(laptop.core.DeviceID()) })
+	if _, err := mac.core.Knows(t.Context(), laptop.core.Identity().ID(), laptop.core.DeviceID()); !errors.Is(err, core.ErrNotFound) {
+		t.Errorf("want the laptop unknown, got %v", err)
 	}
 }

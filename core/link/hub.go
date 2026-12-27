@@ -38,10 +38,14 @@ type Hub struct {
 	log     *slog.Logger
 	version string
 
+	// Handle answers a call from another device of the user.
+	Handle func(ctx context.Context, method string, args json.RawMessage) (any, error)
+
 	mu     sync.Mutex
 	conns  map[string]*conn // by device
 	offers map[string]*offer
-	next   map[string]attempt // when to dial a device again
+	joins  map[string]time.Time // codes for new devices, with their end
+	next   map[string]attempt   // when to dial a device again
 }
 
 type attempt struct {
@@ -51,7 +55,7 @@ type attempt struct {
 }
 
 func NewHub(c *core.Core, n Network, version string, log *slog.Logger) *Hub {
-	return &Hub{core: c, net: n, version: version, log: log, conns: map[string]*conn{}, offers: map[string]*offer{}, next: map[string]attempt{}}
+	return &Hub{core: c, net: n, version: version, log: log, conns: map[string]*conn{}, offers: map[string]*offer{}, joins: map[string]time.Time{}, next: map[string]attempt{}}
 }
 
 // Online says whether a device is connected right now.
@@ -169,6 +173,7 @@ type hello struct {
 	Min      int    `json:"min"`
 	Version  string `json:"version"`
 	Device   string `json:"device"`
+	Node     string `json:"node,omitempty"`    // only for the own devices
 	Purpose  string `json:"purpose,omitempty"` // of the end that dialed
 }
 
@@ -182,7 +187,11 @@ var (
 // greet exchanges the first frames. The other hello is returned even when the
 // versions do not match.
 func (h *Hub) greet(c *conn, purpose string) (hello, error) {
-	body, err := json.Marshal(hello{Protocol: protocol, Min: minProtocol, Version: h.version, Device: h.core.DeviceID(), Purpose: purpose})
+	me := hello{Protocol: protocol, Min: minProtocol, Version: h.version, Device: h.core.DeviceID(), Purpose: purpose}
+	if c.person == h.core.Identity().ID() {
+		me.Node = h.net.Node()
+	}
+	body, err := json.Marshal(me)
 	if err != nil {
 		return hello{}, err
 	}
@@ -218,11 +227,14 @@ func (h *Hub) open(ctx context.Context, node, person, purpose string) (*conn, he
 		return nil, hello{}, err
 	}
 	c := &conn{tls: t, person: who, dialer: h.core.DeviceID()}
+	context.AfterFunc(ctx, func() { raw.Close() })
 	it, err := h.greet(c, purpose)
 	return c, it, err
 }
 
 func (h *Hub) dial(ctx context.Context, d core.Device) error {
+	ctx, cancel := context.WithCancel(ctx) // closes the connection in the end
+	defer cancel()
 	person := d.PeerID
 	if person == "" {
 		person = h.core.Identity().ID()
@@ -253,6 +265,7 @@ func (h *Hub) note(ctx context.Context, deviceID string, it hello, err error) er
 }
 
 func (h *Hub) answer(ctx context.Context, raw net.Conn) error {
+	defer context.AfterFunc(ctx, func() { raw.Close() })()
 	t, person, err := secure(ctx, raw, h.core.Identity(), false, "")
 	if err != nil {
 		return err
@@ -300,6 +313,8 @@ func (h *Hub) ask(ctx context.Context, node, person, what string, question, answ
 }
 
 func (h *Hub) askOnce(ctx context.Context, node, person string, q frame, answer any) (d core.Device, final bool, err error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	c, it, err := h.open(ctx, node, person, purposeAsk)
 	if c != nil {
 		defer c.tls.Close()
@@ -341,6 +356,11 @@ func (h *Hub) answerAsk(ctx context.Context, c *conn, it hello) error {
 		var in introduction
 		if err = json.Unmarshal(f.Body, &in); err == nil {
 			out, err = h.redeem(ctx, c.person, core.Device{ID: it.Device, Version: it.Version}, in)
+		}
+	case "join":
+		var in joining
+		if err = json.Unmarshal(f.Body, &in); err == nil {
+			out, err = h.letJoin(ctx, it, in)
 		}
 	default:
 		err = fmt.Errorf("unknown question %q", f.Type)
@@ -384,7 +404,13 @@ func (h *Hub) run(ctx context.Context, c *conn, it hello) error {
 	outer := ctx
 	ctx, c.stop = context.WithCancelCause(ctx)
 	defer c.stop(nil)
-	c.acks = make(chan frame, 1)
+	c.acks, c.have, c.calls = make(chan frame, 1), make(chan map[string]string, 1), map[string]chan frame{}
+	if c.own() && it.Node != "" && it.Node != c.device.Node {
+		c.device.Node = it.Node
+		if err := h.core.AddDevice(ctx, c.device); err != nil {
+			return err
+		}
+	}
 	if !h.join(c) {
 		return nil
 	}
@@ -397,7 +423,11 @@ func (h *Hub) run(ctx context.Context, c *conn, it hello) error {
 	var wg sync.WaitGroup
 	wg.Go(func() { c.stop(h.empty(ctx, c)) })
 	wg.Go(func() { c.stop(ping(ctx, c)) })
-	c.stop(h.receive(ctx, c))
+	if c.own() {
+		wg.Go(func() { c.stop(h.share(ctx, c)) })
+		wg.Go(func() { c.stop(h.sendCommands(ctx, c)) })
+	}
+	c.stop(h.receive(ctx, c, &wg))
 	wg.Wait()
 	h.leave(c)
 	err := context.Cause(ctx)
@@ -466,7 +496,7 @@ func (h *Hub) empty(ctx context.Context, c *conn) error {
 	}
 }
 
-func (h *Hub) receive(ctx context.Context, c *conn) error {
+func (h *Hub) receive(ctx context.Context, c *conn, wg *sync.WaitGroup) error {
 	for {
 		f, err := c.read(maxFrame)
 		if err != nil {
@@ -481,6 +511,13 @@ func (h *Hub) receive(ctx context.Context, c *conn) error {
 			select {
 			case c.acks <- f:
 			default: // nobody waits for it
+			}
+		case "have", "rows", "call", "result":
+			if !c.own() {
+				return fmt.Errorf("%s from another person: %w", f.Type, core.ErrNotAllowed)
+			}
+			if err := h.receiveOwn(ctx, c, f, wg); err != nil {
+				return err
 			}
 		}
 	}

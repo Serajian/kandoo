@@ -3,6 +3,8 @@ package core
 import (
 	"cmp"
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -103,4 +105,124 @@ func (c *Core) Knows(ctx context.Context, personID, deviceID string) (Device, er
 		return d, fmt.Errorf("device of somebody else: %w", ErrNotAllowed)
 	}
 	return d, nil
+}
+
+// ErrElsewhere means that another device of the user owns the thing, and only
+// that one can change it.
+var ErrElsewhere = errors.New("this belongs to another device of yours")
+
+type decidingDevice struct{}
+
+// OnDevice notes on which device of the user a decision was made, when it is
+// not this one.
+func OnDevice(ctx context.Context, name string) context.Context {
+	return context.WithValue(ctx, decidingDevice{}, name)
+}
+
+func (c *Core) deciding(ctx context.Context) string {
+	if name, ok := ctx.Value(decidingDevice{}).(string); ok && name != "" {
+		return name
+	}
+	return deviceName(ctx, c.db)
+}
+
+// AddDevice makes another computer one of the user's own.
+func (c *Core) AddDevice(ctx context.Context, d Device) error {
+	d.PeerID = ""
+	if d.ID == "" || d.ID == c.deviceID {
+		return fmt.Errorf("this is no other device: %w", ErrInvalid)
+	}
+	return c.inTx(ctx, func(tx *sql.Tx) error {
+		known, err := devices(ctx, tx, `WHERE id = ?`, d.ID)
+		if err != nil {
+			return err
+		}
+		if err := saveDevice(ctx, tx, d); err != nil || len(known) > 0 {
+			return err
+		}
+		return c.record(ctx, tx, DeviceTopic, "device.added", "", d.Name)
+	})
+}
+
+// OwnerOf finds the device that owns a role, channel, message, project or
+// workspace. It is "" for this one.
+func (c *Core) OwnerOf(ctx context.Context, id string) (string, error) {
+	all, err := list(ctx, c.db, scanString, `SELECT device_id FROM role WHERE id = ?1 UNION ALL SELECT device_id FROM project WHERE id = ?1
+		UNION ALL SELECT device_id FROM workspace WHERE id = ?1
+		UNION ALL SELECT r.device_id FROM side s JOIN role r ON r.id = s.role_id WHERE s.channel_id = ?1
+		UNION ALL SELECT r.device_id FROM message m JOIN side s ON s.channel_id = m.channel_id JOIN role r ON r.id = s.role_id WHERE m.id = ?1`, id)
+	return one(all, err, "owner")
+}
+
+// Adopt makes this computer a device of somebody who has a Kandoo already.
+func (c *Core) Adopt(ctx context.Context, id Identity, p Profile, others []Device) error {
+	peers, err := c.Peers(ctx)
+	if err != nil {
+		return err
+	}
+	if len(peers) > 0 {
+		// They know this user under the key that would be lost.
+		return fmt.Errorf("this Kandoo has channels with other people under a profile of its own: %w", ErrConflict)
+	}
+	if err := c.SetIdentity(id); err != nil {
+		return err
+	}
+	if err := c.SetProfile(ctx, p.Name, p.Email, p.Avatar); err != nil {
+		return err
+	}
+	for _, d := range others {
+		if d.ID == c.deviceID {
+			continue
+		}
+		if err := c.AddDevice(ctx, d); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// RemoveDevice forgets a device that was lost. Its projects move here, its
+// roles are gone with their folders.
+func (c *Core) RemoveDevice(ctx context.Context, id string) error {
+	return c.inTx(ctx, func(tx *sql.Tx) error {
+		all, err := devices(ctx, tx, `WHERE id = ?`, id)
+		d, err := one(all, err, "device")
+		if err != nil {
+			return err
+		}
+		if d.PeerID != "" {
+			return fmt.Errorf("device of somebody else: %w", ErrNotAllowed)
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE channel SET status = 'closed' WHERE id IN
+				(SELECT s.channel_id FROM side s JOIN role r ON r.id = s.role_id WHERE r.device_id = ?1);
+			DELETE FROM session WHERE role_id IN (SELECT id FROM role WHERE device_id = ?1);
+			UPDATE role SET removed = 1, device_id = '' WHERE device_id = ?1;
+			UPDATE project SET device_id = '' WHERE device_id = ?1;
+			UPDATE workspace SET device_id = '' WHERE device_id = ?1;
+			DELETE FROM device WHERE id = ?1`, id); err != nil {
+			return err
+		}
+		return c.record(ctx, tx, DeviceTopic, "device.removed", "", d.Name)
+	})
+}
+
+// Command is a decision for a device that is off.
+type Command struct {
+	ID, DeviceID, Method, Args string
+	About                      string // the message it decides on
+}
+
+func (c *Core) AddCommand(ctx context.Context, x Command) error {
+	return c.update(ctx, `INSERT INTO command (id, device_id, method, args, about) VALUES (?, ?, ?, ?, ?)`, newID(), x.DeviceID, x.Method, x.Args, x.About)
+}
+
+func (c *Core) Commands(ctx context.Context) ([]Command, error) {
+	return list(ctx, c.db, func(scan func(...any) error) (Command, error) {
+		var x Command
+		return x, scan(&x.ID, &x.DeviceID, &x.Method, &x.Args, &x.About)
+	}, `SELECT id, device_id, method, args, about FROM command ORDER BY id`)
+}
+
+func (c *Core) CommandDone(ctx context.Context, id string) error {
+	return c.update(ctx, `DELETE FROM command WHERE id = ?`, id)
 }

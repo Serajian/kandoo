@@ -114,7 +114,7 @@ func (c *Core) Session(ctx context.Context, id string) (Session, error) {
 	return s, err
 }
 
-// Sessions lists every open session, the last active one first.
+// Sessions lists the open sessions of all devices, the last active one first.
 func (c *Core) Sessions(ctx context.Context) ([]Session, error) { return sessions(ctx, c.db, ``) }
 
 // RoleSessions is Sessions for one role.

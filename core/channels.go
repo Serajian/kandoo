@@ -33,6 +33,7 @@ type Channel struct {
 	Error        string
 	CreatedAt    time.Time
 	Sides        []Side // the ends on this computer
+	DeviceID     string // the device of the user that owns it, "" for this one
 }
 
 // Remote is what the other end tells about its role.
@@ -123,7 +124,7 @@ func (c *Core) openInternal(ctx context.Context, roleA, roleB string, invited bo
 					JOIN side y ON y.channel_id = c.id AND y.role_id = b.id WHERE c.status = 'open')
 			FROM role a JOIN project pa ON pa.id = a.project_id, role b JOIN project pb ON pb.id = b.project_id
 				LEFT JOIN workspace wb ON wb.id = pb.workspace_id
-			WHERE a.id = ? AND b.id = ?`, roleA, roleB).Scan(&projA, &projB, &wsA, &wsB, &welcome, &exists)
+			WHERE a.id = ? AND b.id = ? AND a.device_id = '' AND b.device_id = ''`, roleA, roleB).Scan(&projA, &projB, &wsA, &wsB, &welcome, &exists)
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("role: %w", ErrNotFound)
 		}
@@ -179,7 +180,7 @@ func channels(ctx context.Context, q querier, where string, args ...any) ([]Chan
 		var kinds string
 		err := scan(&ch.ID, &ch.PeerID, &ch.Remote.RoleID, &ch.Remote.Role, &ch.Remote.Project, &ch.Remote.Card, &ch.RemoteDevice, &ch.StoreID, &ch.AccessKind, &ch.AccessNew, &ch.Open,
 			&ch.FileCapMB, &ch.CapAskedMB, &ch.CapAskedHere, &ch.Legacy, &ch.Test, &ch.Error, &at,
-			&s.RoleID, &s.AskIn, &s.AskOut, &s.AcceptUrgent, &s.RemindIn, &s.RemindOut, &kinds, &s.Notify)
+			&s.RoleID, &s.AskIn, &s.AskOut, &s.AcceptUrgent, &s.RemindIn, &s.RemindOut, &kinds, &s.Notify, &ch.DeviceID)
 		for k := range strings.FieldsSeq(kinds) {
 			s.AutoKinds = append(s.AutoKinds, Kind(k))
 		}
@@ -187,8 +188,8 @@ func channels(ctx context.Context, q querier, where string, args ...any) ([]Chan
 		return ch, err
 	}, `SELECT c.id, COALESCE(c.peer_id, ''), c.remote_role_id, c.remote_role, c.remote_project, c.remote_card, c.remote_device, c.store_id, c.access_kind, c.access_new, c.status = 'open',
 			c.file_cap_mb, c.cap_asked_mb, c.cap_asked_here, c.legacy, c.test, c.error, c.created_at,
-			s.role_id, s.ask_in, s.ask_out, s.accept_urgent, s.remind_in, s.remind_out, s.auto_kinds, s.notify
-		FROM channel c JOIN side s ON s.channel_id = c.id `+where+` ORDER BY c.id, s.rowid`, args...)
+			s.role_id, s.ask_in, s.ask_out, s.accept_urgent, s.remind_in, s.remind_out, s.auto_kinds, s.notify, r.device_id
+		FROM channel c JOIN side s ON s.channel_id = c.id JOIN role r ON r.id = s.role_id `+where+` ORDER BY c.id, s.rowid`, args...)
 	var out []Channel
 	for _, ch := range rows {
 		if n := len(out); n > 0 && out[n-1].ID == ch.ID {

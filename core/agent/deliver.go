@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"time"
 
@@ -55,12 +56,20 @@ func (d *Deliverer) Run(ctx context.Context) {
 
 // Step looks at everything once.
 func (d *Deliverer) Step(ctx context.Context) error {
+	roles, err := d.Core.Roles(ctx)
+	if err != nil {
+		return err
+	}
+	roles = slices.DeleteFunc(roles, func(r core.Role) bool { return r.DeviceID != "" })
 	sessions, err := d.Core.Sessions(ctx)
 	if err != nil {
 		return err
 	}
 	open := map[string]bool{}
 	for _, s := range sessions {
+		if !slices.ContainsFunc(roles, func(r core.Role) bool { return r.ID == s.RoleID }) {
+			continue
+		}
 		if s.PID > 0 && errors.Is(syscall.Kill(s.PID, 0), syscall.ESRCH) {
 			if err := d.Core.EndSession(ctx, s.ID); err != nil {
 				return err
@@ -73,10 +82,6 @@ func (d *Deliverer) Step(ctx context.Context) error {
 				return err
 			}
 		}
-	}
-	roles, err := d.Core.Roles(ctx)
-	if err != nil {
-		return err
 	}
 	for _, r := range roles {
 		// The new session needs time to show up, and the user may close it at

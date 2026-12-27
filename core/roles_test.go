@@ -12,7 +12,12 @@ import (
 
 func open(t *testing.T, dir string) *core.Core {
 	t.Helper()
-	c, err := core.Open(t.Context(), dir, &secrets.Memory{})
+	return openWith(t, dir, &secrets.Memory{})
+}
+
+func openWith(t *testing.T, dir string, keys core.Secrets) *core.Core {
+	t.Helper()
+	c, err := core.Open(t.Context(), dir, keys)
 	if err != nil {
 		t.Fatal(err)
 	}

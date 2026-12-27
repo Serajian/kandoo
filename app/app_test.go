@@ -123,11 +123,12 @@ func newDesk(t *testing.T) *desk {
 	}
 	d := &desk{t: t, shell: &spy{}, net: &loopback{addr: ln.Addr().String()}, dir: filepath.Join(root, "data")}
 	keys := map[bool]core.Secrets{true: &secrets.Memory{}, false: &secrets.Memory{}}
+	logs := &Logs{Dir: d.dir + " Logs"}
 	d.Host, err = Start(context.Background(), Config{
 		Version: "1.0.0", Command: command, Home: root, Lang: "en",
 		Secrets: func(test bool) core.Secrets { return keys[test] },
 		Network: func(string, string, func()) Network { return d.net },
-		Shell:   d.shell, Log: slog.New(slog.DiscardHandler), Changed: func() {}, SignedOut: d.shell.signedOut,
+		Shell:   d.shell, Log: slog.New(logs.Handler()), Logs: logs, Changed: func() {}, SignedOut: d.shell.signedOut,
 	}, d.dir)
 	if err != nil {
 		t.Fatal(err)

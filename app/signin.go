@@ -93,6 +93,7 @@ func (a *App) askSignIns(ctx context.Context) (anyOut bool, err error) {
 	if maps.Equal(before, now) {
 		return anyOut, nil
 	}
+	a.Log.InfoContext(ctx, "signed out of", "agents", now)
 	a.changed()
 	return anyOut, a.tellSignIns(ctx, before, now, used)
 }

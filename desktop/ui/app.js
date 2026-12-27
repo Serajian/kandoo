@@ -362,6 +362,15 @@ const DO = {
   purge:async () => { const ids = spacePicked(S.m), r = await call('message.wipe', {IDs:ids}); if(r.ok){ S.msg.purge = {text:t('purgeDone', fa(ids.length))}; close(); } },
 
   test:on => call('test.set', {On:!!on}), testreset:async () => { const r = await call('test.reset'); note('test', r, t('testDone')); close(); },
+  logs:async bad => {
+    if(S.prefTab !== 'logs') S.msg = {};
+    S.prefTab = 'logs'; S.logBad = bad || '';
+    const r = await call('logs.read', {Trouble:!!bad});
+    if(r.ok) S.logs = r.value;
+    render();
+  },
+  logcopy:async () => { if((await call('copy', {Text:S.logs.map(l => `${l.At} ${l.Level} ${l.Text}`).reverse().join('\n')})).ok) toast(T('کپی شد', 'Copied')); },
+  logsave:async () => { const r = await call('logs.save', {Trouble:!!S.logBad}); if(r.ok && r.value){ S.msg.logs = {text:t('reportMade', r.value)}; render(); } },
   report:async () => { const r = await call('report.make'); if(r.ok && r.value){ S.msg.report = {text:t('reportMade', r.value)}; render(); } },
   backup:async () => {
     if(val('b-pw') !== val('b-pw2')) return toast(T('دو رمز یکی نیستند', 'The two passwords differ'), true);

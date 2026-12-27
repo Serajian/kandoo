@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -112,6 +113,18 @@ func (h *Host) State(ctx context.Context) (State, error) {
 
 // Call runs what the user asked for.
 func (h *Host) Call(ctx context.Context, method string, args json.RawMessage) (any, error) {
+	v, err := h.call(ctx, method, args)
+	if err != nil {
+		level := slog.LevelInfo // the user is told, and can do something about it
+		if codeOf(err) == "" {
+			level = slog.LevelError
+		}
+		h.cfg.Log.Log(ctx, level, "call failed", "method", method, "error", err)
+	}
+	return v, err
+}
+
+func (h *Host) call(ctx context.Context, method string, args json.RawMessage) (any, error) {
 	if m, ok := hostMethods[method]; ok {
 		return m(h, ctx, args)
 	}
@@ -152,6 +165,8 @@ func init() {
 			return nil, nil
 		}),
 		"link.done":      onHost(func(h *Host, _ context.Context, _ none) (any, error) { h.OpenLink(""); return nil, nil }),
+		"logs.read":      onHost((*Host).readLogs),
+		"logs.save":      onHost((*Host).saveLogs),
 		"update.check":   onHost(func(h *Host, ctx context.Context, _ none) (any, error) { return h.CheckUpdate(ctx) }),
 		"update.install": onHost(func(h *Host, ctx context.Context, _ none) (any, error) { return nil, h.InstallUpdate(ctx) }),
 		"update.restart": onHost(func(h *Host, ctx context.Context, _ none) (any, error) { return nil, h.cfg.Shell.Restart(ctx) }),
@@ -232,7 +247,7 @@ func (h *Host) logout(ctx context.Context, in struct{ Wipe bool }) (any, error) 
 		if err != nil {
 			h.cfg.Log.WarnContext(ctx, "clean the folders of the roles", "error", err)
 		}
-		return old.core.Erase(ctx)
+		return errors.Join(old.core.Erase(ctx), h.cfg.Logs.Clear())
 	})
 }
 

@@ -46,19 +46,21 @@ var trayIcon []byte
 const quietFlag = "-quiet" // start in the menu bar, without a window
 
 func Main() int {
-	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	if err := run(log); err != nil {
+	dir, err := cli.DataDir()
+	if err != nil {
+		slog.Error("find the data folder", "error", err)
+		return 1
+	}
+	logs := &app.Logs{Dir: strings.TrimRight(dir, "/") + " Logs"}
+	log := slog.New(slog.NewMultiHandler(slog.NewTextHandler(os.Stderr, nil), logs.Handler()))
+	if err := run(dir, log, logs); err != nil {
 		log.Error("run Kandoo", "error", err)
 		return 1
 	}
 	return 0
 }
 
-func run(log *slog.Logger) error {
-	dir, err := cli.DataDir()
-	if err != nil {
-		return err
-	}
+func run(dir string, log *slog.Logger, logs *app.Logs) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -98,6 +100,7 @@ func run(log *slog.Logger) error {
 		},
 		OnShutdown: func() {
 			cancel()
+			log.Info("Kandoo stops")
 			if s.ui.host != nil {
 				if err := s.ui.host.Stop(); err != nil {
 					log.Error("close the data", "error", err)
@@ -106,6 +109,7 @@ func run(log *slog.Logger) error {
 		},
 	})
 	_ = os.Remove(s.quietly) // only now, or the helper would take it from the new version
+	log.Info("Kandoo starts", "version", Version, "quiet", quiet)
 	if err := s.setUpdater(); err != nil {
 		return err
 	}
@@ -117,7 +121,7 @@ func run(log *slog.Logger) error {
 	s.windows(quiet)
 
 	s.ui.host, s.ui.err = app.Start(ctx, app.Config{
-		Version: Version, Command: command(exe), Home: home, Lang: language(ctx), Shell: s, Log: log,
+		Version: Version, Command: command(exe), Home: home, Lang: language(ctx), Shell: s, Log: log, Logs: logs,
 		Secrets: func(test bool) core.Secrets { return secrets.Keychain{Service: keychain(dir, test)} },
 		Network: func(dir, hostname string, changed func()) app.Network {
 			return &tailnet.Net{Dir: filepath.Join(dir, "tailscale"), Hostname: hostname, Log: log, Changed: changed}

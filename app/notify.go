@@ -55,6 +55,7 @@ func (n *notifier) step(ctx context.Context) error {
 		return l.err
 	}
 	in.names = namesOf(n.app.lang(in.settings), roles, channels, peers)
+	n.record(ctx, in)
 	notes, gone, waiting, trouble := n.look(in)
 	for _, id := range gone {
 		n.app.Shell.Withdraw(id)
@@ -70,6 +71,24 @@ func (n *notifier) step(ctx context.Context) error {
 	}
 	n.app.Shell.Badge(waiting, trouble)
 	return nil
+}
+
+// record leaves in the log how far each message came, never what is in it.
+func (n *notifier) record(ctx context.Context, in news) {
+	if !n.ready {
+		return
+	}
+	for _, m := range in.messages {
+		if n.status[m.ID] != m.Status {
+			n.app.Log.InfoContext(ctx, "message", "id", m.ID, "kind", m.Kind, "status", m.Status, "to_role", m.ToRole)
+		}
+	}
+	for _, e := range in.events {
+		if e.ID == n.event {
+			break
+		}
+		n.app.Log.InfoContext(ctx, "event", "code", e.Code, "role", e.RoleID)
+	}
 }
 
 func on(settings map[string]string, key string) bool { return settings[key] != "0" }

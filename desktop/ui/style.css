@@ -156,6 +156,11 @@ button.lrow:hover{background:var(--sel)}
 .p{font-size:15px;line-height:1.95;max-width:60ch}
 .quiet{font-size:var(--t2);color:var(--sub);line-height:1.85;max-width:62ch}
 .hint{font-size:var(--t1);color:var(--mut);line-height:1.8;max-width:62ch}
+.log{margin-top:12px;max-height:58vh;overflow:auto;border:1px solid var(--line);border-radius:var(--r1);padding:8px 10px;font:11.5px/1.75 ui-monospace,Menlo,monospace;text-align:left;user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
+.log time{color:var(--sub)}
+.log b{font-weight:600}
+.log .bad b{color:var(--bad)}
+.log .warn b{color:var(--accent-ink)}
 .errbox{font-size:var(--t2);color:var(--bad);background:var(--bad-soft);border-radius:var(--r1);padding:10px 12px;line-height:1.7}
 
 .btn{font-size:var(--t2);padding:8px 16px;border-radius:var(--r1);border:1px solid var(--line2);color:var(--sub);display:inline-flex;align-items:center;gap:8px}

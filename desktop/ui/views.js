@@ -515,6 +515,15 @@ function storePart(){
     <div class="rows" style="margin-top:12px">${addRow(t('addStore'), 'editstore', `<bdi>${t('addStoreNote')}</bdi>`)}</div>`;
 }
 
+function logPart(){
+  const x = S.logs, when = l => new Date(l.At).toLocaleString(LANG === 'en' ? 'en-GB' : 'fa-IR', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit'});
+  return `<p class="hint" style="margin-top:14px">${T('کارهایی که کندو کرده و خطاهایش. ۷ روز و حداکثر ۱۰ مگابایت می‌ماند. متن پیام‌ها، توکن‌ها و کلیدها در آن نیست.', 'What Kandoo did, and its errors. Kept for 7 days and up to 10 MB. No message texts, tokens or keys are in it.')}</p>
+    <div class="row2" style="margin-top:12px">${seg([['', t('dirAll')], ['1', T('فقط خطاها', 'Only errors')]], S.logBad || '', 'logs')}
+      <span class="row2" style="margin-inline-start:auto">${btn(T('تازه کردن', 'Refresh'), 'logs|' + (S.logBad || ''), 'quiet')}${btn(T('کپی', 'Copy'), 'logcopy', '', x?.length ? '' : 'disabled')}${btn(T('ذخیرهٔ فایل', 'Save as a file'), 'logsave', '', x?.length ? '' : 'disabled')}</span></div>${said('logs')}
+    ${!x ? '' : x.length ? `<div class="log" dir="ltr" tabindex="0" role="log" aria-label="${t('tabLogs')}">${x.map(l => `<div class="${l.Level === 'ERROR' ? 'bad' : l.Level === 'WARN' ? 'warn' : ''}"><time>${when(l)}</time> <b>${esc(l.Level)}</b> <bdi>${esc(l.Text)}</bdi></div>`).join('')}</div>`
+      : `<p class="quiet" style="padding:14px 0">${S.logBad ? T('هیچ خطایی ثبت نشده.', 'No errors are recorded.') : T('هنوز چیزی ثبت نشده.', 'Nothing is recorded yet.')}</p>`}`;
+}
+
 export function vPrefs(){
   const tb = (k, x) => `<button class="${S.prefTab === k ? 'on' : ''}" data-a="set|prefTab|${k}">${t(x)}</button>`;
   let inner;
@@ -528,13 +537,14 @@ export function vPrefs(){
     <div class="rows">${tog(t('notifAgents'), D.Settings.notify_agents === '1', 'setting|notify_agents|' + (D.Settings.notify_agents === '1' ? 0 : 1), T('هر بار که ایجنتی در پوشه‌ای باز یا بسته شود', 'Each time an agent opens or closes in a folder'))}${setTog(t('notifDevices'), 'notify_devices')}${setTog(t('notifRepo'), 'notify_repo')}${setTog(t('notifChannels'), 'notify_channels')}</div>
     <p class="hint" style="margin-top:8px">${T('همهٔ این‌ها با زمان دقیق ثبت می‌شوند، چه اعلانشان روشن باشد چه خاموش. از فیلتر «سیستمی» در همهٔ پیام‌ها دیده می‌شوند.', 'Every one of these is recorded with an exact time, whether its notification is on or off. Open them with the System filter in all messages.')}</p>
     <div class="row2" style="margin-top:12px">${btn(t('dirSys'), 'sysview')}</div>`;
+  else if(S.prefTab === 'logs') inner = logPart();
   else inner = `<div class="sect">${t('testing')}</div>
     <div class="rows">${tog(t('testMode'), D.Test, 'test|' + (D.Test ? '' : 1), t('testModeNote'))}${lrow(t('testReset'), t('testResetNote'), btn(t('testReset'), 'open|treset', D.Test ? '' : 'quiet'), said('test'))}</div>
     <div class="sect">${t('backup')}</div>
     <div class="rows">${lrow(t('backup'), T('پیام‌ها، کانال‌ها و کلیدها. پیوست‌ها داخلش نیستند.', 'Messages, channels and keys. Attachments are not in it.'), btn(t('backupMake'), 'open|backup', 'quiet') + btn(t('backupRestore'), 'open|restore', 'quiet'), said('backup'))}
       ${lrow(t('techReport'), t('techNote'), btn(t('make'), 'report', 'quiet'), said('report'))}</div>`;
   return `<section class="pane anim"><div class="head"><h1>${t('prefs')}</h1><p class="sub">${T('چیزهایی که به همهٔ فضاهای کاری مربوط‌اند', 'Everything that applies across workspaces')}</p></div>
-    <div class="tabs">${tb('gen', 'tabGen')}${tb('dev', 'tabDevices')}${tb('conn', 'tabConn')}${tb('notif', 'tabNotifs')}${tb('adv', 'tabAdv')}</div>${inner}</section>`;
+    <div class="tabs">${tb('gen', 'tabGen')}${tb('dev', 'tabDevices')}${tb('conn', 'tabConn')}${tb('notif', 'tabNotifs')}<button class="${S.prefTab === 'logs' ? 'on' : ''}" data-a="logs|">${t('tabLogs')}</button>${tb('adv', 'tabAdv')}</div>${inner}</section>`;
 }
 
 /* ---------- menu bar popover ---------- */

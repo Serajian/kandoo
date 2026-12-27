@@ -100,7 +100,7 @@ export const L = {
  outside:['بیرون','Outside'], sameSpace:['همین فضا','This workspace'], insideProj:['داخل پروژه','Inside project'],
  legacy:['از قبل','Grandfathered'],
  tabGen:['عمومی','General'], connTs:['Tailscale','Tailscale'], tabDevices:['دستگاه‌ها','Devices'], tabConn:['اتصال‌ها','Connections'],
- tabNotifs:['اعلان‌ها','Notifications'], tabAdv:['پیشرفته','Advanced'],
+ tabNotifs:['اعلان‌ها','Notifications'], tabLogs:['لاگ‌ها','Logs'], tabAdv:['پیشرفته','Advanced'],
  tsOn:['وارد شده‌ای','Signed in'], tsShared:['به اشتراک گذاشته شده با','Shared with'],
  tsSharedNote:['کسانی که کانال بیرونی با تو دارند','The people who have an outside channel with you'],
  tsRule:['فقط خود دستگاه کندو به اشتراک گذاشته می‌شود، نه بقیهٔ شبکه. آن طرف هیچ دستگاه دیگری از تو را نمی‌بیند.',

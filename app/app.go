@@ -61,6 +61,7 @@ type Config struct {
 	Network func(dir, hostname string, changed func()) Network
 	Shell   Shell
 	Log     *slog.Logger
+	Logs    *Logs  // where Log ends up
 	Changed func() // the state is not what it was
 	// SignedOut asks an agent whether the user has to sign in to it.
 	SignedOut func(ctx context.Context, a core.Agent) bool

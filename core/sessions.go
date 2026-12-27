@@ -1,9 +1,9 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -15,44 +15,120 @@ type Session struct {
 	RoleID     string
 	Agent      Agent
 	Topic      string // what it works on, for the user to read
+	PID        int    // the agent's process, 0 when unknown
 	Busy       bool
 	LastActive time.Time
 }
 
-// TouchSession records that a session exists and whether it works right now.
-// An empty topic keeps the one it had.
-func (c *Core) TouchSession(ctx context.Context, s Session) error {
-	_, err := c.db.ExecContext(ctx, `INSERT INTO session (id, role_id, agent, topic, busy, last_active) VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT (id) DO UPDATE SET busy = excluded.busy, last_active = excluded.last_active,
-			topic = CASE excluded.topic WHEN '' THEN topic ELSE excluded.topic END`,
-		s.ID, s.RoleID, s.Agent, s.Topic, s.Busy, c.now().UnixMilli())
-	return err
+// StartSession records a session that opened. One that is known already keeps
+// its state.
+func (c *Core) StartSession(ctx context.Context, s Session) error {
+	return c.inTx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `INSERT INTO session (id, role_id, agent, pid, last_active) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
+			s.ID, s.RoleID, s.Agent, s.PID, c.now().UnixMilli())
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			_, err := tx.ExecContext(ctx, `UPDATE session SET pid = ?, last_active = ? WHERE id = ?`, s.PID, c.now().UnixMilli(), s.ID)
+			return err
+		}
+		return c.record(ctx, tx, AgentTopic, "session.started", s.RoleID, string(s.Agent))
+	})
+}
+
+// SessionBusy notes that the user gave a session work.
+func (c *Core) SessionBusy(ctx context.Context, id, topic string) error {
+	return c.update(ctx, `UPDATE session SET busy = 1, from_message = 0, last_active = ?, topic = CASE ? WHEN '' THEN topic ELSE ? END WHERE id = ?`,
+		c.now().UnixMilli(), topic, topic, id)
+}
+
+// SessionIdle notes that a session finished its turn. A message that wants no
+// reply is done with that.
+func (c *Core) SessionIdle(ctx context.Context, id string) error {
+	return c.inTx(ctx, func(tx *sql.Tx) error {
+		s, fromMessage, err := session(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE session SET busy = 0, from_message = 0, last_active = ? WHERE id = ?`, c.now().UnixMilli(), id); err != nil {
+			return err
+		}
+		ended, err := messages(ctx, tx, `WHERE m.to_session = ? AND m.status = ? AND m.kind NOT IN (?, ?)`, id, Delivered, Question, Task)
+		if err != nil {
+			return err
+		}
+		for _, m := range ended {
+			ch, err := channel(ctx, tx, m.ChannelID)
+			if err != nil {
+				return err
+			}
+			m.Status = Done
+			if err := c.saveStatus(ctx, tx, ch, m); err != nil {
+				return err
+			}
+		}
+		if s.Busy && !fromMessage {
+			return c.record(ctx, tx, AgentTopic, "session.done", s.RoleID, s.Topic)
+		}
+		return nil
+	})
 }
 
 func (c *Core) EndSession(ctx context.Context, id string) error {
-	_, err := c.db.ExecContext(ctx, `DELETE FROM session WHERE id = ?`, id)
-	return err
+	return c.inTx(ctx, func(tx *sql.Tx) error {
+		s, _, err := session(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM session WHERE id = ?`, id); err != nil {
+			return err
+		}
+		return c.record(ctx, tx, AgentTopic, "session.ended", s.RoleID, string(s.Agent))
+	})
 }
 
-// Sessions lists the open sessions of a role, the last active one first.
-func (c *Core) Sessions(ctx context.Context, roleID string) ([]Session, error) {
-	rows, err := c.db.QueryContext(ctx, `SELECT id, role_id, agent, topic, busy, last_active FROM session
-		WHERE role_id = ? ORDER BY last_active DESC, id DESC`, roleID)
-	if err != nil {
-		return nil, err
+const sessionColumns = `id, role_id, agent, topic, pid, busy, last_active, from_message`
+
+type sessionRow struct {
+	Session
+	fromMessage bool
+}
+
+func scanSession(scan func(...any) error) (sessionRow, error) {
+	var s sessionRow
+	var at int64
+	err := scan(&s.ID, &s.RoleID, &s.Agent, &s.Topic, &s.PID, &s.Busy, &at, &s.fromMessage)
+	s.LastActive = time.UnixMilli(at)
+	return s, err
+}
+
+func session(ctx context.Context, q querier, id string) (s Session, fromMessage bool, err error) {
+	all, err := list(ctx, q, scanSession, `SELECT `+sessionColumns+` FROM session WHERE id = ?`, id)
+	row, err := one(all, err, "session")
+	return row.Session, row.fromMessage, err
+}
+
+func (c *Core) Session(ctx context.Context, id string) (Session, error) {
+	s, _, err := session(ctx, c.db, id)
+	return s, err
+}
+
+// Sessions lists every open session, the last active one first.
+func (c *Core) Sessions(ctx context.Context) ([]Session, error) { return sessions(ctx, c.db, ``) }
+
+// RoleSessions is Sessions for one role.
+func (c *Core) RoleSessions(ctx context.Context, roleID string) ([]Session, error) {
+	return sessions(ctx, c.db, `WHERE role_id = ?`, roleID)
+}
+
+func sessions(ctx context.Context, q querier, where string, args ...any) ([]Session, error) {
+	rows, err := list(ctx, q, scanSession, `SELECT `+sessionColumns+` FROM session `+where+` ORDER BY last_active DESC, id DESC`, args...)
+	out := make([]Session, len(rows))
+	for i, r := range rows {
+		out[i] = r.Session
 	}
-	defer rows.Close()
-	var out []Session
-	for rows.Next() {
-		var s Session
-		var at int64
-		if err := rows.Scan(&s.ID, &s.RoleID, &s.Agent, &s.Topic, &s.Busy, &at); err != nil {
-			return nil, err
-		}
-		s.LastActive = time.UnixMilli(at)
-		out = append(out, s)
-	}
-	return out, rows.Err()
+	return out, err
 }
 
 // pickSession decides which session a message belongs to: the one that asked,
@@ -68,58 +144,121 @@ func pickSession(asked string, open []Session) string {
 	return open[0].ID
 }
 
-// Claim hands a session its next message and marks it delivered. It returns
-// ErrNotFound when nothing is meant for this session now.
-func (c *Core) Claim(ctx context.Context, sessionID string) (Message, error) {
-	var roleID string
-	err := c.db.QueryRowContext(ctx, `SELECT role_id FROM session WHERE id = ?`, sessionID).Scan(&roleID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Message{}, fmt.Errorf("session: %w", ErrNotFound)
+// Claim hands a session its next message and marks it delivered. Kinds narrow
+// it down. It returns ErrNotFound when nothing is meant for this session now.
+func (c *Core) Claim(ctx context.Context, sessionID string, kinds ...Kind) (Message, error) {
+	var got Message
+	err := c.inTx(ctx, func(tx *sql.Tx) error {
+		s, _, err := session(ctx, tx, sessionID)
+		if err != nil {
+			return err
+		}
+		open, err := sessions(ctx, tx, `WHERE role_id = ?`, s.RoleID)
+		if err != nil {
+			return err
+		}
+		ready, err := c.ready(ctx, tx, s.RoleID)
+		if err != nil {
+			return err
+		}
+		for _, m := range ready {
+			if len(kinds) > 0 && !slices.Contains(kinds, m.Kind) {
+				continue
+			}
+			asked, err := askedBy(ctx, tx, m, s.RoleID)
+			if err != nil {
+				return err
+			}
+			if pickSession(asked, open) != sessionID {
+				continue
+			}
+			ch, err := channel(ctx, tx, m.ChannelID)
+			if err != nil {
+				return err
+			}
+			m.Status, m.ToSession = Delivered, sessionID
+			if err := c.saveStatus(ctx, tx, ch, m); err != nil {
+				return err
+			}
+			got = m
+			_, err = tx.ExecContext(ctx, `UPDATE session SET busy = 1, from_message = 1 WHERE id = ?`, sessionID)
+			return err
+		}
+		return fmt.Errorf("message for this session: %w", ErrNotFound)
+	})
+	return got, err
+}
+
+// ready lists what may go to an agent of the role now: urgent first, then the
+// oldest, without what the user holds back.
+func (c *Core) ready(ctx context.Context, q querier, roleID string) ([]Message, error) {
+	all, err := messages(ctx, q, `WHERE m.to_role = ? AND m.status = ?`, roleID, Approved)
+	if err != nil || len(all) == 0 {
+		return nil, err
 	}
+	held, err := c.snoozes(ctx, q)
 	if err != nil {
-		return Message{}, err
+		return nil, err
 	}
-	open, err := c.Sessions(ctx, roleID)
+	r, err := role(ctx, q, roleID)
 	if err != nil {
-		return Message{}, err
+		return nil, err
 	}
-	ready, err := c.messages(ctx, `WHERE m.to_role = ? AND m.status = ?`, roleID, Approved)
-	if err != nil {
-		return Message{}, err
-	}
-	// Urgent ones first, then the oldest.
-	slices.SortStableFunc(ready, func(a, b Message) int {
+	all = slices.DeleteFunc(all, func(m Message) bool {
+		return !held[SnoozeAll].IsZero() || !held[SnoozeProject(r.ProjectID)].IsZero() || !held[SnoozeChannel(m.ChannelID)].IsZero()
+	})
+	slices.SortFunc(all, func(a, b Message) int {
 		if a.Urgent != b.Urgent {
 			if a.Urgent {
 				return -1
 			}
 			return 1
 		}
-		return a.CreatedAt.Compare(b.CreatedAt)
+		return cmp.Compare(a.ID, b.ID)
 	})
-	for _, m := range ready {
-		asked := ""
-		if m.ReplyTo != "" {
-			parent, err := c.Message(ctx, m.ReplyTo)
-			if err != nil {
-				return Message{}, err
-			}
-			if parent.FromRole == roleID {
-				asked = parent.FromSession
-			} else {
-				asked = parent.ToSession // a follow-up goes where the first one went
-			}
-		}
-		if pickSession(asked, open) != sessionID {
-			continue
-		}
-		err := mustAffect(c.db.ExecContext(ctx, `UPDATE message SET status = ?, to_session = ?, updated_at = ? WHERE id = ? AND status = ?`,
-			Delivered, sessionID, c.now().UnixMilli(), m.ID, Approved))
-		if err != nil {
-			return Message{}, err
-		}
-		m.Status, m.ToSession = Delivered, sessionID
-		return m, nil
+	return all, nil
+}
+
+// Ready counts the messages of a role that wait for a session.
+func (c *Core) Ready(ctx context.Context, roleID string) (int, error) {
+	all, err := c.ready(ctx, c.db, roleID)
+	return len(all), err
+}
+
+// askedBy finds the session that has been in this thread: the one that sent
+// what is answered, or the one that got the message before.
+func askedBy(ctx context.Context, q querier, m Message, roleID string) (string, error) {
+	if m.ReplyTo == "" {
+		return "", nil
 	}
-	return Message{}, ErrNotFound
+	all, err := messages(ctx, q, `WHERE m.id = ?`, m.ReplyTo)
+	if err != nil || len(all) == 0 {
+		return "", err
+	}
+	if all[0].FromRole == roleID {
+		return all[0].FromSession, nil
+	}
+	return all[0].ToSession, nil
+}
+
+// Unclaim puts a message back that could not be handed over after all.
+func (c *Core) Unclaim(ctx context.Context, id string) error {
+	return c.inTx(ctx, func(tx *sql.Tx) error {
+		m, err := message(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if m.Status != Delivered {
+			return ErrWrongStatus
+		}
+		ch, err := channel(ctx, tx, m.ChannelID)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE session SET busy = 0, from_message = 0 WHERE id = ?`, m.ToSession); err != nil {
+			return err
+		}
+		m.Status, m.ToSession = Approved, ""
+		return c.saveStatus(ctx, tx, ch, m)
+	})
 }

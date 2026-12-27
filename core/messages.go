@@ -1,10 +1,12 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -28,17 +30,19 @@ type Status string
 
 const (
 	Held      Status = "held"      // waits for the sender's own user
+	Sent      Status = "sent"      // on its way to a peer
 	Waiting   Status = "waiting"   // waits for the receiver's user
 	Approved  Status = "approved"  // may go to an agent, none has it yet
 	Rejected  Status = "rejected"  // the receiver's user, or the sender's own, said no
 	Delivered Status = "delivered" // an agent has it
-	Done      Status = "done"      // answered, or the result came back
+	Done      Status = "done"      // answered, or the work ended
 )
 
 var (
 	ErrNotAllowed  = errors.New("not allowed")
 	ErrWrongStatus = errors.New("the message is past that step")
 	ErrReminderCap = errors.New("no reminder left for this message")
+	ErrTooBig      = errors.New("the file is over the cap of this channel")
 )
 
 type Message struct {
@@ -55,11 +59,16 @@ type Message struct {
 	ThreadID    string // the first message of the thread
 	Status      Status
 	Reason      string // why it was rejected
+	DecidedOn   string // the device that approved or rejected it
 	FromSession string
 	ToSession   string
+	StoreID     string // the storage space that still holds a copy
+	Wiped       bool   // body and files were cleared
+	Error       string // why it does not get through
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	Reminders   []time.Time
+	Files       []File
 }
 
 type NewMessage struct {
@@ -71,7 +80,8 @@ type NewMessage struct {
 	Title     string
 	Body      string
 	ReplyTo   string
-	Session   string // the agent session that writes it
+	Session   string   // the agent session that writes it
+	Files     []string // absolute paths
 }
 
 // Send puts a message on a channel. The caller learns from Status whether it
@@ -88,51 +98,69 @@ func (c *Core) Send(ctx context.Context, n NewMessage) (Message, error) {
 	if err != nil {
 		return Message{}, err
 	}
-	if !ch.Open {
-		return Message{}, ErrClosed
-	}
 	from, ok := ch.side(n.FromRole)
 	if !ok {
 		return Message{}, fmt.Errorf("role is not on this channel: %w", ErrNotAllowed)
 	}
-	var to Side
-	for _, s := range ch.Sides {
-		if s.RoleID != from.RoleID {
-			to = s
-		}
-	}
 	now := c.now()
 	m := Message{
-		ID: newID(), ChannelID: ch.ID, FromRole: from.RoleID, ToRole: to.RoleID, Kind: n.Kind, Urgent: n.Urgent,
+		ID: newID(), ChannelID: ch.ID, FromRole: from.RoleID, ToRole: ch.other(from.RoleID), Kind: n.Kind, Urgent: n.Urgent,
 		Manual: n.Manual, Title: n.Title, Body: n.Body, ReplyTo: n.ReplyTo, FromSession: n.Session,
 		CreatedAt: now, UpdatedAt: now,
 	}
 	m.ThreadID = m.ID
-	if err := c.link(ctx, &m); err != nil {
+	m.Files, err = c.takeFiles(ctx, ch, from.RoleID, n)
+	if err != nil {
 		return Message{}, err
 	}
-	// A person who writes a message has approved it by sending it.
-	if from.AskOut && !n.Manual {
-		m.Status = Held
-	} else {
-		m.Status = arrival(to, m.Kind)
-	}
 	err = c.inTx(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO message (id, channel_id, from_role, to_role, kind, urgent, manual,
-				title, body, reply_to, thread_id, status, from_session, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			m.ID, m.ChannelID, m.FromRole, m.ToRole, m.Kind, m.Urgent, m.Manual, m.Title, m.Body, m.ReplyTo,
-			m.ThreadID, m.Status, m.FromSession, now.UnixMilli(), now.UnixMilli())
-		if err != nil {
+		// Read again: the channel may have closed while the files were copied.
+		if ch, err = channel(ctx, tx, ch.ID); err != nil {
 			return err
 		}
-		return c.settle(ctx, tx, m)
+		if !ch.Open {
+			return ErrClosed
+		}
+		if err := link(ctx, tx, &m); err != nil {
+			return err
+		}
+		m.Status = Held
+		// A person who writes a message has approved it by sending it.
+		if !from.AskOut || n.Manual {
+			if err := c.place(ctx, tx, ch, &m); err != nil {
+				return err
+			}
+		}
+		return insertMessage(ctx, tx, m)
 	})
-	return m, err
+	if err != nil {
+		c.removeFiles(m.Files)
+		return Message{}, err
+	}
+	return m, nil
+}
+
+func insertMessage(ctx context.Context, q querier, m Message) error {
+	_, err := q.ExecContext(ctx, `INSERT INTO message (id, channel_id, from_role, to_role, kind, urgent, manual,
+			title, body, reply_to, thread_id, status, from_session, store_id, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		m.ID, m.ChannelID, m.FromRole, m.ToRole, m.Kind, m.Urgent, m.Manual, m.Title, m.Body, m.ReplyTo,
+		m.ThreadID, m.Status, m.FromSession, m.StoreID, m.CreatedAt.UnixMilli(), m.UpdatedAt.UnixMilli())
+	if err != nil {
+		return err
+	}
+	for _, f := range m.Files {
+		if _, err := q.ExecContext(ctx, `INSERT INTO attachment (id, channel_id, message_id, name, size, sha256, here) VALUES (?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (id) DO UPDATE SET message_id = excluded.message_id WHERE channel_id = excluded.channel_id`,
+			f.ID, m.ChannelID, m.ID, f.Name, f.Size, f.SHA256, f.Here); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // link checks what the message answers and puts it in that thread.
-func (c *Core) link(ctx context.Context, m *Message) error {
+func link(ctx context.Context, q querier, m *Message) error {
 	needs := map[Kind]Kind{Answer: Question, Result: Task}[m.Kind]
 	if m.ReplyTo == "" {
 		if needs != "" || m.Kind == Cancel {
@@ -140,7 +168,7 @@ func (c *Core) link(ctx context.Context, m *Message) error {
 		}
 		return nil
 	}
-	parent, err := c.Message(ctx, m.ReplyTo)
+	parent, err := message(ctx, q, m.ReplyTo)
 	if err != nil {
 		return err
 	}
@@ -157,6 +185,29 @@ func (c *Core) link(ctx context.Context, m *Message) error {
 	return nil
 }
 
+// place moves a message on after its sender's side is done with it: out to the
+// peer, or to the other role on this computer.
+func (c *Core) place(ctx context.Context, tx *sql.Tx, ch Channel, m *Message) error {
+	if ch.PeerID != "" {
+		m.Status = Sent
+		w := wireMessage{Kind: m.Kind, Urgent: m.Urgent, Manual: m.Manual, Title: m.Title, Body: m.Body,
+			ReplyTo: m.ReplyTo, ThreadID: m.ThreadID, CreatedAt: m.CreatedAt.UnixMilli()}
+		for _, f := range m.Files { // ahead of the message, so it arrives complete
+			if err := c.enqueue(ctx, tx, ch, f.ID, fileSent, f.wire(), f.ID); err != nil {
+				return err
+			}
+			w.Files = append(w.Files, f.wire())
+		}
+		if err := c.enqueue(ctx, tx, ch, m.ID, messageSent, w, ""); err != nil {
+			return err
+		}
+	} else {
+		to, _ := ch.side(m.ToRole)
+		m.Status = arrival(to, m.Kind)
+	}
+	return c.settle(ctx, tx, *m)
+}
+
 func arrival(to Side, k Kind) Status {
 	if to.AskIn && !slices.Contains(to.AutoKinds, k) {
 		return Waiting
@@ -164,149 +215,227 @@ func arrival(to Side, k Kind) Status {
 	return Approved
 }
 
-// settle closes the question or task a message answers, once it is on its way.
+// settle closes the question or task a message answers.
 func (c *Core) settle(ctx context.Context, tx *sql.Tx, m Message) error {
-	if m.Status == Held || (m.Kind != Answer && m.Kind != Result) {
+	if m.Kind != Answer && m.Kind != Result {
 		return nil
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE message SET status = ?, updated_at = ? WHERE id = ?`,
-		Done, c.now().UnixMilli(), m.ReplyTo)
+	_, err := tx.ExecContext(ctx, `UPDATE message SET status = ?, updated_at = ? WHERE id = ?`, Done, c.now().UnixMilli(), m.ReplyTo)
 	return err
 }
 
 // Approve lets a message pass the user it waits for: the sender's own first,
 // the receiver's after that.
 func (c *Core) Approve(ctx context.Context, id string) (Message, error) {
-	m, err := c.Message(ctx, id)
-	if err != nil {
-		return Message{}, err
-	}
-	next := Approved
-	if m.Status == Held {
-		ch, err := c.Channel(ctx, m.ChannelID)
-		if err != nil {
-			return Message{}, err
+	return c.decide(ctx, id, deviceName(ctx, c.db), func(tx *sql.Tx, ch Channel, m *Message) error {
+		switch m.Status {
+		case Held:
+			if !ch.Open {
+				return ErrClosed
+			}
+			return c.place(ctx, tx, ch, m)
+		case Waiting:
+			m.Status = Approved
+			return nil
 		}
-		to, _ := ch.side(m.ToRole)
-		next = arrival(to, m.Kind)
-	} else if m.Status != Waiting {
-		return Message{}, ErrWrongStatus
-	}
-	err = c.inTx(ctx, func(tx *sql.Tx) error {
-		if err := c.move(ctx, tx, id, m.Status, next, ""); err != nil {
-			return err
-		}
-		m.Status = next
-		return c.settle(ctx, tx, m)
+		return ErrWrongStatus
 	})
-	return m, err
 }
 
 // Reject stops a message. The reason is optional and reaches the sender.
 func (c *Core) Reject(ctx context.Context, id, reason string) (Message, error) {
-	m, err := c.Message(ctx, id)
-	if err != nil {
-		return Message{}, err
-	}
-	if m.Status != Held && m.Status != Waiting {
-		return Message{}, ErrWrongStatus
-	}
-	reason = strings.TrimSpace(reason)
-	err = c.inTx(ctx, func(tx *sql.Tx) error { return c.move(ctx, tx, id, m.Status, Rejected, reason) })
-	m.Status, m.Reason = Rejected, reason
+	return c.decide(ctx, id, deviceName(ctx, c.db), func(_ *sql.Tx, _ Channel, m *Message) error {
+		if m.Status != Held && m.Status != Waiting {
+			return ErrWrongStatus
+		}
+		m.Status, m.Reason = Rejected, strings.TrimSpace(reason)
+		return nil
+	})
+}
+
+// Reopen takes back a decision, as long as no agent has the message.
+func (c *Core) Reopen(ctx context.Context, id string) (Message, error) {
+	return c.decide(ctx, id, "", func(_ *sql.Tx, ch Channel, m *Message) error {
+		if _, mine := ch.side(m.ToRole); !mine || (m.Status != Approved && m.Status != Rejected) {
+			return ErrWrongStatus
+		}
+		m.Status, m.Reason = Waiting, ""
+		return nil
+	})
+}
+
+func (c *Core) decide(ctx context.Context, id, device string, change func(*sql.Tx, Channel, *Message) error) (Message, error) {
+	var m Message
+	err := c.inTx(ctx, func(tx *sql.Tx) error {
+		var err error
+		if m, err = message(ctx, tx, id); err != nil {
+			return err
+		}
+		ch, err := channel(ctx, tx, m.ChannelID)
+		if err != nil {
+			return err
+		}
+		if err := change(tx, ch, &m); err != nil {
+			return err
+		}
+		m.DecidedOn = device
+		return c.saveStatus(ctx, tx, ch, m)
+	})
 	return m, err
 }
 
-// move changes a status only from the one the caller saw, so two clicks cannot
-// both win.
-func (c *Core) move(ctx context.Context, tx *sql.Tx, id string, from, to Status, reason string) error {
-	err := mustAffect(tx.ExecContext(ctx, `UPDATE message SET status = ?, reason = ?, updated_at = ? WHERE id = ? AND status = ?`,
-		to, reason, c.now().UnixMilli(), id, from))
-	if errors.Is(err, ErrNotFound) {
-		return ErrWrongStatus
+// saveStatus stores the status of a message and tells the peer who sent it.
+func (c *Core) saveStatus(ctx context.Context, tx *sql.Tx, ch Channel, m Message) error {
+	if err := mustAffect(tx.ExecContext(ctx, `UPDATE message SET status = ?, reason = ?, decided_on = ?, to_session = ?, updated_at = ? WHERE id = ?`,
+		m.Status, m.Reason, m.DecidedOn, m.ToSession, c.now().UnixMilli(), m.ID)); err != nil {
+		return err
 	}
-	return err
+	if ch.PeerID != "" && m.FromRole == ch.Remote.RoleID {
+		return c.enqueue(ctx, tx, ch, newID(), statusChanged, wireStatus{MessageID: m.ID, Status: m.Status, Reason: m.Reason, Device: m.DecidedOn}, "")
+	}
+	return nil
 }
 
 // Remind asks the receiver's user again. A person may always remind; the caps
 // hold for agents on the way out and for everybody on the way in.
 func (c *Core) Remind(ctx context.Context, id, byRole string, manual bool) error {
-	m, err := c.Message(ctx, id)
-	if err != nil {
-		return err
-	}
-	if m.FromRole != byRole {
-		return fmt.Errorf("only the sender can remind: %w", ErrNotAllowed)
-	}
-	if m.Status != Waiting {
-		return ErrWrongStatus
-	}
-	ch, err := c.Channel(ctx, m.ChannelID)
-	if err != nil {
-		return err
-	}
-	from, _ := ch.side(m.FromRole)
-	to, _ := ch.side(m.ToRole)
-	n := len(m.Reminders)
-	if n >= to.RemindIn || (!manual && n >= from.RemindOut) {
-		return ErrReminderCap
-	}
-	_, err = c.db.ExecContext(ctx, `INSERT INTO reminder (message_id, at) VALUES (?, ?)`, id, c.now().UnixMilli())
-	return err
+	return c.inTx(ctx, func(tx *sql.Tx) error {
+		m, err := message(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if m.FromRole != byRole {
+			return fmt.Errorf("only the sender can remind: %w", ErrNotAllowed)
+		}
+		if m.Status != Waiting && m.Status != Sent {
+			return ErrWrongStatus
+		}
+		ch, err := channel(ctx, tx, m.ChannelID)
+		if err != nil {
+			return err
+		}
+		from, _ := ch.side(m.FromRole)
+		n := len(m.Reminders)
+		if !manual && n >= from.RemindOut {
+			return ErrReminderCap
+		}
+		if to, here := ch.side(m.ToRole); here && n >= to.RemindIn {
+			return ErrReminderCap
+		}
+		rid := newID()
+		if _, err := tx.ExecContext(ctx, `INSERT INTO reminder (id, message_id, at) VALUES (?, ?, ?)`, rid, id, c.now().UnixMilli()); err != nil {
+			return err
+		}
+		if ch.PeerID == "" {
+			return nil
+		}
+		return c.enqueue(ctx, tx, ch, rid, reminded, wireRemind{MessageID: id}, "")
+	})
 }
 
 func (c *Core) Message(ctx context.Context, id string) (Message, error) {
-	all, err := c.messages(ctx, `WHERE m.id = ?`, id)
-	if err != nil {
-		return Message{}, err
-	}
-	if len(all) == 0 {
-		return Message{}, fmt.Errorf("message: %w", ErrNotFound)
-	}
-	return all[0], nil
+	return message(ctx, c.db, id)
+}
+
+func message(ctx context.Context, q querier, id string) (Message, error) {
+	all, err := messages(ctx, q, `WHERE m.id = ?`, id)
+	return one(all, err, "message")
 }
 
 // Messages lists everything, urgent first and then the newest.
-func (c *Core) Messages(ctx context.Context) ([]Message, error) { return c.messages(ctx, ``) }
+func (c *Core) Messages(ctx context.Context) ([]Message, error) { return messages(ctx, c.db, ``) }
 
 // Thread lists one conversation from its first message on.
 func (c *Core) Thread(ctx context.Context, threadID string) ([]Message, error) {
-	all, err := c.messages(ctx, `WHERE m.thread_id = ?`, threadID)
-	slices.SortFunc(all, func(a, b Message) int { return strings.Compare(a.ID, b.ID) })
+	all, err := messages(ctx, c.db, `WHERE m.thread_id = ?`, threadID)
+	slices.SortFunc(all, func(a, b Message) int { return cmp.Compare(a.ID, b.ID) })
 	return all, err
 }
 
-func (c *Core) messages(ctx context.Context, where string, args ...any) ([]Message, error) {
-	// urgent counts only where the receiver takes it seriously.
-	rows, err := c.db.QueryContext(ctx, `SELECT m.id, m.channel_id, m.from_role, m.to_role, m.kind,
-			m.urgent AND COALESCE(s.accept_urgent, 1) AS urgent, m.manual, m.title, m.body, m.reply_to, m.thread_id,
-			m.status, m.reason, m.from_session, m.to_session, m.created_at, m.updated_at,
-			COALESCE((SELECT group_concat(at, ' ') FROM reminder r WHERE r.message_id = m.id), '')
-		FROM message m LEFT JOIN side s ON s.channel_id = m.channel_id AND s.role_id = m.to_role `+where+`
-		ORDER BY urgent DESC, m.id DESC`, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Message
-	for rows.Next() {
+func messages(ctx context.Context, q querier, where string, args ...any) ([]Message, error) {
+	// urgent counts only where the receiver takes it seriously. A few failed
+	// tries are normal, a peer may just be asleep between two of them.
+	return list(ctx, q, func(scan func(...any) error) (Message, error) {
 		var m Message
 		var created, updated int64
-		var reminders string
-		if err := rows.Scan(&m.ID, &m.ChannelID, &m.FromRole, &m.ToRole, &m.Kind, &m.Urgent, &m.Manual, &m.Title,
-			&m.Body, &m.ReplyTo, &m.ThreadID, &m.Status, &m.Reason, &m.FromSession, &m.ToSession, &created, &updated,
-			&reminders); err != nil {
-			return nil, err
+		var reminders, files string
+		var ms []int64
+		if err := scan(&m.ID, &m.ChannelID, &m.FromRole, &m.ToRole, &m.Kind, &m.Urgent, &m.Manual, &m.Title,
+			&m.Body, &m.ReplyTo, &m.ThreadID, &m.Status, &m.Reason, &m.DecidedOn, &m.FromSession, &m.ToSession,
+			&m.StoreID, &m.Wiped, &created, &updated, &m.Error, &reminders, &files); err != nil {
+			return m, err
+		}
+		if err := errors.Join(fromJSON(reminders, &ms), fromJSON(files, &m.Files)); err != nil {
+			return m, fmt.Errorf("read message %s: %w", m.ID, err)
+		}
+		for _, x := range ms {
+			m.Reminders = append(m.Reminders, time.UnixMilli(x))
 		}
 		m.CreatedAt, m.UpdatedAt = time.UnixMilli(created), time.UnixMilli(updated)
-		for f := range strings.FieldsSeq(reminders) {
-			var ms int64
-			if _, err := fmt.Sscan(f, &ms); err != nil {
-				return nil, fmt.Errorf("reminder time: %w", err)
-			}
-			m.Reminders = append(m.Reminders, time.UnixMilli(ms))
-		}
-		out = append(out, m)
+		return m, nil
+	}, `SELECT m.id, m.channel_id, m.from_role, m.to_role, m.kind,
+			m.urgent AND COALESCE(s.accept_urgent, 1) AS urgent, m.manual, m.title, m.body, m.reply_to, m.thread_id,
+			m.status, m.reason, m.decided_on, m.from_session, m.to_session, m.store_id, m.wiped, m.created_at, m.updated_at,
+			COALESCE((SELECT error FROM outbox o WHERE o.id = m.id AND o.tries >= 3), ''),
+			(SELECT json_group_array(at) FROM reminder r WHERE r.message_id = m.id),
+			(SELECT json_group_array(json_object('ID', a.id, 'Name', a.name, 'Size', a.size, 'SHA256', a.sha256,
+				'Here', json(iif(a.here, 'true', 'false')))) FROM attachment a WHERE a.message_id = m.id)
+		FROM message m LEFT JOIN side s ON s.channel_id = m.channel_id AND s.role_id = m.to_role `+where+`
+		ORDER BY urgent DESC, m.id DESC`, args...)
+}
+
+// Wipe clears the text and the files of messages. The title and the sender stay
+// in the list.
+func (c *Core) Wipe(ctx context.Context, ids []string) error {
+	var gone []File
+	err := c.inTx(ctx, func(tx *sql.Tx) error {
+		var err error
+		gone, err = c.wipe(ctx, tx, ids)
+		return err
+	})
+	if err == nil {
+		c.removeFiles(gone)
 	}
-	return out, rows.Err()
+	return err
+}
+
+func (c *Core) wipe(ctx context.Context, tx *sql.Tx, ids []string) ([]File, error) {
+	var gone []File
+	for _, id := range ids {
+		m, err := message(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		if m.Status == Sent || m.Status == Held {
+			return nil, fmt.Errorf("the message has not left yet: %w", ErrWrongStatus)
+		}
+		gone = append(gone, m.Files...)
+		if _, err := tx.ExecContext(ctx, `UPDATE message SET body = '', wiped = 1 WHERE id = ?`, id); err != nil {
+			return nil, err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE attachment SET here = 0 WHERE message_id = ?`, id); err != nil {
+			return nil, err
+		}
+	}
+	return gone, nil
+}
+
+// WipeClosedThreads clears every thread in which nothing is open any more. It
+// does nothing unless the user switched that on.
+func (c *Core) WipeClosedThreads(ctx context.Context) error {
+	if on, err := c.Setting(ctx, SettingAutoDelete); err != nil || on != "1" {
+		return err
+	}
+	ids, err := list(ctx, c.db, scanString, `SELECT id FROM message WHERE NOT wiped AND thread_id NOT IN
+		(SELECT thread_id FROM message WHERE status NOT IN (?, ?))`, Done, Rejected)
+	if err != nil || len(ids) == 0 {
+		return err
+	}
+	return c.Wipe(ctx, ids)
+}
+
+func (c *Core) removeFiles(files []File) {
+	for _, f := range files {
+		os.Remove(c.filePath(f.ID)) // a file that is gone already is fine
+	}
 }

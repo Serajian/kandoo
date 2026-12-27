@@ -7,11 +7,12 @@ import (
 	"testing"
 
 	"github.com/Serajian/kandoo/core"
+	"github.com/Serajian/kandoo/core/secrets"
 )
 
 func open(t *testing.T, dir string) *core.Core {
 	t.Helper()
-	c, err := core.Open(t.Context(), dir)
+	c, err := core.Open(t.Context(), dir, &secrets.Memory{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -21,7 +22,19 @@ func open(t *testing.T, dir string) *core.Core {
 
 func addRole(t *testing.T, c *core.Core, name string) core.Role {
 	t.Helper()
-	p, err := c.AddProject(t.Context(), name+" project", "")
+	// One workspace for all, so that any two roles may open a channel.
+	all, err := c.Workspaces(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) == 0 {
+		w, err := c.AddWorkspace(t.Context(), "Work", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		all = append(all, w)
+	}
+	p, err := c.AddProject(t.Context(), name+" project", all[0].ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,11 +158,12 @@ func TestRoleByFolder_FindsTheNearestParentWithAMailbox(t *testing.T) {
 	}
 }
 
-func TestSetDefaultAgent_RefusesAnAgentTheRoleDoesNotHave(t *testing.T) {
+func TestSetRole_RefusesAnAgentTheRoleDoesNotHave(t *testing.T) {
 	t.Parallel()
 	c := open(t, t.TempDir())
 	r := addRole(t, c, "Frontend")
-	if err := c.SetDefaultAgent(t.Context(), r.ID, core.Codex); err == nil {
+	r.DefaultAgent = core.Codex
+	if err := c.SetRole(t.Context(), r); err == nil {
 		t.Error("want an error for codex on a claude-only role, got nil")
 	}
 }

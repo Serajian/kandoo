@@ -6,63 +6,106 @@ import (
 	"fmt"
 )
 
-// migrations run in order, once each. Never edit one that was released: add a
-// new one at the end.
+// migrations run in order and only once; user_version remembers how many ran.
+// Never edit one that was released, append a new one.
 var migrations = []string{
 	`CREATE TABLE workspace (
-		id   TEXT PRIMARY KEY,
-		name TEXT NOT NULL,
-		note TEXT NOT NULL DEFAULT ''
+		id           TEXT PRIMARY KEY,
+		name         TEXT NOT NULL,
+		note         TEXT NOT NULL DEFAULT '',
+		ask_in       INTEGER NOT NULL DEFAULT 1,
+		file_cap_mb  INTEGER NOT NULL DEFAULT 50,
+		notify       INTEGER NOT NULL DEFAULT 1,
+		invite_other INTEGER NOT NULL DEFAULT 0
 	);
+	-- A null default is inherited from the workspace.
 	CREATE TABLE project (
 		id           TEXT PRIMARY KEY,
 		workspace_id TEXT REFERENCES workspace(id) ON DELETE SET NULL,
-		name         TEXT NOT NULL
+		name         TEXT NOT NULL,
+		ask_in       INTEGER,
+		ask_out      INTEGER,
+		file_cap_mb  INTEGER,
+		removed      INTEGER NOT NULL DEFAULT 0
 	);
+	-- A removed role stays, so that old messages keep a name.
 	CREATE TABLE role (
 		id            TEXT PRIMARY KEY,
 		project_id    TEXT NOT NULL REFERENCES project(id),
 		name          TEXT NOT NULL,
-		folder        TEXT NOT NULL UNIQUE,
+		folder        TEXT NOT NULL,
 		claude        INTEGER NOT NULL,
 		codex         INTEGER NOT NULL,
 		default_agent TEXT NOT NULL,
 		card          TEXT NOT NULL DEFAULT '',
-		open_session  INTEGER NOT NULL DEFAULT 0
+		card_new      TEXT NOT NULL DEFAULT '',
+		card_direct   INTEGER NOT NULL DEFAULT 0,
+		open_session  INTEGER NOT NULL DEFAULT 0,
+		done_message  INTEGER NOT NULL DEFAULT 1,
+		done_direct   INTEGER NOT NULL DEFAULT 1,
+		install_error TEXT NOT NULL DEFAULT '',
+		removed       INTEGER NOT NULL DEFAULT 0
 	);
+	CREATE UNIQUE INDEX role_folder ON role (folder) WHERE NOT removed;
 	CREATE TABLE setting (
 		key   TEXT PRIMARY KEY,
 		value TEXT NOT NULL
-	);`,
-
-	`CREATE TABLE channel (
-		id           TEXT PRIMARY KEY,
-		internal     INTEGER NOT NULL,
-		status       TEXT NOT NULL DEFAULT 'open',
-		file_cap_mb  INTEGER NOT NULL DEFAULT 50,
-		created_at   INTEGER NOT NULL
+	);
+	-- Another person. The id is their public signing key.
+	CREATE TABLE peer (
+		id        TEXT PRIMARY KEY,
+		box_key   TEXT NOT NULL,
+		name      TEXT NOT NULL,
+		email     TEXT NOT NULL DEFAULT '',
+		avatar    TEXT NOT NULL DEFAULT '',
+		node      TEXT NOT NULL DEFAULT '',
+		version   TEXT NOT NULL DEFAULT '',
+		blocked   INTEGER NOT NULL DEFAULT 0,
+		last_seen INTEGER NOT NULL DEFAULT 0
+	);
+	-- remote_* describe the other end when it belongs to a peer.
+	CREATE TABLE channel (
+		id             TEXT PRIMARY KEY,
+		peer_id        TEXT REFERENCES peer(id) ON UPDATE CASCADE,
+		remote_role_id TEXT NOT NULL DEFAULT '',
+		remote_role    TEXT NOT NULL DEFAULT '',
+		remote_project TEXT NOT NULL DEFAULT '',
+		remote_card    TEXT NOT NULL DEFAULT '',
+		status         TEXT NOT NULL DEFAULT 'open',
+		file_cap_mb    INTEGER NOT NULL DEFAULT 50,
+		cap_asked_mb   INTEGER NOT NULL DEFAULT 0,
+		cap_asked_here INTEGER NOT NULL DEFAULT 0,
+		legacy         INTEGER NOT NULL DEFAULT 0,
+		test           INTEGER NOT NULL DEFAULT 0,
+		error          TEXT NOT NULL DEFAULT '',
+		created_at     INTEGER NOT NULL
 	);
 	-- One row for each end that lives on this computer: two for an internal
 	-- channel, one for a channel with somebody else.
 	CREATE TABLE side (
 		channel_id    TEXT NOT NULL REFERENCES channel(id) ON DELETE CASCADE,
 		role_id       TEXT NOT NULL REFERENCES role(id),
-		ask_in        INTEGER NOT NULL DEFAULT 1,
-		ask_out       INTEGER NOT NULL DEFAULT 0,
+		ask_in        INTEGER NOT NULL,
+		ask_out       INTEGER NOT NULL,
 		accept_urgent INTEGER NOT NULL DEFAULT 1,
 		remind_in     INTEGER NOT NULL DEFAULT 3,
 		remind_out    INTEGER NOT NULL DEFAULT 3,
 		auto_kinds    TEXT NOT NULL DEFAULT '',
+		notify        INTEGER NOT NULL DEFAULT 1,
 		PRIMARY KEY (channel_id, role_id)
 	);
+	-- from_message: the turn that runs now was started by a message.
 	CREATE TABLE session (
-		id          TEXT PRIMARY KEY,
-		role_id     TEXT NOT NULL REFERENCES role(id) ON DELETE CASCADE,
-		agent       TEXT NOT NULL,
-		topic       TEXT NOT NULL DEFAULT '',
-		busy        INTEGER NOT NULL DEFAULT 0,
-		last_active INTEGER NOT NULL
+		id           TEXT PRIMARY KEY,
+		role_id      TEXT NOT NULL REFERENCES role(id) ON DELETE CASCADE,
+		agent        TEXT NOT NULL,
+		topic        TEXT NOT NULL DEFAULT '',
+		pid          INTEGER NOT NULL DEFAULT 0,
+		busy         INTEGER NOT NULL DEFAULT 0,
+		from_message INTEGER NOT NULL DEFAULT 0,
+		last_active  INTEGER NOT NULL
 	);
+	-- status_rev is the id of the last status envelope that was applied.
 	CREATE TABLE message (
 		id           TEXT PRIMARY KEY,
 		channel_id   TEXT NOT NULL REFERENCES channel(id),
@@ -76,44 +119,81 @@ var migrations = []string{
 		reply_to     TEXT NOT NULL DEFAULT '',
 		thread_id    TEXT NOT NULL,
 		status       TEXT NOT NULL,
+		status_rev   TEXT NOT NULL DEFAULT '',
 		reason       TEXT NOT NULL DEFAULT '',
+		decided_on   TEXT NOT NULL DEFAULT '',
 		from_session TEXT NOT NULL DEFAULT '',
 		to_session   TEXT NOT NULL DEFAULT '',
+		store_id     TEXT NOT NULL DEFAULT '',
+		wiped        INTEGER NOT NULL DEFAULT 0,
 		created_at   INTEGER NOT NULL,
 		updated_at   INTEGER NOT NULL
 	);
 	CREATE INDEX message_by_target ON message (to_role, status);
 	CREATE INDEX message_by_thread ON message (thread_id);
 	CREATE TABLE reminder (
+		id         TEXT PRIMARY KEY,
 		message_id TEXT NOT NULL REFERENCES message(id) ON DELETE CASCADE,
 		at         INTEGER NOT NULL
+	);
+	-- A file has no message yet while it travels ahead of it.
+	CREATE TABLE attachment (
+		id         TEXT PRIMARY KEY,
+		channel_id TEXT NOT NULL,
+		message_id TEXT NOT NULL DEFAULT '',
+		name       TEXT NOT NULL,
+		size       INTEGER NOT NULL,
+		sha256     TEXT NOT NULL,
+		here       INTEGER NOT NULL DEFAULT 0
+	);
+	CREATE INDEX attachment_by_message ON attachment (message_id);
+	-- What still has to reach a peer, oldest first.
+	CREATE TABLE outbox (
+		id            TEXT PRIMARY KEY,
+		peer_id       TEXT NOT NULL REFERENCES peer(id) ON UPDATE CASCADE ON DELETE CASCADE,
+		channel_id    TEXT NOT NULL,
+		kind          TEXT NOT NULL,
+		body          TEXT NOT NULL,
+		attachment_id TEXT NOT NULL DEFAULT '',
+		tries         INTEGER NOT NULL DEFAULT 0,
+		error         TEXT NOT NULL DEFAULT '',
+		created_at    INTEGER NOT NULL
+	);
+	CREATE INDEX outbox_by_peer ON outbox (peer_id, id);
+	CREATE TABLE snooze (
+		scope TEXT PRIMARY KEY,
+		until INTEGER NOT NULL
+	);
+	CREATE TABLE event (
+		id      TEXT PRIMARY KEY,
+		at      INTEGER NOT NULL,
+		topic   TEXT NOT NULL,
+		code    TEXT NOT NULL,
+		role_id TEXT NOT NULL DEFAULT '',
+		args    TEXT NOT NULL DEFAULT '[]'
 	);`,
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {
-	var version int
-	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
+	var done int
+	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&done); err != nil {
 		return fmt.Errorf("read schema version: %w", err)
 	}
-	if version > len(migrations) {
-		return fmt.Errorf("data was written by a newer Kandoo (schema %d, this one knows %d)", version, len(migrations))
+	if done > len(migrations) {
+		return fmt.Errorf("data folder was written by a newer Kandoo (schema %d, this one knows %d)", done, len(migrations))
 	}
-	for i := version; i < len(migrations); i++ {
+	for i := done; i < len(migrations); i++ {
 		tx, err := db.BeginTx(ctx, nil)
 		if err != nil {
-			return fmt.Errorf("begin migration %d: %w", i+1, err)
-		}
-		if _, err := tx.ExecContext(ctx, migrations[i]); err != nil {
-			tx.Rollback()
 			return fmt.Errorf("migration %d: %w", i+1, err)
 		}
-		// PRAGMA takes no parameters; i is our own number.
-		if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, i+1)); err != nil {
+		_, err = tx.ExecContext(ctx, migrations[i]+fmt.Sprintf(`; PRAGMA user_version = %d`, i+1))
+		if err != nil {
 			tx.Rollback()
 			return fmt.Errorf("migration %d: %w", i+1, err)
 		}
 		if err := tx.Commit(); err != nil {
-			return fmt.Errorf("commit migration %d: %w", i+1, err)
+			return fmt.Errorf("migration %d: %w", i+1, err)
 		}
 	}
 	return nil

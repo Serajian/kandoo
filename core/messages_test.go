@@ -3,6 +3,7 @@ package core_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/Serajian/kandoo/core"
 )
@@ -52,7 +53,7 @@ func (p pair) send(t *testing.T, from core.Role, kind core.Kind, title, replyTo,
 
 func (p pair) session(t *testing.T, role core.Role, id string) {
 	t.Helper()
-	if err := p.c.TouchSession(t.Context(), core.Session{ID: id, RoleID: role.ID, Agent: core.Claude}); err != nil {
+	if err := p.c.StartSession(t.Context(), core.Session{ID: id, RoleID: role.ID, Agent: core.Claude}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -280,5 +281,143 @@ func TestCloseChannel_DropsUndeliveredMessagesOnlyWhenAsked(t *testing.T) {
 		if gone := errors.Is(err, core.ErrNotFound); gone != drop {
 			t.Errorf("drop %v: want gone %v, got error %v", drop, drop, err)
 		}
+	}
+}
+
+func TestSnooze_HoldsMessagesBackFromTheAgent(t *testing.T) {
+	t.Parallel()
+	p := newPair(t)
+	p.set(t, p.api, func(s *core.Side) { s.AskIn = false })
+	p.session(t, p.api, "s")
+	p.send(t, p.web, core.Notice, "hello", "", "")
+	scope := core.SnoozeProject(p.api.ProjectID)
+	if err := p.c.Snooze(t.Context(), scope, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.c.Claim(t.Context(), "s"); !errors.Is(err, core.ErrNotFound) {
+		t.Fatalf("while held: want ErrNotFound, got %v", err)
+	}
+	if err := p.c.Snooze(t.Context(), scope, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.c.Claim(t.Context(), "s"); err != nil {
+		t.Errorf("after the hold: want the message, got %v", err)
+	}
+}
+
+func TestSessionIdle_EndsMessagesThatWantNoReplyAndTellsOwnWorkApart(t *testing.T) {
+	t.Parallel()
+	p := newPair(t)
+	p.set(t, p.api, func(s *core.Side) { s.AskIn = false })
+	p.session(t, p.api, "s")
+	events := func() int {
+		all, err := p.c.Events(t.Context(), 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, e := range all {
+			if e.Code == "session.done" {
+				n++
+			}
+		}
+		return n
+	}
+	notice := p.send(t, p.web, core.Notice, "hello", "", "")
+	if _, err := p.c.Claim(t.Context(), "s"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.c.SessionIdle(t.Context(), "s"); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.status(t, notice.ID); got != core.Done {
+		t.Errorf("notice: want done, got %s", got)
+	}
+	if n := events(); n != 0 {
+		t.Errorf("work from a message: want no own-work event, got %d", n)
+	}
+	if err := p.c.SessionBusy(t.Context(), "s", "fix the header"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.c.SessionIdle(t.Context(), "s"); err != nil {
+		t.Fatal(err)
+	}
+	if n := events(); n != 1 {
+		t.Errorf("own work: want one event, got %d", n)
+	}
+}
+
+func TestWipeClosedThreads_WaitsUntilTheWholeThreadIsClosed(t *testing.T) {
+	t.Parallel()
+	p := newPair(t)
+	direct := func(s *core.Side) { s.AskIn = false }
+	p.set(t, p.web, direct)
+	p.set(t, p.api, direct)
+	p.session(t, p.web, "asker")
+	if err := p.c.SetSetting(t.Context(), core.SettingAutoDelete, "1"); err != nil {
+		t.Fatal(err)
+	}
+	q := p.send(t, p.web, core.Question, "Which path?", "", "asker")
+	p.send(t, p.api, core.Answer, "v2", q.ID, "")
+	wiped := func() bool {
+		if err := p.c.WipeClosedThreads(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		return get(t, p.c, q.ID).Wiped
+	}
+	if wiped() {
+		t.Fatal("the answer was not read yet: want the question kept")
+	}
+	if _, err := p.c.Claim(t.Context(), "asker"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.c.SessionIdle(t.Context(), "asker"); err != nil {
+		t.Fatal(err)
+	}
+	if !wiped() {
+		t.Error("the thread is closed: want it cleared")
+	}
+}
+
+func TestMoveProjects_KeepsOrClosesChannelsThatLoseTheirWorkspace(t *testing.T) {
+	t.Parallel()
+	for _, keep := range []bool{true, false} {
+		p := newPair(t)
+		if err := p.c.MoveProjects(t.Context(), []string{p.api.ProjectID}, "", keep); err != nil {
+			t.Fatal(err)
+		}
+		ch, err := p.c.Channel(t.Context(), p.ch.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ch.Open != keep || ch.Legacy != keep {
+			t.Errorf("keep %v: got open %v, legacy %v", keep, ch.Open, ch.Legacy)
+		}
+		if _, err := p.c.OpenInternal(t.Context(), addRole(t, p.c, "Other").ID, p.api.ID); !errors.Is(err, core.ErrNotAllowed) {
+			t.Errorf("no shared workspace: want ErrNotAllowed, got %v", err)
+		}
+	}
+}
+
+func TestProposeCard_WaitsForTheUserUnlessTheRoleSaysOtherwise(t *testing.T) {
+	t.Parallel()
+	p := newPair(t)
+	out, err := p.c.ProposeCard(t.Context(), p.web.ID, "I build the shop pages")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := p.c.Role(t.Context(), p.web.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out || r.Card != "" || r.CardNew == "" {
+		t.Fatalf("want the card to wait, got published %v, %+v", out, r)
+	}
+	r.CardDirect = true
+	if err := p.c.SetRole(t.Context(), r); err != nil {
+		t.Fatal(err)
+	}
+	if out, err = p.c.ProposeCard(t.Context(), p.web.ID, "I build the shop"); err != nil || !out {
+		t.Errorf("want the card published, got %v, %v", out, err)
 	}
 }

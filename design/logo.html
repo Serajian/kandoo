@@ -1,0 +1,155 @@
+<title>نشان کندو</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="نشان و لوگوی اپ کندو: شان عسل شش‌ضلعی از خانه‌های عسلی با خطوط مشکی، بدون قاب. سه حالت منظم و متقارن برای لبهٔ نشان کنار هم، با همان نشان در اندازه‌های کوچک و روی زمینهٔ تیره. The Kandoo app logo, a symmetric honeycomb hexagon.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: three edge treatments side by side, then sizes and a dark panel. */
+:root{
+  --bg:#FDFCFA; --panel:#FFFFFF; --stage:#F4F2EE;
+  --ink:#1B1915; --sub:#78736A; --mut:#A6A096;
+  --line:rgba(27,25,21,.09); --line2:rgba(27,25,21,.15); --sel:rgba(27,25,21,.055);
+  --honey:#E09B2D; --dark:#171310;
+  --font:"Vazirmatn",ui-sans-serif,system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#141311; --panel:#1A1815; --stage:#211D18;
+  --ink:#F0ECE4; --sub:#A8A29A; --mut:#726D65;
+  --line:rgba(255,255,255,.085); --line2:rgba(255,255,255,.15); --sel:rgba(255,255,255,.06);
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#141311; --panel:#1A1815; --stage:#211D18;
+  --ink:#F0ECE4; --sub:#A8A29A; --mut:#726D65;
+  --line:rgba(255,255,255,.085); --line2:rgba(255,255,255,.15); --sel:rgba(255,255,255,.06);
+  color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);margin:0;direction:rtl;font-size:14px}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0}
+h1,h2,p{margin:0}
+:focus-visible{outline:2px solid var(--honey);outline-offset:2px;border-radius:6px}
+.wrap{min-height:100%;max-width:1060px;margin:0 auto;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:34px 46px}
+h1{font-size:27px;font-weight:700;letter-spacing:-.3px}
+header p{font-size:13px;color:var(--sub);margin-top:7px;line-height:1.85;max-width:64ch}
+.btn{font-size:12.5px;padding:8px 16px;border-radius:6px;border:1px solid var(--line2);color:var(--sub);margin-top:16px}
+.btn:hover{background:var(--sel);color:var(--ink)}
+.sect{font-size:11px;color:var(--mut);padding:30px 0 10px}
+.grid{display:flex;gap:18px;flex-wrap:wrap;margin-top:22px}
+.card{flex:1 1 280px;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.stage{background:var(--stage);padding:26px;display:flex;align-items:center;justify-content:center;gap:20px}
+.meta{padding:16px 18px 20px}
+.meta h2{font-size:16px;font-weight:700}
+.meta .d{font-size:12.5px;color:var(--sub);line-height:1.8;margin-top:6px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:26px;display:flex;gap:28px;flex-wrap:wrap;align-items:flex-end}
+.panel.night{background:#17130F;border-color:#2E2720}
+.panel.night .cap{color:#8B8275}
+.item{display:flex;flex-direction:column;align-items:center;gap:9px}
+.cap{font-size:11px;color:var(--mut)}
+.lockup{display:flex;align-items:center;gap:16px}
+.lockup b{font-size:27px;font-weight:700}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>نشان کندو</h1>
+    <p>لبهٔ قبلی نامنظم بود چون خانه‌ها هر جا می‌افتادند بریده می‌شدند. حالا شان دقیقاً وسط شش‌ضلعی نشسته و بریدگی روی هر شش ضلع یکسان است. سیلوئت یک شش‌ضلعی تمیز با لبهٔ صاف است.</p>
+    <button class="btn" id="theme">تم تیره</button>
+  </header>
+
+  <div class="stage" id="hero" style="border-radius:14px;margin-top:22px;padding:38px;gap:34px;flex-wrap:wrap"></div>
+
+  <div class="sect">اندازه‌ها</div>
+  <div class="panel" id="sizes"></div>
+
+  <div class="sect">نسخهٔ درشت برای آیکون منوبار و فاویکون</div>
+  <div class="panel" id="small"></div>
+  <p class="note" style="font-size:12.5px;color:var(--sub);line-height:1.85;max-width:62ch;margin-top:12px">زیر حدود ۳۲ پیکسل خطوط نازک به هم می‌چسبند. همان شش‌ضلعی با خانه‌های درشت‌تر تا ۱۶ پیکسل هم خوانا می‌ماند.</p>
+
+  <div class="sect">روی زمینهٔ تیره</div>
+  <div class="panel night" id="night"></div>
+</div>
+
+<script>
+var S3 = Math.sqrt(3), uid = 0;
+function poly(cx, cy, s, flat){
+  var p = [];
+  for(var i = 0; i < 6; i++){
+    var a = Math.PI / 180 * (60 * i + (flat ? 0 : -90));
+    p.push((cx + s * Math.cos(a)).toFixed(2) + ',' + (cy + s * Math.sin(a)).toFixed(2));
+  }
+  return p.join(' ');
+}
+/* apothem norms: pointy = hexagon with a vertex up, flat = hexagon with a flat top */
+function pointyNorm(x, y){ return Math.max(Math.abs(x), Math.abs(.5*x + .8660254*y), Math.abs(.5*x - .8660254*y)); }
+function flatNorm(x, y){ return Math.max(Math.abs(y), Math.abs(.8660254*x + .5*y), Math.abs(.8660254*x - .5*y)); }
+
+/* A ring-N cluster of whole cells. flatCells true lays flat-top cells, which makes
+   the overall silhouette pointy-top, and the other way round. */
+function cluster(cell, N, flatCells){
+  var out = [];
+  for(var q = -N; q <= N; q++) for(var r = -N; r <= N; r++){
+    if(Math.abs(q) + Math.abs(r) + Math.abs(q + r) > 2 * N) continue;
+    var x = flatCells ? cell * 1.5 * q : cell * S3 * (q + r / 2);
+    var y = flatCells ? cell * S3 * (r + q / 2) : cell * 1.5 * r;
+    out.push([x, y]);
+  }
+  return out;
+}
+
+var VB = 340, PAD = 6;
+/* kind: 'wholeP' whole cells, pointy silhouette · 'wholeF' whole cells, flat silhouette
+   · 'cut' the same cluster shaved to a straight hexagon. The cluster is built at unit
+   size, measured, then scaled so it always fills the box. */
+function mark(size, kind, N, gapRatio){
+  var flatCells = kind !== 'wholeF';
+  var cs = cluster(1, N, flatCells);
+  var mx = 0, my = 0;
+  cs.forEach(function(c){ mx = Math.max(mx, Math.abs(c[0])); my = Math.max(my, Math.abs(c[1])); });
+  var hw = mx + (flatCells ? 1 : 0.8660254), hh = my + (flatCells ? 0.8660254 : 1);
+  var k = Math.min((VB / 2 - PAD) / hw, (VB / 2 - PAD) / hh);
+  var cell = k, gap = cell * gapRatio, C = VB / 2;
+  var body = '', ground = '';
+  cs.forEach(function(c){
+    var x = C + c[0] * k, y = C + c[1] * k;
+    ground += '<polygon points="' + poly(x, y, cell + gap * .2, flatCells) + '" fill="#171310"/>';
+    body += '<polygon points="' + poly(x, y, cell - gap, flatCells) + '" fill="#E09B2D"/>';
+  });
+  var open = '', close = '';
+  if(kind === 'cut'){
+    var A = 0;
+    cs.forEach(function(c){ A = Math.max(A, pointyNorm(c[0] * k, c[1] * k)); });
+    var R = (A + cell * .37) / .8660254;   // the inner envelope of the zigzag, so the edge comes out straight
+    var id = 'c' + (++uid);
+    open = '<defs><clipPath id="' + id + '"><polygon points="' + poly(C, C, R, false) + '"/></clipPath></defs>' +
+           '<g clip-path="url(#' + id + ')">';
+    close = '</g>';
+  }
+  return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 ' + VB + ' ' + VB +
+    '" role="img" aria-label="کندو">' + open + ground + body + close + '</svg>';
+}
+
+document.getElementById('hero').innerHTML =
+  '<div class="lockup" style="flex-direction:column;gap:16px">' + mark(210, 'cut', 5, .085) + '<b>کندو</b></div>' +
+  '<div class="lockup">' + mark(92, 'cut', 5, .085) + '<b>کندو</b></div>';
+
+document.getElementById('sizes').innerHTML = [128, 96, 64, 48, 32].map(function(x){
+  return '<div class="item">' + mark(x, 'cut', 5, .085) + '<span class="cap">' + x + '</span></div>';
+}).join('');
+
+document.getElementById('small').innerHTML = [48, 32, 24, 18, 16].map(function(x){
+  return '<div class="item">' + mark(x, 'cut', 2, .11) + '<span class="cap">' + x + '</span></div>';
+}).join('');
+
+document.getElementById('night').innerHTML =
+  '<div class="item">' + mark(120, 'cut', 5, .085) + '<span class="cap">۱۲۰</span></div>' +
+  '<div class="item">' + mark(64, 'cut', 5, .085) + '<span class="cap">۶۴</span></div>' +
+  '<div class="item">' + mark(32, 'cut', 2, .11) + '<span class="cap">۳۲ درشت</span></div>' +
+  '<div class="item">' + mark(18, 'cut', 2, .11) + '<span class="cap">۱۸ درشت</span></div>';
+
+document.getElementById('theme').addEventListener('click', function(e){
+  var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+  document.documentElement.setAttribute('data-theme', dark ? 'light' : 'dark');
+  e.target.textContent = dark ? 'تم تیره' : 'تم روشن';
+});
+</script>

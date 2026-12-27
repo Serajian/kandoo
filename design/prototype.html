@@ -1,0 +1,2209 @@
+<title>کندو</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="پروتوتایپ کلیک‌خور اپ دسکتاپ کندو، صندوق پستی پیام بین ایجنت‌های کدنویسی روی لپ‌تاپ. همهٔ صفحه‌ها در یک فایل: منتظر تأیید، همهٔ پیام‌ها با فیلتر و جستجو، فضای کاری با نقشه، پروژه و نقش، کانال‌ها، دعوت، نوشتن پیام دستی، پالت فرمان، میانبرها، تنظیمات، اولین اجرا و پاپ‌اور منوبار. فارسی راست‌به‌چپ و انگلیسی چپ‌به‌راست، تم روشن و تیره. A clickable bilingual desktop app prototype named Kandoo.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: one desktop window. A rail of workspaces and projects, then list, then detail. */
+:root{
+  --bg:#FDFCFA; --panel:#FFFFFF; --rail:#F4F2EE;
+  --ink:#1B1915; --sub:#78736A; --mut:#A6A096;
+  --line:rgba(27,25,21,.09); --line2:rgba(27,25,21,.15);
+  --sel:rgba(27,25,21,.055); --sel2:rgba(27,25,21,.09);
+  --accent:#E09B2D; --accent-ink:#9C6608; --accent-soft:rgba(224,155,45,.14);
+  --good:#2E8B57; --bad:#BC4A33; --bad-soft:rgba(188,74,51,.12);
+  --t1:11px; --t2:12.5px; --t3:14px; --t4:17px; --t5:26px;
+  --r1:6px; --r2:12px; --ease:cubic-bezier(.2,.7,.3,1);
+  --fa:"Vazirmatn",ui-sans-serif,system-ui,sans-serif;
+  --en:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,"Helvetica Neue",sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#141311; --panel:#1A1815; --rail:#1E1C18;
+  --ink:#F0ECE4; --sub:#A8A29A; --mut:#726D65;
+  --line:rgba(255,255,255,.085); --line2:rgba(255,255,255,.15);
+  --sel:rgba(255,255,255,.06); --sel2:rgba(255,255,255,.1);
+  --accent:#E9A93F; --accent-ink:#F2C572; --accent-soft:rgba(233,169,63,.15);
+  --good:#6FBE86; --bad:#E08670; --bad-soft:rgba(224,134,112,.14);
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#141311; --panel:#1A1815; --rail:#1E1C18;
+  --ink:#F0ECE4; --sub:#A8A29A; --mut:#726D65;
+  --line:rgba(255,255,255,.085); --line2:rgba(255,255,255,.15);
+  --sel:rgba(255,255,255,.06); --sel2:rgba(255,255,255,.1);
+  --accent:#E9A93F; --accent-ink:#F2C572; --accent-soft:rgba(233,169,63,.15);
+  --good:#6FBE86; --bad:#E08670; --bad-soft:rgba(224,134,112,.14);
+  color-scheme:dark}
+
+*{box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--fa);margin:0;font-size:var(--t3)}
+[dir="ltr"] body{font-family:var(--en)}
+[dir="ltr"] .head h1{letter-spacing:-.6px;font-weight:700}
+[dir="ltr"] .p{line-height:1.62}
+[dir="ltr"] .quiet{line-height:1.6}
+[dir="ltr"] .hint{line-height:1.55}
+[dir="ltr"] .rttl{line-height:1.38;letter-spacing:-.2px}
+[dir="ltr"] .nav,[dir="ltr"] .lrow .l{line-height:1.4}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0;text-align:start}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:var(--r1)}
+h1,h2,p{margin:0}
+
+/* motion: nothing appears at once */
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes pop{from{opacity:0;transform:scale(.97) translateY(6px)}to{opacity:1;transform:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.anim{animation:rise .22s var(--ease) both}
+.modal{animation:pop .2s var(--ease) both}
+.ovl{animation:fade .16s var(--ease) both}
+.mb{animation:pop .18s var(--ease) both}
+.note-card{animation:pop .22s var(--ease) both}
+.row,.lrow,.nav,.btn,.tabs button,.seg button,.node{transition:background .14s var(--ease),color .14s var(--ease),border-color .14s var(--ease),box-shadow .14s var(--ease)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.wrap{height:100%;display:flex;flex-direction:column;gap:10px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:14px}
+.jump{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.jump a{text-decoration:none;font-size:var(--t1);padding:5px 10px;border-radius:99px;color:var(--mut)}
+.jump a:hover{background:var(--sel);color:var(--sub)}
+.jump a.on{background:var(--sel2);color:var(--ink);font-weight:600}
+.jump .mark{margin-inline-start:auto;display:flex;align-items:center;gap:6px;font-size:var(--t2);font-weight:600;color:var(--sub)}
+
+.shell{flex:1;min-height:520px;display:flex;flex-direction:column;background:var(--panel);
+  border:1px solid var(--line);border-radius:14px;overflow:hidden;position:relative}
+.tbar{height:38px;flex-shrink:0;display:flex;align-items:center;gap:7px;padding:0 13px;border-bottom:1px solid var(--line);background:var(--rail)}
+.tdot{width:10px;height:10px;border-radius:50%}
+.ttl{flex:1;text-align:center;font-size:var(--t2);color:var(--mut)}
+.tb{font-size:var(--t1);padding:4px 9px;border-radius:var(--r1);color:var(--sub)}
+.tb:hover{background:var(--sel)}
+.body{flex:1;display:flex;min-height:0;flex-wrap:nowrap;overflow:hidden}
+
+.side{width:226px;flex:0 0 226px;background:var(--rail);border-inline-end:1px solid var(--line);
+  display:flex;flex-direction:column;padding:10px 8px;overflow:auto}
+.nav{display:flex;align-items:center;gap:9px;width:100%;padding:6px 9px;border-radius:var(--r1);font-size:var(--t3);line-height:1.5}
+.nav:hover{background:var(--sel)}
+.nav.on{background:var(--sel2);font-weight:600}
+.nav .l{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav .n{font-size:var(--t2);color:var(--mut);font-variant-numeric:tabular-nums}
+.nav.sub{padding-inline-start:26px;font-size:var(--t2)}
+.nav.sub2{padding-inline-start:44px;font-size:var(--t2);color:var(--sub)}
+.tree,.tree2{position:relative}
+.tree::before,.tree2::before{content:"";position:absolute;top:1px;bottom:3px;width:1px;background:var(--line2)}
+.tree::before{inset-inline-start:13px}
+.tree2::before{inset-inline-start:31px}
+.nav.ws{margin-top:14px;font-weight:600}
+.nav.drop,.gl.drop{outline:2px dashed var(--accent);outline-offset:-2px;border-radius:var(--r1)}
+.nav[draggable="true"]{cursor:grab}
+.gl{font-size:var(--t1);color:var(--mut);padding:18px 9px 5px}
+.sq{width:9px;height:9px;border-radius:2.5px;border:1.5px solid var(--mut);flex:0 0 9px}
+.pdot{width:6px;height:6px;border-radius:50%;background:var(--mut);flex:0 0 6px;margin:0 1.5px}
+.pdot.live{background:var(--good)}
+.pdot.err{background:var(--bad)}
+.cnt{font-size:var(--t1);font-weight:700;color:var(--accent-ink);font-variant-numeric:tabular-nums}
+.bell{width:7px;height:7px;border-radius:50%;background:var(--accent);flex:0 0 7px}
+.bell.off{background:var(--mut)}
+.bell.red{background:var(--bad)}
+.foot{margin-top:auto;padding-top:10px;display:flex;gap:4px;align-items:center;padding-inline-start:4px}
+.ico{width:30px;height:30px;border-radius:var(--r1);display:flex;align-items:center;justify-content:center;color:var(--mut)}
+.ico:hover{background:var(--sel);color:var(--sub)}
+.ico.on{background:var(--accent-soft);color:var(--accent-ink)}
+
+.list{width:342px;flex:0 0 342px;min-width:0;border-inline-end:1px solid var(--line);overflow:auto;padding:0 16px 22px}
+.detail{flex:1 1 400px;min-width:0;overflow:auto;padding:0 26px 26px}
+.pane{flex:1 1 400px;min-width:0;overflow:auto;padding:0 26px 26px}
+.head{padding-top:30px;padding-bottom:16px}
+.head h1{font-size:var(--t5);font-weight:700;letter-spacing:-.3px;text-wrap:balance}
+.head .sub{font-size:var(--t2);color:var(--sub);margin-top:5px;line-height:1.7}
+.list .head{padding-top:26px;padding-bottom:10px}
+.list .head h1{font-size:20px}
+
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:4px}
+.tabs button{font-size:var(--t2);padding:7px 11px;border-radius:var(--r1) var(--r1) 0 0;color:var(--sub);position:relative;top:1px}
+.tabs button:hover{color:var(--ink)}
+.tabs button.on{color:var(--ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--ink)}
+
+.filters{display:flex;flex-direction:column;gap:7px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.srch{width:100%;padding:7px 10px;border-radius:var(--r1);border:1px solid var(--line2);background:transparent;font-size:var(--t2)}
+.chips{display:flex;gap:4px;flex-wrap:wrap}
+.chip{font-size:var(--t1);padding:3px 9px;border-radius:99px;color:var(--mut)}
+.chip:hover{background:var(--sel)}
+.chip.on{background:var(--sel2);color:var(--ink);font-weight:600}
+
+.fdrop{border:1px solid var(--line2);border-radius:var(--r1);padding:10px;margin-top:2px;background:var(--panel);animation:rise .16s var(--ease) both}
+.row{display:block;width:100%;padding:11px 10px;margin:0 -10px;border-radius:var(--r1);border-bottom:1px solid var(--line)}
+.row:hover{background:var(--sel)}
+.row.on{background:var(--sel2)}
+.rtop{display:flex;align-items:center;gap:8px}
+.av{width:22px;height:22px;flex:0 0 22px;border-radius:50%;background:var(--sel2);color:var(--sub);
+  display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:600}
+.av.me{border-radius:5px;background:var(--accent-soft);color:var(--accent-ink)}
+.av.big{width:34px;height:34px;flex:0 0 34px;font-size:14px}
+.rwho{font-size:var(--t2);color:var(--sub);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rwhen{font-size:var(--t1);color:var(--mut);font-variant-numeric:tabular-nums}
+.rttl{display:block;font-size:var(--t3);font-weight:600;margin-top:6px;line-height:1.55}
+.rroute{display:block;font-size:var(--t1);color:var(--mut);margin-top:3px}
+.rstat{display:flex;align-items:center;gap:6px;font-size:var(--t1);margin-top:7px;color:var(--mut)}
+.rstat.pending{color:var(--accent-ink);font-weight:600}
+.rstat.done{color:var(--good)}
+.rstat.err{color:var(--bad);font-weight:600}
+.tick{font-size:9px}
+.flag{font-size:9.5px;font-weight:700;color:var(--bad);border:1px solid var(--bad);border-radius:99px;padding:0 6px;flex:0 0 auto}
+.tagm{font-size:9.5px;color:var(--sub);background:var(--sel2);border-radius:99px;padding:1px 7px;flex:0 0 auto}
+
+.rows{display:flex;flex-direction:column}
+.lrow{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--line);width:100%;text-align:start}
+.lrow:last-child{border-bottom:0}
+button.lrow{border-radius:var(--r1);padding:11px 10px;margin:0 -10px}
+button.lrow:hover{background:var(--sel)}
+.lrow.on{background:var(--sel)}
+.lrow .l{flex:1;min-width:0;font-size:var(--t3)}
+.lrow .l b{font-weight:600}
+.lrow .v{font-size:var(--t2);color:var(--sub)}
+.path{display:block;font-size:var(--t1);color:var(--mut);margin-top:3px;direction:ltr}
+[dir="rtl"] .path{text-align:right}
+.sect{font-size:var(--t1);color:var(--mut);padding:26px 0 4px}
+.sect:first-child{padding-top:0}
+
+.p{font-size:15px;line-height:1.95;max-width:60ch}
+.quiet{font-size:var(--t2);color:var(--sub);line-height:1.85;max-width:62ch}
+.hint{font-size:var(--t1);color:var(--mut);line-height:1.8;max-width:62ch}
+.errbox{font-size:var(--t2);color:var(--bad);background:var(--bad-soft);border-radius:var(--r1);padding:10px 12px;line-height:1.7}
+
+.btn{font-size:var(--t2);padding:8px 16px;border-radius:var(--r1);border:1px solid var(--line2);color:var(--sub);display:inline-flex;align-items:center;gap:8px}
+.btn:hover{background:var(--sel);color:var(--ink)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#1B1915;font-weight:600}
+.btn.quiet{border-color:transparent}
+.btn kbd{font:inherit;font-size:10px;opacity:.6;border:1px solid currentColor;border-radius:3px;padding:0 4px;line-height:1.5}
+.row2{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:var(--r1);overflow:hidden}
+.seg button{font-size:var(--t2);padding:5px 12px;color:var(--sub)}
+.seg button.on{background:var(--sel2);color:var(--ink);font-weight:600}
+.field{width:100%;max-width:440px;padding:9px 11px;border-radius:var(--r1);border:1px solid var(--line2);background:transparent;font-size:var(--t2)}
+textarea.field{min-height:110px;resize:vertical;line-height:1.8}
+.sw{width:36px;height:21px;border-radius:99px;background:var(--line2);position:relative;flex:0 0 36px}
+.sw.on{background:var(--accent)}
+.sw i{position:absolute;top:3px;inset-inline-start:3px;width:15px;height:15px;border-radius:50%;background:#fff;transition:.15s var(--ease)}
+.sw.on i{inset-inline-start:18px}
+.steps{display:flex;gap:18px;flex-wrap:wrap;font-size:var(--t1);color:var(--mut);border-top:1px solid var(--line);padding-top:12px;margin-top:26px}
+.steps .now{color:var(--ink);font-weight:600}
+
+.storeline{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}
+.where{display:inline-flex;align-items:center;gap:6px;font-size:var(--t1);color:var(--mut);background:var(--sel);border-radius:99px;padding:4px 11px}
+.btn.del{color:var(--bad);border-color:var(--bad-soft)}
+.btn.del:hover{background:var(--bad-soft);color:var(--bad)}
+.prow{align-items:flex-start;gap:18px;padding:16px 10px;margin:0 -10px;border-radius:var(--r1)}
+.prow:hover{background:var(--sel)}
+.pbody{flex:1 1 280px;min-width:0;display:block}
+.testbar{display:flex;align-items:center;gap:10px;padding:7px 14px;font-size:var(--t1);
+  background:var(--accent-soft);color:var(--accent-ink);border-bottom:1px solid var(--accent)}
+.testbar .x{margin-inline-start:auto}
+.att{display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px solid var(--line);border-radius:var(--r1);margin-top:8px;font-size:var(--t2)}
+.att .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.att .s{color:var(--mut);font-size:var(--t1)}
+.reply{border-inline-start:2px solid var(--line2);padding-inline-start:14px;margin-top:16px}
+.reply.me{border-color:var(--accent)}
+
+.map{width:720px;max-width:100%;overflow-x:auto;direction:ltr;margin-top:6px}
+.mapin{position:relative;width:720px}
+.node{position:absolute;width:196px;padding:8px 11px;border-radius:var(--r1);border:1px solid var(--line2);background:var(--panel);text-align:start}
+[dir="rtl"] .node{direction:rtl}
+.node .t{display:block;font-size:var(--t2);font-weight:600}
+.node .s{display:block;font-size:var(--t1);color:var(--mut);margin-top:2px}
+.node.mine{background:var(--sel)}
+.node.live{box-shadow:inset 2px 0 0 var(--good)}
+.node.wait{box-shadow:inset 2px 0 0 var(--accent)}
+.node.bad{box-shadow:inset 2px 0 0 var(--bad);border-color:var(--bad)}
+button.node:hover{background:var(--sel2)}
+.tag{position:absolute;font-size:var(--t1);padding:1px 8px;border-radius:99px;background:var(--panel);border:1px solid var(--line);color:var(--mut)}
+[dir="rtl"] .tag{direction:rtl}
+.tag.on{border-color:var(--accent);color:var(--accent-ink)}
+.nmenu{position:absolute;z-index:20;width:232px;background:var(--panel);border:1px solid var(--line2);
+  border-radius:var(--r2);box-shadow:0 14px 34px rgba(0,0,0,.2);padding:6px;animation:pop .16s var(--ease) both}
+[dir="rtl"] .nmenu{direction:rtl}
+.nmenu .mi{display:flex;align-items:center;gap:8px;width:100%;padding:7px 9px;border-radius:var(--r1);font-size:var(--t2)}
+.nmenu .mi:hover{background:var(--sel)}
+.nmenu .mh{font-size:var(--t1);color:var(--mut);padding:6px 9px 2px}
+.nmenu .mi .l{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nmenu .mi .v{font-size:var(--t1);color:var(--accent-ink)}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:var(--t1);color:var(--mut);align-items:center;margin-top:16px}
+.legend span{display:flex;align-items:center;gap:6px}
+.ln{width:20px;height:0;border-top:2px solid currentColor}
+.ln.d{border-top-style:dashed}
+
+.ovl{position:absolute;inset:0;background:rgba(27,25,21,.4);display:flex;align-items:center;justify-content:center;padding:18px;z-index:30}
+.ovl.top{align-items:flex-start;padding-top:70px}
+.modal{width:min(600px,100%);max-height:100%;overflow:auto;background:var(--panel);border-radius:var(--r2);padding:24px 26px;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.modal.wide{width:min(720px,100%)}
+.modal.pal{padding:10px}
+.bar{display:flex;gap:6px;margin:14px 0 20px}
+.bar i{flex:1;height:3px;border-radius:99px;background:var(--line2)}
+.bar i.on{background:var(--accent)}
+.link{direction:ltr;text-align:start;font-size:15px;font-weight:600;padding:10px 12px;border-radius:var(--r1);border:1px dashed var(--line2);flex:1 1 180px;min-width:0;overflow:auto}
+.pal input{width:100%;padding:12px;border:0;background:none;font-size:var(--t4);outline:none}
+.pal .rows{border-top:1px solid var(--line);max-height:320px;overflow:auto}
+
+.mb{position:absolute;top:46px;inset-inline-start:13px;width:376px;max-width:calc(100% - 26px);z-index:40;background:var(--panel);
+  border:1px solid var(--line2);border-radius:var(--r2);overflow:hidden;box-shadow:0 18px 44px rgba(0,0,0,.26)}
+.mb .h{padding:11px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;background:var(--rail)}
+.mb .c{padding:4px 14px 10px;max-height:330px;overflow:auto}
+.mb .f{border-top:1px solid var(--line);padding:9px 14px;display:flex;gap:8px}
+.note-card{position:absolute;top:52px;inset-inline-end:16px;width:320px;max-width:calc(100% - 32px);z-index:45;
+  background:var(--panel);border:1px solid var(--line2);border-radius:var(--r2);padding:13px 14px;box-shadow:0 16px 40px rgba(0,0,0,.24)}
+
+.ob{flex:1;display:flex;align-items:center;justify-content:center;padding:22px;overflow:auto}
+.obin{width:min(830px,100%);display:flex;gap:34px;flex-wrap:wrap}
+.obside{flex:1 1 190px;min-width:0;padding-top:4px}
+.obmain{flex:2 1 400px;min-width:0}
+.step{display:flex;gap:10px;align-items:flex-start;margin-top:14px}
+.step b{width:19px;height:19px;flex:0 0 19px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;border:1px solid var(--line2);color:var(--mut)}
+.step b.ok{background:var(--good);border-color:var(--good);color:#fff}
+.step b.now{background:var(--accent);border-color:var(--accent);color:#1B1915}
+.step .d{display:block;font-size:var(--t2);font-weight:600}
+.step .m{display:block;font-size:var(--t1);color:var(--mut);margin-top:2px}
+.tickbox{width:17px;height:17px;flex:0 0 17px;border-radius:4px;border:1px solid var(--line2);display:flex;align-items:center;justify-content:center;font-size:10px}
+.lrow.on .tickbox{background:var(--accent);border-color:var(--accent);color:#1B1915}
+
+@media (max-width:880px){
+  .wrap{height:auto;min-height:100%}
+  .shell{min-height:0}
+  .body{flex-wrap:wrap;overflow:visible}
+  .ttl{display:none}
+  .foot{margin-top:14px}
+  .side{flex:1 1 100%;width:auto;border-inline-end:0;border-bottom:1px solid var(--line)}
+  .list{flex:1 1 100%;width:auto;border-inline-end:0;border-bottom:1px solid var(--line);padding-bottom:16px}
+}
+</style>
+
+<div class="wrap">
+  <nav class="jump" id="jump"></nav>
+  <div class="shell" id="shell"></div>
+</div>
+
+<script>
+/* ---------- words ---------- */
+const L = {
+ brand:['کندو','Kandoo'],
+ pending:['منتظر تأیید','Needs you'], all:['همهٔ پیام‌ها','All messages'],
+ spaces:['فضاهای کاری','Workspaces'], newSpace:['فضای کاری تازه','New workspace'],
+ noSpace:['بدون فضای کاری','No workspace'], dragHint:['پروژه‌ای اینجا نیست. یکی را از بالا بکش و اینجا بینداز.','Nothing here. Drag a project onto this group.'],
+ prefs:['تنظیمات کندو','Settings'], project:['پروژه','Project'], role:['نقش','Role'],
+ onboarding:['اولین اجرا','First run'], menubar:['منوبار','Menu bar'], invite:['دعوت','Invite'],
+ allSub:['%1 پیام در %2 پروژه','%1 messages across %2 projects'],
+ pendingSub:['پیام‌های همهٔ فضاهای کاری یکجا، چون تأیید کار توست نه کار پروژه','Everything waiting on you, from every workspace'],
+ approveAll:['تأیید همه','Approve all'],
+ search:['جستجو در عنوان، متن، فرستنده، پروژه','Search title, body, sender, project'],
+ dirAll:['همه','All'], dirIn:['دریافتی','Received'], dirOut:['فرستاده','Sent'],
+ stAll:['هر وضعیت','Any status'], stPending:['منتظر تأیید','Waiting'], stSent:['تحویل شد','Delivered'],
+ stDone:['انجام شد','Done'], stRej:['رد شد','Rejected'], stErr:['خطا','Error'],
+ anyType:['هر نوع','Any type'], anyRole:['هر نقش','Any role'],
+ stPendingS:['منتظر','Waiting'], stSentS:['تحویل','Delivered'], stDoneS:['انجام','Done'],
+ filterBtn:['فیلتر','Filter'], dirSys:['سیستمی','System'],
+ sysNote:['رویدادهای خود کندو. پیش‌فرض قاطی پیام‌ها نمی‌شوند و از همین‌جا دیده می‌شوند.','Kandoo own events. They stay out of the normal list and live here.'],
+ repoUrl:['آدرس ریپو','Repository URL'],
+ repoUrlNote:['خودکار از git remote همین پوشه پیدا شد و قابل تغییر است','Found from the git remote of this folder, you can change it'],
+ repoToken:['توکن دسترسی','Access token'],
+ repoTokenNote:['در Keychain مک نگه داشته می‌شود و هیچ‌وقت در پشتیبان یا گزارش فنی نمی‌آید','Kept in the macOS Keychain, never in a backup or a diagnostic report'],
+ repoTest:['تست اتصال','Test the connection'],
+ testOk:['وصل شد · آخرین پوش ۲ ساعت پیش روی master','Connected · last push 2 h ago on master'],
+ testBad:['توکن دسترسی کافی ندارد · دسترسی خواندن ریپو و پایپلاین لازم است','The token is not enough · it needs read access to the repo and its pipelines'],
+ notifAgents:['ایجنت‌ها','Agents'], notifDevices:['دستگاه‌ها','Devices'],
+ notifRepo:['ریپازیتوری','Repository'], notifChannels:['کانال‌ها','Channels'],
+ notifKinds:['اعلان رویدادهای سیستمی','System event notifications'],
+ purgeBy1:['بر اساس پروژه','By project'], purgeBy2:['بر اساس کانال','By channel'], purgeBy3:['قدیمی‌تر از','Older than'],
+ msgsW:['پیام','messages'], filesW:['پیوست','files'], cleared:['پاک‌شده','cleared'],
+ d1:['۱ روز','1 day'], d7:['۷ روز','7 days'], d30:['۳۰ روز','30 days'],
+ purgeTitle:['پاک کردن از فضای ذخیره‌سازی','Clear from storage'],
+ purgeCount:['%1 پیام و %2 پیوست پاک می‌شود','%1 messages and %2 files will be cleared'],
+ purgeWhere:['%1 روی این لپ‌تاپ، %2 در فضای ذخیره‌سازی','%1 on this laptop, %2 in your storage'],
+ purgeNone:['چیزی برای پاک کردن نیست.','Nothing to clean up here.'],
+ purgeDo:['پاک کن','Clear them'],
+ purgeKeep:['خود پیام در فهرست می‌ماند و فقط متن و پیوستش از فضا برداشته می‌شود.','The message stays in the list, only its body and files leave storage.'],
+ purgeDone:['%1 پیام پاک شد','%1 messages cleared'],
+ nameLbl:['نام','Name'],
+ addDevTitle:['افزودن دستگاه','Add a device'],
+ addDevNote:['کندوی دستگاه تازه را باز کن و این کد را بخوان. اگر دوربین نداری، لینک را باز کن.','Open Kandoo on the new device and scan this code. No camera, use the link.'],
+ orLink:['یا با لینک','Or with a link'],
+ rmDevTitle:['حذف %1','Remove %1'],
+ rmDevNote:['این دستگاه از شبکه بیرون می‌رود، کلیدهای فضای ذخیره‌سازی عوض می‌شوند و برای طرف‌های کانال فرستاده می‌شوند. پیام‌های روی خود آن دستگاه پاک نمی‌شوند.','It leaves the network, the storage keys are rotated and sent to your channel partners. Messages on that device are not deleted.'],
+ rmDo:['حذف کن','Remove it'],
+ backupMake:['ساختن','Create'], backupRestore:['بازگردانی','Restore'],
+ backupMade:['ساخته شد · %1','Created · %1'],
+ restoreTitle:['بازگردانی از پشتیبان','Restore from a backup'],
+ restoreNote:['همهٔ پروژه‌ها، کانال‌ها و کلیدهای فعلی با محتوای فایل پشتیبان جایگزین می‌شوند. این کار برگشت ندارد.','Every project, channel and key you have now is replaced by what the backup holds. This cannot be undone.'],
+ restoreDo:['فایل را انتخاب کن','Pick the file'],
+ reportMade:['ساخته شد · %1 · آمادهٔ فرستادن','Created · %1 · ready to send'],
+ repo:['ریپازیتوری','Repository'], repoHost:['سرویس','Service'],
+ repoOn:['اتصال به ریپو','Watch this repository'],
+ repoPoll:['پرسیدن دوره‌ای','Keep asking for changes'],
+ repoPollNote:['پوش‌ها و خطای پایپلاین را به صورت پیام سیستمی روی همین نقش می‌آورد','Pushes and pipeline failures arrive as system messages on this role'],
+ repoEvery:['فاصلهٔ پرسیدن','How often'], seconds:['ثانیه','seconds'],
+ repoNote:['کندو هیچ دری به بیرون باز نمی‌کند. خودش هر چند ثانیه می‌پرسد چیزی عوض شده یا نه، پس وقتی لپ‌تاپ خاموش بوده هم چیزی جا نمی‌ماند.','Kandoo opens no public door. It asks the service whether anything changed, so nothing is lost while the laptop is off.'],
+ newMsg:['پیام جدید','New message'],
+ from:['از','From'], to:['به','To'],
+ approve:['تأیید و تحویل به ایجنت','Approve and hand to the agent'], approveShort:['تأیید','Approve'],
+ reject:['رد','Reject'], reasonPh:['دلیل رد، اگر لازم بود','Reason, if you want to give one'],
+ backPending:['برگرداندن به منتظر تأیید','Put back in the queue'],
+ stepSent:['فرستاده شد','Sent'], stepGot:['رسید','Arrived'], stepWait:['منتظر تأیید','Waiting'],
+ stepHand:['تحویل ایجنت','Handed over'], stepDone:['انجام شد','Done'],
+ urgent:['فوری','Urgent'], manual:['دستی از %1','Written by %1'],
+ attachments:['پیوست‌ها','Attachments'], get:['دریافت','Download'],
+ whereLocal:['روی همین لپ‌تاپ','On this laptop'], whereR2:['در فضای ذخیره‌سازی %1','In %1 storage'],
+ delHere:['پاک کردن از اینجا','Delete it'],
+ reminders:['یادآوری‌ها','Reminders'], approvedOn:['تأیید شد از %1','Approved on %1'],
+ replies:['رشتهٔ پیام','Thread'], reply:['جواب','Reply'],
+ wsIn:['ورودی','Inbox'], wsMap:['نقشه','Map'], wsPrefs:['تنظیمات','Settings'],
+ inherit:['پیش‌فرض‌هایی که پروژه‌ها ارث می‌برند','Defaults every project inherits'],
+ storage:['فضای ذخیره‌سازی','Storage'], incoming:['پیام‌های ورودی از بیرون','Incoming from outside'],
+ withOk:['با تأیید','Ask me'], direct:['مستقیم','Direct'], outgoing:['جواب‌های خروجی','Outgoing replies'],
+ auto:['خودکار','Automatic'], fileCap:['سقف حجم فایل','File size cap'],
+ wsNotif:['اعلان‌های این فضا','Notifications for this workspace'],
+ overrideNote:['هر پروژه می‌تواند این‌ها را برای خودش عوض کند.','Any project can override these.'],
+ connRule:['قاعدهٔ اتصال','Connection rule'],
+ ruleIn:['کانال بین پروژه‌های همین فضا','Between projects of this workspace'],
+ ruleInNote:['بدون لینک دعوت، چون همه مال خودت‌اند','No invite needed, both ends are yours'],
+ ruleOut:['کانال با پروژه‌ای بیرون این فضا','With anything outside this workspace'],
+ ruleOutNote:['لینک دعوت و تأیید دو طرف لازم است','Invite link, both sides accept'],
+ free:['آزاد','Open'], needInvite:['با دعوت','Invite'],
+ inviteOther:['دعوت گرفتن از فضاهای دیگرِ خودم','Allow invites from my other workspaces'],
+ wsProjects:['پروژه‌های این فضا','Projects here'], addProject:['افزودن پروژه به این فضا','Add a project'],
+ addProjectNote:['از پروژه‌هایی که جای دیگری هستند','From projects that sit somewhere else'],
+ open:['باز کردن','Open'], takeOut:['بیرون بردن','Move out'],
+ tabMsgs:['پیام‌ها','Messages'], tabRoles:['نقش‌ها','Roles'], tabChans:['کانال‌ها','Channels'], tabPrefs:['تنظیمات','Settings'],
+ roleCard:['کارت نقش','Role card'], cardNote:['این متن همان چیزی است که طرف مقابل موقع ساختن کانال می‌بیند','This is what the other side reads when they open a channel'],
+ edit:['ویرایش','Edit'], save:['ذخیره','Save'], cancel:['انصراف','Cancel'],
+ folder:['پوشهٔ پروژه','Project folder'], agents:['ایجنت‌های نصب‌شده','Agents installed'],
+ defAgent:['ایجنت پیش‌فرض','Default agent'], defAgentNote:['وقتی پیام بیاید و سشنی باز نباشد','When a message lands and no session is open'],
+ sessions:['سشن‌های باز','Open sessions'], noSession:['هیچ سشنی باز نیست. پیام بعدی یک سشن تازه با %1 باز می‌کند.','No session is open. The next message starts one with %1.'],
+ doneFromMsg:['خبر بده وقتی کار یک پیام تمام شد','Tell me when work from a message is finished'],
+ doneDirect:['خبر بده وقتی کار مستقیم خودم تمام شد','Tell me when my own direct work is finished'],
+ notKandoo:['کندو فقط پیام را می‌رساند. اینکه ایجنت با پیام چه می‌کند، به تنظیمات Claude Code و Codex و قانون‌های همین پوشه برمی‌گردد.','Kandoo only delivers. What the agent does with a message is up to Claude Code, Codex and this folder own rules.'],
+ newChannel:['کانال جدید','New channel'], chanPrefs:['تنظیمات کانال','Channel settings'],
+ closeChan:['بستن کانال','Close channel'],
+ outside:['بیرون','Outside'], sameSpace:['همین فضا','This workspace'], insideProj:['داخل پروژه','Inside project'],
+ legacy:['از قبل','Grandfathered'],
+ tabGen:['عمومی','General'], connTs:['Tailscale','Tailscale'], tabDevices:['دستگاه‌ها','Devices'], tabConn:['اتصال‌ها','Connections'],
+ tabNotifs:['اعلان‌ها','Notifications'], tabAdv:['پیشرفته','Advanced'],
+ tsOn:['وارد شده‌ای','Signed in'], tsShared:['به اشتراک گذاشته شده با','Shared with'],
+ tsSharedNote:['کسانی که کانال بیرونی با تو دارند','The people who have an outside channel with you'],
+ tsRule:['فقط خود دستگاه کندو به اشتراک گذاشته می‌شود، نه بقیهٔ شبکه. آن طرف هیچ دستگاه دیگری از تو را نمی‌بیند.',
+   'Only the Kandoo device itself is shared, never the rest of your network. The other side sees none of your other devices.'],
+ storeSpaces:['فضاهای ذخیره‌سازی','Storage spaces'],
+ storeNote:['وقتی کانالی فایل بزرگ رد و بدل می‌کند، فایل در یکی از این فضاها منتظر می‌ماند. پیام قبل از رفتن رمز می‌شود و فقط کندوی گیرنده بازش می‌کند.',
+   'When a channel moves a large file, the file waits in one of these spaces. Messages are encrypted before they go, and only the receiving Kandoo can open them.'],
+ storeName:['نام','Name'], storeKind:['سرویس','Service'], storeEp:['آدرس','Endpoint'],
+ storeBucket:['سطل','Bucket'], storeKey:['کلید و رمز','Key and secret'],
+ testConn:['آزمایش اتصال','Test connection'], connOk:['وصل شد','Connected'], connBad:['وصل نشد','Could not connect'],
+ usedBy:['کانال‌های این فضا','Channels using it'], noChan:['هنوز هیچ کانالی','No channel yet'],
+ addChanToStore:['افزودن کانال','Add a channel'], allChansSet:['همهٔ کانال‌ها فضا دارند','Every channel already has a space'],
+ addStore:['افزودن فضا','Add a space'], addStoreNote:['R2، S3، Backblaze، MinIO یا Garage','R2, S3, Backblaze, MinIO or Garage'],
+ rmStore:['حذف این فضا','Remove this space'],
+ rmStoreNote:['اول پیام‌های مانده بیرون کشیده می‌شوند، بعد فضا حذف می‌شود.','Waiting messages are pulled out first, then the space is removed.'],
+ rmStoreTitle:['«%1» حذف شود؟','Remove “%1”?'],
+ rmStoreBody:['هر پیامی که هنوز در این فضا منتظر است به این دستگاه برمی‌گردد و بعد فضا حذف می‌شود. کانال‌هایی که از آن استفاده می‌کردند روی همین دستگاه می‌مانند.',
+   'Every message still waiting there comes back to this device, then the space is removed. The channels that used it fall back to this device.'],
+ newStore:['فضای تازه','New space'],
+ checkUpd:['بررسی آپدیت','Check for updates'], checkNow:['بررسی کن','Check now'],
+ updLatest:['همین نسخه آخرین نسخه است','You are on the latest version'],
+ exceptions:['استثناها','Exceptions'],
+ exceptionsNote:['کانال‌هایی که بعد از بیرون رفتن یک پروژه از این فضا نگه داشتی. تا نبندی‌شان باز می‌مانند.',
+   'Channels you kept after a project left this workspace. They stay open until you close them.'],
+ noExceptions:['استثنایی نیست','No exceptions'],
+ autoRules:['تأیید خودکار بر اساس نوع پیام','Auto approve by message type'],
+ autoRulesNote:['هر نوعی که روشن باشد بدون تأیید تو به ایجنت می‌رسد.','Anything switched on reaches the agent without you.'],
+ remCap:['حداکثر یادآوری','Reminder cap'], remCapNote:['بعد از این تعداد، یادآوری‌های این کانال نادیده گرفته می‌شوند','Past this, further reminders from this channel are ignored'],
+ snooze:['فعلاً نگه دار','Hold messages'], snoozeOn:['پیام‌ها نگه داشته می‌شوند تا %1','Holding until %1'],
+ snoozeHour:['یک ساعت','One hour'], snoozeTomorrow:['تا فردا صبح','Until tomorrow'], snoozeOff:['برگردان','Resume now'],
+ snoozeScope:['دامنه','Applies to'], scopeAll:['کل کندو','Everything'], scopeProj:['فقط %1','Only %1'],
+ events:['گزارش وقایع','Activity log'], shortcuts:['میانبرهای کیبورد','Keyboard shortcuts'],
+ palettePh:['برو به پروژه، نقش، کانال یا پیام','Go to a project, role, channel or message'],
+ composeTitle:['پیام جدید','New message'], fromRole:['از کدام نقش من','From which of my roles'],
+ toChan:['به کدام کانال','To which channel'], msgType:['نوع پیام','Message type'],
+ priority:['اولویت','Priority'], normal:['عادی','Normal'],
+ subject:['عنوان','Subject'], bodyLbl:['متن','Message'], attach:['افزودن پیوست','Add a file'],
+ send:['فرستادن','Send'], manualNote:['طرف مقابل می‌بیند که این پیام را خودت نوشته‌ای، نه ایجنتت.','The other side sees that you wrote this, not your agent.'],
+ profile:['پروفایل','Profile'], devices:['دستگاه‌ها','Devices'], thisDevice:['همین دستگاه','This device'],
+ remove:['حذف','Remove'], addDevice:['افزودن دستگاه','Add a device'],
+ spaceUsed:['جای گرفته‌شده','Space used'], purge:['پاک کردن','Clean up'],
+ purgeNote:['فقط پیام‌هایی که روی سیستم خودت یا در فضای ذخیره‌سازی خودت هستند. پیامی که فرستاده‌ای در فضای طرف مقابل است.','Only what sits on your machine or in your own storage. What you sent lives in their space.'],
+ notifs:['اعلان‌ها','Notifications'], mbBadge:['تعداد منتظر تأیید روی آیکون منوبار','Waiting count on the menu bar icon'],
+ osNotif:['اعلان مک برای پیام‌های منتظر تأیید، با دکمهٔ تأیید و رد','macOS notification for what is waiting, with approve and reject on it'],
+ autoDel:['پاک شدن خودکار رشته بعد از بسته شدن','Clear a thread once it is closed'],
+ autoDelNote:['فقط وقتی انجام می‌شود که جواب رسیده یا کار انجام شده باشد، تا جوابی بی‌سؤال نماند. عنوان و فرستنده می‌مانند و فقط متن و پیوست از فضا برداشته می‌شود.','Only once the reply has arrived or the work is done, so no answer is left without its question. The title and sender stay, only the body and files leave storage.'],
+ logout:['خروج','Sign out'],
+ logoutTitle:['خروج از کندو','Sign out of Kandoo'],
+ logoutOnly:['فقط خروج','Just sign out'],
+ logoutOnlyNote:['این دستگاه از شبکه بیرون می‌رود ولی پیام‌ها و تنظیماتش روی همین لپ‌تاپ می‌مانند، تا اگر دوباره وارد شدی همه سر جایش باشد.','This device leaves the network, but its messages and settings stay on this laptop, so everything is here if you sign back in.'],
+ logoutWipe:['خروج و پاک کردن همه چیز','Sign out and erase everything'],
+ logoutWipeNote:['پیام‌ها، کلیدها و توکن‌ها هم از این دستگاه پاک می‌شوند. برای وقتی که لپ‌تاپ را به کس دیگری می‌دهی.','Messages, keys and tokens are erased from this device too. For when the laptop goes to someone else.'],
+ manageSpace:['مدیریت فضا','Manage space'],
+ manageTitle:['مدیریت فضای ذخیره‌سازی','Storage'],
+ manageNote:['بزرگ‌ترین‌ها بالا. تیک بزن و پاک کن.','Biggest first. Tick what you want gone.'],
+ olderAll:['هر زمانی','Any age'],
+ searchHere:['جستجو در پروژه‌ها و کانال‌ها','Search projects and channels'],
+ selected:['%1 مورد انتخاب شده','%1 selected'],
+ kindProject:['پروژه','project'], kindChannel:['کانال','channel'],
+ openProject:['باز کردن پروژه','Open the project'],
+ changeChan:['تغییر کانال','Change channel'],
+ testing:['آزمایش','Testing'],
+ testMode:['حالت آزمایشی','Test mode'],
+ testModeNote:['کندو با یک پوشهٔ دادهٔ جدا اجرا می‌شود. هر کاری اینجا بکنی به کانال‌ها و پیام‌های واقعی‌ات دست نمی‌زند.','Kandoo runs on a separate data folder. Nothing you do here touches your real channels and messages.'],
+ testBar:['حالت آزمایشی · داده‌های واقعی دست‌نخورده‌اند','Test mode · your real data is untouched'],
+ testExit:['خروج از حالت آزمایشی','Leave test mode'],
+ testReset:['ریست دادهٔ آزمایشی','Reset test data'],
+ testResetNote:['پیام‌ها، کانال‌ها و کلیدهای حالت آزمایشی پاک می‌شوند و از اول شروع می‌کنی. دادهٔ واقعی دست نمی‌خورد.','Test messages, channels and keys are erased and you start over. Real data is untouched.'],
+ testResetDo:['پاک کن و از اول','Erase and restart'],
+ testDone:['دادهٔ آزمایشی پاک شد','Test data erased'],
+ testLabel:['آزمایشی','Test'],
+ testChanNote:['چون در حالت آزمایشی هستی، این کانال با برچسب آزمایشی ساخته می‌شود.','You are in test mode, so this channel is marked as a test channel.'],
+ gitAccounts:['حساب‌های گیت','Git accounts'],
+ gitAccountsNote:['یک بار برای هر سرویس. کندو از روی آدرس ریپو می‌فهمد کدام حساب را استفاده کند.','Once per service. Kandoo picks the account from the repository URL.'],
+ gitTest:['تست','Test'],
+ gitOk:['توکن کار می‌کند','The token works'],
+ gitBad:['توکن خالی یا نامعتبر است','Empty or invalid token'],
+ ownToken:['توکن جدا برای این ریپو','A separate token for this repo'],
+ ownTokenNote:['برای توکن‌هایی که فقط به یک ریپو دسترسی دارند','For tokens scoped to a single repository'],
+ usingAccount:['از حساب %1 استفاده می‌شود','Using the %1 account'],
+ noAccount:['هنوز توکنی برای این سرویس در تنظیمات نگذاشته‌ای','No token for this service in settings yet'],
+ fromRoleIn:['از کدام نقش من در %1','Which of your roles in %1 sends it'],
+ makeChannel:['ساختن کانال','Open a channel'],
+ noChannelYet:['هنوز کانالی با این نقش نداری','No channel with this role yet'],
+ appearance:['ظاهر و زبان','Appearance and language'], theme:['تم','Theme'],
+ thSystem:['سیستم','System'], thLight:['روشن','Light'], thDark:['تیره','Dark'],
+ language:['زبان','Language'],
+ updates:['به‌روزرسانی و پشتیبان','Updates and backup'], autoUpd:['آپدیت خودکار کندو','Update Kandoo automatically'],
+ backup:['فایل پشتیبان رمزدار','Encrypted backup'], makeRestore:['ساختن · بازگردانی','Create · Restore'],
+ techReport:['گزارش فنی برای پشتیبانی','Diagnostic report'],
+ techNote:['متن پیام‌ها را ندارد، فقط وضعیت اتصال و خطاها','No message text, only connection state and errors'],
+ make:['ساختن','Create'],
+ errRetry:['نرسید، کندو دارد دوباره تلاش می‌کند','Did not arrive, Kandoo is retrying'],
+ errFull:['فضای ذخیره‌سازی پر است','Storage is full'],
+ errClosed:['طرف مقابل این کانال را بسته','The other side closed this channel'],
+ errInstall:['نصب MCP و hook در این پوشه شکست خورد','Installing MCP and the hook in this folder failed'],
+ tryAgain:['تلاش دوباره','Try again'], freeSpace:['باز کردن جا','Free up space'],
+ emptyInbox:['هنوز پیامی نیست. وقتی کانالی بسازی و کسی پیام بفرستد، اینجا می‌نشیند.','Nothing yet. Open a channel and messages land here.'],
+ emptyPending:['همه چیز تأیید شده است.','Nothing is waiting on you.'],
+ emptyChans:['هنوز کانالی نداری.','No channels yet.'],
+ emptySearch:['چیزی پیدا نشد.','Nothing matched.'],
+ emptyWs:['هنوز پروژه‌ای در این فضا نیست.','No projects in this workspace yet.'],
+ noneHere:['پیامی اینجا نیست','Nothing to show'],
+ keyNav:['بالا و پایین بین پیام‌ها','Move between messages'],
+ keyOk:['تأیید پیام','Approve'], keyNo:['رد پیام','Reject'],
+ keyPal:['پالت فرمان','Command palette'], keyNew:['پیام جدید','New message'],
+ keyHelp:['همین فهرست','This list'], keyEsc:['بستن','Close'],
+ firstChannel:['اولین کانالت را بساز','Open your first channel'],
+ skip:['فعلاً رد شو','Skip for now'], continueWith:['ادامه با %1 نقش','Continue with %1 roles'],
+ inviteFrom:['%1 تو را به یک کانال دعوت کرده','%1 invited you to a channel'],
+ theirSide:['طرف او','Their side'], theirCard:['کارت نقش او','Their role card'],
+ pickMyRole:['این کانال به کدام نقش تو وصل شود؟','Which of your roles should this channel reach?'],
+ pickMyRoleNote:['پیام‌هایی که از این کانال می‌آیند به ایجنت همین نقش می‌رسند.','Messages from this channel go to that role agent.'],
+ mySide:['تنظیم سمت تو','Your side'],
+ accept:['قبول و ساختن کانال','Accept and open the channel'], decline:['رد دعوت','Decline'],
+ notifTitle:['کندو','Kandoo'], agentDone:['%1 کارش را تمام کرد','%1 finished'],
+};
+let LANG = 'fa';
+const t = (k, a, b) => {
+  let s = (L[k] || [k, k])[LANG === 'en' ? 1 : 0];
+  if(a !== undefined) s = s.replace('%1', a);
+  if(b !== undefined) s = s.replace('%2', b);
+  return s;
+};
+const nm = o => (LANG === 'en' && o && o.en) ? o.en : (o ? o.name : '');
+const tx = o => (LANG === 'en' && o && o.ttlEn) ? o.ttlEn : (o ? o.ttl : '');
+const bd = o => (LANG === 'en' && o && o.bodyEn) ? o.bodyEn : (o ? o.body : '');
+
+/* ---------- data ---------- */
+const ME = {name:'محسن', en:'Mohsen', av:'م', avEn:'M'};
+const spaces = [
+  {id:'wshop', name:'فروشگاه آنلاین', en:'Online store', note:'پروژه‌هایی که با هم یک سرویس را می‌سازند', noteEn:'Projects that build one service together'},
+  {id:'wpers', name:'کارهای شخصی', en:'Personal', note:'پروژه‌های جدا، بدون پیام بین‌پروژه‌ای', noteEn:'Separate projects, no cross traffic'}
+];
+const projects = [
+  {id:'store', ws:'wshop', name:'فروشگاه', en:'Store'},
+  {id:'blog',  ws:'wshop', name:'وبلاگ', en:'Blog'},
+  {id:'pay',   ws:'wshop', name:'درگاه پرداخت', en:'Payments'},
+  {id:'chess', ws:'wpers', name:'اپ شطرنج', en:'Chess app'},
+  {id:'acct',  ws:null,    name:'پنل حسابداری', en:'Accounting'}
+];
+const roles = [
+  {id:'fe', p:'store', name:'فرانت‌اند', en:'Frontend', live:true, folder:'~/code/shop-web',
+   repo:{host:'github', path:'mohsen/shop-web', url:'https://github.com/mohsen/shop-web.git', own:false, ownTok:'', on:true, poll:true, every:10},
+   agents:'Claude Code، Codex', agentsEn:'Claude Code, Codex', def:'Claude Code', doneMsg:true, doneDirect:true,
+   card:'صفحه‌های فروشگاه با Next.js. به سؤال‌های صفحه‌ها، فرم‌ها و اتصال به API جواب می‌دهد و تغییرهای رابط کاربری را اعمال می‌کند.',
+   cardEn:'The storefront, Next.js. Answers questions about pages, forms and API wiring, and applies UI changes.',
+   ses:[['Claude Code','روی صفحهٔ سبد خرید','On the cart page','۳ دقیقه پیش','3 min ago'],
+        ['Codex','تست‌های فرم ثبت‌نام','Signup form tests','۱۸ دقیقه پیش','18 min ago']]},
+  {id:'adm', p:'store', name:'پنل ادمین', en:'Admin panel', live:false, folder:'~/code/shop-admin',
+   repo:{host:'github', path:'mohsen/shop-admin', url:'https://github.com/mohsen/shop-admin.git', own:false, ownTok:'', on:true, poll:false, every:10},
+   agents:'Claude Code', agentsEn:'Claude Code', def:'Claude Code', doneMsg:true, doneDirect:false,
+   card:'پنل مدیریت فروشگاه. سفارش‌ها، موجودی و تخفیف‌ها را مدیریت می‌کند.',
+   cardEn:'Store admin. Orders, stock and discounts.', ses:[]},
+  {id:'srv', p:'blog', name:'سرور', en:'Server', live:true, folder:'~/code/blog-server',
+   repo:{host:'gitlab', path:'mohsen/blog-server', url:'https://gitlab.com/mohsen/blog-server.git', own:false, ownTok:'', on:true, poll:true, every:30},
+   agents:'Codex', agentsEn:'Codex', def:'Codex', doneMsg:true, doneDirect:true,
+   card:'سرور وبلاگ با Go. مسئول API مطالب و وب‌هوک پرداخت.',
+   cardEn:'The blog server, Go. Posts API and the payment webhook.',
+   ses:[['Codex','مهاجرت دیتابیس','Database migration','۱ ساعت پیش','1 h ago']]},
+  {id:'api', p:'pay', name:'API', en:'API', live:true, folder:'~/code/pay-api', err:'install',
+   repo:{host:'hamgit', path:'mohsen/pay-api', url:'https://hamgit.ir/mohsen/pay-api.git', own:false, ownTok:'', on:false, poll:false, every:10},
+   agents:'Claude Code', agentsEn:'Claude Code', def:'Claude Code', doneMsg:true, doneDirect:false,
+   card:'درگاه پرداخت. تراکنش‌ها و وب‌هوک‌ها.', cardEn:'Payments. Transactions and webhooks.',
+   ses:[['Claude Code','بازنویسی وب‌هوک','Rewriting the webhook','۲۰ دقیقه پیش','20 min ago']]}
+];
+let messages = [
+  {id:'m1', dir:'in', to:'fe', ch:'c1', who:'علی', whoEn:'Ali', av:'ع', avEn:'A',
+   fp:'فروشگاه', fpEn:'Store', fr:'بک‌اند', frEn:'Backend', ext:true,
+   type:'سؤال', typeEn:'Question', pri:'urgent', t:'۴ دقیقه پیش', tEn:'4 min ago', st:'pending', store:'local',
+   ttl:'آدرس API سفارش‌ها عوض شد', ttlEn:'The orders API path changed',
+   body:'آدرس API سفارش‌ها از orders/ به v2/orders/ عوض شده. فرانت‌اند هم باید به‌روز شود؟ اگر آره، فهرست صفحه‌هایی که این آدرس را صدا می‌زنند هم برایت می‌فرستم.',
+   bodyEn:'The orders API moved from orders/ to v2/orders/. Should the frontend follow? If so I will send the list of pages that call it.',
+   agent:'ایجنت در دسترس است · Claude Code روی لپ‌تاپ روشن', agentEn:'Agent is reachable · Claude Code on this laptop'},
+  {id:'m2', dir:'in', to:'fe', ch:'c2', who:'سارا', whoEn:'Sara', av:'س', avEn:'S',
+   fp:'فروشگاه', fpEn:'Store', fr:'دیزاین', frEn:'Design', ext:true,
+   type:'اطلاعیه', typeEn:'Notice', t:'۲۲ دقیقه پیش', tEn:'22 min ago', st:'sent', store:'r2',
+   ttl:'طراحی صفحهٔ پرداخت آماده شد', ttlEn:'The checkout design is ready',
+   body:'فایل طراحی صفحهٔ پرداخت آماده شد. فاصله‌ها و اندازهٔ دکمه‌ها نسبت به نسخهٔ قبل عوض شده‌اند.',
+   bodyEn:'The checkout design is ready. Spacing and button sizes changed since the last version.',
+   att:[{n:'checkout-v3.fig', s:'۲٫۴ مگابایت', sEn:'2.4 MB', w:'r2'}],
+   agent:'تحویل ایجنت شد · Claude Code', agentEn:'Handed to the agent · Claude Code'},
+  {id:'m5', dir:'in', to:'fe', ch:'c5', who:'سرور', whoEn:'Server', mine:true,
+   fp:'وبلاگ', fpEn:'Blog', fr:'سرور', frEn:'Server', ext:false,
+   type:'اطلاعیه', typeEn:'Notice', t:'دیروز', tEn:'Yesterday', st:'done', store:'local',
+   ttl:'API مطالب به نسخهٔ ۲ رفت', ttlEn:'The posts API moved to v2',
+   body:'API مطالب نسخهٔ جدید گرفت. ویجت وبلاگ در فروشگاه باید به v2 وصل شود.',
+   bodyEn:'The posts API has a new version. The blog widget in the store should point at v2.',
+   agent:'انجام شد · Claude Code', agentEn:'Done · Claude Code'},
+  {id:'m3', dir:'in', to:'adm', ch:'c4', who:'فرانت‌اند', whoEn:'Frontend', mine:true,
+   fp:'فروشگاه', fpEn:'Store', fr:'فرانت‌اند', frEn:'Frontend', ext:false,
+   type:'درخواست کار', typeEn:'Task', t:'دیروز', tEn:'Yesterday', st:'done', store:'local', dev:'لپ‌تاپ لینوکس', devEn:'Linux laptop',
+   ttl:'فیلد تخفیف در فرم سفارش', ttlEn:'Discount field on the order form',
+   body:'فیلد تخفیف را به فرم سفارش در پنل اضافه کن. مقدارش درصدی است و روی جمع کل اعمال می‌شود.',
+   bodyEn:'Add a discount field to the order form in the panel. It is a percentage applied to the total.',
+   thread:[{me:true, who:'پنل ادمین', whoEn:'Admin panel', t:'دیروز', tEn:'Yesterday',
+     body:'اضافه شد. روی جمع کل اعمال می‌شود و در فاکتور هم می‌آید.',
+     bodyEn:'Added. It applies to the total and shows on the invoice.'}],
+   agent:'انجام شد · Claude Code', agentEn:'Done · Claude Code'},
+  {id:'m6', dir:'in', to:'adm', ch:'c2', who:'سارا', whoEn:'Sara', av:'س', avEn:'S',
+   fp:'فروشگاه', fpEn:'Store', fr:'دیزاین', frEn:'Design', ext:true,
+   type:'درخواست کار', typeEn:'Task', t:'دیروز', tEn:'Yesterday', st:'pending', store:'local',
+   rem:['دیروز ۱۰:۰۵','امروز ۹:۱۲'], remEn:['Yesterday 10:05','Today 9:12'],
+   ttl:'فاصله‌های جدول سفارش‌ها', ttlEn:'Order table spacing',
+   body:'فاصله‌های جدول سفارش‌ها را با فایل طراحی هماهنگ کن. ارتفاع سطرها ۴۴ پیکسل و فاصلهٔ ستون‌ها ۱۶ پیکسل است.',
+   bodyEn:'Match the order table spacing to the design file. Rows are 44px tall, columns 16px apart.',
+   agent:'ایجنت در دسترس است · Claude Code روی لپ‌تاپ روشن', agentEn:'Agent is reachable · Claude Code on this laptop'},
+  {id:'m4', dir:'in', to:'srv', ch:'c3', who:'رضا', whoEn:'Reza', av:'ر', avEn:'R',
+   fp:'اپ پرداخت', fpEn:'Payment app', fr:'API', frEn:'API', ext:true,
+   type:'درخواست کار', typeEn:'Task', t:'۲ ساعت پیش', tEn:'2 h ago', st:'pending', store:'r2',
+   ttl:'وب‌هوک پرداخت به آدرس جدید', ttlEn:'Point the payment webhook at the new URL',
+   body:'لطفاً وب‌هوک پرداخت را به آدرس جدید وصل کنید. آدرس قبلی تا آخر هفته جواب می‌دهد و بعد بسته می‌شود.',
+   bodyEn:'Please move the payment webhook to the new URL. The old one answers until the end of the week.',
+   agent:'لپ‌تاپ لینوکس خاموش است · بعد از روشن شدن تحویل می‌شود', agentEn:'The Linux laptop is off · it will be handed over when it wakes'},
+  {id:'m7', dir:'in', to:'api', ch:'c6', who:'سرور', whoEn:'Server', mine:true,
+   fp:'وبلاگ', fpEn:'Blog', fr:'سرور', frEn:'Server', ext:false,
+   type:'سؤال', typeEn:'Question', t:'۴۰ دقیقه پیش', tEn:'40 min ago', st:'sent', store:'local',
+   ttl:'شناسهٔ تراکنش رشته است یا عدد؟', ttlEn:'Is the transaction id a string or a number?',
+   body:'شناسهٔ تراکنش در وب‌هوک رشته است یا عدد؟ در مستندات هر دو شکل آمده.',
+   bodyEn:'In the webhook, is the transaction id a string or a number? The docs show both.',
+   agent:'تحویل ایجنت شد · Claude Code', agentEn:'Handed to the agent · Claude Code'},
+  {id:'m10', dir:'in', to:'fe', mine:true, sys:true, who:'کندو', whoEn:'Kandoo',
+   fp:'ریپازیتوری', fpEn:'Repository', fr:'shop-web', frEn:'shop-web', ext:false,
+   type:'رویداد ریپو', typeEn:'Repo event', t:'۱۲ دقیقه پیش', tEn:'12 min ago', st:'sent', store:'local',
+   ttl:'پایپلاین shop-web شکست خورد', ttlEn:'The shop-web pipeline failed',
+   body:'کامیت 4f2a19 روی شاخهٔ master پوش شد و مرحلهٔ build پایپلاین شکست خورد. متن خطا: Module not found: ./lib/cart.',
+   bodyEn:'Commit 4f2a19 was pushed to master and the build stage failed. Error: Module not found: ./lib/cart.',
+   agent:'از GitHub · آخرین پرسش ۸ ثانیه پیش', agentEn:'From GitHub · last checked 8 seconds ago', cat:'repo'},
+  {id:'m11', dir:'in', to:'fe', mine:true, sys:true, cat:'agent', who:'کندو', whoEn:'Kandoo',
+   fp:'ایجنت', fpEn:'Agent', fr:'فرانت‌اند', frEn:'Frontend', ext:false,
+   type:'رویداد سیستمی', typeEn:'System event', t:'امروز ۹:۴۱:۰۳', tEn:'Today 9:41:03', st:'done', store:'local',
+   ttl:'Claude Code به فرانت‌اند وصل شد', ttlEn:'Claude Code connected to Frontend',
+   body:'سشن تازه روی پوشهٔ ~/code/shop-web باز شد و MCP کندو در آن در دسترس است.',
+   bodyEn:'A new session opened on ~/code/shop-web and the Kandoo MCP is reachable in it.',
+   agent:'ثبت شد', agentEn:'Recorded'},
+  {id:'m12', dir:'in', to:'fe', mine:true, sys:true, cat:'agent', who:'کندو', whoEn:'Kandoo',
+   fp:'ایجنت', fpEn:'Agent', fr:'فرانت‌اند', frEn:'Frontend', ext:false,
+   type:'رویداد سیستمی', typeEn:'System event', t:'امروز ۹:۵۸:۱۲', tEn:'Today 9:58:12', st:'done', store:'local',
+   ttl:'Codex کار مستقیم خودش را تمام کرد', ttlEn:'Codex finished its own work',
+   body:'کاری که خودت مستقیم به Codex داده بودی تمام شد. این کار از هیچ پیام کندویی نیامده بود.',
+   bodyEn:'The work you handed Codex directly is finished. It did not come from a Kandoo message.',
+   agent:'ثبت شد', agentEn:'Recorded'},
+  {id:'m13', dir:'in', to:'fe', mine:true, sys:true, cat:'device', who:'کندو', whoEn:'Kandoo',
+   fp:'دستگاه', fpEn:'Device', fr:'iPhone', frEn:'iPhone', ext:false,
+   type:'رویداد سیستمی', typeEn:'System event', t:'امروز ۸:۳۰:۴۷', tEn:'Today 8:30:47', st:'done', store:'local',
+   ttl:'موبایل به کندو وصل شد', ttlEn:'The phone joined Kandoo',
+   body:'دستگاه iPhone با QR به پروفایل تو اضافه شد و از این به بعد پیام‌های منتظر تأیید را هم نشان می‌دهد.',
+   bodyEn:'An iPhone joined your profile over QR and will now show what is waiting on you.',
+   agent:'ثبت شد', agentEn:'Recorded'},
+  {id:'m14', dir:'in', to:'srv', mine:true, sys:true, cat:'channel', who:'کندو', whoEn:'Kandoo',
+   fp:'کانال', fpEn:'Channel', fr:'رضا · API', frEn:'Reza · API', ext:false,
+   type:'رویداد سیستمی', typeEn:'System event', t:'دیروز ۱۷:۰۲:۱۹', tEn:'Yesterday 17:02:19', st:'done', store:'local',
+   ttl:'کانال رضا · API باز شد', ttlEn:'The channel with Reza · API opened',
+   body:'دعوت قبول شد و کلید دسترسی رد و بدل شد. ورودی با تأیید، خروجی با تأیید.',
+   bodyEn:'The invite was accepted and the access key exchanged. Incoming asks you, outgoing asks you.',
+   agent:'ثبت شد', agentEn:'Recorded'},
+  {id:'m8', dir:'out', to:'fe', ch:'c1', who:'علی', whoEn:'Ali', av:'ع', avEn:'A',
+   fp:'فروشگاه', fpEn:'Store', fr:'فرانت‌اند', frEn:'Frontend', ext:true, manual:true,
+   type:'سؤال', typeEn:'Question', t:'۱ ساعت پیش', tEn:'1 h ago', st:'pending', store:'local',
+   ttl:'نسخهٔ قدیمی API تا کی کار می‌کند؟', ttlEn:'How long does the old API stay up?',
+   body:'قبل از اینکه صفحه‌ها را عوض کنم، بگو نسخهٔ قدیمی تا کی جواب می‌دهد.',
+   bodyEn:'Before I change the pages, tell me how long the old version keeps answering.',
+   agent:'رسید · علی هنوز تأییدش نکرده', agentEn:'Arrived · Ali has not approved it yet'},
+  {id:'m9', dir:'out', to:'srv', ch:'c3', who:'رضا', whoEn:'Reza', av:'ر', avEn:'R',
+   fp:'وبلاگ', fpEn:'Blog', fr:'سرور', frEn:'Server', ext:true,
+   type:'اطلاعیه', typeEn:'Notice', t:'۳ ساعت پیش', tEn:'3 h ago', st:'err', err:'errRetry', store:'local',
+   ttl:'آدرس تازهٔ وب‌هوک', ttlEn:'The new webhook URL',
+   body:'آدرس تازه آماده است و از امروز جواب می‌دهد.',
+   bodyEn:'The new URL is live and answering from today.',
+   agent:'سه بار تلاش شد · تلاش بعدی تا ۱۰ دقیقهٔ دیگر', agentEn:'Tried three times · next try in 10 minutes'}
+];
+const channels = [
+  {id:'c1', p:'store', mine:'fe', kind:'ext', who:'علی', whoEn:'Ali', op:'فروشگاه', opEn:'Store',
+   orl:'بک‌اند', orlEn:'Backend', live:true, wait:true, cap:'۵۰', capEn:'50', remCap:'۳', remCapEn:'3',
+   inAsk:true, outAuto:true, store:'s1', rules:{'اطلاعیه':false,'سؤال':false,'درخواست کار':false}},
+  {id:'c2', p:'store', mine:'fe', kind:'ext', who:'سارا', whoEn:'Sara', op:'فروشگاه', opEn:'Store',
+   orl:'دیزاین', orlEn:'Design', live:false, cap:'۱۰۰', capEn:'100', remCap:'۵', remCapEn:'5',
+   inAsk:false, outAuto:true, store:null, rules:{'اطلاعیه':true,'سؤال':false,'درخواست کار':false}},
+  {id:'c4', p:'store', mine:'fe', mine2:'adm', kind:'int', live:true, cap:'۵۰', capEn:'50', remCap:'۳', remCapEn:'3',
+   inAsk:false, outAuto:true, store:null, rules:{}},
+  {id:'c5', p:'store', mine:'fe', kind:'xp', xp:'srv', op:'وبلاگ', opEn:'Blog', live:true,
+   cap:'۵۰', capEn:'50', remCap:'۳', remCapEn:'3', inAsk:false, outAuto:true, store:null, rules:{}},
+  {id:'c3', p:'blog', mine:'srv', kind:'ext', who:'رضا', whoEn:'Reza', op:'اپ پرداخت', opEn:'Payment app',
+   orl:'API', orlEn:'API', live:true, wait:true, err:'errFull', cap:'۲۰', capEn:'20', remCap:'۳', remCapEn:'3',
+   inAsk:true, outAuto:false, store:'s2', rules:{'اطلاعیه':false,'سؤال':false,'درخواست کار':false}},
+  {id:'c6', p:'blog', mine:'srv', kind:'xp', xp:'api', op:'درگاه پرداخت', opEn:'Payments', live:true,
+   cap:'۵۰', capEn:'50', remCap:'۳', remCapEn:'3', inAsk:false, outAuto:true, store:null, rules:{}},
+  {id:'c9', p:'pay', mine:'api', kind:'xp', xp:'srv', op:'وبلاگ', opEn:'Blog', live:true,
+   cap:'۵۰', capEn:'50', remCap:'۳', remCapEn:'3', inAsk:false, outAuto:true, store:null, rules:{}}
+];
+const events = [
+  {t:'امروز ۹:۴۰', tEn:'Today 9:40', x:'کانال علی · بک‌اند ساخته شد', xEn:'Channel with Ali · Backend opened'},
+  {t:'امروز ۸:۱۲', tEn:'Today 8:12', x:'کلید فضای ذخیره‌سازی عوض شد و برای ۲ کانال فرستاده شد', xEn:'Storage key rotated and sent to 2 channels'},
+  {t:'دیروز ۲۱:۰۳', tEn:'Yesterday 21:03', x:'دستگاه لپ‌تاپ لینوکس اضافه شد', xEn:'Device Linux laptop added'},
+  {t:'دیروز ۱۷:۲۵', tEn:'Yesterday 17:25', x:'نصب MCP در پوشهٔ pay-api شکست خورد', xEn:'MCP install failed in pay-api'},
+  {t:'دیروز ۱۰:۰۰', tEn:'Yesterday 10:00', x:'فضای کاری فروشگاه آنلاین ساخته شد', xEn:'Workspace Online store created'}
+];
+const GIT = {
+  github:{name:'GitHub', tok:'••••••••••••ab41', test:null},
+  gitlab:{name:'GitLab', tok:'••••••••••••7d02', test:null},
+  hamgit:{name:'هم‌گیت', en:'Hamgit', tok:'', test:null}
+};
+const SKINDS = [['r2','Cloudflare R2'], ['s3','Amazon S3'], ['b2','Backblaze B2'], ['minio','MinIO'], ['garage','Garage']];
+let stores = [
+  {id:'s1', kind:'r2', name:'فضای ابری من', en:'My cloud space', ep:'https://9f2ad4.r2.cloudflarestorage.com',
+   bucket:'kandoo-shop', key:'a7Kd92LmQp', sec:'••••••••••••', test:null},
+  {id:'s2', kind:'minio', name:'مینیوی سرور خانه', en:'Home MinIO', ep:'https://minio.home.ts.net',
+   bucket:'kandoo', key:'kandoo', sec:'••••••••••••', test:null}
+];
+let devices = [
+  {id:'mac', name:'MacBook Air', here:true, live:true},
+  {id:'linux', name:'لپ‌تاپ لینوکس', en:'Linux laptop', live:false},
+  {id:'iphone', name:'iPhone', live:true}
+];
+const sw = {menubar:true, osnotif:true, autodel:false, autoupd:true, wsnotif:true, wsinvite:false,
+  nAgents:true, nDevices:true, nRepo:true, nChannels:true};
+const TYPES = [['اطلاعیه','Notice'],['سؤال','Question'],['درخواست کار','Task'],['گزارش نتیجه','Result']];
+
+const S = {ws:'wshop', project:'store', role:'fe', view:'all', sel:'m1', chan:'c1',
+  wsTab:'in', pTab:'msg', prefTab:'gen', connTab:'ts', open:{wshop:true, wpers:false},
+  fDir:'all', fSt:'all', fType:'', fRole:'', q:'', fOpen:false, qOpen:false, composeChan:null,
+  spaceSel:{}, spaceQ:'', spaceAge:'all', purgeDone:0, pmsg:null, nodeMenu:null, composeRole:null, composeFixed:false,
+  test:false, testMsg:'',
+  editName:false, backupMsg:'', reportMsg:'', rmDev:null, rmStore:null, addChanTo:null, updMsg:'',
+  wizard:0, wizKind:null, wizRole:null, mb:false, theme:'system', lang:'fa',
+  modal:null, pend:null, newWs:{name:'',note:'',picks:{}}, cardEdit:false,
+  snoozeUntil:null, note:false, pq:'', focusId:null, lastList:[], lastView:'', lastSig:'',
+  picked:{'shop-web':true,'shop-admin':true}};
+
+const VIEWS = ['pending','all','ws','project','role','invite','prefs','onboarding','menubar'];
+
+/* ---------- helpers ---------- */
+const MAG = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>';
+const FLASK = '<svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2.6h4M8.8 2.6v5L4.9 15a1.4 1.4 0 0 0 1.2 2.1h7.8a1.4 1.4 0 0 0 1.2-2.1l-3.9-7.4v-5"/></svg>';
+const CLIP = '<svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M14.5 9.3 9.6 14.2a3.1 3.1 0 0 1-4.4-4.4l5.6-5.6a2.1 2.1 0 1 1 3 3l-5.6 5.6a1.1 1.1 0 0 1-1.5-1.5l4.9-4.9"/></svg>';
+const LAPTOP = '<svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3.5" y="4.5" width="13" height="8.5" rx="1.2"/><path d="M1.8 16h16.4"/></svg>';
+const CLOUD = '<svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5.6 14.5a3.4 3.4 0 0 1 .5-6.8 4.5 4.5 0 0 1 8.6 1.3 2.8 2.8 0 0 1-.6 5.5Z"/></svg>';
+const TRASH = '<svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3.8 5.6h12.4M8 5.6V4.2h4v1.4M5.4 5.6l.7 10.2h7.8l.7-10.2M8.6 8.4v4.6M11.4 8.4v4.6"/></svg>';
+const gearPath = (function(){
+  var teeth = 8, ri = 5.5, ro = 8.3, pts = [], i, a, w1 = Math.PI / teeth * 0.56, w2 = Math.PI / teeth * 0.40;
+  for(i = 0; i < teeth; i++){ a = i * 2 * Math.PI / teeth;
+    pts.push([ri, a - w1], [ro, a - w2], [ro, a + w2], [ri, a + w1]); }
+  return pts.map(function(q, j){
+    return (j ? 'L' : 'M') + (10 + q[0] * Math.cos(q[1])).toFixed(2) + ' ' + (10 + q[0] * Math.sin(q[1])).toFixed(2);
+  }).join('') + 'Z';
+})();
+const GEAR = '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><path d="' + gearPath + '"/><circle cx="10" cy="10" r="2.5"/></svg>';
+const MOON = '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M16.2 12.4A6.8 6.8 0 0 1 7.6 3.8a6.8 6.8 0 1 0 8.6 8.6Z"/></svg>';
+const HEX = '<svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true"><path d="M10 1.4 17.4 5.7 17.4 14.3 10 18.6 2.6 14.3 2.6 5.7Z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+const fa = n => LANG === 'en' ? String(n) : n.toLocaleString('fa-IR');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const txt = s => esc(s).replace(/[A-Za-z0-9./][\w./@:+-]*(?: [A-Za-z0-9./][\w./@:+-]*)*/g, m => /[A-Za-z]/.test(m) ? '<bdi>' + m + '</bdi>' : m);
+const P = id => projects.find(p => p.id === id) || {name:'',en:''};
+const W = id => spaces.find(w => w.id === id) || {name:'',en:''};
+const R = id => roles.find(r => r.id === id) || {name:'',en:'',p:''};
+const C = id => channels.find(c => c.id === id) || {};
+const who = m => LANG === 'en' && m.whoEn ? m.whoEn : m.who;
+const av = o => LANG === 'en' && o.avEn ? o.avEn : (o.av || (LANG === 'en' ? (o.whoEn||o.en||'?')[0] : (o.who||o.name||'؟')[0]));
+const ty = m => LANG === 'en' && m.typeEn ? m.typeEn : m.type;
+const tm = o => LANG === 'en' && o.tEn ? o.tEn : o.t;
+const fp = m => LANG === 'en' && m.fpEn ? m.fpEn : m.fp;
+const fr = m => LANG === 'en' && m.frEn ? m.frEn : m.fr;
+const ag = r => LANG === 'en' && r.agentsEn ? r.agentsEn : r.agents;
+const cardOf = r => LANG === 'en' && r.cardEn ? r.cardEn : r.card;
+const noteOf = w => LANG === 'en' && w.noteEn ? w.noteEn : w.note;
+const chWho = c => LANG === 'en' && c.whoEn ? c.whoEn : c.who;
+const chOp = c => LANG === 'en' && c.opEn ? c.opEn : c.op;
+const ST = id => stores.find(x => x.id === id) || null;
+const stName = c => (c.store && ST(c.store)) ? nm(ST(c.store)) : null;
+const chLabel = c => c.kind === 'ext' ? (LANG === 'en' && c.whoEn ? c.whoEn : c.who) + SEP() + chOp(c)
+  : c.kind === 'xp' ? nm(P(c.p)) + ' ↔ ' + chOp(c)
+  : nm(R(c.mine)) + ' ↔ ' + nm(R(c.mine2 || c.mine));
+const chOrl = c => LANG === 'en' && c.orlEn ? c.orlEn : c.orl;
+const capOf = c => LANG === 'en' && c.capEn ? c.capEn : c.cap;
+const remCapOf = c => LANG === 'en' && c.remCapEn ? c.remCapEn : c.remCap;
+
+const wsProjects = w => projects.filter(p => p.ws === w);
+const loose = () => projects.filter(p => !p.ws);
+const projRoles = p => roles.filter(r => r.p === p);
+const plain = () => messages.filter(m => !m.sys);
+const msgsOf = p => messages.filter(m => R(m.to).p === p && !m.sys);
+const msgsOfWs = w => messages.filter(m => P(R(m.to).p).ws === w && !m.sys);
+const pending = () => messages.filter(m => m.st === 'pending' && m.dir === 'in');
+const pendP = p => msgsOf(p).filter(m => m.st === 'pending' && m.dir === 'in').length;
+const pendW = w => msgsOfWs(w).filter(m => m.st === 'pending' && m.dir === 'in').length;
+const chansOf = p => channels.filter(c => c.p === p);
+const errP = p => msgsOf(p).some(m => m.st === 'err') || chansOf(p).some(c => c.err) || projRoles(p).some(r => r.err);
+const anyErr = () => messages.some(m => m.st === 'err') || channels.some(c => c.err) || roles.some(r => r.err);
+const SEP = () => LANG === 'en' ? ', ' : '، ';
+const wsSub = w => (noteOf(w) ? esc(noteOf(w)) + SEP() : '') + fa(wsProjects(w.id).length) + ' ' + (LANG==='en'?'projects':'پروژه');
+const stKey = m => m.st === 'err' ? 'stErr' : m.st === 'pending' ? 'stPending' : m.st === 'sent' ? 'stSent' : m.st === 'rej' ? 'stRej' : 'stDone';
+const stLabel = m => t(stKey(m));
+const chOther = c => c.kind === 'int' ? nm(R(c.mine2))
+  : c.kind === 'xp' ? chOp(c) + ' · ' + nm(R(c.xp))
+  : chWho(c) + ' · ' + chOrl(c);
+const chTitle = c => c.kind === 'int' ? R(c.mine2) && nm(R(c.mine2)) + ' ↔ ' + nm(R(c.mine))
+  : c.kind === 'xp' ? chOp(c) + ' · ' + nm(R(c.xp)) + ' ↔ ' + nm(R(c.mine))
+  : chWho(c) + ' · ' + chOrl(c) + ' ↔ ' + nm(R(c.mine));
+
+const inStore = w => messages.filter(m => m.store === w);
+const fileCount = ms => ms.reduce((n, m) => n + (m.att ? m.att.length : 0), 0);
+const sizeOf = ms => (ms.length * 0.3 + fileCount(ms) * 11.4).toFixed(1);
+const oldEnough = m => S.spaceAge === 'all' ? true
+  : S.spaceAge === 'd1' ? /دیروز|Yesterday/.test(m.t + ' ' + (m.tEn || '')) : false;
+const stillStored = m => m.store === 'local' || m.store === 'r2';
+function targetMsgs(key){
+  const [k, id] = key.split(':');
+  return messages.filter(m => stillStored(m) && oldEnough(m) &&
+    (k === 'p' ? R(m.to).p === id : m.ch === id));
+}
+function spaceRows(){
+  const rows = projects.map(x => ({key:'p:'+x.id, name:nm(x), kind:t('kindProject')}))
+    .concat(channels.map(c => ({key:'c:'+c.id, name:chTitle(c), kind:t('kindChannel')})));
+  rows.forEach(r => { const ms = targetMsgs(r.key); r.n = ms.length; r.f = fileCount(ms); r.mb = +sizeOf(ms); });
+  const q = S.spaceQ.trim().toLowerCase();
+  return rows.filter(r => r.n && (!q || r.name.toLowerCase().indexOf(q) >= 0))
+             .sort((a, b) => b.mb - a.mb);
+}
+function purgeMatch(){
+  const keys = Object.keys(S.spaceSel).filter(k => S.spaceSel[k]);
+  const seen = {}, out = [];
+  keys.forEach(k => targetMsgs(k).forEach(m => { if(!seen[m.id]){ seen[m.id] = 1; out.push(m); } }));
+  return out;
+}
+function lostLinks(ids, toWs){
+  const set = new Set(ids), out = [];
+  channels.forEach(c => {
+    if(c.kind !== 'xp') return;
+    const a = c.p, b = R(c.xp).p;
+    if(!set.has(a) && !set.has(b)) return;
+    const aw = set.has(a) ? toWs : P(a).ws, bw = set.has(b) ? toWs : P(b).ws;
+    if(aw !== bw || !aw) out.push(c);
+  });
+  return out;
+}
+function doMove(ids, toWs){
+  const lost = lostLinks(ids, toWs);
+  if(lost.length){ S.pend = {ids:ids, toWs:toWs, lost:lost.map(c => c.id)}; S.modal = 'movech'; }
+  else applyMove(ids, toWs, true);
+}
+function applyMove(ids, toWs, keep){
+  ids.forEach(id => { const pr = projects.find(x => x.id === id); if(pr) pr.ws = toWs; });
+  const l = (S.pend && S.pend.lost) || [];
+  if(keep) l.forEach(cid => { const c = C(cid); if(c) c.legacy = true; });
+  else l.forEach(cid => { const i = channels.findIndex(x => x.id === cid); if(i >= 0) channels.splice(i,1); });
+  if(toWs) S.open[toWs] = true;
+  S.pend = null; S.modal = null;
+}
+
+/* ---------- sidebar ---------- */
+function sidebar(){
+  const projRow = pr => {
+    const on = (S.view === 'project' || S.view === 'role') && S.project === pr.id;
+    const n = pendP(pr.id);
+    const live = projRoles(pr.id).some(r => r.live);
+    return `<button class="nav sub ${on?'on':''}" draggable="true" data-dragproj="${pr.id}" data-proj="${pr.id}">
+      <span class="pdot ${errP(pr.id)?'err':live?'live':''}"></span><span class="l">${esc(nm(pr))}</span>
+      ${n?`<span class="cnt">${fa(n)}</span>`:''}
+    </button>` + (on ? `<div class="tree2">${projRoles(pr.id).map(r => `
+      <button class="nav sub2 ${S.view==='role'&&S.role===r.id?'on':''}" data-role="${r.id}">
+        <span class="l">${esc(nm(r))}</span>
+        ${r.err?'<span class="pdot err"></span>':''}
+      </button>`).join('')}</div>` : '');
+  };
+  const wsBlock = w => {
+    const n = pendW(w.id);
+    return `<button class="nav ws ${S.view==='ws'&&S.ws===w.id?'on':''}" data-ws="${w.id}">
+        <span class="sq"></span><span class="l">${esc(nm(w))}</span>
+        ${n?`<span class="cnt">${fa(n)}</span>`:''}
+        <span style="font-size:9px;color:var(--mut)">${S.open[w.id]?'▾':(LANG==='en'?'▸':'◂')}</span>
+      </button>${S.open[w.id] ? `<div class="tree">${wsProjects(w.id).map(projRow).join('')}</div>` : ''}`;
+  };
+  const np = pending().length;
+  return `<aside class="side">
+    <button class="nav ${S.view==='pending'?'on':''}" data-go="pending">
+      <span class="bell ${np?'':'off'}"></span><span class="l">${t('pending')}</span>
+      ${np?`<span class="cnt">${fa(np)}</span>`:''}
+    </button>
+    <button class="nav ${S.view==='all'?'on':''}" data-go="all">
+      <span class="pdot ${anyErr()?'err':''}"></span><span class="l">${t('all')}</span><span class="n">${fa(plain().length)}</span>
+    </button>
+    <div class="gl">${t('spaces')}</div>
+    ${spaces.map(wsBlock).join('')}
+    <button class="nav" data-act="newws" style="margin-top:6px"><span class="l" style="color:var(--accent-ink)">${t('newSpace')}</span></button>
+    <div class="gl" data-droploose="1">${t('noSpace')}</div>
+    ${loose().length ? `<div class="tree">${loose().map(projRow).join('')}</div>` : `<p class="hint" style="padding:0 9px">${t('dragHint')}</p>`}
+    <div class="foot">
+      <button class="ico ${S.view==='prefs'?'on':''}" data-go="prefs" title="${t('prefs')}" aria-label="${t('prefs')}">${GEAR}</button>
+      <button class="ico ${S.snoozeUntil?'on':''}" data-act="snooze"
+        title="${S.snoozeUntil?t('snoozeOn', esc(S.snoozeUntil)):t('snooze')}" aria-label="${t('snooze')}">${MOON}</button>
+    </div>
+  </aside>`;
+}
+
+/* ---------- message row and detail ---------- */
+function avatar(m, big){
+  if(m.mine) return `<span class="av me ${big?'big':''}" style="color:var(--accent-ink)">${HEX}</span>`;
+  return `<span class="av ${big?'big':''}">${esc(av(m))}</span>`;
+}
+function row(m, showTo){
+  const arrow = LANG === 'en' ? '→' : '←';
+  const route = m.dir === 'out'
+    ? `${ty(m)} · ${t('to')} ${esc(who(m))} · ${esc(fr(m))}`
+    : `${ty(m)} · ${esc(fp(m))} · ${esc(fr(m))} ${arrow} ${showTo?esc(nm(P(R(m.to).p)))+' · ':''}${esc(nm(R(m.to)))}`;
+  return `<button class="row ${S.sel===m.id?'on':''}" data-msg="${m.id}">
+    <span class="rtop">${avatar(m)}
+      <span class="rwho">${esc(who(m))}${m.manual?' · '+t('manual', esc(nm(ME))):''}</span>
+      ${m.pri==='urgent'?`<span class="flag">${t('urgent')}</span>`:''}
+      <span class="rwhen">${esc(tm(m))}</span></span>
+    <span class="rttl">${txt(tx(m))}</span>
+    <span class="rroute">${route}</span>
+    <span class="rstat ${m.st==='err'?'err':m.st}">
+      ${m.st==='pending'?'<i class="bell"></i>':m.st==='err'?'<i class="bell red"></i>':m.st==='done'?'<i class="tick">✓</i>':''}
+      ${m.dir==='out'&&m.st==='pending'?(LANG==='en'?'Waiting on them':'منتظر تأیید او'):stLabel(m)}
+      ${m.rem?SEP()+fa(m.rem.length)+' '+(LANG==='en'?'reminders':'یادآوری'):''}
+      ${m.att?SEP()+fa(m.att.length)+' '+(LANG==='en'?'files':'پیوست'):''}</span>
+  </button>`;
+}
+
+function detail(m){
+  if(!m) return `<section class="detail anim"><div class="head"><h1>${t('noneHere')}</h1></div></section>`;
+  const order = ['stepSent','stepGot','stepWait','stepHand','stepDone'];
+  const at = m.st === 'pending' ? 2 : m.st === 'sent' ? 3 : m.st === 'err' ? 1 : 4;
+  const rems = m.rem ? (LANG === 'en' && m.remEn ? m.remEn : m.rem) : null;
+  const where = m.store === 'gone' ? t('cleared') : m.store === 'r2' ? t('whereR2', 'Cloudflare R2') : t('whereLocal');
+  const acts = (m.dir === 'in' && m.st === 'pending')
+    ? `<div class="row2" style="margin-top:22px">
+         <button class="btn pri" data-act="ok:${m.id}">${t('approve')} <kbd>↵</kbd></button>
+         <button class="btn quiet" data-act="no:${m.id}">${t('reject')} <kbd>⌫</kbd></button>
+       </div>
+       <input id="why-${m.id}" class="field" style="margin-top:12px" placeholder="${t('reasonPh')}">`
+    : (m.dir === 'in' ? `<div class="row2" style="margin-top:22px"><button class="btn quiet" data-act="re:${m.id}">${t('backPending')}</button></div>` : '');
+  return `<section class="detail anim">
+    <div class="head">
+      <div class="row2" style="gap:11px">${avatar(m, true)}
+        <div><div style="font-size:var(--t3);font-weight:600">${esc(who(m))}${m.manual?' · '+t('manual', esc(nm(ME))):''}</div>
+          <div class="hint">${ty(m)} · ${esc(fp(m))} · ${esc(fr(m))} ${LANG==='en'?'→':'←'} ${esc(nm(P(R(m.to).p)))} · ${esc(nm(R(m.to)))}${m.ext?'':' · '+t('sameSpace')}</div></div>
+        ${m.pri==='urgent'?`<span class="flag" style="margin-inline-start:auto">${t('urgent')}</span>`:''}</div>
+      <h1 style="margin-top:14px">${txt(tx(m))}</h1>
+    </div>
+    ${m.st==='err'?`<p class="errbox">${t(m.err)} · ${txt(LANG==='en'&&m.agentEn?m.agentEn:m.agent)}
+       <br><button class="btn quiet" style="margin-top:8px" data-act="fix">${t('tryAgain')}</button></p>`:''}
+    <p class="p">${txt(bd(m))}</p>
+    ${(m.thread||[]).map(r => `<div class="reply ${r.me?'me':''}">
+      <div class="hint">${esc(LANG==='en'&&r.whoEn?r.whoEn:r.who)} · ${esc(tm(r))}</div>
+      <p class="quiet" style="margin-top:5px">${txt(LANG==='en'&&r.bodyEn?r.bodyEn:r.body)}</p></div>`).join('')}
+    ${m.att?`<div class="sect">${t('attachments')}</div>${m.att.map(a => `<div class="att">
+        <span style="color:var(--mut)">${CLIP}</span><span class="n"><bdi>${esc(a.n)}</bdi></span><span class="s">${esc(LANG==='en'&&a.sEn?a.sEn:a.s)}</span>
+        ${a.w==='r2'?`<button class="btn quiet" style="padding:4px 10px">${t('get')}</button>`:''}</div>`).join('')}`:''}
+    ${rems?`<div class="sect">${t('reminders')}</div><p class="quiet">${rems.map(esc).join(' · ')}</p>`:''}
+    ${m.dev?`<p class="hint" style="margin-top:10px">${t('approvedOn', esc(LANG==='en'&&m.devEn?m.devEn:m.dev))}</p>`:''}
+    ${m.st!=='err'?`<p class="hint" style="margin-top:14px">${txt(LANG==='en'&&m.agentEn?m.agentEn:m.agent)}</p>`:''}
+    ${acts}
+    <div class="steps">${order.map((o,i)=>`<span class="${i===at?'now':''}">${t(o)}</span>`).join('')}</div>
+    <div class="storeline">
+      <span class="where">${m.store==='r2'?CLOUD:LAPTOP} ${txt(where)}</span>
+      ${m.store!=='gone'?`<button class="btn del" style="padding:5px 12px" data-act="del:${m.id}">${TRASH} ${t('delHere')}</button>`:''}
+    </div>
+  </section>`;
+}
+
+function nFilters(){ return (S.fType?1:0) + (S.fRole?1:0) + (S.fSt!=='all'?1:0); }
+function filters(){
+  const chip = (k, cur, val, label) => `<button class="chip ${cur===val?'on':''}" data-f${k}="${val}">${label}</button>`;
+  const seg = (val, label) => `<button class="${S.fDir===val?'on':''}" data-fd="${val}">${label}</button>`;
+  return `<div class="filters">
+    ${(S.qOpen||S.q)?`<input id="q" class="srch" placeholder="${t('search')}" value="${esc(S.q)}" data-q="1">`:''}
+    <div class="row2" style="justify-content:space-between">
+      <div class="seg">${seg('all',t('dirAll'))}${seg('in',t('dirIn'))}${seg('out',t('dirOut'))}${seg('sys',t('dirSys'))}</div>
+      <button class="btn quiet" style="padding:5px 10px" data-act="compose">${t('newMsg')}</button>
+    </div>
+    ${S.fDir==='sys'?`<p class="hint">${t('sysNote')}</p>`:''}
+    ${S.fOpen?`<div class="fdrop">
+      <div class="gl" style="padding:0 0 4px">${t('stAll')}</div>
+      <div class="chips">${chip('s',S.fSt,'all',t('dirAll'))}${chip('s',S.fSt,'pending',t('stPendingS'))}${chip('s',S.fSt,'sent',t('stSentS'))}${chip('s',S.fSt,'done',t('stDoneS'))}${chip('s',S.fSt,'err',t('stErr'))}</div>
+      <div class="gl" style="padding:10px 0 4px">${t('msgType')}</div>
+      <div class="chips">${chip('t',S.fType,'',t('anyType'))}${TYPES.map(x => chip('t',S.fType,x[0],LANG==='en'?x[1]:x[0])).join('')}</div>
+      <div class="gl" style="padding:10px 0 4px">${t('role')}</div>
+      <div class="chips">${chip('r',S.fRole,'',t('anyRole'))}${roles.map(r => chip('r',S.fRole,r.id,esc(nm(r)))).join('')}</div>
+    </div>`:''}
+  </div>`;
+}
+function applyFilters(ms){
+  const q = S.q.trim().toLowerCase();
+  return ms.filter(m => {
+    if(S.fDir === 'sys'){ if(!m.sys) return false; }
+    else { if(m.sys) return false; if(S.fDir !== 'all' && m.dir !== S.fDir) return false; }
+    if(S.fSt !== 'all' && m.st !== S.fSt) return false;
+    if(S.fType && m.type !== S.fType) return false;
+    if(S.fRole && m.to !== S.fRole) return false;
+    if(!q) return true;
+    const hay = [tx(m), bd(m), who(m), fp(m), fr(m), nm(R(m.to)), nm(P(R(m.to).p))].join(' ').toLowerCase();
+    return hay.indexOf(q) >= 0;
+  });
+}
+function sortMsgs(ms){
+  return ms.slice().sort((a,b) => (b.pri==='urgent'?1:0) - (a.pri==='urgent'?1:0));
+}
+function mailbox(ms, title, sub, showTo, withFilters){
+  const list = sortMsgs(withFilters ? applyFilters(ms) : ms);
+  S.lastList = list;
+  const sel = list.find(m => m.id === S.sel) || list[0];
+  const nf = nFilters();
+  return `<section class="list anim">
+      <div class="head"><div class="row2" style="justify-content:space-between;align-items:center">
+        <h1>${title}</h1>
+        ${withFilters?`<span class="row2" style="gap:2px">
+          <button class="chip ${(S.qOpen||S.q)?'on':''}" data-act="qopen" aria-label="${t('search')}">${MAG}</button>
+          <button class="chip ${(nf||S.fOpen)?'on':''}" data-act="fopen">${t('filterBtn')}${nf?' '+fa(nf):''} ▾</button>
+        </span>`:''}</div>
+        <p class="sub">${sub}</p></div>
+      ${withFilters ? filters() : ''}
+      <div class="rows" style="margin-top:8px">${list.length?list.map(m => row(m, showTo)).join('')
+        :`<p class="quiet" style="padding:14px 0">${t(S.q||S.fType||S.fRole||S.fSt!=='all'?'emptySearch':'emptyInbox')}</p>`}</div>
+    </section>${detail(sel)}`;
+}
+
+/* ---------- views ---------- */
+function vAll(){
+  return mailbox(messages, t('all'), t('allSub', fa(plain().length), fa(projects.length)), true, true);
+}
+
+function vPending(){
+  const ms = sortMsgs(pending());
+  S.lastList = ms;
+  const card = m => `<div class="lrow prow ${S.sel===m.id?'on':''}">
+      <button class="pbody" data-pmsg="${m.id}">
+        <span class="rtop">${avatar(m)}<span class="rwho">${esc(who(m))}</span>
+          ${m.pri==='urgent'?`<span class="flag">${t('urgent')}</span>`:''}<span class="rwhen">${esc(tm(m))}</span></span>
+        <span class="rttl">${txt(tx(m))}</span>
+        <span class="rroute">${ty(m)} · ${esc(fp(m))} · ${esc(fr(m))} ${LANG==='en'?'→':'←'} ${esc(nm(P(R(m.to).p)))} · ${esc(nm(R(m.to)))}${m.rem?SEP()+fa(m.rem.length)+' '+(LANG==='en'?'reminders':'یادآوری'):''}${m.att?SEP()+fa(m.att.length)+' '+t('filesW'):''}</span>
+      </button>
+      <div class="row2" style="flex-direction:column;align-items:stretch;width:150px;flex:0 0 150px">
+        <button class="btn pri" data-act="ok:${m.id}">${t('approveShort')} <kbd>↵</kbd></button>
+        <button class="btn quiet" data-act="no:${m.id}">${t('reject')} <kbd>⌫</kbd></button>
+      </div>
+    </div>`;
+  return `<section class="pane anim">
+    <div class="head"><h1>${t('pending')}</h1><p class="sub">${t('pendingSub')}</p></div>
+    ${ms.length ? `<div class="row2" style="margin-bottom:6px"><button class="btn" data-act="okall">${t('approveAll')}</button></div>${ms.map(card).join('')}`
+                : `<p class="quiet">${t('emptyPending')}</p>`}
+  </section>`;
+}
+
+function wsMap(w){
+  const ps = wsProjects(w.id);
+  if(!ps.length) return `<p class="quiet" style="margin-top:14px">${t('emptyWs')}</p>`;
+  const y = {}; ps.forEach((p,i) => y[p.id] = 24 + i*104);
+  const H = ps.length*104 + 20;
+  const seen = {}, links = [];
+  ps.forEach(p => chansOf(p.id).filter(c => c.kind === 'xp').forEach(c => {
+    const o = R(c.xp).p; if(y[o] === undefined) return;
+    const k = [p.id, o].sort().join('|'); if(seen[k]) return; seen[k] = 1; links.push([p.id, o]);
+  }));
+  const paths = links.map(l => {
+    const a = y[l[0]]+26, b = y[l[1]]+26;
+    return `<path d="M520 ${a} C 586 ${a}, 586 ${b}, 520 ${b}" fill="none" stroke="var(--accent)" stroke-width="2"/>`;
+  }).join('');
+  let ext = '', extNodes = '', menus = '';
+  ps.forEach(p => chansOf(p.id).filter(c => c.kind === 'ext').forEach((c,i) => {
+    const a = y[p.id] + 6 + i*30, b = y[p.id] + 26;
+    ext += `<path d="M226 ${a} C 285 ${a}, 270 ${b}, 324 ${b}" fill="none" stroke="${c.err?'var(--bad)':'var(--line2)'}" stroke-width="2" ${c.live?'':'stroke-dasharray="6 5"'}/>`;
+    extNodes += `<button class="node ${c.err?'bad':''}" style="top:${a-14}px;left:30px;padding:5px 10px" data-node="ext:${c.id}">
+        <span class="t">${esc(chWho(c))} · ${esc(chOrl(c))}</span></button>`;
+    if(S.nodeMenu === 'ext:' + c.id) menus += `<div class="nmenu" style="top:${a+18}px;left:30px">
+        <div class="mh">${esc(chWho(c))} · ${esc(chOrl(c))}</div>
+        <button class="mi" data-act="composech:${c.id}"><span class="l">${t('newMsg')}</span></button>
+        <button class="mi" data-act="chanprefs:${c.id}"><span class="l">${t('chanPrefs')}</span></button>
+      </div>`;
+  }));
+  const nodes = ps.map(p => `<button class="node mine ${errP(p.id)?'bad':pendP(p.id)?'wait':'live'}" style="top:${y[p.id]}px;left:324px" data-node="proj:${p.id}">
+      <span class="t">${esc(nm(p))}</span>
+      <span class="s">${fa(projRoles(p.id).length)} ${LANG==='en'?'roles':'نقش'}${SEP()}${fa(chansOf(p.id).length)} ${LANG==='en'?'channels':'کانال'}${pendP(p.id)?SEP()+fa(pendP(p.id))+' '+(LANG==='en'?'waiting':'منتظر'):''}</span>
+    </button>`).join('');
+  const tags = links.map(l => `<div class="tag on" style="top:${(y[l[0]]+y[l[1]])/2+16}px;left:532px">${LANG==='en'?'cross project':'بین‌پروژه‌ای'}</div>`).join('');
+  ps.forEach(p => {
+    if(S.nodeMenu !== 'proj:' + p.id) return;
+    menus += `<div class="nmenu" style="top:${y[p.id]+56}px;left:324px">
+      <div class="mh">${esc(nm(p))}</div>
+      ${projRoles(p.id).map(r => {
+        const c = channels.find(x => x.kind === 'xp' && x.xp === r.id);
+        return `<button class="mi" data-act="${c?'composech:'+c.id:'mkchan:'+r.id}">
+          <span class="l">${esc(nm(r))}</span>
+          <span class="v">${c?t('newMsg'):t('makeChannel')}</span></button>`;}).join('')}
+      <button class="mi" data-act="openproj:${p.id}" style="border-top:1px solid var(--line);margin-top:4px;padding-top:9px">
+        <span class="l" style="color:var(--sub)">${t('openProject')}</span></button>
+    </div>`;});
+  return `<div class="map"><div class="mapin" style="height:${H}px">
+      <svg width="720" height="${H}" style="position:absolute;inset:0" role="img" aria-label="${esc(nm(w))}">${ext}${paths}</svg>
+      ${extNodes}${nodes}${tags}${menus}
+    </div></div>
+    <div class="legend">
+      <span style="color:var(--accent-ink)"><i class="ln"></i>${t('ruleIn')}</span>
+      <span><i class="ln"></i>${t('ruleOut')}</span>
+      <span><i class="ln d"></i>${LANG==='en'?'offline':'آفلاین'}</span>
+      <span style="color:var(--bad)"><i class="ln"></i>${t('stErr')}</span>
+    </div>`;
+}
+
+function vWs(){
+  const w = W(S.ws), ps = wsProjects(w.id);
+  const tab = k => `<button class="${S.wsTab===k?'on':''}" data-wt="${k}">${t(k==='in'?'wsIn':k==='map'?'wsMap':'wsPrefs')}</button>`;
+  const tabs = `<div class="tabs">${tab('in')}${tab('map')}${tab('prefs')}</div>`;
+  if(S.wsTab === 'in'){
+    const ms = sortMsgs(msgsOfWs(w.id)); S.lastList = ms;
+    return `<section class="list anim">
+        <div class="head"><h1>${esc(nm(w))}</h1><p class="sub">${wsSub(w)}</p></div>${tabs}
+        <div class="rows" style="margin-top:8px">${ms.length?ms.map(m => row(m, true)).join(''):`<p class="quiet" style="padding:14px 0">${t('emptyInbox')}</p>`}</div>
+      </section>${detail(ms.find(m => m.id === S.sel) || ms[0])}`;
+  }
+  const inner = S.wsTab === 'map' ? wsMap(w) : `
+    <div class="sect">${t('inherit')}</div>
+    <div class="rows">
+      <div class="lrow"><span class="l">${t('storage')}</span><span class="v">${stores.length?esc(nm(stores[0])):t('whereLocal')}</span></div>
+      <div class="lrow"><span class="l">${t('incoming')}</span><div class="seg"><button class="on">${t('withOk')}</button><button>${t('direct')}</button></div></div>
+      <div class="lrow"><span class="l">${t('fileCap')}</span><span class="v">${fa(50)} ${LANG==='en'?'MB':'مگابایت'}</span></div>
+      <div class="lrow"><span class="l">${t('wsNotif')}</span><button class="sw ${sw.wsnotif?'on':''}" data-sw="wsnotif" aria-pressed="${sw.wsnotif}" aria-label="${t('wsNotif')}"><i></i></button></div>
+    </div>
+    <p class="hint" style="margin-top:10px">${t('overrideNote')}</p>
+    <div class="sect">${t('connRule')}</div>
+    <div class="rows">
+      <div class="lrow"><span class="l">${t('ruleIn')}<span class="path" style="direction:inherit">${t('ruleInNote')}</span></span><span class="v">${t('free')}</span></div>
+      <div class="lrow"><span class="l">${t('ruleOut')}<span class="path" style="direction:inherit">${t('ruleOutNote')}</span></span><span class="v">${t('needInvite')}</span></div>
+      <div class="lrow"><span class="l">${t('inviteOther')}</span><button class="sw ${sw.wsinvite?'on':''}" data-sw="wsinvite" aria-pressed="${sw.wsinvite}" aria-label="${t('inviteOther')}"><i></i></button></div>
+    </div>
+    <div class="sect">${t('wsProjects')}</div>
+    <div class="rows">
+      ${ps.length ? ps.map(p => `<div class="lrow"><span class="l"><b>${esc(nm(p))}</b><span class="path" style="direction:inherit">${fa(projRoles(p.id).length)} ${LANG==='en'?'roles':'نقش'}${SEP()}${fa(chansOf(p.id).length)} ${LANG==='en'?'channels':'کانال'}</span></span>
+        <button class="btn quiet" data-proj="${p.id}">${t('open')}</button><button class="btn quiet" data-out="${p.id}">${t('takeOut')}</button></div>`).join('')
+        : `<p class="quiet">${t('emptyWs')}</p>`}
+      <button class="lrow" data-act="addproj"><span class="l" style="color:var(--accent-ink);font-weight:600">${t('addProject')}</span><span class="v">${t('addProjectNote')}</span></button>
+    </div>
+    <div class="sect">${t('exceptions')}</div>
+    <p class="hint">${t('exceptionsNote')}</p>
+    <div class="rows" style="margin-top:6px">
+      ${(function(){
+        const inWs = pid => { const x = projects.find(y => y.id === pid); return !!x && x.ws === w.id; };
+        const leg = channels.filter(c => c.legacy && (inWs(c.p) || (c.xp && inWs(R(c.xp).p))));
+        return leg.length
+          ? leg.map(c => `<div class="lrow"><span class="l"><b>${esc(chLabel(c))}</b>
+              <span class="path" style="direction:inherit">${t('legacy')}</span></span>
+              <button class="btn quiet" data-act="legclose:${c.id}">${t('closeChan')}</button></div>`).join('')
+          : `<p class="quiet" style="padding:10px 0">${t('noExceptions')}</p>`;
+      })()}
+    </div>`;
+  return `<section class="pane anim">
+    <div class="head"><h1>${esc(nm(w))}</h1><p class="sub">${wsSub(w)}</p></div>${tabs}${inner}
+  </section>`;
+}
+
+function projMap(p){
+  const mine = projRoles(p.id), cs = chansOf(p.id);
+  if(!cs.length) return '';
+  const myY = {}; mine.forEach((r,i) => myY[r.id] = 26 + i*98);
+  const left = cs.filter(c => c.kind !== 'int');
+  const lY = {}; left.forEach((c,i) => lY[c.id] = 20 + i*86);
+  const H = Math.max(mine.length*98 + 30, left.length*86 + 30, 170);
+  const ends = c => c.kind === 'int'
+    ? [{y:myY[c.mine2]+22},{y:myY[c.mine]+22}] : [{y:lY[c.id]+22},{y:myY[c.mine]+22}];
+  const paths = cs.map(c => {
+    const [a,b] = ends(c);
+    const d = c.kind === 'int' ? `M646 ${a.y} C 700 ${a.y}, 700 ${b.y}, 646 ${b.y}`
+                               : `M196 ${a.y} C 300 ${a.y}, 340 ${b.y}, 450 ${b.y}`;
+    const col = c.err ? 'var(--bad)' : c.kind === 'xp' ? 'var(--accent)' : 'var(--line2)';
+    return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${S.chan===c.id?3:2}" ${c.live?'':'stroke-dasharray="6 5"'}/>`;
+  }).join('');
+  const leftNodes = left.map(c => `<button class="node ${c.err?'bad':c.wait?'wait':''}" style="top:${lY[c.id]}px;left:0" data-chan="${c.id}">
+      <span class="t">${c.kind==='xp'?esc(nm(R(c.xp))):esc(chWho(c))+' · '+esc(chOrl(c))}</span>
+      <span class="s">${c.kind==='xp'?esc(chOp(c))+SEP()+(c.legacy?t('legacy'):t('sameSpace')):esc(chOp(c))+SEP()+t('outside')}</span>
+    </button>`).join('');
+  const rightNodes = mine.map(r => `<div class="node mine ${r.err?'bad':r.live?'live':''}" style="top:${myY[r.id]}px;left:450px">
+      <span class="t">${esc(nm(r))}</span><span class="s">${r.err?t('errInstall'):r.live?(LANG==='en'?'agent open':'ایجنت باز'):(LANG==='en'?'off':'خاموش')}</span></div>`).join('');
+  const tags = cs.map(c => {
+    const [a,b] = ends(c);
+    const x = c.kind === 'int' ? 652 : 290;
+    const lbl = c.kind === 'int' ? t('insideProj') : (c.inAsk ? t('withOk') : t('direct'));
+    return `<button class="tag ${c.kind==='xp'?'on':''}" style="top:${(a.y+b.y)/2-10}px;left:${x}px" data-chan="${c.id}">${lbl}</button>`;
+  }).join('');
+  return `<div class="map"><div class="mapin" style="height:${H}px">
+      <svg width="720" height="${H}" style="position:absolute;inset:0" role="img" aria-label="${esc(nm(p))}">${paths}</svg>
+      ${leftNodes}${rightNodes}${tags}</div></div>`;
+}
+function chanRow(c){
+  const sum = [c.kind==='int'?t('insideProj'):c.kind==='xp'?t('sameSpace'):t('outside'),
+    c.inAsk?t('incoming')+': '+t('withOk'):t('incoming')+': '+t('direct'),
+    c.outAuto?t('outgoing')+': '+t('auto'):t('outgoing')+': '+t('withOk'),
+    stName(c)?t('whereR2', stName(c)):t('whereLocal')].join(' · ');
+  return `<button class="lrow ${S.chan===c.id?'on':''}" data-chan="${c.id}">
+    <span class="pdot ${c.err?'err':c.live?'live':''}"></span>
+    <span class="l"><b>${esc(chTitle(c))}</b><span class="path" style="direction:inherit">${txt(sum)}</span>
+      ${c.err?`<span class="path" style="direction:inherit;color:var(--bad)">${t(c.err)}</span>`:''}</span>
+    <span class="v">${c.legacy?t('legacy'):''}</span>
+  </button>`;
+}
+
+function vProject(){
+  const p = P(S.project), w = p.ws ? W(p.ws) : null;
+  const tab = (k,l) => `<button class="${S.pTab===k?'on':''}" data-pt="${k}">${l}</button>`;
+  const tabs = `<div class="tabs">${tab('msg',t('tabMsgs'))}${tab('role',t('tabRoles'))}${tab('chan',t('tabChans'))}${tab('prefs',t('tabPrefs'))}</div>`;
+  const sub = (w ? esc(nm(w)) + SEP() : t('noSpace') + SEP()) + fa(projRoles(p.id).length) + ' ' + (LANG==='en'?'roles':'نقش') + SEP() + fa(chansOf(p.id).length) + ' ' + (LANG==='en'?'channels':'کانال');
+  if(S.pTab === 'msg'){
+    const ms = sortMsgs(msgsOf(p.id)); S.lastList = ms;
+    return `<section class="list anim">
+        <div class="head"><h1>${esc(nm(p))}</h1><p class="sub">${sub}</p></div>${tabs}
+        <div class="rows" style="margin-top:8px">${ms.length?ms.map(m => row(m, false)).join(''):`<p class="quiet" style="padding:14px 0">${t('emptyInbox')}</p>`}</div>
+      </section>${detail(ms.find(m => m.id === S.sel) || ms[0])}`;
+  }
+  let inner = '';
+  if(S.pTab === 'role') inner = `<div class="rows" style="margin-top:12px">
+      ${projRoles(p.id).map(r => `<button class="lrow" data-role="${r.id}">
+        <span class="pdot ${r.err?'err':r.live?'live':''}"></span>
+        <span class="l"><b>${esc(nm(r))}</b><span class="path">${esc(r.folder)}</span>
+          ${r.err?`<span class="path" style="direction:inherit;color:var(--bad)">${t('errInstall')}</span>`:''}</span>
+        <span class="v">${txt(ag(r))}</span></button>`).join('')}
+      <div class="lrow"><span class="l" style="color:var(--accent-ink);font-weight:600">${LANG==='en'?'Add a role':'افزودن نقش'}</span><span class="v"><bdi>Claude Code</bdi>${SEP()}<bdi>Codex</bdi></span></div>
+    </div>`;
+  else if(S.pTab === 'chan'){
+    const cs = chansOf(p.id), sel = cs.find(c => c.id === S.chan);
+    inner = `<div class="row2" style="margin-top:14px;justify-content:space-between">
+        <span class="hint">${LANG==='en'?'Channels of this project and the role each one reaches':'کانال‌های این پروژه و اینکه هر کدام به کدام نقش وصل‌اند'}</span>
+        <button class="btn pri" data-act="wiz">${t('newChannel')}</button></div>
+      ${cs.length ? projMap(p) + `<div class="rows" style="margin-top:18px">${cs.map(chanRow).join('')}</div>` +
+        (sel ? `<div class="row2" style="margin-top:14px"><button class="btn pri" data-act="composech">${t('newMsg')}</button><button class="btn" data-act="chanprefs">${t('chanPrefs')}</button><button class="btn quiet">${t('closeChan')}</button></div>` : '')
+        : `<p class="quiet" style="margin-top:16px">${t('emptyChans')}</p>
+           <div class="row2" style="margin-top:12px"><button class="btn pri" data-act="wiz">${t('newChannel')}</button></div>`}`;
+  }
+  else inner = `
+    <div class="sect">${LANG==='en'?'Defaults for this project':'پیش‌فرض‌های این پروژه'}</div>
+    <div class="rows">
+      <div class="lrow"><span class="l">${LANG==='en'?'Inherits from':'ارث از فضای کاری'}<span class="path" style="direction:inherit">${w?esc(nm(w)):t('noSpace')}</span></span><span class="v">${w?(LANG==='en'?'on':'فعال'):'—'}</span></div>
+      <div class="lrow"><span class="l">${t('incoming')}</span><div class="seg"><button class="on">${t('withOk')}</button><button>${t('direct')}</button></div></div>
+      <div class="lrow"><span class="l">${t('outgoing')}</span><div class="seg"><button>${t('withOk')}</button><button class="on">${t('auto')}</button></div></div>
+      <div class="lrow"><span class="l">${t('fileCap')}</span><span class="v">${fa(50)} ${LANG==='en'?'MB':'مگابایت'}</span></div>
+    </div>
+    <div class="sect">${LANG==='en'?'Move':'جابه‌جایی'}</div>
+    <div class="rows"><div class="lrow"><span class="l">${LANG==='en'?'Workspace':'فضای کاری'}</span>
+      <div class="seg">${spaces.map(x=>`<button class="${p.ws===x.id?'on':''}" data-to="${x.id}">${esc(nm(x))}</button>`).join('')}<button class="${p.ws?'':'on'}" data-to="">${t('noSpace')}</button></div></div></div>
+    <p class="hint" style="margin-top:14px">${LANG==='en'?'Removing this project also removes Kandoo MCP, hook and skill from its folders.':'حذف این پروژه، MCP و hook و اسکیل کندو را از پوشه‌هایش پاک می‌کند.'}</p>`;
+  return `<section class="pane anim"><div class="head"><h1>${esc(nm(p))}</h1><p class="sub">${sub}</p></div>${tabs}${inner}</section>`;
+}
+
+function vRole(){
+  const r = R(S.role), p = P(r.p);
+  const ms = sortMsgs(messages.filter(m => m.to === r.id && !m.sys)); S.lastList = ms;
+  const ses = r.ses.length
+    ? r.ses.map(s => `<div class="lrow"><span class="pdot live"></span>
+        <span class="l"><b>${txt(s[0])}</b><span class="path" style="direction:inherit">${esc(LANG==='en'?s[2]:s[1])}</span></span>
+        <span class="v">${esc(LANG==='en'?s[4]:s[3])}</span></div>`).join('')
+    : `<p class="quiet">${t('noSession', txt(r.def))}</p>`;
+  return `<section class="list anim">
+      <div class="head"><h1>${esc(nm(r))}</h1><p class="sub">${esc(nm(p))} · ${txt(ag(r))}</p></div>
+      <div class="rows" style="margin-top:4px">${ms.length?ms.map(m => row(m, false)).join(''):`<p class="quiet" style="padding:14px 0">${t('emptyInbox')}</p>`}</div>
+    </section>
+    <section class="detail anim">
+      <div class="head" style="padding-bottom:8px"><h1 style="font-size:20px">${t('roleCard')}</h1><p class="sub">${t('cardNote')}</p></div>
+      ${r.err?`<p class="errbox">${t('errInstall')}<br><button class="btn quiet" style="margin-top:8px" data-act="fixrole">${t('tryAgain')}</button></p>`:''}
+      ${S.cardEdit
+        ? `<textarea id="card" class="field" style="max-width:100%">${esc(cardOf(r))}</textarea>
+           <div class="row2" style="margin-top:10px"><button class="btn pri" data-act="savecard">${t('save')}</button>
+             <button class="btn quiet" data-act="cancelcard">${t('cancel')}</button></div>`
+        : `<p class="p" style="font-size:var(--t3)">${txt(cardOf(r))}</p>
+           <div class="row2" style="margin-top:14px"><button class="btn" data-act="editcard">${t('edit')}</button></div>`}
+      <div class="sect">${LANG==='en'?'Folder and agent':'پوشه و ایجنت'}</div>
+      <div class="rows">
+        <div class="lrow"><span class="l">${t('folder')}</span><span class="v"><bdi>${esc(r.folder)}</bdi></span></div>
+        <div class="lrow"><span class="l">${t('agents')}</span><span class="v">${txt(ag(r))}</span></div>
+        <div class="lrow"><span class="l">${t('defAgent')}<span class="path" style="direction:inherit">${t('defAgentNote')}</span></span><span class="v">${txt(r.def)}</span></div>
+      </div>
+      <div class="sect">${t('notifs')}</div>
+      <div class="rows">
+        <div class="lrow"><span class="l">${t('doneFromMsg')}</span><button class="sw ${r.doneMsg?'on':''}" data-rsw="doneMsg" aria-pressed="${r.doneMsg}" aria-label="${t('doneFromMsg')}"><i></i></button></div>
+        <div class="lrow"><span class="l">${t('doneDirect')}</span><button class="sw ${r.doneDirect?'on':''}" data-rsw="doneDirect" aria-pressed="${r.doneDirect}" aria-label="${t('doneDirect')}"><i></i></button></div>
+      </div>
+      <div class="sect">${t('repo')}</div>
+      <div class="rows">
+        <div class="lrow"><span class="l">${t('repoHost')}<span class="path"><bdi>${esc(r.repo.path)}</bdi></span></span>
+          <div class="seg">${[['github','GitHub'],['gitlab','GitLab'],['hamgit','هم‌گیت']].map(h =>
+            `<button class="${r.repo.host===h[0]?'on':''}" data-rhost="${h[0]}">${h[0]==='hamgit'&&LANG==='en'?'Hamgit':h[1]}</button>`).join('')}</div></div>
+        <div class="lrow"><span class="l">${t('repoOn')}</span><button class="sw ${r.repo.on?'on':''}" data-rrepo="on" aria-pressed="${r.repo.on}" aria-label="${t('repoOn')}"><i></i></button></div>
+        <div class="lrow"><span class="l">${t('repoPoll')}<span class="path" style="direction:inherit">${t('repoPollNote')}</span></span>
+          <button class="sw ${r.repo.poll?'on':''}" data-rrepo="poll" aria-pressed="${r.repo.poll}" aria-label="${t('repoPoll')}"><i></i></button></div>
+        <div class="lrow"><span class="l">${t('repoEvery')}</span>
+          <div class="seg">${[5,10,30,60].map(v => `<button class="${r.repo.every===v?'on':''}" data-revery="${v}">${fa(v)}</button>`).join('')}</div>
+          <span class="v">${t('seconds')}</span></div>
+      </div>
+      <div class="sect">${t('repoUrl')}</div>
+      <input id="rurl" class="field" style="max-width:100%;direction:ltr;text-align:start" value="${esc(r.repo.url)}" data-rf="url">
+      <p class="hint" style="margin-top:6px">${t('repoUrlNote')}</p>
+      <div class="sect">${t('repoToken')}</div>
+      <div class="rows">
+        <div class="lrow"><span class="l">${t('ownToken')}<span class="path" style="direction:inherit">${t('ownTokenNote')}</span></span>
+          <button class="sw ${r.repo.own?'on':''}" data-rrepo="own" aria-pressed="${r.repo.own}" aria-label="${t('ownToken')}"><i></i></button></div>
+      </div>
+      ${r.repo.own
+        ? `<input id="rtok" class="field" style="max-width:100%;direction:ltr;text-align:start;margin-top:10px" value="${esc(r.repo.ownTok)}" data-rf="ownTok" placeholder="ghp_...">
+           <p class="hint" style="margin-top:6px">${t('repoTokenNote')}</p>`
+        : `<p class="hint" style="margin-top:8px">${GIT[r.repo.host].tok
+             ? t('usingAccount', LANG==='en'&&GIT[r.repo.host].en?GIT[r.repo.host].en:GIT[r.repo.host].name)
+             : t('noAccount')}</p>`}
+      <div class="row2" style="margin-top:14px"><button class="btn" data-act="rtest">${t('repoTest')}</button>
+        ${r.repo.test==='ok'?`<span class="quiet" style="color:var(--good)">${t('testOk')}</span>`:''}
+        ${r.repo.test==='bad'?`<span class="quiet" style="color:var(--bad)">${t('testBad')}</span>`:''}</div>
+      <p class="hint" style="margin-top:12px">${t('repoNote')}</p>
+
+      <div class="sect">${t('sessions')}</div>
+      <div class="rows">${ses}</div>
+      <p class="hint" style="margin-top:22px">${txt(t('notKandoo'))}</p>
+    </section>`;
+}
+
+function vPrefs(){
+  const tog = (l,k) => `<div class="lrow"><span class="l">${l}</span><button class="sw ${sw[k]?'on':''}" data-sw="${k}" aria-pressed="${sw[k]}" aria-label="${l}"><i></i></button></div>`;
+  const th = k => `<button class="${S.theme===k?'on':''}" data-theme="${k}">${t(k==='system'?'thSystem':k==='light'?'thLight':'thDark')}</button>`;
+  const lg = k => `<button class="${S.lang===k?'on':''}" data-lang="${k}">${k==='fa'?'فارسی':'English'}</button>`;
+  const tb = (k,x) => `<button class="${S.prefTab===k?'on':''}" data-ptab="${k}">${t(x)}</button>`;
+  const tabs = `<div class="tabs">${tb('gen','tabGen')}${tb('dev','tabDevices')}${tb('conn','tabConn')}${tb('notif','tabNotifs')}${tb('adv','tabAdv')}</div>`;
+  let inner = '';
+
+  if(S.prefTab === 'gen') inner = `
+    <div class="sect">${t('profile')}</div>
+    <div class="rows"><div class="lrow"><span class="av big">${esc(av(ME))}</span>
+      ${S.editName
+        ? `<span class="l"><label for="pname" style="display:none">${t('nameLbl')}</label>
+             <input id="pname" class="field" style="max-width:220px" value="${esc(nm(ME))}" data-pf="1"></span>
+           <button class="btn pri" data-act="savename">${t('save')}</button>
+           <button class="btn quiet" data-act="cancelname">${t('cancel')}</button>`
+        : `<span class="l"><b>${esc(nm(ME))}</b><span class="path" style="direction:inherit">${LANG==='en'?'From your Tailscale account':'از حساب Tailscale'}</span></span>
+           <button class="btn quiet" data-act="editname">${t('edit')}</button>`}
+    </div></div>
+
+    <div class="sect">${t('appearance')}</div>
+    <div class="rows">
+      <div class="lrow"><span class="l">${t('theme')}</span><div class="seg">${th('system')}${th('light')}${th('dark')}</div></div>
+      <div class="lrow"><span class="l">${t('language')}</span><div class="seg">${lg('fa')}${lg('en')}</div></div>
+    </div>
+
+    <div class="sect">${t('updates')}</div>
+    <div class="rows">${tog(t('autoUpd'),'autoupd')}
+      <div class="lrow"><span class="l">${t('checkUpd')}<span class="path" style="direction:inherit">${LANG==='en'?'Version 0.1':'نسخهٔ ۰٫۱'}</span>
+        ${S.updMsg?`<span class="path" style="direction:inherit;color:var(--good)">${txt(S.updMsg)}</span>`:''}</span>
+        <button class="btn quiet" data-act="updcheck">${t('checkNow')}</button></div>
+    </div>
+
+    <div class="sect">${t('shortcuts')}</div>
+    <div class="rows"><button class="lrow" data-act="keys"><span class="l">${t('shortcuts')}</span><span class="v"><kbd>?</kbd></span></button></div>
+
+    <div class="sect">${t('logout')}</div>
+    <div class="row2"><button class="btn" data-act="logout" style="color:var(--bad);border-color:var(--bad)">${t('logout')}</button></div>`;
+
+  else if(S.prefTab === 'dev') inner = `
+    <div class="sect">${t('devices')}</div>
+    <div class="rows">
+      ${devices.map(dv => `<div class="lrow"><span class="pdot ${dv.live?'live':''}"></span>
+        <span class="l"><b><bdi>${esc(nm(dv))}</bdi></b></span>
+        ${dv.here?`<span class="v">${t('thisDevice')}</span>`:`<button class="btn quiet" data-rmdev="${dv.id}">${t('remove')}</button>`}</div>`).join('')}
+      <button class="lrow" data-act="adddev"><span class="l" style="color:var(--accent-ink);font-weight:600">${t('addDevice')}</span><span class="v"><bdi>QR</bdi></span></button>
+    </div>
+    <p class="hint" style="margin-top:8px">${LANG==='en'?'Every device signed in with your profile sees the same mailbox.':'هر دستگاهی که با پروفایل تو وارد شده، همین صندوق را می‌بیند.'}</p>`;
+
+  else if(S.prefTab === 'conn'){
+    const sBlock = st => {
+      const cs = channels.filter(c => c.store === st.id);
+      const free = channels.filter(c => !c.store);
+      return `
+      <div class="sect">${esc(nm(st))}</div>
+      <div class="rows">
+        <div class="lrow"><span class="l">${t('storeName')}</span>
+          <input class="field" style="max-width:210px" value="${esc(nm(st))}" data-sf="${st.id}:name" aria-label="${t('storeName')}"></div>
+        <div class="lrow"><span class="l">${t('storeKind')}</span>
+          <div class="seg">${SKINDS.map(x => `<button class="${st.kind===x[0]?'on':''}" data-sk="${st.id}:${x[0]}"><bdi>${x[1]}</bdi></button>`).join('')}</div></div>
+        <div class="lrow"><span class="l">${t('storeEp')}</span>
+          <input class="field" style="max-width:280px;direction:ltr;text-align:start" value="${esc(st.ep)}" data-sf="${st.id}:ep" placeholder="https://..." aria-label="${t('storeEp')}"></div>
+        <div class="lrow"><span class="l">${t('storeBucket')}</span>
+          <input class="field" style="max-width:200px;direction:ltr;text-align:start" value="${esc(st.bucket)}" data-sf="${st.id}:bucket" aria-label="${t('storeBucket')}"></div>
+        <div class="lrow"><span class="l">${t('storeKey')}
+          ${st.test?`<span class="path" style="direction:inherit;color:var(--${st.test==='ok'?'good':'bad'})">${t(st.test==='ok'?'connOk':'connBad')}</span>`:''}</span>
+          <input class="field" style="max-width:150px;direction:ltr;text-align:start" value="${esc(st.key)}" data-sf="${st.id}:key" aria-label="${t('storeKey')}">
+          <input class="field" style="max-width:130px;direction:ltr;text-align:start" value="${esc(st.sec)}" data-sf="${st.id}:sec" aria-label="${t('storeKey')}">
+          <button class="btn quiet" data-act="stest:${st.id}">${t('testConn')}</button></div>
+        <div class="lrow"><span class="l">${t('usedBy')}<span class="path" style="direction:inherit">${cs.length?cs.map(c=>esc(chLabel(c))).join(SEP()):t('noChan')}</span></span>
+          <button class="btn quiet" data-act="schanopen:${st.id}">${t('addChanToStore')}</button></div>
+        ${S.addChanTo===st.id
+          ? (free.length
+            ? free.map(c => `<button class="lrow" data-act="schan:${st.id}|${c.id}">
+                 <span class="l" style="color:var(--accent-ink);font-weight:600">${esc(chLabel(c))}</span>
+                 <span class="v">${esc(nm(P(c.p)))}</span></button>`).join('')
+            : `<div class="lrow"><span class="l quiet">${t('allChansSet')}</span></div>`)
+          : ''}
+        <div class="lrow"><span class="l">${t('rmStore')}<span class="path" style="direction:inherit">${t('rmStoreNote')}</span></span>
+          <button class="btn quiet" data-act="srm:${st.id}" style="color:var(--bad)">${t('remove')}</button></div>
+      </div>`;
+    };
+    const cb = (k,x) => `<button class="${S.connTab===k?'on':''}" data-ctab="${k}">${t(x)}</button>`;
+    const sub = `<div class="tabs" style="margin-top:12px">${cb('ts','connTs')}${cb('git','gitAccounts')}${cb('store','storeSpaces')}</div>`;
+
+    const tsPart = `
+    <div class="rows" style="margin-top:12px">
+      <div class="lrow"><span class="pdot live"></span>
+        <span class="l"><b><bdi>altshift@github</bdi></b><span class="path" style="direction:inherit">${t('tsOn')}</span></span>
+        <span class="v"><bdi>kandoo-mac.tail9f2a.ts.net</bdi></span></div>
+      <div class="lrow"><span class="l">${t('tsShared')}<span class="path" style="direction:inherit">${t('tsSharedNote')}</span></span>
+        <span class="v">${fa(2)} ${LANG==='en'?'people':'نفر'}</span></div>
+    </div>
+    <p class="hint" style="margin-top:10px">${t('tsRule')}</p>`;
+
+    const gitPart = `
+    <p class="hint" style="margin-top:14px">${t('gitAccountsNote')}</p>
+    <div class="rows" style="margin-top:6px">
+      ${Object.keys(GIT).map(k => { const g = GIT[k]; return `<div class="lrow">
+        <span class="l"><b><bdi>${esc(LANG==='en'&&g.en?g.en:g.name)}</bdi></b>
+          ${g.test?`<span class="path" style="direction:inherit;color:var(--${g.test==='ok'?'good':'bad'})">${t(g.test==='ok'?'gitOk':'gitBad')}</span>`:''}</span>
+        <input class="field" style="max-width:190px;direction:ltr;text-align:start" value="${esc(g.tok)}" data-ga="${k}" placeholder="ghp_..." aria-label="${esc(g.name)}">
+        <button class="btn quiet" data-act="gatest:${k}">${t('gitTest')}</button></div>`;}).join('')}
+    </div>`;
+
+    const storePart = `
+    <p class="hint" style="margin-top:14px">${t('storeNote')}</p>
+    <div class="rows" style="margin-top:6px">
+      ${[['local', t('whereLocal')], ['r2', LANG==='en'?'In a storage space':'در فضای ذخیره‌سازی']].map(w => {
+        const ms = inStore(w[0]);
+        return `<div class="lrow"><span class="l">${w[1]}<span class="path" style="direction:inherit">${fa(ms.length)} ${t('msgsW')}${SEP()}${fa(fileCount(ms))} ${t('filesW')}</span></span>
+          <span class="v">${fa(Number(sizeOf(ms)))} ${LANG==='en'?'MB':'مگابایت'}</span></div>`;}).join('')}
+      <div class="lrow"><span class="l">${t('manageSpace')}<span class="path" style="direction:inherit">${t('purgeNote')}</span></span>
+        <button class="btn" data-act="space">${t('manageSpace')}</button></div>
+    </div>
+    ${S.purgeDone?`<p class="quiet" style="margin-top:8px;color:var(--good)">${t('purgeDone', fa(S.purgeDone))}</p>`:''}
+    ${stores.map(sBlock).join('')}
+    <div class="rows" style="margin-top:12px">
+      <button class="lrow" data-act="addstore"><span class="l" style="color:var(--accent-ink);font-weight:600">${t('addStore')}</span>
+        <span class="v"><bdi>${t('addStoreNote')}</bdi></span></button>
+    </div>`;
+
+    inner = sub + (S.connTab === 'ts' ? tsPart : S.connTab === 'git' ? gitPart : storePart);
+  }
+
+  else if(S.prefTab === 'notif') inner = `
+    <div class="sect">${t('notifs')}</div>
+    <div class="rows">${tog(t('mbBadge'),'menubar')}${tog(t('osNotif'),'osnotif')}
+      <div class="lrow"><span class="l">${t('autoDel')}<span class="path" style="direction:inherit">${t('autoDelNote')}</span></span>
+        <button class="sw ${sw.autodel?'on':''}" data-sw="autodel" aria-pressed="${sw.autodel}" aria-label="${t('autoDel')}"><i></i></button></div>
+    </div>
+
+    <div class="sect">${t('notifKinds')}</div>
+    <div class="rows">${tog(t('notifAgents'),'nAgents')}${tog(t('notifDevices'),'nDevices')}${tog(t('notifRepo'),'nRepo')}${tog(t('notifChannels'),'nChannels')}</div>
+    <p class="hint" style="margin-top:8px">${LANG==='en'?'Every one of these is recorded with an exact time, whether its notification is on or off. Open them with the System filter in all messages.':'همهٔ این‌ها با زمان دقیق ثبت می‌شوند، چه اعلانشان روشن باشد چه خاموش. از فیلتر «سیستمی» در همهٔ پیام‌ها دیده می‌شوند.'}</p>
+    <div class="row2" style="margin-top:12px"><button class="btn" data-act="sysview">${t('dirSys')}</button></div>`;
+
+  else inner = `
+    <div class="sect">${t('testing')}</div>
+    <div class="rows">
+      <div class="lrow"><span class="l">${t('testMode')}<span class="path" style="direction:inherit">${t('testModeNote')}</span></span>
+        <button class="sw ${S.test?'on':''}" data-act="testtog" aria-pressed="${S.test}" aria-label="${t('testMode')}"><i></i></button></div>
+      <div class="lrow"><span class="l">${t('testReset')}<span class="path" style="direction:inherit">${t('testResetNote')}</span>
+        ${S.testMsg?`<span class="path" style="direction:inherit;color:var(--good)">${esc(S.testMsg)}</span>`:''}</span>
+        <button class="btn ${S.test?'':'quiet'}" data-act="treset">${t('testReset')}</button></div>
+    </div>
+
+    <div class="sect">${t('backup')}</div>
+    <div class="rows">
+      <div class="lrow"><span class="l">${t('backup')}${S.backupMsg?`<span class="path" style="direction:inherit;color:var(--good)">${txt(S.backupMsg)}</span>`:''}</span>
+        <button class="btn quiet" data-act="backup">${t('backupMake')}</button>
+        <button class="btn quiet" data-act="restore">${t('backupRestore')}</button></div>
+      <div class="lrow"><span class="l">${t('techReport')}<span class="path" style="direction:inherit">${t('techNote')}</span>
+        ${S.reportMsg?`<span class="path" style="direction:inherit;color:var(--good)">${txt(S.reportMsg)}</span>`:''}</span>
+        <button class="btn quiet" data-act="report">${t('make')}</button></div>
+    </div>`;
+
+  return `<section class="pane anim">
+    <div class="head"><h1>${t('prefs')}</h1><p class="sub">${LANG==='en'?'Everything that applies across workspaces':'چیزهایی که به همهٔ فضاهای کاری مربوط‌اند'}</p></div>
+    ${tabs}${inner}
+  </section>`;
+}
+
+function vInvite(){
+  const r = R(S.wizRole || 'adm');
+  return `<section class="pane anim">
+    <div class="head">
+      <div class="row2" style="gap:11px"><span class="av big">${LANG==='en'?'A':'ع'}</span>
+        <div><div style="font-size:var(--t3);font-weight:600">${LANG==='en'?'Ali':'علی'}</div>
+          <div class="hint"><bdi>kandoo.app/i/7Q4M2X</bdi></div></div></div>
+      <h1 style="margin-top:14px">${t('inviteFrom', LANG==='en'?'Ali':'علی')}</h1>
+      <p class="sub">${LANG==='en'?'Accepting opens a two way channel. Nothing is sent until you say so.':'با قبول کردن، یک کانال دوطرفه ساخته می‌شود. تا قبول نکنی هیچ پیامی رد و بدل نمی‌شود.'}</p>
+    </div>
+    <div class="sect">${t('theirSide')}</div>
+    <div class="rows">
+      <div class="lrow"><span class="l">${LANG==='en'?'Project':'پروژه'}</span><span class="v">${LANG==='en'?'Store':'فروشگاه'}</span></div>
+      <div class="lrow"><span class="l">${LANG==='en'?'Role':'نقش'}</span><span class="v">${LANG==='en'?'Backend':'بک‌اند'}</span></div>
+    </div>
+    <div class="sect">${t('theirCard')}</div>
+    <p class="quiet">${LANG==='en'?'The store API, Go. Owns orders, stock and the payment webhook. Ask it anything about endpoints and data shapes.':'سرور فروشگاه با Go. مسئول سفارش‌ها، موجودی و وب‌هوک پرداخت. هر سؤالی دربارهٔ آدرس‌ها و شکل داده‌ها را از او بپرس.'}</p>
+    <div class="sect">${t('pickMyRole')}</div>
+    <p class="hint">${t('pickMyRoleNote')}</p>
+    <div class="row2" style="margin-top:12px">${roles.map(x => `<button class="btn ${S.wizRole===x.id?'pri':''}" data-wr="${x.id}">${esc(nm(x))} · ${esc(nm(P(x.p)))}</button>`).join('')}</div>
+    <div class="sect">${t('mySide')}</div>
+    <div class="rows">
+      <div class="lrow"><span class="l">${t('incoming')}</span><div class="seg"><button class="on">${t('withOk')}</button><button>${t('direct')}</button></div></div>
+      <div class="lrow"><span class="l">${t('outgoing')}</span><div class="seg"><button>${t('withOk')}</button><button class="on">${t('auto')}</button></div></div>
+      <div class="lrow"><span class="l">${t('fileCap')}</span><span class="v">${fa(50)} ${LANG==='en'?'MB':'مگابایت'}</span></div>
+    </div>
+    <div class="row2" style="margin-top:22px"><button class="btn pri" data-go="project">${t('accept')}</button>
+      <button class="btn quiet" data-go="all">${t('decline')}</button></div>
+    <p class="hint" style="margin-top:12px">${LANG==='en'?'After you accept, the access key is exchanged automatically and the channel shows up in both projects.':'بعد از قبول کردن، کلید دسترسی خودکار رد و بدل می‌شود و کانال در هر دو پروژه ظاهر می‌شود.'}</p>
+  </section>`;
+}
+
+function vOnboarding(){
+  const folders = [['shop-web','~/code/shop-web','فروشگاه','Store'],['shop-admin','~/code/shop-admin','فروشگاه','Store'],
+                   ['blog-server','~/code/blog-server','',''],['sandbox-tests','~/code/sandbox-tests','','']];
+  const n = Object.values(S.picked).filter(Boolean).length;
+  return `<div class="ob anim"><div class="obin">
+    <div class="obside">
+      <div class="row2" style="gap:7px;color:var(--accent)">${HEX}<b style="font-size:19px;color:var(--ink)">${t('brand')}</b></div>
+      <div class="step"><b class="ok">✓</b><span><span class="d"><bdi>Tailscale</bdi></span><span class="m">${LANG==='en'?'Signed in':'انجام شد'}</span></span></div>
+      <div class="step"><b class="ok">✓</b><span><span class="d">${t('profile')}</span><span class="m">${esc(nm(ME))}</span></span></div>
+      <div class="step"><b class="now">${fa(3)}</b><span><span class="d">${LANG==='en'?'Folders and workspace':'پوشه‌ها و فضای کاری'}</span><span class="m">${LANG==='en'?'Now':'همین حالا'}</span></span></div>
+      <div class="step"><b>${fa(4)}</b><span><span class="d">${t('firstChannel')}</span><span class="m">${LANG==='en'?'Next':'قدم بعد'}</span></span></div>
+    </div>
+    <div class="obmain">
+      <div class="head" style="padding-top:0"><h1>${LANG==='en'?'Which folders get a mailbox?':'کدام پوشه‌ها صندوق پستی بگیرند؟'}</h1>
+        <p class="sub">${LANG==='en'?'Pick an agent and I will bring in its projects. Every folder you tick becomes a role, and Kandoo installs its MCP, hook and skill there.':'اول ایجنت را انتخاب کن تا پروژه‌هایش را بیاورم. هر پوشه‌ای که تیک بخورد یک نقش می‌شود و MCP و hook و اسکیل کندو خودکار برایش نصب می‌شود.'}</p></div>
+      <div class="row2"><button class="btn pri">Claude Code</button><button class="btn">Codex</button>
+        <button class="btn quiet" style="margin-inline-start:auto">${LANG==='en'?'Add a folder':'افزودن پوشهٔ دستی'}</button></div>
+      <div class="rows" style="margin-top:14px">
+        ${folders.map(f => `<button class="lrow ${S.picked[f[0]]?'on':''}" data-pick="${f[0]}">
+          <span class="tickbox">${S.picked[f[0]]?'✓':''}</span>
+          <span class="l"><b><bdi>${esc(f[0])}</bdi></b><span class="path">${esc(f[1])}</span></span>
+          <span class="v">${f[2]?(LANG==='en'?f[3]:f[2]):(LANG==='en'?'not picked':'انتخاب نشده')}</span></button>`).join('')}
+      </div>
+      <div class="sect">${LANG==='en'?'Which workspace should they sit in?':'این پروژه‌ها در کدام فضای کاری بنشینند؟'}</div>
+      <div class="row2"><div class="seg">${spaces.map((x,i)=>`<button class="${i===0?'on':''}">${esc(nm(x))}</button>`).join('')}<button>${t('newSpace')}</button><button>${t('noSpace')}</button></div></div>
+      <p class="hint" style="margin-top:10px">${t('ruleInNote')}</p>
+      <div class="row2" style="margin-top:22px"><button class="btn pri" data-act="firstchan">${t('continueWith', fa(n))}</button>
+        <button class="btn quiet" data-go="all">${t('skip')}</button></div>
+    </div>
+  </div></div>`;
+}
+
+/* ---------- channel wizard ---------- */
+function wizard(){
+  if(!S.wizard) return '';
+  const p = P(S.project), w = p.ws ? W(p.ws) : null;
+  const rn = S.wizRole ? nm(R(S.wizRole)) : '';
+  const step1 = `<h2 style="font-size:var(--t4)">${LANG==='en'?'Who is on the other end of this channel?':'آن سر این کانال کیست؟'}</h2>
+    <p class="quiet" style="margin-top:8px">${LANG==='en'
+      ? 'A channel is a pipe between one of your roles and one role on the other side. The only difference between these two is whether an invite is needed.'
+      : 'کانال یک لولهٔ دوطرفه بین یکی از نقش‌های توست و یک نقش آن طرف. تنها فرق این دو گزینه این است که دعوت لازم دارد یا نه.'}</p>
+    <div class="rows" style="margin-top:14px">
+      <button class="lrow" data-wk="in"><span class="l"><b>${LANG==='en'?'Another project of '+esc(w?nm(w):'this workspace'):'یکی از پروژه‌های '+esc(w?nm(w):'همین فضا')}</b>
+        <span class="path" style="direction:inherit">${LANG==='en'?'Both ends are yours, so no invite link is needed and nothing leaves this laptop.':'هر دو سر مال خودت‌اند، پس لینک دعوت لازم نیست و چیزی از این لپ‌تاپ بیرون نمی‌رود.'}</span></span><span class="v">${t('free')}</span></button>
+      <button class="lrow" data-wk="out"><span class="l"><b>${LANG==='en'?'Someone outside this workspace':'یک نفر بیرون این فضای کاری'}</b>
+        <span class="path" style="direction:inherit">${LANG==='en'?'You create a one time invite link and send it. They open it in their own Kandoo and pick their role.':'یک لینک دعوت یک‌بارمصرف می‌سازی و می‌فرستی. طرف مقابل آن را در کندوی خودش باز می‌کند و نقش خودش را انتخاب می‌کند.'}</span></span><span class="v">${t('needInvite')}</span></button>
+    </div>`;
+  const step2 = `<h2 style="font-size:var(--t4)">${LANG==='en'
+      ? 'Which of your roles in ' + esc(nm(p)) + ' should this channel reach?'
+      : 'این کانال به کدام نقش تو در پروژهٔ ' + esc(nm(p)) + ' وصل شود؟'}</h2>
+    <p class="quiet" style="margin-top:8px">${LANG==='en'
+      ? 'Every message that arrives on this channel is handed to that role agent, in that role folder. Nothing reaches your other roles.'
+      : 'هر پیامی که از این کانال بیاید به ایجنت همان نقش، در پوشهٔ همان نقش، تحویل می‌شود. به نقش‌های دیگرت نمی‌رسد.'}</p>
+    <div class="rows" style="margin-top:14px">
+      ${projRoles(p.id).map(r => `<button class="lrow ${S.wizRole===r.id?'on':''}" data-wr="${r.id}">
+        <span class="pdot ${r.live?'live':''}"></span>
+        <span class="l"><b>${esc(nm(r))}</b><span class="path">${esc(r.folder)}</span></span>
+        <span class="v">${txt(r.def)}</span></button>`).join('')}
+    </div>`;
+  const step3in = `<h2 style="font-size:var(--t4)">${LANG==='en'
+      ? 'Which project should ' + esc(rn) + ' talk to?'
+      : esc(rn) + ' با کدام پروژه حرف بزند؟'}</h2>
+    <p class="quiet" style="margin-top:8px">${LANG==='en'
+      ? 'Only projects of ' + esc(w?nm(w):'') + ' are listed. The channel opens right away, with no invite, and the messages stay on this laptop.'
+      : 'فقط پروژه‌های ' + esc(w?nm(w):'همین فضا') + ' اینجا می‌آیند. کانال همان لحظه و بدون دعوت ساخته می‌شود و پیام‌ها روی همین لپ‌تاپ می‌مانند.'}</p>
+    <div class="rows" style="margin-top:12px">
+      ${(p.ws?wsProjects(p.ws):[]).filter(x => x.id !== p.id).map(x => `<div class="lrow">
+        <span class="l"><b>${esc(nm(x))}</b><span class="path" style="direction:inherit">${projRoles(x.id).map(r=>esc(nm(r))).join('، ')}</span></span>
+        <span class="v">${LANG==='en'?'Pick':'انتخاب'}</span></div>`).join('')}
+    </div>`;
+  const step3out = `<h2 style="font-size:var(--t4)">${LANG==='en'
+      ? 'Send this invite to the other person'
+      : 'این دعوت را برای طرف مقابل بفرست'}</h2>
+    <p class="quiet" style="margin-top:8px">${LANG==='en'
+      ? 'They open the link in their own Kandoo, see your role card, and pick which of their roles answers. When they accept, the access key is exchanged automatically. Until then nothing is shared.'
+      : 'طرف مقابل لینک را در کندوی خودش باز می‌کند، کارت نقش تو را می‌بیند و انتخاب می‌کند کدام نقشش جواب بدهد. وقتی قبول کرد، کلید دسترسی خودکار رد و بدل می‌شود. تا آن موقع چیزی به اشتراک گذاشته نمی‌شود.'}</p>
+    <div class="row2" style="margin-top:14px"><span class="link">kandoo.app/i/7Q4M2X</span>
+      <button class="btn pri" data-act="copy">${LANG==='en'?'Copy':'کپی'}</button><button class="btn"><bdi>QR</bdi></button></div>
+    <p class="hint" style="margin-top:7px">${LANG==='en'?'One time · expires in 10 minutes':'یک‌بارمصرف · تا ۱۰ دقیقه معتبر'}</p>
+    ${S.test?`<p class="hint" style="margin-top:6px;color:var(--accent-ink)">${t('testChanNote')}</p>`:''}
+    <div class="sect">${LANG==='en'?'Your side of the channel':'تنظیم سمت تو'}</div>
+    <div class="rows">
+      <div class="lrow"><span class="l">${t('incoming')}<span class="path" style="direction:inherit">${LANG==='en'?'Ask me first, or hand straight to the agent':'اول از من بپرس، یا مستقیم به ایجنت بده'}</span></span><div class="seg"><button class="on">${t('withOk')}</button><button>${t('direct')}</button></div></div>
+      <div class="lrow"><span class="l">${t('outgoing')}<span class="path" style="direction:inherit">${LANG==='en'?'Replies your agent writes back':'جواب‌هایی که ایجنتت می‌نویسد'}</span></span><div class="seg"><button>${t('withOk')}</button><button class="on">${t('auto')}</button></div></div>
+      <div class="lrow"><label class="l" for="cap">${t('fileCap')}</label><input id="cap" class="field" style="width:130px" value="${fa(50)}"></div>
+    </div>`;
+  const n = S.wizard;
+  return `<div class="ovl" data-close="1"><div class="modal">
+    <div class="row2" style="justify-content:space-between">
+      <span class="hint">${t('newChannel')} · ${LANG==='en'?'step '+fa(n)+' of 3':'قدم '+fa(n)+' از ۳'}</span>
+      <button class="btn quiet" data-act="wizclose">${LANG==='en'?'Close':'بستن'}</button></div>
+    <div class="bar"><i class="on"></i><i class="${n>1?'on':''}"></i><i class="${n>2?'on':''}"></i></div>
+    ${n===1?step1:n===2?step2:(S.wizKind==='in'?step3in:step3out)}
+    <div class="row2" style="margin-top:22px">
+      ${n>1?`<button class="btn quiet" data-act="wizback">${LANG==='en'?'Back':'قدم قبل'}</button>`:''}
+      ${n===3?`<button class="btn pri" data-act="wizclose">${LANG==='en'?'Done':'تمام'}</button>`:''}
+      ${n===2&&S.wizRole?`<button class="btn pri" data-act="wiznext">${LANG==='en'?'Next':'قدم بعد'}</button>`:''}
+    </div>
+  </div></div>`;
+}
+
+/* ---------- other modals ---------- */
+function modal(){
+  if(S.modal === 'newws') return `<div class="ovl" data-close="1"><div class="modal">
+      <div class="row2" style="justify-content:space-between"><h2 style="font-size:var(--t4)">${t('newSpace')}</h2>
+        <button class="btn quiet" data-act="mclose">${LANG==='en'?'Close':'بستن'}</button></div>
+      <p class="quiet" style="margin-top:8px">${t('ruleInNote')}</p>
+      <div class="rows" style="margin-top:14px">
+        <div class="lrow"><label class="l" for="wsname">${LANG==='en'?'Name':'نام'}</label><input id="wsname" class="field" style="max-width:250px" data-f="name" value="${esc(S.newWs.name)}"></div>
+        <div class="lrow"><label class="l" for="wsnote">${LANG==='en'?'One line':'یک خط توضیح'}</label><input id="wsnote" class="field" style="max-width:250px" data-f="note" value="${esc(S.newWs.note)}"></div>
+      </div>
+      <div class="sect">${LANG==='en'?'Projects to move in now':'پروژه‌هایی که از حالا داخلش بروند'}</div>
+      <div class="rows">${projects.map(p => `<button class="lrow ${S.newWs.picks[p.id]?'on':''}" data-np="${p.id}">
+          <span class="tickbox">${S.newWs.picks[p.id]?'✓':''}</span>
+          <span class="l"><b>${esc(nm(p))}</b><span class="path" style="direction:inherit">${p.ws?(LANG==='en'?'now in ':'الان در ')+esc(nm(W(p.ws))):t('noSpace')}</span></span>
+        </button>`).join('')}</div>
+      <div class="row2" style="margin-top:20px"><button class="btn pri" data-act="wsmake">${t('make')}</button>
+        <button class="btn quiet" data-act="mclose">${t('cancel')}</button></div>
+    </div></div>`;
+
+  if(S.modal === 'addproj'){
+    const out = projects.filter(p => p.ws !== S.ws);
+    return `<div class="ovl" data-close="1"><div class="modal">
+      <div class="row2" style="justify-content:space-between"><h2 style="font-size:var(--t4)">${t('addProject')}</h2>
+        <button class="btn quiet" data-act="mclose">${LANG==='en'?'Close':'بستن'}</button></div>
+      <p class="quiet" style="margin-top:8px">${LANG==='en'?'The project leaves its current workspace and sits here.':'پروژه از فضای فعلی‌اش بیرون می‌آید و اینجا می‌نشیند.'}</p>
+      <div class="rows" style="margin-top:12px">${out.length?out.map(p => `<button class="lrow" data-add="${p.id}">
+        <span class="l"><b>${esc(nm(p))}</b><span class="path" style="direction:inherit">${p.ws?(LANG==='en'?'now in ':'الان در ')+esc(nm(W(p.ws))):t('noSpace')}</span></span>
+        <span class="v">${LANG==='en'?'Add':'افزودن'}</span></button>`).join(''):`<p class="quiet">${LANG==='en'?'Every project is already here.':'همهٔ پروژه‌ها همین حالا اینجا هستند.'}</p>`}</div>
+    </div></div>`;
+  }
+
+  if(S.modal === 'movech' && S.pend){
+    const cs = S.pend.lost.map(id => C(id)).filter(c => c && c.id);
+    return `<div class="ovl"><div class="modal">
+      <h2 style="font-size:var(--t4)">${LANG==='en'?'Cross project channels':'کانال‌های بین‌پروژه‌ای'}</h2>
+      <p class="quiet" style="margin-top:8px">${LANG==='en'
+        ? 'This move takes ' + fa(cs.length) + ' channels out of the no invite rule, because their two ends no longer share a workspace. Keep them or close them?'
+        : 'این جابه‌جایی ' + fa(cs.length) + ' کانال را از قاعدهٔ بدون دعوت بیرون می‌برد، چون دو سرشان دیگر در یک فضای کاری نیستند. نگهشان دارم یا ببندم؟'}</p>
+      <div class="rows" style="margin-top:12px">${cs.map(c => `<div class="lrow"><span class="l"><b>${esc(nm(P(c.p)))} · ${esc(chTitle(c))}</b></span></div>`).join('')}</div>
+      <div class="row2" style="margin-top:20px"><button class="btn pri" data-act="keep">${LANG==='en'?'Keep them':'نگهشان دار'}</button>
+        <button class="btn quiet" data-act="cut">${LANG==='en'?'Close them':'ببند'}</button></div>
+      <p class="hint" style="margin-top:10px">${LANG==='en'?'A kept channel is marked grandfathered. Closing one does not delete past messages.':'کانالی که نگه داشته شود با نشان «از قبل» می‌آید. بستن کانال، پیام‌های گذشته را پاک نمی‌کند.'}</p>
+    </div></div>`;
+  }
+
+  if(S.modal === 'chanprefs'){
+    const c = C(S.chan);
+    return `<div class="ovl" data-close="1"><div class="modal">
+      <div class="row2" style="justify-content:space-between"><h2 style="font-size:var(--t4)">${esc(chTitle(c))}</h2>
+        <button class="btn quiet" data-act="mclose">${LANG==='en'?'Close':'بستن'}</button></div>
+      ${c.err?`<p class="errbox" style="margin-top:12px">${t(c.err)}<br><button class="btn quiet" style="margin-top:8px">${t('freeSpace')}</button></p>`:''}
+      <div class="sect">${t('incoming')}</div>
+      <div class="rows">
+        <div class="lrow"><span class="l">${LANG==='en'?'Everything from this channel':'همهٔ پیام‌های این کانال'}</span>
+          <div class="seg"><button class="${c.inAsk?'on':''}" data-cin="1">${t('withOk')}</button><button class="${c.inAsk?'':'on'}" data-cin="0">${t('direct')}</button></div></div>
+      </div>
+      <div class="sect">${t('autoRules')}</div>
+      <p class="hint">${t('autoRulesNote')}</p>
+      <div class="rows" style="margin-top:6px">${TYPES.map(x => `<div class="lrow"><span class="l">${LANG==='en'?x[1]:x[0]}</span>
+        <button class="sw ${c.rules&&c.rules[x[0]]?'on':''}" data-crule="${x[0]}" aria-pressed="${!!(c.rules&&c.rules[x[0]])}" aria-label="${LANG==='en'?x[1]:x[0]}"><i></i></button></div>`).join('')}</div>
+      <div class="sect">${t('remCap')}</div>
+      <div class="rows"><div class="lrow"><span class="l">${t('remCapNote')}</span><span class="v">${esc(remCapOf(c))}</span></div></div>
+      <div class="sect">${t('storage')}</div>
+      <div class="rows">
+        <div class="lrow"><span class="l">${LANG==='en'?'Where messages wait':'پیام‌ها کجا منتظر می‌مانند'}</span><span class="v">${stName(c)?txt(stName(c)):t('whereLocal')}</span></div>
+        <div class="lrow"><span class="l">${t('fileCap')}</span><span class="v">${esc(capOf(c))} ${LANG==='en'?'MB':'مگابایت'}</span></div>
+      </div>
+    </div></div>`;
+  }
+
+  if(S.modal === 'pmsg'){
+    const m = messages.find(x => x.id === S.pmsg);
+    if(!m) return '';
+    const rems = m.rem ? (LANG === 'en' && m.remEn ? m.remEn : m.rem) : null;
+    const where = m.store === 'gone' ? t('cleared') : m.store === 'r2' ? t('whereR2', 'Cloudflare R2') : t('whereLocal');
+    return `<div class="ovl" data-close="1"><div class="modal">
+      <div class="row2" style="justify-content:space-between;align-items:flex-start">
+        <div class="row2" style="gap:11px">${avatar(m, true)}
+          <div><div style="font-size:var(--t3);font-weight:600">${esc(who(m))}${m.manual?' · '+t('manual', esc(nm(ME))):''}</div>
+            <div class="hint">${ty(m)} · ${esc(fp(m))} · ${esc(fr(m))} ${LANG==='en'?'→':'←'} ${esc(nm(P(R(m.to).p)))} · ${esc(nm(R(m.to)))}</div></div></div>
+        <button class="btn quiet" data-act="mclose">${LANG==='en'?'Close':'بستن'}</button></div>
+      <h2 style="font-size:21px;margin-top:14px">${txt(tx(m))}</h2>
+      <p class="p" style="font-size:var(--t3);margin-top:12px">${txt(bd(m))}</p>
+      ${m.att?`<div class="sect">${t('attachments')}</div>${m.att.map(a => `<div class="att">
+        <span style="color:var(--mut)">${CLIP}</span><span class="n"><bdi>${esc(a.n)}</bdi></span><span class="s">${esc(LANG==='en'&&a.sEn?a.sEn:a.s)}</span>
+        ${a.w==='r2'?`<button class="btn quiet" style="padding:4px 10px">${t('get')}</button>`:''}</div>`).join('')}`:''}
+      ${rems?`<div class="sect">${t('reminders')}</div><p class="quiet">${rems.map(esc).join(' · ')}</p>`:''}
+      <p class="hint" style="margin-top:14px">${txt(LANG==='en'&&m.agentEn?m.agentEn:m.agent)}</p>
+      <div class="row2" style="margin-top:20px">
+        <button class="btn pri" data-act="ok:${m.id}">${t('approve')} <kbd>↵</kbd></button>
+        <button class="btn quiet" data-act="no:${m.id}">${t('reject')} <kbd>⌫</kbd></button></div>
+      <input id="why-m" class="field" style="margin-top:12px;max-width:100%" placeholder="${t('reasonPh')}">
+      <div class="storeline">
+        <span class="where">${m.store==='r2'?CLOUD:LAPTOP} ${txt(where)}</span>
+        ${m.store!=='gone'?`<button class="btn del" style="padding:5px 12px" data-act="del:${m.id}">${TRASH} ${t('delHere')}</button>`:''}
+      </div>
+    </div></div>`;
+  }
+
+  if(S.modal === 'space'){
+    const rows = spaceRows();
+    const sel = purgeMatch();
+    const age = k => `<button class="chip ${S.spaceAge===k?'on':''}" data-sage="${k}">${t(k==='all'?'olderAll':k)}</button>`;
+    return `<div class="ovl" data-close="1"><div class="modal wide">
+      <div class="row2" style="justify-content:space-between"><h2 style="font-size:var(--t4)">${t('manageTitle')}</h2>
+        <button class="btn quiet" data-act="mclose">${LANG==='en'?'Close':'بستن'}</button></div>
+      <p class="quiet" style="margin-top:8px">${t('manageNote')}</p>
+      <input id="sq" class="srch" style="margin-top:14px" placeholder="${t('searchHere')}" value="${esc(S.spaceQ)}" data-sq="1">
+      <div class="chips" style="margin-top:8px">${t('purgeBy3')} ${age('all')}${age('d1')}${age('d7')}${age('d30')}</div>
+      <div class="rows" style="margin-top:10px;max-height:330px;overflow:auto">
+        ${rows.length ? rows.map(r => `<button class="lrow ${S.spaceSel[r.key]?'on':''}" data-skey="${r.key}">
+          <span class="tickbox">${S.spaceSel[r.key]?'✓':''}</span>
+          <span class="l"><b>${esc(r.name)}</b><span class="path" style="direction:inherit">${r.kind}${SEP()}${fa(r.n)} ${t('msgsW')}${SEP()}${fa(r.f)} ${t('filesW')}</span></span>
+          <span class="v">${fa(r.mb)} ${LANG==='en'?'MB':'مگابایت'}</span></button>`).join('')
+        : `<p class="quiet">${t('purgeNone')}</p>`}
+      </div>
+      <div class="row2" style="margin-top:18px;justify-content:space-between">
+        <span class="hint">${sel.length?t('selected', fa(Object.keys(S.spaceSel).filter(k=>S.spaceSel[k]).length)) + SEP() + t('purgeCount', fa(sel.length), fa(fileCount(sel))):''}</span>
+        <button class="btn ${sel.length?'pri':''}" data-act="purgego">${t('purge')}</button></div>
+      <p class="hint" style="margin-top:10px">${t('purgeKeep')}</p>
+    </div></div>`;
+  }
+
+  if(S.modal === 'treset') return `<div class="ovl" data-close="1"><div class="modal" style="width:min(460px,100%)">
+      <h2 style="font-size:var(--t4)">${t('testReset')}</h2>
+      <p class="quiet" style="margin-top:8px">${t('testResetNote')}</p>
+      <div class="row2" style="margin-top:20px"><button class="btn pri" data-act="tresetgo">${t('testResetDo')}</button>
+        <button class="btn quiet" data-act="mclose">${t('cancel')}</button></div>
+    </div></div>`;
+
+  if(S.modal === 'logout') return `<div class="ovl" data-close="1"><div class="modal" style="width:min(500px,100%)">
+      <h2 style="font-size:var(--t4)">${t('logoutTitle')}</h2>
+      <div class="rows" style="margin-top:14px">
+        <button class="lrow" data-act="mclose"><span class="l"><b>${t('logoutOnly')}</b>
+          <span class="path" style="direction:inherit">${t('logoutOnlyNote')}</span></span></button>
+        <button class="lrow" data-act="mclose"><span class="l" style="color:var(--bad)"><b>${t('logoutWipe')}</b>
+          <span class="path" style="direction:inherit;color:var(--bad)">${t('logoutWipeNote')}</span></span></button>
+      </div>
+      <div class="row2" style="margin-top:18px"><button class="btn quiet" data-act="mclose">${t('cancel')}</button></div>
+    </div></div>`;
+
+  if(S.modal === 'adddev'){
+    let cells = '';
+    for(let y = 0; y < 11; y++) for(let x = 0; x < 11; x++){
+      const n = Math.sin(x * 7.31 + y * 13.77) * 43758.5453;
+      if((n - Math.floor(n)) < 0.46 || (x < 3 && y < 3) || (x > 7 && y < 3) || (x < 3 && y > 7))
+        cells += `<rect x="${x*10}" y="${y*10}" width="10" height="10" fill="currentColor"/>`;
+    }
+    return `<div class="ovl" data-close="1"><div class="modal" style="width:min(430px,100%)">
+      <div class="row2" style="justify-content:space-between"><h2 style="font-size:var(--t4)">${t('addDevTitle')}</h2>
+        <button class="btn quiet" data-act="mclose">${LANG==='en'?'Close':'بستن'}</button></div>
+      <p class="quiet" style="margin-top:8px">${t('addDevNote')}</p>
+      <div style="display:flex;justify-content:center;margin-top:16px">
+        <svg viewBox="0 0 110 110" width="168" height="168" style="color:var(--ink)" role="img" aria-label="QR">
+          <rect width="110" height="110" fill="var(--panel)"/>${cells}</svg></div>
+      <div class="sect">${t('orLink')}</div>
+      <div class="row2"><span class="link">kandoo.app/d/9HT4KP</span>
+        <button class="btn pri" data-act="copy">${LANG==='en'?'Copy':'کپی'}</button></div>
+      <p class="hint" style="margin-top:7px">${LANG==='en'?'One time · expires in 10 minutes':'یک‌بارمصرف · تا ۱۰ دقیقه معتبر'}</p>
+    </div></div>`;
+  }
+
+  if(S.modal === 'rmstore' && S.rmStore){
+    const st = ST(S.rmStore) || {name:'',en:''};
+    return `<div class="ovl" data-close="1"><div class="modal" style="width:min(480px,100%)">
+      <h2 style="font-size:var(--t4)">${t('rmStoreTitle', esc(nm(st)))}</h2>
+      <p class="quiet" style="margin-top:8px">${t('rmStoreBody')}</p>
+      <div class="row2" style="margin-top:20px"><button class="btn pri" data-act="srmgo">${t('rmDo')}</button>
+        <button class="btn quiet" data-act="mclose">${t('cancel')}</button></div>
+    </div></div>`;
+  }
+  if(S.modal === 'rmdev' && S.rmDev){
+    const dv = devices.find(x => x.id === S.rmDev) || {};
+    return `<div class="ovl" data-close="1"><div class="modal" style="width:min(460px,100%)">
+      <h2 style="font-size:var(--t4)">${t('rmDevTitle', esc(nm(dv)))}</h2>
+      <p class="quiet" style="margin-top:8px">${t('rmDevNote')}</p>
+      <div class="row2" style="margin-top:20px"><button class="btn pri" data-act="rmdevgo">${t('rmDo')}</button>
+        <button class="btn quiet" data-act="mclose">${t('cancel')}</button></div>
+    </div></div>`;
+  }
+
+  if(S.modal === 'restore') return `<div class="ovl" data-close="1"><div class="modal" style="width:min(460px,100%)">
+      <h2 style="font-size:var(--t4)">${t('restoreTitle')}</h2>
+      <p class="quiet" style="margin-top:8px">${t('restoreNote')}</p>
+      <div class="row2" style="margin-top:20px"><button class="btn pri" data-act="mclose">${t('restoreDo')}</button>
+        <button class="btn quiet" data-act="mclose">${t('cancel')}</button></div>
+    </div></div>`;
+
+  if(S.modal === 'purge'){
+    const ms = purgeMatch();
+    const loc = ms.filter(m => m.store === 'local').length, r2 = ms.length - loc;
+    return `<div class="ovl" data-close="1"><div class="modal" style="width:min(520px,100%)">
+      <h2 style="font-size:var(--t4)">${t('purgeTitle')}</h2>
+      ${ms.length ? `<p class="quiet" style="margin-top:8px">${t('purgeCount', fa(ms.length), fa(fileCount(ms)))}<br>${t('purgeWhere', fa(loc), fa(r2))}</p>
+        <div class="rows" style="margin-top:12px">${ms.map(m => `<div class="lrow">
+          <span class="l">${txt(tx(m))}<span class="path" style="direction:inherit">${esc(who(m))} · ${esc(tm(m))}</span></span>
+          <span class="v">${m.store==='r2'?'<bdi>R2</bdi>':t('whereLocal')}</span></div>`).join('')}</div>
+        <div class="row2" style="margin-top:20px"><button class="btn pri" data-act="purgego">${t('purgeDo')}</button>
+          <button class="btn quiet" data-act="mclose">${t('cancel')}</button></div>
+        <p class="hint" style="margin-top:10px">${t('purgeKeep')}</p>`
+      : `<p class="quiet" style="margin-top:8px">${t('purgeNone')}</p>
+        <div class="row2" style="margin-top:18px"><button class="btn" data-act="mclose">${t('cancel')}</button></div>`}
+    </div></div>`;
+  }
+
+  if(S.modal === 'snooze') return `<div class="ovl" data-close="1"><div class="modal" style="width:min(430px,100%)">
+      <h2 style="font-size:var(--t4)">${t('snooze')}</h2>
+      <p class="quiet" style="margin-top:8px">${LANG==='en'?'Messages keep arriving and wait in the queue. No badge, no notification, nothing reaches an agent until you resume.':'پیام‌ها می‌آیند و در صف می‌مانند. نه نشانی، نه اعلانی، و تا برنگردانی چیزی به ایجنت نمی‌رسد.'}</p>
+      <div class="sect">${t('snoozeScope')}</div>
+      <div class="row2"><div class="seg"><button class="on">${t('scopeAll')}</button><button>${t('scopeProj', esc(nm(P(S.project))))}</button></div></div>
+      <div class="row2" style="margin-top:20px">
+        <button class="btn pri" data-act="snz:1">${t('snoozeHour')}</button>
+        <button class="btn" data-act="snz:2">${t('snoozeTomorrow')}</button>
+        ${S.snoozeUntil?`<button class="btn quiet" data-act="snz:0">${t('snoozeOff')}</button>`:''}
+      </div>
+    </div></div>`;
+
+  if(S.modal === 'keys'){
+    const k = (key, lbl) => `<div class="lrow"><span class="l">${lbl}</span><span class="v"><kbd style="border:1px solid var(--line2);border-radius:3px;padding:1px 6px">${key}</kbd></span></div>`;
+    return `<div class="ovl" data-close="1"><div class="modal" style="width:min(460px,100%)">
+      <h2 style="font-size:var(--t4)">${t('shortcuts')}</h2>
+      <div class="rows" style="margin-top:14px">
+        ${k('↑ ↓', t('keyNav'))}${k('↵', t('keyOk'))}${k('⌫', t('keyNo'))}
+        ${k('⌘K', t('keyPal'))}${k('⌘N', t('keyNew'))}${k('?', t('keyHelp'))}${k('Esc', t('keyEsc'))}
+      </div>
+    </div></div>`;
+  }
+
+  if(S.modal === 'palette'){
+    const q = S.pq.trim().toLowerCase();
+    const hit = [];
+    projects.forEach(p => hit.push({k:t('project'), n:nm(p), go:()=>0, d:'proj:'+p.id}));
+    roles.forEach(r => hit.push({k:t('role'), n:nm(r)+' · '+nm(P(r.p)), d:'role:'+r.id}));
+    channels.forEach(c => hit.push({k:t('tabChans'), n:chTitle(c)+' · '+nm(P(c.p)), d:'chan:'+c.id}));
+    pending().forEach(m => hit.push({k:t('approveShort'), n:tx(m)+' · '+who(m), d:'ok:'+m.id}));
+    const out = hit.filter(h => !q || (h.n + ' ' + h.k).toLowerCase().indexOf(q) >= 0).slice(0, 9);
+    return `<div class="ovl top" data-close="1"><div class="modal pal" style="width:min(520px,100%)">
+      <input id="pq" placeholder="${t('palettePh')}" value="${esc(S.pq)}" data-pq="1">
+      <div class="rows">${out.length?out.map(h => `<button class="lrow" data-pal="${h.d}" style="margin:0;border-radius:0">
+        <span class="l">${esc(h.n)}</span><span class="v">${h.k}</span></button>`).join(''):`<p class="quiet" style="padding:14px">${t('emptySearch')}</p>`}</div>
+    </div></div>`;
+  }
+
+  if(S.modal === 'compose'){
+    const ch = C(S.composeChan).id ? C(S.composeChan) : channels[0];
+    const myRole = S.composeRole || ch.mine || roles[0].id;
+    return `<div class="ovl" data-close="1"><div class="modal wide">
+      <div class="row2" style="justify-content:space-between"><h2 style="font-size:var(--t4)">${t('composeTitle')}</h2>
+        <button class="btn quiet" data-act="mclose">${LANG==='en'?'Close':'بستن'}</button></div>
+
+      <div class="sect">${t('toChan')}</div>
+      ${S.composeFixed
+        ? `<div class="row2"><span class="where" style="font-size:var(--t2);padding:6px 12px">${esc(chOther(ch))} · ${ch.kind==='ext'?t('outside'):ch.kind==='xp'?t('sameSpace'):t('insideProj')}</span>
+             <button class="btn quiet" style="padding:4px 10px" data-act="unfix">${t('changeChan')}</button></div>`
+        : `<div class="chips">${channels.map(c => `<button class="chip ${c.id===ch.id?'on':''}" data-cc="${c.id}">${esc(chOther(c))}</button>`).join('')}</div>`}
+
+      <div class="sect">${t('fromRoleIn', esc(nm(P(ch.p))))}</div>
+      <div class="chips">${projRoles(ch.p).map(r => `<button class="chip ${r.id===myRole?'on':''}" data-cr="${r.id}">${esc(nm(r))}</button>`).join('')}</div>
+      <p class="hint" style="margin-top:6px">${esc(nm(R(myRole)))} ${LANG==='en'?'→':'←'} ${esc(chOther(ch))}</p>
+
+      <div class="sect">${t('msgType')}</div>
+      <div class="row2"><div class="seg">${TYPES.map((x,i) => `<button class="${i===1?'on':''}">${LANG==='en'?x[1]:x[0]}</button>`).join('')}</div></div>
+
+      <div class="sect">${t('priority')}</div>
+      <div class="row2"><div class="seg"><button class="on">${t('normal')}</button><button>${t('urgent')}</button></div></div>
+
+      <div class="sect">${t('subject')}</div>
+      <input id="csub" class="field" style="max-width:100%" placeholder="${LANG==='en'?'One line, this is what they see in the list':'یک خط، همین در فهرست طرف مقابل دیده می‌شود'}">
+
+      <div class="sect">${t('bodyLbl')}</div>
+      <textarea id="cbody" class="field" style="max-width:100%"></textarea>
+
+      <div class="row2" style="margin-top:12px"><button class="btn">${CLIP} ${t('attach')}</button></div>
+      <p class="hint" style="margin-top:12px">${t('manualNote')}</p>
+      <div class="row2" style="margin-top:20px"><button class="btn pri" data-act="mclose">${t('send')}</button>
+        <button class="btn quiet" data-act="mclose">${t('cancel')}</button></div>
+    </div></div>`;
+  }
+  return '';
+}
+
+/* ---------- menu bar popover and system notification ---------- */
+function menubar(){
+  if(!S.mb) return '';
+  const ms = sortMsgs(pending());
+  return `<div class="mb">
+    <div class="h" style="color:var(--accent)">${HEX}<b style="flex:1;font-size:var(--t3);color:var(--ink)">${t('brand')}</b>
+      <span class="hint">${fa(ms.length)} ${t('pending')}</span></div>
+    ${S.test?`<div class="testbar">${FLASK}<span>${t('testMode')}</span></div>`:''}
+    <div class="c">
+      <div class="chips" style="padding:8px 0 4px">
+        <button class="chip on">${t('pending')}</button><button class="chip" data-go="all">${t('all')}</button>
+        <button class="chip" data-act="snooze" style="margin-inline-start:auto">${t('snooze')}</button>
+      </div>
+      ${S.snoozeUntil?`<p class="hint" style="color:var(--accent-ink);padding-bottom:6px">${t('snoozeOn', esc(S.snoozeUntil))}</p>`:''}
+      ${ms.length ? ms.slice(0,2).map(m => `<div class="lrow" style="display:block;padding:12px 0">
+        <div class="rtop">${avatar(m)}<span class="rwho">${esc(who(m))}</span>
+          ${m.pri==='urgent'?`<span class="flag">${t('urgent')}</span>`:''}<span class="rwhen">${esc(tm(m))}</span></div>
+        <div class="rttl">${txt(tx(m))}</div>
+        <div class="rroute">${esc(nm(P(R(m.to).p)))} · ${esc(nm(R(m.to)))}</div>
+        <div class="row2" style="margin-top:9px"><button class="btn pri" style="flex:1" data-act="ok:${m.id}">${t('approveShort')} <kbd>↵</kbd></button>
+          <button class="btn quiet" style="flex:1" data-act="no:${m.id}">${t('reject')} <kbd>⌫</kbd></button></div>
+      </div>`).join('') : `<p class="quiet" style="padding:14px 0">${t('emptyPending')}</p>`}
+      <div class="sect" style="padding:14px 0 2px">${LANG==='en'?'Just arrived':'تازه رسیده'}</div>
+      ${messages.filter(m => m.st !== 'pending').slice(0,3).map(m => `<div class="lrow" style="padding:8px 0">
+        <span class="l" style="font-size:var(--t2)">${txt(tx(m))}</span>
+        <span class="v" style="font-size:var(--t1)">${stLabel(m)}</span></div>`).join('')}
+    </div>
+    <div class="f"><button class="btn quiet" style="flex:1" data-act="mbclose">${LANG==='en'?'Open the Kandoo window':'باز کردن پنجرهٔ کندو'}</button>
+      <button class="btn quiet" data-go="prefs" aria-label="${t('prefs')}">${GEAR}</button>
+      <button class="btn quiet" data-act="keys" aria-label="${t('shortcuts')}">?</button></div>
+  </div>`;
+}
+function noteCard(){
+  if(!S.note) return '';
+  const m = pending()[0];
+  if(!m) return '';
+  return `<div class="note-card">
+    <div class="row2" style="gap:8px;color:var(--accent)">${HEX}<b style="font-size:var(--t2);color:var(--ink);flex:1">${S.test?t('testLabel')+' · ':''}${t('notifTitle')}</b>
+      <button class="btn quiet" style="padding:2px 8px" data-act="noteoff">✕</button></div>
+    <div style="font-size:var(--t2);font-weight:600;margin-top:8px">${esc(who(m))} · ${esc(fr(m))}</div>
+    <div class="quiet" style="margin-top:4px">${txt(tx(m))}</div>
+    <div class="row2" style="margin-top:10px"><button class="btn pri" style="flex:1;justify-content:center" data-act="ok:${m.id}">${t('approveShort')}</button>
+      <button class="btn" style="flex:1;justify-content:center" data-act="no:${m.id}">${t('reject')}</button></div>
+    <p class="hint" style="margin-top:8px">${LANG==='en'?'Same buttons appear on the system notification.':'همین دکمه‌ها روی اعلان سیستم‌عامل هم می‌آیند.'}</p>
+  </div>`;
+}
+
+/* ---------- shell ---------- */
+function crumb(){
+  if(S.view === 'pending') return t('pending');
+  if(S.view === 'all') return t('all');
+  if(S.view === 'prefs') return t('prefs');
+  if(S.view === 'onboarding') return t('onboarding');
+  if(S.view === 'invite') return t('invite');
+  if(S.view === 'ws') return nm(W(S.ws));
+  const p = P(S.project), w = p.ws ? nm(W(p.ws)) + ' · ' : '';
+  return w + nm(p) + (S.view === 'role' ? ' · ' + nm(R(S.role)) : '');
+}
+function render(){
+  LANG = S.lang;
+  document.documentElement.setAttribute('dir', LANG === 'en' ? 'ltr' : 'rtl');
+  document.documentElement.setAttribute('lang', LANG);
+  const bar = `<div class="tbar">
+      <span class="tdot" style="background:#D9695A"></span><span class="tdot" style="background:#D9A33E"></span><span class="tdot" style="background:#5EA66A"></span>
+      <button class="tb" data-act="mb">${t('menubar')}</button>
+      <button class="tb" data-act="note">${LANG==='en'?'Notification':'اعلان'}</button>
+      <span class="ttl">${t('brand')} · ${esc(crumb())}</span>
+      <button class="tb" data-act="cycle">${t(S.theme==='system'?'thSystem':S.theme==='light'?'thLight':'thDark')}</button>
+      <button class="tb" data-act="lang">${LANG==='en'?'فارسی':'English'}</button>
+    </div>`;
+  const strip = S.test ? `<div class="testbar">${FLASK}<span>${t('testBar')}</span>
+      <button class="btn quiet x" style="padding:3px 10px;color:inherit" data-act="testoff">${t('testExit')}</button></div>` : '';
+  let main;
+  if(S.view === 'onboarding') main = vOnboarding();
+  else {
+    const v = S.view === 'pending' ? vPending() : S.view === 'all' ? vAll()
+            : S.view === 'ws' ? vWs() : S.view === 'project' ? vProject()
+            : S.view === 'role' ? vRole() : S.view === 'invite' ? vInvite() : vPrefs();
+    main = `<div class="body">${sidebar()}${v}</div>`;
+  }
+  const sig = [S.view, S.prefTab, S.connTab, S.pTab, S.wsTab, S.lang].join('|');
+  const keep = (sig === S.lastSig)
+    ? [].map.call(document.querySelectorAll('#shell .pane, #shell .list, #shell .rail'), el => el.scrollTop) : null;
+  S.lastSig = sig;
+
+  document.getElementById('shell').innerHTML = bar + strip + main + menubar() + noteCard() + wizard() + modal();
+
+  if(keep) [].forEach.call(document.querySelectorAll('#shell .pane, #shell .list, #shell .rail'),
+    (el, i) => { if(keep[i]) el.scrollTop = keep[i]; });
+
+  const names = {pending:'pending', all:'all', ws:'ws', project:'project', role:'role', invite:'invite', prefs:'prefs', onboarding:'onboarding', menubar:'menubar'};
+  document.getElementById('jump').innerHTML =
+    VIEWS.map(v => `<a href="#${names[v]}" class="${(v==='menubar'?S.mb:S.view===v)?'on':''}">${t(v==='prefs'?'prefs':v==='all'?'all':v==='pending'?'pending':v==='ws'?'spaces':v)}</a>`).join('') +
+    `<span class="mark" style="color:var(--accent)">${HEX}<span style="color:var(--sub)">${t('brand')}</span></span>`;
+
+  if(S.focusId){ const el = document.getElementById(S.focusId); if(el){ el.focus(); try{ el.setSelectionRange(el.value.length, el.value.length); }catch(e){} } }
+  const on = document.querySelector('.row.on'); if(on && S.scrollSel){ on.scrollIntoView({block:'nearest'}); S.scrollSel = false; }
+}
+function goto(v){
+  if(v === 'menubar'){ S.mb = true; render(); return; }
+  if(!VIEWS.includes(v)) v = 'all';
+  S.mb = false; S.wizard = 0; S.modal = null; S.view = v; S.cardEdit = false;
+  if(v === 'project'){ const p = P(S.project); if(p.ws) S.ws = p.ws; }
+  render();
+}
+function applyTheme(){
+  if(S.theme === 'system') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', S.theme);
+}
+function curMsg(){ return S.lastList.find(m => m.id === S.sel) || S.lastList[0]; }
+function approve(m){ m.st = 'sent'; m.agent = 'تحویل ایجنت شد · Claude Code'; m.agentEn = 'Handed to the agent · Claude Code'; }
+function rejectM(m){ m.st = 'rej'; m.agent = 'رد شد و به فرستنده خبر داده شد'; m.agentEn = 'Rejected, the sender was told'; }
+
+/* ---------- events ---------- */
+document.addEventListener('click', e => {
+  if(S.nodeMenu && !e.target.closest('.nmenu,[data-node]')){ S.nodeMenu = null; render(); }
+  const t2 = e.target.closest('[data-go],[data-act],[data-msg],[data-chan],[data-proj],[data-ws],[data-role],[data-wt],[data-pt],[data-sw],[data-rsw],[data-theme],[data-lang],[data-wr],[data-wk],[data-pick],[data-np],[data-add],[data-out],[data-to],[data-fd],[data-fs],[data-ft],[data-fr],[data-pal],[data-cin],[data-crule],[data-cc],[data-cr],[data-rrepo],[data-rhost],[data-revery],[data-rmdev],[data-skey],[data-sage],[data-pmsg],[data-node],[data-ptab],[data-ctab],[data-sk],[data-close]');
+  if(!t2) return;
+  const d = t2.dataset;
+
+  if(d.go){ location.hash = d.go; goto(d.go); return; }
+  if(d.msg){ S.sel = d.msg; render(); return; }
+  if(d.chan){ S.chan = d.chan; render(); return; }
+  if(d.proj){
+    S.project = d.proj; const p = P(S.project); if(p.ws){ S.ws = p.ws; S.open[p.ws] = true; }
+    S.view = 'project'; S.pTab = 'msg'; S.modal = null;
+    const f = msgsOf(S.project)[0]; if(f) S.sel = f.id;
+    const c = chansOf(S.project)[0]; if(c) S.chan = c.id;
+    location.hash = 'project'; render(); return; }
+  if(d.ws){
+    if(S.view === 'ws' && S.ws === d.ws) S.open[d.ws] = !S.open[d.ws];
+    else { S.ws = d.ws; S.open[d.ws] = true; S.view = 'ws'; S.wsTab = 'in';
+           const f = msgsOfWs(S.ws)[0]; if(f) S.sel = f.id; location.hash = 'ws'; }
+    render(); return; }
+  if(d.role){
+    S.role = d.role; S.project = R(S.role).p; const p = P(S.project); if(p.ws) S.ws = p.ws;
+    S.view = 'role'; S.cardEdit = false;
+    const f = messages.filter(m => m.to === S.role)[0]; if(f) S.sel = f.id;
+    location.hash = 'role'; render(); return; }
+  if(d.wt){ S.wsTab = d.wt; render(); return; }
+  if(d.pt){ S.pTab = d.pt; render(); return; }
+  if(d.ptab){ S.prefTab = d.ptab; S.addChanTo = null; S.updMsg = ''; render(); return; }
+  if(d.ctab){ S.connTab = d.ctab; S.addChanTo = null; render(); return; }
+  if(d.sk){ const q = d.sk.split(':'), st = ST(q[0]); if(st){ st.kind = q[1]; st.test = null; } render(); return; }
+  if(d.sw){ sw[d.sw] = !sw[d.sw]; render(); return; }
+  if(d.rsw){ const r = R(S.role); r[d.rsw] = !r[d.rsw]; render(); return; }
+  if(d.theme){ S.theme = d.theme; applyTheme(); render(); return; }
+  if(d.lang){ S.lang = d.lang; render(); return; }
+  if(d.fd !== undefined){ S.fDir = d.fd; render(); return; }
+  if(d.fs !== undefined){ S.fSt = d.fs; render(); return; }
+  if(d.ft !== undefined){ S.fType = d.ft; render(); return; }
+  if(d.fr !== undefined){ S.fRole = d.fr; render(); return; }
+  if(d.np){ S.newWs.picks[d.np] = !S.newWs.picks[d.np]; render(); return; }
+  if(d.add){ doMove([d.add], S.ws); render(); return; }
+  if(d.out){ doMove([d.out], null); render(); return; }
+  if(d.to !== undefined){ doMove([S.project], d.to || null); render(); return; }
+  if(d.cin !== undefined){ C(S.chan).inAsk = d.cin === '1'; render(); return; }
+  if(d.crule){ const c = C(S.chan); c.rules = c.rules || {}; c.rules[d.crule] = !c.rules[d.crule]; render(); return; }
+  if(d.rrepo){ const r = R(S.role); r.repo[d.rrepo] = !r.repo[d.rrepo]; render(); return; }
+  if(d.rhost){ R(S.role).repo.host = d.rhost; render(); return; }
+  if(d.revery){ R(S.role).repo.every = +d.revery; render(); return; }
+  if(d.cc){ S.composeChan = d.cc; S.composeRole = C(d.cc).mine || S.composeRole; render(); return; }
+  if(d.cr){ S.composeRole = d.cr; render(); return; }
+  if(d.node){ S.nodeMenu = S.nodeMenu === d.node ? null : d.node; render(); return; }
+  if(d.pmsg){ S.sel = d.pmsg; S.pmsg = d.pmsg; S.modal = 'pmsg'; render(); return; }
+  if(d.skey){ S.spaceSel[d.skey] = !S.spaceSel[d.skey]; render(); return; }
+  if(d.sage){ S.spaceAge = d.sage; render(); return; }
+  if(d.rmdev){ S.rmDev = d.rmdev; S.modal = 'rmdev'; render(); return; }
+  if(d.pal){
+    const [k, id] = d.pal.split(':');
+    S.modal = null;
+    if(k === 'proj'){ S.project = id; S.view = 'project'; S.pTab = 'msg'; }
+    else if(k === 'role'){ S.role = id; S.project = R(id).p; S.view = 'role'; }
+    else if(k === 'chan'){ S.chan = id; S.project = C(id).p; S.view = 'project'; S.pTab = 'chan'; }
+    else if(k === 'ok'){ const m = messages.find(x => x.id === id); if(m) approve(m); }
+    const p = P(S.project); if(p.ws){ S.ws = p.ws; S.open[p.ws] = true; }
+    render(); return; }
+  if(d.wk){ S.wizKind = d.wk; S.wizard = 2; render(); return; }
+  if(d.wr){ S.wizRole = d.wr; if(S.view !== 'invite' && S.wizard) S.wizard = 2; render(); return; }
+  if(d.pick){ S.picked[d.pick] = !S.picked[d.pick]; render(); return; }
+  if(d.close && e.target === t2){ S.wizard = 0; S.modal = null; render(); return; }
+
+  const [k, id] = (d.act || '').split(':');
+  if(k === 'ok'){ const m = messages.find(x => x.id === id); if(m) approve(m); if(S.modal === 'pmsg') S.modal = null; }
+  else if(k === 'no'){ const m = messages.find(x => x.id === id); if(m) rejectM(m); if(S.modal === 'pmsg') S.modal = null; }
+  else if(k === 'okall'){ pending().forEach(approve); }
+  else if(k === 're'){ const m = messages.find(x => x.id === id); if(m){ m.st = 'pending';
+    m.agent = 'ایجنت در دسترس است · Claude Code روی لپ‌تاپ روشن'; m.agentEn = 'Agent is reachable · Claude Code on this laptop'; } }
+  else if(k === 'del'){ const m = messages.find(x => x.id === id); if(m){ m.store = 'gone';
+    m.agent = 'از این دستگاه پاک شد'; m.agentEn = 'Deleted from this device'; } }
+  else if(k === 'fix'){ const m = curMsg(); if(m && m.st === 'err'){ m.st = 'sent'; m.err = null;
+    m.agent = 'تحویل ایجنت شد · Claude Code'; m.agentEn = 'Handed to the agent · Claude Code'; } }
+  else if(k === 'fixrole'){ R(S.role).err = null; }
+  else if(k === 'editcard'){ S.cardEdit = true; }
+  else if(k === 'cancelcard'){ S.cardEdit = false; }
+  else if(k === 'savecard'){ const el = document.getElementById('card');
+    if(el){ const r = R(S.role); if(LANG === 'en') r.cardEn = el.value; else r.card = el.value; } S.cardEdit = false; }
+  else if(k === 'wiz'){ S.wizard = 1; S.wizKind = null;
+    const r0 = projRoles(S.project)[0]; S.wizRole = r0 ? r0.id : null; }
+  else if(k === 'wiznext'){ S.wizard = 3; }
+  else if(k === 'wizclose'){ S.wizard = 0; }
+  else if(k === 'wizback'){ S.wizard = Math.max(1, S.wizard - 1); }
+  else if(k === 'firstchan'){ S.view = 'project'; S.pTab = 'chan'; S.wizard = 1; S.wizKind = null;
+    S.wizRole = projRoles(S.project)[0].id; location.hash = 'project'; }
+  else if(k === 'mb'){ S.mb = !S.mb; }
+  else if(k === 'mbclose'){ S.mb = false; }
+  else if(k === 'note'){ S.note = !S.note; }
+  else if(k === 'noteoff'){ S.note = false; }
+  else if(k === 'cycle'){ S.theme = S.theme === 'system' ? 'light' : S.theme === 'light' ? 'dark' : 'system'; applyTheme(); }
+  else if(k === 'lang'){ S.lang = S.lang === 'fa' ? 'en' : 'fa'; }
+  else if(k === 'copy'){ try{ navigator.clipboard.writeText('kandoo.app/i/7Q4M2X'); }catch(err){} }
+  else if(k === 'newws'){ S.newWs = {name:'',note:'',picks:{}}; S.modal = 'newws'; }
+  else if(k === 'addproj'){ S.modal = 'addproj'; }
+  else if(k === 'chanprefs'){ if(id) S.chan = id; S.nodeMenu = null; S.modal = 'chanprefs'; }
+  else if(k === 'compose'){ S.modal = 'compose'; S.composeRole = null; S.composeFixed = false; }
+  else if(k === 'unfix'){ S.composeFixed = false; }
+  else if(k === 'testtog'){ S.test = !S.test; S.testMsg = ''; }
+  else if(k === 'testoff'){ S.test = false; }
+  else if(k === 'treset'){ S.modal = 'treset'; }
+  else if(k === 'tresetgo'){ S.testMsg = t('testDone'); S.modal = null; }
+  else if(k === 'gatest'){ GIT[id].test = GIT[id].tok.trim() ? 'ok' : 'bad'; }
+  else if(k === 'updcheck'){ S.updMsg = t('updLatest'); }
+  else if(k === 'stest'){ const st = ST(id); if(st) st.test = (st.ep.trim() && st.key.trim() && st.bucket.trim()) ? 'ok' : 'bad'; }
+  else if(k === 'schanopen'){ S.addChanTo = S.addChanTo === id ? null : id; }
+  else if(k === 'schan'){ const q = id.split('|'), c = C(q[1]); if(c) c.store = q[0]; S.addChanTo = null; }
+  else if(k === 'addstore'){
+    const n = stores.length + 1, nid = 's' + n;
+    stores.push({id:nid, kind:'r2', name:t('newStore'), en:'New space', ep:'', bucket:'', key:'', sec:'', test:null});
+    S.addChanTo = null; }
+  else if(k === 'srm'){ S.rmStore = id; S.modal = 'rmstore'; }
+  else if(k === 'srmgo'){
+    const st = ST(S.rmStore); 
+    if(st){
+      channels.forEach(c => { if(c.store === st.id) c.store = null; });
+      stores = stores.filter(x => x.id !== st.id);
+      if(!stores.length) messages.forEach(m => { if(m.store === 'r2') m.store = 'local'; });
+    }
+    S.rmStore = null; S.modal = null; }
+  else if(k === 'legclose'){ const i = channels.findIndex(c => c.id === id); if(i >= 0) channels.splice(i, 1); }
+  else if(k === 'composech'){ S.composeChan = id || S.chan; S.composeRole = null; S.composeFixed = true; S.nodeMenu = null; S.modal = 'compose'; }
+  else if(k === 'chanprefs2'){ S.chan = id; S.nodeMenu = null; S.modal = 'chanprefs'; }
+  else if(k === 'openproj'){ S.nodeMenu = null; S.project = id; S.view = 'project'; S.pTab = 'msg';
+    const f0 = msgsOf(id)[0]; if(f0) S.sel = f0.id; location.hash = 'project'; }
+  else if(k === 'mkchan'){ S.nodeMenu = null; S.project = R(id).p; S.pTab = 'chan';
+    S.wizKind = 'in'; S.wizRole = id; S.wizard = 3; S.view = 'project'; location.hash = 'project'; }
+  else if(k === 'fopen'){ S.fOpen = !S.fOpen; }
+  else if(k === 'qopen'){ S.qOpen = !S.qOpen; if(S.qOpen) S.focusId = 'q'; else S.q = ''; }
+  else if(k === 'sysview'){ S.view = 'all'; S.fDir = 'sys'; location.hash = 'all'; }
+  else if(k === 'rtest'){ const r = R(S.role); const tok = r.repo.own ? r.repo.ownTok : GIT[r.repo.host].tok; r.repo.test = tok && tok.trim() ? 'ok' : 'bad'; }
+  else if(k === 'space'){ S.modal = 'space'; S.purgeDone = 0; }
+  else if(k === 'logout'){ S.modal = 'logout'; }
+  else if(k === 'editname'){ S.editName = true; S.focusId = 'pname'; }
+  else if(k === 'cancelname'){ S.editName = false; }
+  else if(k === 'savename'){ const el = document.getElementById('pname');
+    if(el && el.value.trim()){ if(LANG === 'en') ME.en = el.value.trim(); else ME.name = el.value.trim(); ME.av = null; ME.avEn = null; }
+    S.editName = false; }
+  else if(k === 'adddev'){ S.modal = 'adddev'; }
+  else if(k === 'rmdevgo'){ devices = devices.filter(x => x.id !== S.rmDev); S.rmDev = null; S.modal = null; }
+  else if(k === 'backup'){ S.backupMsg = t('backupMade', 'kandoo-2026-12-27.enc'); }
+  else if(k === 'restore'){ S.modal = 'restore'; }
+  else if(k === 'report'){ S.reportMsg = t('reportMade', 'kandoo-report-2026-12-27.txt'); }
+  else if(k === 'purgego'){ const ms = purgeMatch(); if(!ms.length) return;
+    ms.forEach(m => { m.store = 'gone'; m.agent = 'از فضای ذخیره‌سازی پاک شد'; m.agentEn = 'Cleared from storage'; });
+    S.purgeDone = ms.length; S.spaceSel = {}; S.modal = null; }
+  else if(k === 'keys'){ S.modal = 'keys'; }
+  else if(k === 'snooze'){ S.modal = 'snooze'; }
+  else if(k === 'snz'){ S.snoozeUntil = id === '0' ? null : id === '1' ? (LANG==='en'?'10:40':'۱۰:۴۰') : (LANG==='en'?'tomorrow 9:00':'فردا ۹:۰۰'); S.modal = null; }
+  else if(k === 'mclose'){ S.modal = null; }
+  else if(k === 'keep'){ applyMove(S.pend.ids, S.pend.toWs, true); }
+  else if(k === 'cut'){ applyMove(S.pend.ids, S.pend.toWs, false); }
+  else return;
+  render();
+});
+
+document.addEventListener('input', e => {
+  const d = e.target.dataset || {};
+  if(d.f){ S.newWs[d.f] = e.target.value; return; }
+  if(d.q !== undefined){ S.q = e.target.value; S.focusId = 'q'; render(); return; }
+  if(d.sq !== undefined){ S.spaceQ = e.target.value; S.focusId = 'sq'; render(); return; }
+  if(d.rf){ R(S.role).repo[d.rf] = e.target.value; R(S.role).repo.test = null; return; }
+  if(d.ga){ GIT[d.ga].tok = e.target.value; GIT[d.ga].test = null; return; }
+  if(d.sf){ const q = d.sf.split(':'), st = ST(q[0]);
+    if(st){ if(q[1] === 'name'){ st.name = e.target.value; st.en = e.target.value; } else st[q[1]] = e.target.value; st.test = null; }
+    return; }
+  if(d.pq !== undefined){ S.pq = e.target.value; S.focusId = 'pq'; render(); return; }
+});
+
+document.addEventListener('keydown', e => {
+  const meta = e.metaKey || e.ctrlKey;
+  const typing = e.target.matches && e.target.matches('input,textarea');
+  if(meta && e.key.toLowerCase() === 'k'){ e.preventDefault(); S.pq = ''; S.modal = 'palette'; S.focusId = 'pq'; render(); return; }
+  if(meta && e.key.toLowerCase() === 'n'){ e.preventDefault(); S.modal = 'compose'; render(); return; }
+  if(e.key === 'Escape'){ if(S.modal || S.wizard || S.mb || S.note){ S.modal = null; S.wizard = 0; S.mb = false; S.note = false; S.focusId = null; render(); } return; }
+  if(typing) return;
+  if(e.key === '?'){ S.modal = 'keys'; render(); return; }
+  if(S.modal || S.wizard) return;
+  const list = S.lastList || [];
+  if(!list.length) return;
+  if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+    e.preventDefault();
+    const i = Math.max(0, list.findIndex(m => m.id === S.sel));
+    const j = Math.min(list.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)));
+    S.sel = list[j].id; S.scrollSel = true; S.focusId = null; render(); return;
+  }
+  const m = curMsg();
+  if(!m || m.dir !== 'in' || m.st !== 'pending') return;
+  if(e.key === 'Enter'){ e.preventDefault(); approve(m); render(); }
+  if(e.key === 'Backspace' || e.key === 'Delete'){ e.preventDefault(); rejectM(m); render(); }
+});
+
+let dragId = null;
+document.addEventListener('dragstart', e => {
+  const t2 = e.target.closest('[data-dragproj]'); if(!t2) return;
+  dragId = t2.dataset.dragproj; e.dataTransfer.effectAllowed = 'move';
+  try{ e.dataTransfer.setData('text/plain', dragId); }catch(err){}
+});
+document.addEventListener('dragend', () => { dragId = null;
+  document.querySelectorAll('.drop').forEach(x => x.classList.remove('drop')); });
+document.addEventListener('dragover', e => {
+  const t2 = e.target.closest('[data-ws],[data-droploose]'); if(!t2 || !dragId) return;
+  e.preventDefault(); e.dataTransfer.dropEffect = 'move'; t2.classList.add('drop');
+});
+document.addEventListener('dragleave', e => {
+  const t2 = e.target.closest('[data-ws],[data-droploose]'); if(t2) t2.classList.remove('drop');
+});
+document.addEventListener('drop', e => {
+  const t2 = e.target.closest('[data-ws],[data-droploose]'); if(!t2 || !dragId) return;
+  e.preventDefault(); t2.classList.remove('drop');
+  const to = t2.dataset.ws || null, id = dragId; dragId = null;
+  if(P(id).ws !== to){ doMove([id], to); render(); }
+});
+
+window.addEventListener('hashchange', () => goto(location.hash.slice(1)));
+applyTheme();
+goto(location.hash.slice(1) || 'all');
+</script>

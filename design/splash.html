@@ -1,0 +1,271 @@
+<title>کندوی چرخان</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="انیمیشن شروع اپ کندو به صورت سه‌بعدی: یک شان عسل واقعی با خانه‌های عمق‌دار که یک دور کامل ۳۶۰ درجه می‌چرخد و همان‌طور که می‌چرخد خانه‌هایش از عسل پر می‌شوند. دکمهٔ پخش دوباره، تنظیم سرعت و تم تیره دارد. A 3D honeycomb splash animation that rotates a full turn while its cells fill with honey.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: one stage holding the turning comb, controls beneath. */
+:root{
+  --bg:#FDFCFA; --panel:#FFFFFF; --stage:#F2EFE9;
+  --ink:#1B1915; --sub:#78736A; --mut:#A6A096;
+  --line:rgba(27,25,21,.09); --line2:rgba(27,25,21,.15); --sel:rgba(27,25,21,.055);
+  --honey:#E09B2D;
+  --font:"Vazirmatn",ui-sans-serif,system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#141311; --panel:#1A1815; --stage:#17140F;
+  --ink:#F0ECE4; --sub:#A8A29A; --mut:#726D65;
+  --line:rgba(255,255,255,.085); --line2:rgba(255,255,255,.15); --sel:rgba(255,255,255,.06);
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#141311; --panel:#1A1815; --stage:#17140F;
+  --ink:#F0ECE4; --sub:#A8A29A; --mut:#726D65;
+  --line:rgba(255,255,255,.085); --line2:rgba(255,255,255,.15); --sel:rgba(255,255,255,.06);
+  color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);margin:0;direction:rtl;font-size:14px}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0}
+h1,h2,p{margin:0}
+:focus-visible{outline:2px solid var(--honey);outline-offset:2px;border-radius:6px}
+.wrap{min-height:100%;max-width:860px;margin:0 auto;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:34px 46px}
+h1{font-size:27px;font-weight:700;letter-spacing:-.3px}
+header p{font-size:13px;color:var(--sub);margin-top:7px;line-height:1.85;max-width:62ch}
+.stage{margin-top:22px;border-radius:16px;padding:18px 18px 26px;
+  background:radial-gradient(circle at 50% 40%, #F8F5EF 0%, #EDE8DE 58%, #E3DDD1 100%);
+  display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;min-height:300px;justify-content:center;
+  box-shadow:inset 0 0 90px rgba(27,25,21,.06)}
+[data-theme="dark"] .stage{background:radial-gradient(circle at 50% 40%, #241F18 0%, #15120D 62%, #0E0C09 100%);
+  box-shadow:inset 0 0 90px rgba(0,0,0,.4)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .stage{
+  background:radial-gradient(circle at 50% 40%, #241F18 0%, #15120D 62%, #0E0C09 100%);
+  box-shadow:inset 0 0 90px rgba(0,0,0,.4)}}
+.holder{position:relative;width:100%;max-width:430px}
+#cv{width:100%;aspect-ratio:1;display:block}
+.shade{position:absolute;left:50%;bottom:7%;width:44%;height:26px;transform:translateX(-50%) scaleY(.5);
+  background:radial-gradient(ellipse at center, rgba(23,19,16,.3) 0%, rgba(23,19,16,0) 72%);
+  filter:blur(3px);opacity:0;transition:opacity .5s ease}
+.shade.on{opacity:1}
+.word{font-size:27px;font-weight:700;opacity:0;transition:opacity .45s ease,transform .45s ease;transform:translateY(8px)}
+.word.on{opacity:1;transform:none}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px;align-items:center}
+.btn{font-size:12.5px;padding:8px 16px;border-radius:6px;border:1px solid var(--line2);color:var(--sub)}
+.btn:hover{background:var(--sel);color:var(--ink)}
+.btn.pri{background:var(--honey);border-color:var(--honey);color:#1B1915;font-weight:600}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:6px;overflow:hidden}
+.seg button{font-size:12.5px;padding:7px 14px;color:var(--sub)}
+.seg button.on{background:var(--sel);color:var(--ink);font-weight:600}
+.note{font-size:12.5px;color:var(--sub);line-height:1.85;max-width:62ch;margin-top:20px}
+.fallback{font-size:13px;color:var(--sub);text-align:center;padding:40px 10px;line-height:1.9}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>کندوی چرخان</h1>
+      <p>یک شان عسل واقعی با خانه‌های عمق‌دار. عسل از پایین بالا می‌آید و خانه‌ها را ردیف به ردیف پر می‌کند، و شان همان‌طور که پر می‌شود یک دور کامل می‌چرخد تا عمقش را ببینی. آخر کار رو به تو می‌ایستد، پر و براق، و آرام نفس می‌کشد.</p>
+  </header>
+
+  <div class="stage" id="stage">
+    <div class="holder"><canvas id="cv"></canvas><div class="shade" id="shade"></div></div>
+    <div class="word" id="word">کندو</div>
+  </div>
+
+  <div class="tools">
+    <button class="btn pri" id="replay">دوباره</button>
+    <div class="seg" id="speed">
+      <button data-s="1.6">تند</button>
+      <button class="on" data-s="2.2">معمولی</button>
+      <button data-s="3">آرام</button>
+    </div>
+    <button class="btn" id="theme">تم تیره</button>
+  </div>
+
+  <p class="note">روی خود شان هم که بزنی دوباره پخش می‌شود. اگر در سیستمت «کاهش حرکت» روشن باشد، مستقیم حالت نهایی را می‌بینی.</p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+  var cv = document.getElementById('cv'), stage = document.getElementById('stage'), word = document.getElementById('word');
+  if(!window.THREE){ stage.innerHTML = '<p class="fallback">این انیمیشن به سه‌بعدی نیاز دارد و مرورگر فعلی آن را نشان نمی‌دهد.</p>'; return; }
+
+  var renderer;
+  try{ renderer = new THREE.WebGLRenderer({canvas:cv, antialias:true, alpha:true}); }
+  catch(e){ stage.innerHTML = '<p class="fallback">این انیمیشن به سه‌بعدی نیاز دارد و مرورگر فعلی آن را نشان نمی‌دهد.</p>'; return; }
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  if(THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
+  if(THREE.ACESFilmicToneMapping){ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92; }
+
+  var scene = new THREE.Scene();
+  var cam = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
+  cam.position.set(0, 0, 13);
+
+  scene.add(new THREE.HemisphereLight(0xffeccc, 0x1a1208, 0.14));
+  var key = new THREE.DirectionalLight(0xfff0d2, 0.95); key.position.set(5, 7, 7); scene.add(key);
+  var fillL = new THREE.DirectionalLight(0x9fb8e8, 0.14); fillL.position.set(-7, 2, 4); scene.add(fillL);
+  var rim = new THREE.DirectionalLight(0xff9c20, 0.5); rim.position.set(-5, -4, -7); scene.add(rim);
+  var face = new THREE.DirectionalLight(0xffe7bd, 0.16); face.position.set(1.5, 2.5, 9); scene.add(face);
+
+  /* The comb is one dark plate with a hexagonal hole per cell, cut to a clean hexagon,
+     plus a honey plug in every hole that grows from the back wall forward. */
+  var N = 4, S3 = Math.sqrt(3), uCR = 1;
+  function pointyNorm(x, y){ return Math.max(Math.abs(x), Math.abs(.5*x + .8660254*y), Math.abs(.5*x - .8660254*y)); }
+  function hexPts(cx, cy, s, flat){
+    var o = [];
+    for(var i = 0; i < 6; i++){
+      var a = Math.PI / 180 * (60 * i + (flat ? 0 : -90));
+      o.push([cx + s * Math.cos(a), cy + s * Math.sin(a)]);
+    }
+    return o;
+  }
+  /* clip a polygon against the six half planes of the outer hexagon */
+  function clipHex(poly, R){
+    var out = poly;
+    for(var i = 0; i < 6 && out.length; i++){
+      var th = Math.PI / 180 * (60 * i), nx = Math.cos(th), ny = Math.sin(th), d = R * 0.8660254;
+      var inp = out; out = [];
+      for(var j = 0; j < inp.length; j++){
+        var A = inp[j], B = inp[(j + 1) % inp.length];
+        var da = A[0] * nx + A[1] * ny - d, db = B[0] * nx + B[1] * ny - d;
+        if(da <= 0) out.push(A);
+        if((da < 0 && db > 0) || (da > 0 && db < 0)){
+          var t = da / (da - db);
+          out.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]);
+        }
+      }
+    }
+    return out;
+  }
+  function shapeOf(pts){
+    var sh = new THREE.Shape();
+    pts.forEach(function(p, i){ i ? sh.lineTo(p[0], p[1]) : sh.moveTo(p[0], p[1]); });
+    sh.closePath(); return sh;
+  }
+  function pathOf(pts){
+    var ph = new THREE.Path();
+    pts.forEach(function(p, i){ i ? ph.lineTo(p[0], p[1]) : ph.moveTo(p[0], p[1]); });
+    ph.closePath(); return ph;
+  }
+
+  var centres = [];
+  for(var q = -N; q <= N; q++) for(var r = -N; r <= N; r++){
+    if(Math.abs(q) + Math.abs(r) + Math.abs(q + r) > 2 * N) continue;
+    centres.push([1.5 * q, S3 * (r + q / 2)]);
+  }
+  var A = 0;
+  centres.forEach(function(c){ A = Math.max(A, pointyNorm(c[0], c[1])); });
+  var Runit = (A + 0.37) / 0.8660254;      // outer hexagon, same cut as the flat mark
+  var K = 3.0 / Runit;                      // scale so the mark fits the frame
+  var R = Runit * K, CR = K, DEPTH = 0.62;
+
+  var holes = [], plugs = [];
+  centres.forEach(function(c){
+    var cx = c[0] * K, cy = c[1] * K;
+    var p = clipHex(hexPts(cx, cy, CR * 0.86, true), R);
+    if(p.length > 2){ holes.push(p); plugs.push(p); }
+  });
+
+  var plateShape = shapeOf(hexPts(0, 0, R, false));
+  plateShape.holes = holes.map(pathOf);
+  var plateGeo = new THREE.ExtrudeGeometry(plateShape, {depth:DEPTH, bevelEnabled:true,
+    bevelThickness:0.015, bevelSize:0.015, bevelSegments:1});
+  plateGeo.translate(0, 0, -DEPTH / 2);
+
+  var backGeo = new THREE.ExtrudeGeometry(shapeOf(hexPts(0, 0, R, false)),
+    {depth:0.1, bevelEnabled:false});
+  backGeo.translate(0, 0, -DEPTH / 2 - 0.1);
+
+  var wallMat = new THREE.MeshStandardMaterial({color:0x100D0A, roughness:0.9, metalness:0.03});
+  var backMat = new THREE.MeshStandardMaterial({color:0x070604, roughness:0.96, metalness:0});
+  var HoneyCtor = THREE.MeshPhysicalMaterial || THREE.MeshStandardMaterial;
+  var honeyMat = new HoneyCtor({color:0xB46206, roughness:0.33, metalness:0.04,
+    clearcoat:0.85, clearcoatRoughness:0.4, emissive:0x160C01, emissiveIntensity:0.26});
+
+  var comb = new THREE.Group(), cells = [];
+  comb.add(new THREE.Mesh(plateGeo, wallMat));
+  comb.add(new THREE.Mesh(backGeo, backMat));
+  plugs.forEach(function(p){
+    var g = new THREE.ExtrudeGeometry(shapeOf(p), {depth:DEPTH * 0.86, bevelEnabled:true,
+      bevelThickness:0.012, bevelSize:0.012, bevelSegments:1});
+    var m = new THREE.Mesh(g, honeyMat);
+    m.position.z = -DEPTH / 2;            // z = 0 is the back wall; it grows forward
+    m.scale.z = 0.001; comb.add(m);
+    var cx = 0, cy = 0;
+    p.forEach(function(v){ cx += v[0]; cy += v[1]; });
+    cx /= p.length; cy /= p.length;
+    var jit = Math.abs(Math.sin(cx * 12.9898 + cy * 78.233) * 43758.5453) % 1;
+    cells.push({m:m, d:((cy + R) / (2 * R)) * 0.74 + jit * 0.06});
+  });
+  comb.rotation.x = -0.22;
+  scene.add(comb);
+
+  function size(){
+    var w = cv.clientWidth || 380;
+    renderer.setSize(w, w, false);
+    cam.aspect = 1; cam.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', size);
+
+  var DUR = 2.4, t0 = 0, running = false, idle = true;
+  var shade = document.getElementById('shade');
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var smooth = function(x){ return x * x * (3 - 2 * x); };
+  var outBack = function(x){ var c = 1.7; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+
+  function apply(p, now){
+    var e = smooth(p);
+    comb.rotation.y = (1 - e) * -Math.PI * 2;
+    comb.rotation.x = -0.34 + 0.2 * e;
+    comb.rotation.z = (1 - e) * 0.1;
+    var s = 0.62 + 0.38 * outBack(Math.min(1, p / 0.8));
+    comb.scale.set(s, s, s);
+    comb.position.y = (1 - e) * 0.3;
+    cells.forEach(function(c){
+      var f = Math.min(1, Math.max(0, (p - c.d) / 0.2));
+      c.m.scale.z = Math.max(0.0015, outBack(f) * 0.995 + 0.005);
+      c.m.visible = f > 0;
+    });
+    word.classList.toggle('on', p > 0.86);
+    shade.classList.toggle('on', p > 0.7);
+    if(p >= 1 && now){                       // a slow breath so it never looks frozen
+      var w = (now - t0) / 1000 - DUR;
+      comb.rotation.y = Math.sin(w * 0.55) * 0.055;
+      comb.rotation.x = -0.14 + Math.sin(w * 0.4 + 1) * 0.022;
+    }
+  }
+
+  function frame(now){
+    if(!running) return;
+    var p = Math.min(1, (now - t0) / (DUR * 1000));
+    apply(p, now);
+    renderer.render(scene, cam);
+    if(p < 1 || idle) requestAnimationFrame(frame); else running = false;
+  }
+  function play(){
+    size();
+    running = false;
+    if(reduce){ apply(1); renderer.render(scene, cam); shade.classList.add('on'); word.classList.add('on'); return; }
+    word.classList.remove('on'); shade.classList.remove('on');
+    apply(0); renderer.render(scene, cam);
+    t0 = performance.now(); running = true; idle = true;
+    requestAnimationFrame(frame);
+  }
+
+  document.getElementById('replay').addEventListener('click', play);
+  stage.addEventListener('click', function(e){ if(e.target.closest('.btn')) return; play(); });
+  document.getElementById('speed').addEventListener('click', function(e){
+    var b = e.target.closest('[data-s]'); if(!b) return;
+    DUR = parseFloat(b.dataset.s);
+    [].forEach.call(this.children, function(x){ x.classList.toggle('on', x === b); });
+    play();
+  });
+  document.getElementById('theme').addEventListener('click', function(e){
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    document.documentElement.setAttribute('data-theme', dark ? 'light' : 'dark');
+    e.target.textContent = dark ? 'تم تیره' : 'تم روشن';
+    renderer.render(scene, cam);
+  });
+  play();
+})();
+</script>

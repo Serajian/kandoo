@@ -1,0 +1,284 @@
+package core_test
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/Serajian/kandoo/core"
+)
+
+type pair struct {
+	c        *core.Core
+	ch       core.Channel
+	web, api core.Role
+}
+
+func newPair(t *testing.T) pair {
+	t.Helper()
+	c := open(t, t.TempDir())
+	p := pair{c: c, web: addRole(t, c, "Frontend"), api: addRole(t, c, "Backend")}
+	ch, err := c.OpenInternal(t.Context(), p.web.ID, p.api.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.ch = ch
+	return p
+}
+
+func (p pair) set(t *testing.T, role core.Role, change func(*core.Side)) {
+	t.Helper()
+	ch, err := p.c.Channel(t.Context(), p.ch.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range ch.Sides {
+		if s.RoleID == role.ID {
+			change(&s)
+			if err := p.c.SetSide(t.Context(), ch.ID, s); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func (p pair) send(t *testing.T, from core.Role, kind core.Kind, title, replyTo, session string) core.Message {
+	t.Helper()
+	m, err := p.c.Send(t.Context(), core.NewMessage{ChannelID: p.ch.ID, FromRole: from.ID, Kind: kind, Title: title, ReplyTo: replyTo, Session: session})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func (p pair) session(t *testing.T, role core.Role, id string) {
+	t.Helper()
+	if err := p.c.TouchSession(t.Context(), core.Session{ID: id, RoleID: role.ID, Agent: core.Claude}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (p pair) status(t *testing.T, id string) core.Status {
+	t.Helper()
+	m, err := p.c.Message(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m.Status
+}
+
+func TestSend_RefusesAMessageWithoutAnOpenChannel(t *testing.T) {
+	t.Parallel()
+	p := newPair(t)
+	other := addRole(t, p.c, "Stranger")
+	msg := core.NewMessage{ChannelID: "none", FromRole: p.web.ID, Kind: core.Notice, Title: "hi"}
+	if _, err := p.c.Send(t.Context(), msg); !errors.Is(err, core.ErrNotFound) {
+		t.Errorf("unknown channel: want ErrNotFound, got %v", err)
+	}
+	msg.ChannelID, msg.FromRole = p.ch.ID, other.ID
+	if _, err := p.c.Send(t.Context(), msg); !errors.Is(err, core.ErrNotAllowed) {
+		t.Errorf("role outside the channel: want ErrNotAllowed, got %v", err)
+	}
+	if err := p.c.CloseChannel(t.Context(), p.ch.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	msg.FromRole = p.web.ID
+	if _, err := p.c.Send(t.Context(), msg); !errors.Is(err, core.ErrClosed) {
+		t.Errorf("closed channel: want ErrClosed, got %v", err)
+	}
+}
+
+func TestMessage_ReachesNoAgentBeforeTheUserApproves(t *testing.T) {
+	t.Parallel()
+	p := newPair(t)
+	p.session(t, p.api, "s-api")
+	m := p.send(t, p.web, core.Question, "Which path?", "", "s-web")
+	if m.Status != core.Waiting {
+		t.Fatalf("want waiting, got %s", m.Status)
+	}
+	if _, err := p.c.Claim(t.Context(), "s-api"); !errors.Is(err, core.ErrNotFound) {
+		t.Fatalf("want nothing to claim before approval, got %v", err)
+	}
+	if _, err := p.c.Approve(t.Context(), m.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := p.c.Claim(t.Context(), "s-api")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != m.ID || p.status(t, m.ID) != core.Delivered {
+		t.Errorf("want message %s delivered, got %s with status %s", m.ID, got.ID, p.status(t, m.ID))
+	}
+	if _, err := p.c.Claim(t.Context(), "s-api"); !errors.Is(err, core.ErrNotFound) {
+		t.Errorf("want each message handed over once, got %v", err)
+	}
+}
+
+func TestApproval_FollowsEachSidesOwnSettings(t *testing.T) {
+	t.Parallel()
+	p := newPair(t)
+	p.set(t, p.web, func(s *core.Side) { s.AskOut = true })
+	p.set(t, p.api, func(s *core.Side) { s.AutoKinds = []core.Kind{core.Notice} })
+
+	notice := p.send(t, p.web, core.Notice, "API moved", "", "")
+	if notice.Status != core.Held {
+		t.Fatalf("want the sender's user asked first, got %s", notice.Status)
+	}
+	if _, err := p.c.Approve(t.Context(), notice.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.status(t, notice.ID); got != core.Approved {
+		t.Errorf("notice skips the receiver: want approved, got %s", got)
+	}
+	task := p.send(t, p.web, core.Task, "Fix it", "", "")
+	if _, err := p.c.Approve(t.Context(), task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.status(t, task.ID); got != core.Waiting {
+		t.Errorf("task still asks the receiver: want waiting, got %s", got)
+	}
+}
+
+func TestReject_StopsTheMessageAndKeepsTheReason(t *testing.T) {
+	t.Parallel()
+	p := newPair(t)
+	m := p.send(t, p.web, core.Task, "Drop the table", "", "")
+	if _, err := p.c.Reject(t.Context(), m.ID, " not on production "); err != nil {
+		t.Fatal(err)
+	}
+	got, err := p.c.Message(t.Context(), m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != core.Rejected || got.Reason != "not on production" {
+		t.Errorf("want rejected with its reason, got %s %q", got.Status, got.Reason)
+	}
+	if _, err := p.c.Approve(t.Context(), m.ID); !errors.Is(err, core.ErrWrongStatus) {
+		t.Errorf("want a rejected message to stay rejected, got %v", err)
+	}
+}
+
+func TestAnswer_GoesBackToTheSessionThatAskedAndClosesTheQuestion(t *testing.T) {
+	t.Parallel()
+	p := newPair(t)
+	direct := func(s *core.Side) { s.AskIn = false }
+	p.set(t, p.web, direct)
+	p.set(t, p.api, direct)
+	p.session(t, p.web, "asker")
+	p.session(t, p.api, "s-api")
+	q := p.send(t, p.web, core.Question, "Which path?", "", "asker")
+	if _, err := p.c.Claim(t.Context(), "s-api"); err != nil {
+		t.Fatal(err)
+	}
+	p.session(t, p.web, "newer") // now the last active one
+	a := p.send(t, p.api, core.Answer, "v2/orders", q.ID, "s-api")
+	if got := p.status(t, q.ID); got != core.Done {
+		t.Errorf("want the question done, got %s", got)
+	}
+	if _, err := p.c.Claim(t.Context(), "newer"); !errors.Is(err, core.ErrNotFound) {
+		t.Errorf("want nothing for the other session, got %v", err)
+	}
+	got, err := p.c.Claim(t.Context(), "asker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != a.ID || got.ThreadID != q.ID {
+		t.Errorf("want answer %s in thread %s, got %+v", a.ID, q.ID, got)
+	}
+}
+
+func TestClaim_GivesUrgentMessagesFirstOnlyWhenTheReceiverAcceptsUrgency(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		accept bool
+		want   string
+	}{"accepted": {true, "second"}, "ignored": {false, "first"}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newPair(t)
+			p.set(t, p.api, func(s *core.Side) { s.AskIn, s.AcceptUrgent = false, tc.accept })
+			p.session(t, p.api, "s")
+			p.send(t, p.web, core.Notice, "first", "", "")
+			if _, err := p.c.Send(t.Context(), core.NewMessage{ChannelID: p.ch.ID, FromRole: p.web.ID, Kind: core.Notice, Title: "second", Urgent: true}); err != nil {
+				t.Fatal(err)
+			}
+			got, err := p.c.Claim(t.Context(), "s")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Title != tc.want {
+				t.Errorf("want %q first, got %q", tc.want, got.Title)
+			}
+		})
+	}
+}
+
+func TestMessage_StaysInTheMailboxUntilASessionOpens(t *testing.T) {
+	t.Parallel()
+	p := newPair(t)
+	p.set(t, p.api, func(s *core.Side) { s.AskIn = false })
+	m := p.send(t, p.web, core.Notice, "hello", "", "")
+	if got := p.status(t, m.ID); got != core.Approved {
+		t.Fatalf("want approved and waiting for a session, got %s", got)
+	}
+	p.session(t, p.api, "late")
+	if got, err := p.c.Claim(t.Context(), "late"); err != nil || got.ID != m.ID {
+		t.Errorf("want message %s for the new session, got %s, %v", m.ID, got.ID, err)
+	}
+}
+
+func TestRemind_StopsAtTheCap(t *testing.T) {
+	t.Parallel()
+	p := newPair(t)
+	p.set(t, p.web, func(s *core.Side) { s.RemindOut = 1 })
+	p.set(t, p.api, func(s *core.Side) { s.RemindIn = 2 })
+	m := p.send(t, p.web, core.Question, "Which path?", "", "")
+	if err := p.c.Remind(t.Context(), m.ID, p.web.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.c.Remind(t.Context(), m.ID, p.web.ID, false); !errors.Is(err, core.ErrReminderCap) {
+		t.Errorf("agent past its cap: want ErrReminderCap, got %v", err)
+	}
+	if err := p.c.Remind(t.Context(), m.ID, p.web.ID, true); err != nil {
+		t.Errorf("the user may still remind, got %v", err)
+	}
+	if err := p.c.Remind(t.Context(), m.ID, p.web.ID, true); !errors.Is(err, core.ErrReminderCap) {
+		t.Errorf("past the receiver's cap: want ErrReminderCap, got %v", err)
+	}
+	if err := p.c.Remind(t.Context(), m.ID, p.api.ID, true); !errors.Is(err, core.ErrNotAllowed) {
+		t.Errorf("receiver reminding itself: want ErrNotAllowed, got %v", err)
+	}
+}
+
+func TestSend_RefusesRepliesThatDoNotFit(t *testing.T) {
+	t.Parallel()
+	p := newPair(t)
+	q := p.send(t, p.web, core.Question, "Which path?", "", "")
+	for name, n := range map[string]core.NewMessage{
+		"answer to nothing":          {FromRole: p.api.ID, Kind: core.Answer, Title: "x"},
+		"answer to the own question": {FromRole: p.web.ID, Kind: core.Answer, Title: "x", ReplyTo: q.ID},
+		"result for a question":      {FromRole: p.api.ID, Kind: core.Result, Title: "x", ReplyTo: q.ID},
+		"cancel by the receiver":     {FromRole: p.api.ID, Kind: core.Cancel, Title: "x", ReplyTo: q.ID},
+		"no title":                   {FromRole: p.web.ID, Kind: core.Notice, Title: "  "},
+		"unknown kind":               {FromRole: p.web.ID, Kind: "poke", Title: "x"},
+	} {
+		n.ChannelID = p.ch.ID
+		if _, err := p.c.Send(t.Context(), n); err == nil {
+			t.Errorf("%s: want an error, got nil", name)
+		}
+	}
+}
+
+func TestCloseChannel_DropsUndeliveredMessagesOnlyWhenAsked(t *testing.T) {
+	t.Parallel()
+	for _, drop := range []bool{true, false} {
+		p := newPair(t)
+		m := p.send(t, p.web, core.Notice, "hello", "", "")
+		if err := p.c.CloseChannel(t.Context(), p.ch.ID, drop); err != nil {
+			t.Fatal(err)
+		}
+		_, err := p.c.Message(t.Context(), m.ID)
+		if gone := errors.Is(err, core.ErrNotFound); gone != drop {
+			t.Errorf("drop %v: want gone %v, got error %v", drop, drop, err)
+		}
+	}
+}

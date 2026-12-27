@@ -50,6 +50,7 @@ export function sidebar(){
     <div class="foot">
       <button class="ico ${S.view === 'prefs' ? 'on' : ''}" data-a="go|prefs" title="${t('prefs')}" aria-label="${t('prefs')}">${GEAR}</button>
       <button class="ico ${until ? 'on' : ''}" data-a="open|snooze" title="${hold}" aria-label="${hold}">${MOON}</button>
+      <button class="ver" data-a="prefs|gen" title="${T('نسخهٔ کندو', 'Version of Kandoo')}">${T('نسخهٔ ', 'Version ')}<bdi>${esc(D.Version)}</bdi></button>
     </div>
   </aside>`;
 }
@@ -92,7 +93,7 @@ function fileList(m){
 }
 
 // signedOut warns about the agents of a role on this device that nobody is signed in to.
-const signedOut = (r, agents) => r?.DeviceID || !r ? '' : agents.filter(a => D.SignedOut[a]).map(a => `<p class="errbox">${T(`به <bdi>${AGENTS[a]}</bdi> وارد نشده‌ای. تا وارد نشوی به پیام‌ها جواب نمی‌دهد.`, `You are not signed in to ${AGENTS[a]}. It cannot answer messages until you are.`)}<br>
+const signedOut = (r, agents) => r?.DeviceID || !r ? '' : agents.filter(a => D.SignedOut[a]).map(a => `<p class="errbox" style="margin:14px 0">${T(`به <bdi>${AGENTS[a]}</bdi> وارد نشده‌ای. تا وارد نشوی به پیام‌ها جواب نمی‌دهد.`, `You are not signed in to ${AGENTS[a]}. It cannot answer messages until you are.`)}<br>
   ${btn(T('ورود در ترمینال', 'Sign in, in Terminal'), 'signin|' + a, '', 'style="margin-top:8px"')}</p>`).join('');
 const openAgent = r => r.DeviceID ? '' : btn(T('باز کردن ایجنت', 'Open the agent'), 'openrole|' + r.ID);
 
@@ -485,7 +486,7 @@ function netPart(){
   return `<div class="rows" style="margin-top:12px">
       <div class="lrow"><span class="pdot ${n.Running ? 'live' : n.Error ? 'err' : ''}"></span><span class="l"><b><bdi>${esc(n.Name || 'Tailscale')}</bdi></b>
         <span class="path" style="direction:inherit">${n.Running ? t('tsOn') : n.Login ? T('باید وارد شوی', 'You have to sign in') : n.Approval ? T('مدیر شبکه باید این دستگاه را تأیید کند', 'The admin of the network has to approve this device') : n.Error ? esc(n.Error) : T('در حال وصل شدن', 'Connecting')}</span></span>
-        ${n.Login ? btn(T('ورود', 'Sign in'), 'login', 'pri') : `<span class="v"><bdi>${esc(n.Node)}</bdi></span>`}</div>
+        ${n.Login ? btn(T('ورود', 'Sign in'), 'login', 'pri') : `<span class="v">${esc(names(D.DeviceName, n.Node.split('@')[1]))}</span>`}</div>
       ${soon ? lrow(T('ورود به‌زودی تمام می‌شود', 'The sign in ends soon'), exact(n.Expiry), '') : ''}
       ${lrow(t('tsShared'), people.length ? people.map(p => esc(p.Name)).join(SEP()) : t('tsSharedNote'), `<span class="v">${count(people.length, 'نفر', people.length === 1 ? 'person' : 'people')}</span>`)}
       ${blocked.map(p => lrow(`<b>${esc(p.Name)}</b>`, T('مسدود', 'Blocked'), btn(T('رفع مسدودی', 'Unblock'), 'block|' + p.ID + '|', 'quiet'))).join('')}</div>
@@ -506,7 +507,8 @@ function storePart(){
   return `<p class="hint" style="margin-top:14px">${t('storeNote')}</p>
     <div class="rows" style="margin-top:6px">${lrow(t('whereLocal'), count(here.length, 'پیام', 'messages') + SEP() + count(files, 'پیوست', 'files'), `<span class="v">${bytes(size)}</span>`)}
       ${lrow(T('در فضای ذخیره‌سازی', 'In a storage space'), count(D.Kept.length, 'مورد', 'items'), `<span class="v">${bytes(D.Kept.reduce((n, k) => n + k.Size, 0))}</span>`)}
-      ${lrow(t('manageSpace'), t('purgeNote'), btn(t('manageSpace'), 'open|space'))}</div>${said('purge')}
+      ${lrow(t('manageSpace'), t('purgeNote'), btn(t('manageSpace'), 'open|space'))}
+      ${tog(t('autoDel'), D.Settings.auto_delete === '1', 'setting|auto_delete|' + (D.Settings.auto_delete === '1' ? 0 : 1), t('autoDelNote'))}</div>${said('purge')}
     ${D.Stores.map(s => { const cs = D.chans.filter(c => c.StoreID === s.ID); return `<div class="sect">${esc(s.Name)}</div>
       ${s.Error ? `<p class="errbox">${T('این فضا خطا می‌دهد: ', 'This space has a problem: ')}<bdi>${esc(s.Error)}</bdi></p>` : ''}
       <div class="rows">${lrow(`<bdi>${STORES[s.Kind]}</bdi>`, `<bdi>${esc(s.Endpoint)}${s.Bucket ? ' · ' + esc(s.Bucket) : ''}</bdi>`, btn(t('edit'), 'editstore|' + s.ID, 'quiet'))}
@@ -533,7 +535,7 @@ export function vPrefs(){
   else if(S.prefTab === 'conn') inner = `<div class="tabs" style="margin-top:12px">${[['ts', 'connTs'], ['git', 'gitAccounts'], ['store', 'storeSpaces']].map(([k, x]) => `<button class="${S.connTab === k ? 'on' : ''}" data-a="set|connTab|${k}">${t(x)}</button>`).join('')}</div>`
     + (S.connTab === 'ts' ? netPart() : S.connTab === 'git' ? gitPart() : storePart());
   else if(S.prefTab === 'notif') inner = `<div class="sect">${t('notifs')}</div>
-    <div class="rows">${setTog(t('mbBadge'), 'badge')}${setTog(t('osNotif'), 'notify_mac')}${tog(t('autoDel'), D.Settings.auto_delete === '1', 'setting|auto_delete|' + (D.Settings.auto_delete === '1' ? 0 : 1), t('autoDelNote'))}</div>
+    <div class="rows">${setTog(t('mbBadge'), 'badge')}${setTog(t('osNotif'), 'notify_mac')}</div>
     <div class="sect">${t('notifKinds')}</div>
     <div class="rows">${tog(t('notifAgents'), D.Settings.notify_agents === '1', 'setting|notify_agents|' + (D.Settings.notify_agents === '1' ? 0 : 1), T('هر بار که ایجنتی در پوشه‌ای باز یا بسته شود', 'Each time an agent opens or closes in a folder'))}${setTog(t('notifDevices'), 'notify_devices')}${setTog(t('notifRepo'), 'notify_repo')}${setTog(t('notifChannels'), 'notify_channels')}</div>
     <p class="hint" style="margin-top:8px">${T('همهٔ این‌ها با زمان دقیق ثبت می‌شوند، چه اعلانشان روشن باشد چه خاموش. از فیلتر «سیستمی» در همهٔ پیام‌ها دیده می‌شوند.', 'Every one of these is recorded with an exact time, whether its notification is on or off. Open them with the System filter in all messages.')}</p>

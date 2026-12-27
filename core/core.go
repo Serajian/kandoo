@@ -234,7 +234,8 @@ func deviceName(ctx context.Context, q querier) string {
 	if err != nil {
 		return "Mac"
 	}
-	return strings.TrimSuffix(host, ".local")
+	name, _, _ := strings.Cut(host, ".") // the rest is the network of the moment
+	return name
 }
 
 // Event is something Kandoo did or saw by itself. The interface turns Code and

@@ -47,7 +47,8 @@ export const t = (k, a, b) => {
 export const fa = n => LANG === 'en' ? String(n) : Number(n).toLocaleString('fa-IR', {useGrouping:false});
 // iso keeps the direction of a name from changing the order of the text around it.
 export const iso = s => '\u2068' + s + '\u2069';
-export const names = (...parts) => parts.filter(Boolean).map(iso).join(' · ');
+// names says a name once when a role is called like its project.
+export const names = (...parts) => parts.filter(Boolean).filter((x, i, all) => x !== all[i - 1]).map(iso).join(' · ');
 export const SEP = () => T('، ', ', ');
 export const ARROW = () => T('←', '→');
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -68,7 +69,7 @@ export function when(iso){
   return fmt(d, {day:'numeric', month:'long', ...(d.getFullYear() === new Date().getFullYear() ? {} : {year:'numeric'})});
 }
 export const exact = iso => zero(iso) ? '' : fmt(new Date(iso), {dateStyle:'medium', timeStyle:'medium'});
-export const bytes = n => n < 1024 * 1024 ? fa(Math.max(1, Math.round(n / 1024))) + T(' کیلوبایت', ' KB') : fa((n / 1048576).toFixed(1)) + T(' مگابایت', ' MB');
+export const bytes = n => n < 1024 * 1024 ? fa(Math.ceil(n / 1024)) + T(' کیلوبایت', ' KB') : fa((n / 1048576).toFixed(1)) + T(' مگابایت', ' MB');
 
 /* ---------- who and what ---------- */
 export const roleName = id => I.role[id]?.Name || '';

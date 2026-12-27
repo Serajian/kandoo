@@ -1,10 +1,11 @@
 #!/bin/sh
-# Signs what build.sh made and publishes it. The repository it goes to is
-# public and holds nothing but the app. Usage: packaging/release.sh 1.2.0
+# Signs what build.sh made and publishes it as a release of this repository.
+# While the repository is private, only people with access can download it and
+# the app finds no updates. Usage: packaging/release.sh 1.2.0
 set -eu
 cd "$(dirname "$0")/.."
 version=${1:?usage: packaging/release.sh VERSION}
-repo=Serajian/kandoo-app
+repo=Serajian/kandoo
 key=${KANDOO_KEY:-$HOME/.config/kandoo/update.key}
 
 built=$(plutil -extract CFBundleShortVersionString raw dist/Kandoo.app/Contents/Info.plist)
@@ -19,7 +20,7 @@ gh release view "v$version" --repo "$repo" >/dev/null 2>&1 ||
 	gh release create "v$version" --repo "$repo" --draft --title "کندو $version" --notes-file packaging/INSTALL.md
 id=$(gh api "repos/$repo/releases" -q ".[] | select(.tag_name == \"v$version\" and .draft) | .id")
 [ -n "$id" ] || { echo "version $version is out already" >&2; exit 1; }
-for file in update.json Kandoo.zip Kandoo.dmg; do
+for file in Kandoo.dmg Kandoo.zip update.json; do
 	sum=sha256:$(shasum -a 256 "dist/$file" | cut -d' ' -f1)
 	try=0
 	until [ "$(gh api "repos/$repo/releases/$id/assets" -q ".[] | select(.name == \"$file\" and .state == \"uploaded\") | .digest")" = "$sum" ]; do

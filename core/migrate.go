@@ -71,7 +71,28 @@ var migrations = []string{
 		problem   TEXT NOT NULL DEFAULT '',
 		last_seen INTEGER NOT NULL DEFAULT 0
 	);
-	-- remote_* describe the other end when it belongs to a peer.
+	-- An S3 space of the user. Its secret is in the keychain.
+	CREATE TABLE store (
+		id       TEXT PRIMARY KEY,
+		kind     TEXT NOT NULL,
+		name     TEXT NOT NULL,
+		endpoint TEXT NOT NULL DEFAULT '',
+		admin    TEXT NOT NULL DEFAULT '',
+		bucket   TEXT NOT NULL DEFAULT '',
+		key_id   TEXT NOT NULL DEFAULT '',
+		keep     INTEGER NOT NULL DEFAULT 0,
+		error    TEXT NOT NULL DEFAULT ''
+	);
+	-- What stays in a space after it was picked up.
+	CREATE TABLE kept (
+		store_id   TEXT NOT NULL REFERENCES store(id) ON DELETE CASCADE,
+		id         TEXT NOT NULL,
+		channel_id TEXT NOT NULL,
+		size       INTEGER NOT NULL,
+		PRIMARY KEY (store_id, id)
+	);
+	-- remote_* describe the other end when it belongs to a peer. store_* is the
+	-- own space where the peer leaves things, access_* the space of the peer.
 	CREATE TABLE channel (
 		id             TEXT PRIMARY KEY,
 		peer_id        TEXT REFERENCES peer(id) ON UPDATE CASCADE,
@@ -80,6 +101,10 @@ var migrations = []string{
 		remote_project TEXT NOT NULL DEFAULT '',
 		remote_card    TEXT NOT NULL DEFAULT '',
 		remote_device  TEXT NOT NULL DEFAULT '',
+		store_id       TEXT NOT NULL DEFAULT '',
+		store_place    TEXT NOT NULL DEFAULT '',
+		access_kind    TEXT NOT NULL DEFAULT '',
+		access_new     TEXT NOT NULL DEFAULT '',
 		status         TEXT NOT NULL DEFAULT 'open',
 		file_cap_mb    INTEGER NOT NULL DEFAULT 50,
 		cap_asked_mb   INTEGER NOT NULL DEFAULT 0,

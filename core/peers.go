@@ -223,6 +223,8 @@ const (
 	capAsk         envelopeKind = "cap.ask"
 	capSet         envelopeKind = "cap.set"
 	closed         envelopeKind = "close"
+	accessGiven    envelopeKind = "store"
+	accessGone     envelopeKind = "store.gone"
 )
 
 // IsFile says that the bytes of a file follow the envelope.
@@ -382,6 +384,10 @@ func (c *Core) Receive(ctx context.Context, peerID string, e Envelope, file io.R
 				_, err := tx.ExecContext(ctx, `UPDATE channel SET file_cap_mb = ?, cap_asked_mb = 0 WHERE id = ?`, w.MB, ch.ID)
 				return err
 			})
+		case accessGiven:
+			return receiveAs(e, func(w Access) error { return c.receiveAccess(ctx, tx, ch, w) })
+		case accessGone:
+			return c.dropAccess(ctx, tx, ch)
 		case closed:
 			return receiveAs(e, func(w wireClose) error { return c.receiveClose(ctx, tx, ch, w) })
 		}

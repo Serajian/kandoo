@@ -21,6 +21,9 @@ type Channel struct {
 	PeerID       string // empty when both ends are on this computer
 	Remote       Remote // the other end of a channel with a peer
 	RemoteDevice string // where that end lives
+	StoreID      string // the own space the peer writes to, "" for none
+	AccessKind   string // the kind of space the peer offers, "" for none
+	AccessNew    string // the kind of a changed space that waits for a yes
 	Open         bool
 	FileCapMB    int
 	CapAskedMB   int  // a file cap one end asked for, 0 when none waits
@@ -174,7 +177,7 @@ func channels(ctx context.Context, q querier, where string, args ...any) ([]Chan
 		var s Side
 		var at int64
 		var kinds string
-		err := scan(&ch.ID, &ch.PeerID, &ch.Remote.RoleID, &ch.Remote.Role, &ch.Remote.Project, &ch.Remote.Card, &ch.RemoteDevice, &ch.Open,
+		err := scan(&ch.ID, &ch.PeerID, &ch.Remote.RoleID, &ch.Remote.Role, &ch.Remote.Project, &ch.Remote.Card, &ch.RemoteDevice, &ch.StoreID, &ch.AccessKind, &ch.AccessNew, &ch.Open,
 			&ch.FileCapMB, &ch.CapAskedMB, &ch.CapAskedHere, &ch.Legacy, &ch.Test, &ch.Error, &at,
 			&s.RoleID, &s.AskIn, &s.AskOut, &s.AcceptUrgent, &s.RemindIn, &s.RemindOut, &kinds, &s.Notify)
 		for k := range strings.FieldsSeq(kinds) {
@@ -182,7 +185,7 @@ func channels(ctx context.Context, q querier, where string, args ...any) ([]Chan
 		}
 		ch.CreatedAt, ch.Sides = time.UnixMilli(at), []Side{s}
 		return ch, err
-	}, `SELECT c.id, COALESCE(c.peer_id, ''), c.remote_role_id, c.remote_role, c.remote_project, c.remote_card, c.remote_device, c.status = 'open',
+	}, `SELECT c.id, COALESCE(c.peer_id, ''), c.remote_role_id, c.remote_role, c.remote_project, c.remote_card, c.remote_device, c.store_id, c.access_kind, c.access_new, c.status = 'open',
 			c.file_cap_mb, c.cap_asked_mb, c.cap_asked_here, c.legacy, c.test, c.error, c.created_at,
 			s.role_id, s.ask_in, s.ask_out, s.accept_urgent, s.remind_in, s.remind_out, s.auto_kinds, s.notify
 		FROM channel c JOIN side s ON s.channel_id = c.id `+where+` ORDER BY c.id, s.rowid`, args...)

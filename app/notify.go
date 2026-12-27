@@ -1,0 +1,193 @@
+package app
+
+import (
+	"context"
+
+	"github.com/Serajian/kandoo/core"
+)
+
+// Note is one notification of the system.
+type Note struct {
+	ID       string
+	Title    string
+	Subtitle string
+	Body     string
+	Decide   bool   // with a button for yes and one for no; ID is the message
+	Yes, No  string // what stands on the two buttons
+}
+
+// notifier finds out what is new since it looked the last time.
+type notifier struct {
+	app    *App
+	ready  bool // the first look is no news
+	status map[string]core.Status
+	event  string // the newest one that was told
+	asks   map[string]bool
+	shown  map[string]bool
+}
+
+type news struct {
+	settings map[string]string
+	names    names
+	projects map[string]core.Project
+	spaces   map[string]core.Workspace
+	messages []core.Message
+	events   []core.Event // newest first
+	held     map[string]bool
+}
+
+func (n *notifier) step(ctx context.Context) error {
+	c := n.app.core
+	l := loader{ctx: ctx}
+	roles, channels, peers := load(&l, c.Roles), load(&l, c.Channels), load(&l, c.Peers)
+	in := news{settings: load(&l, c.Settings), messages: load(&l, c.Messages), projects: map[string]core.Project{}, spaces: map[string]core.Workspace{}, held: map[string]bool{}}
+	in.events = load(&l, func(ctx context.Context) ([]core.Event, error) { return c.Events(ctx, 200) })
+	for _, p := range load(&l, c.Projects) {
+		in.projects[p.ID] = p
+	}
+	for _, w := range load(&l, c.Workspaces) {
+		in.spaces[w.ID] = w
+	}
+	for scope := range load(&l, c.Snoozes) {
+		in.held[scope] = true
+	}
+	if l.err != nil {
+		return l.err
+	}
+	in.names = namesOf(n.app.lang(in.settings), roles, channels, peers)
+	notes, gone, waiting, trouble := n.look(in)
+	for _, id := range gone {
+		n.app.Shell.Withdraw(id)
+	}
+	for _, note := range notes {
+		if n.app.test {
+			note.Title = in.names.say("آزمایشی · %s", "Test · %s", note.Title)
+		}
+		n.app.Shell.Notify(note)
+	}
+	if in.settings["badge"] == "0" {
+		waiting = 0
+	}
+	n.app.Shell.Badge(waiting, trouble)
+	return nil
+}
+
+func on(settings map[string]string, key string) bool { return settings[key] != "0" }
+
+// look compares and remembers. It has no other effect, so that it can be tested.
+func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trouble bool) {
+	first := !n.ready
+	if first {
+		n.ready, n.shown = true, map[string]bool{}
+	}
+	words := in.names
+	// place says whether a side wants to be told, and whether it is held back.
+	place := func(channelID, roleID string) (notify, held bool) {
+		r := words.roles[roleID]
+		p := in.projects[r.ProjectID]
+		notify = true
+		for _, s := range words.channels[channelID].Sides {
+			if s.RoleID == roleID {
+				notify = s.Notify
+			}
+		}
+		if w, ok := in.spaces[p.WorkspaceID]; ok && !w.Notify {
+			notify = false
+		}
+		return notify, in.held[core.SnoozeAll] || in.held[core.SnoozeProject(p.ID)] || in.held[core.SnoozeChannel(channelID)]
+	}
+
+	status := make(map[string]core.Status, len(in.messages))
+	for _, m := range in.messages {
+		status[m.ID] = m.Status
+		trouble = trouble || m.Error != "" && m.Status != core.Rejected
+		before, known := n.status[m.ID]
+		mine := m.ToRole
+		if m.Status == core.Held {
+			mine = m.FromRole
+		}
+		if _, here := words.roles[mine]; !here {
+			continue
+		}
+		notify, held := place(m.ChannelID, mine)
+		switch asks := m.Status == core.Waiting || m.Status == core.Held; {
+		case asks:
+			if !held {
+				waiting++
+			}
+			// After a snooze the ones that came meanwhile are told too.
+			if first || n.shown[m.ID] || held || !notify || !on(in.settings, "notify_mac") {
+				n.shown[m.ID] = n.shown[m.ID] || first && !held
+				continue
+			}
+			n.shown[m.ID] = true
+			note := Note{ID: m.ID, Title: words.sender(m), Subtitle: words.role(m.ToRole), Body: m.Title, Decide: true,
+				Yes: words.say("تأیید", "Approve"), No: words.say("رد", "Reject")}
+			if m.Status == core.Held {
+				note.Title = words.say("%s می‌خواهد بفرستد", "%s wants to send", words.role(m.FromRole))
+				note.Subtitle = words.say("به %s", "To %s", words.channel(m.ChannelID))
+			}
+			notes = append(notes, note)
+		case n.shown[m.ID]:
+			delete(n.shown, m.ID)
+			gone = append(gone, m.ID)
+		}
+		if !first && known && before != core.Done && m.Status == core.Done && words.roles[m.ToRole].DoneMessage && words.roles[m.ToRole].DeviceID == "" && !held {
+			notes = append(notes, Note{ID: "done:" + m.ID, Title: words.say("درخواست %s انجام شد", "The request of %s is done", words.sender(m)), Subtitle: words.role(m.ToRole), Body: m.Title})
+		}
+	}
+	n.status = status
+
+	asks := map[string]bool{}
+	ask := func(key string, r core.Role, title string) {
+		asks[key] = true
+		if !first && !n.asks[key] && !in.held[core.SnoozeAll] && on(in.settings, "notify_channels") {
+			notes = append(notes, Note{ID: key, Title: title, Body: r.Name})
+		}
+	}
+	for _, r := range words.roles {
+		if r.Removed || r.DeviceID != "" {
+			continue
+		}
+		trouble = trouble || r.InstallError != ""
+		if r.CardNew != "" {
+			ask("card:"+r.ID+":"+r.CardNew, r, words.say("ایجنت می‌خواهد کارت نقش را عوض کند", "The agent wants to change the role card"))
+		}
+	}
+	for _, c := range words.channels {
+		if !c.Open || c.DeviceID != "" {
+			continue
+		}
+		trouble = trouble || c.Error != ""
+		if c.CapAskedMB != 0 && !c.CapAskedHere && len(c.Sides) > 0 {
+			ask("cap:"+c.ID, words.roles[c.Sides[0].RoleID], words.say("%s سقف فایل %d مگابایت می‌خواهد", "%s asks for a file cap of %d MB", words.channel(c.ID), c.CapAskedMB))
+		}
+	}
+	n.asks = asks
+
+	for _, e := range in.events {
+		if e.ID == n.event || first {
+			break
+		}
+		r := words.roles[e.RoleID]
+		if in.held[core.SnoozeAll] || r.ProjectID != "" && in.held[core.SnoozeProject(r.ProjectID)] {
+			continue
+		}
+		tell := on(in.settings, "notify_"+string(e.Topic))
+		if e.Topic == core.AgentTopic {
+			tell = in.settings["notify_agents"] == "1" // each start of an agent would be too much for most
+		}
+		if e.Code == "session.done" {
+			tell = r.DoneDirect
+		}
+		if tell {
+			notes = append(notes, Note{ID: e.ID, Title: words.say("کندو", "Kandoo"), Body: words.sentence(e)})
+		}
+	}
+	if len(in.events) > 0 {
+		n.event = in.events[0].ID
+	} else {
+		n.event = ""
+	}
+	return notes, gone, waiting, trouble
+}

@@ -1,0 +1,187 @@
+package app
+
+import (
+	"cmp"
+	"context"
+	"slices"
+	"time"
+
+	"github.com/Serajian/kandoo/core"
+	"github.com/Serajian/kandoo/core/repo"
+	"github.com/Serajian/kandoo/core/tailnet"
+)
+
+// State is everything the interface shows. It is made anew for each change.
+// shortcut: all messages are in it each time, send only what changed if that
+// gets slow with many thousand messages.
+type State struct {
+	Version string
+	Test    bool
+	Lang    string // the language to show, fa or en
+	Problem string // why agents cannot reach this Kandoo
+	Link    string // a kandoo:// link that waits for the user
+	Update  Update
+
+	Me         core.Profile
+	DeviceID   string
+	DeviceName string
+	Net        NetView
+	Settings   map[string]string // only the ones the user can set
+	Git        map[string]bool   // services with a token
+
+	Workspaces []core.Workspace
+	Projects   []core.Project
+	Roles      []RoleView
+	Channels   []ChannelView
+	Messages   []core.Message
+	Sessions   []core.Session
+	Events     []EventView
+	Devices    []DeviceView // the user's own others
+	Peers      []core.Peer
+	Stores     []core.Store
+	Kept       []core.Kept
+	Snoozes    map[string]time.Time
+	Commands   []core.Command // decisions that wait for another device
+}
+
+type NetView struct {
+	Running  bool
+	Login    bool // the user has to log in
+	Approval bool
+	Error    string
+	Name     string // the account
+	Tailnet  string
+	Node     string
+	Expiry   time.Time
+	Token    bool
+}
+
+type RoleView struct {
+	core.Role
+	Skill bool // a newer skill waits for a yes
+	Repo  *RepoView
+}
+
+type RepoView struct {
+	repoSetting
+	Service  string
+	OwnToken bool
+	Trouble  string
+	Last     time.Time
+}
+
+type ChannelView struct {
+	core.Channel
+	Online   bool
+	LastSeen time.Time
+	Problem  string // the two versions do not fit
+}
+
+type EventView struct {
+	core.Event
+	Text string
+	URL  string
+}
+
+type DeviceView struct {
+	core.Device
+	Online bool
+}
+
+// publicSettings are what the interface may read and set.
+var publicSettings = []string{"theme", "language", "badge", "notify_mac", "notify_agents", "notify_devices", "notify_repo", "notify_channels",
+	"auto_update", settingLogin, core.SettingAutoDelete, "device_name", "welcomed"}
+
+const settingLogin = "open_at_login"
+
+func (a *App) lang(settings map[string]string) string {
+	return cmp.Or(settings["language"], a.Lang, "en")
+}
+
+func (a *App) State(ctx context.Context) (State, error) {
+	l := loader{ctx: ctx}
+	c := a.core
+	settings := load(&l, c.Settings)
+	s := State{Version: a.Version, Test: a.test, Lang: a.lang(settings), DeviceID: c.DeviceID(), DeviceName: c.DeviceName(ctx),
+		Me: load(&l, c.Profile), Workspaces: load(&l, c.Workspaces), Projects: load(&l, c.Projects), Messages: load(&l, c.Messages),
+		Sessions: load(&l, c.Sessions), Peers: load(&l, c.Peers), Stores: load(&l, c.Stores), Kept: load(&l, c.Kept),
+		Snoozes: load(&l, c.Snoozes), Commands: load(&l, c.Commands), Settings: map[string]string{}, Git: map[string]bool{}}
+	roles, channels, devices := load(&l, c.Roles), load(&l, c.Channels), load(&l, c.Devices)
+	events := load(&l, func(ctx context.Context) ([]core.Event, error) { return c.Events(ctx, 500) })
+	if l.err != nil {
+		return State{}, l.err
+	}
+	a.mu.Lock()
+	s.Problem = a.problem
+	a.mu.Unlock()
+	s.Net = netView(a.net.State())
+	s.Net.Node, s.Net.Token = a.net.Node(), a.secret(core.SecretTailscale) != ""
+	for _, k := range publicSettings {
+		s.Settings[k] = settings[k]
+	}
+	for _, k := range core.GitServices {
+		s.Git[k] = a.secret(core.SecretGit(k)) != ""
+	}
+	for _, r := range roles {
+		v := RoleView{Role: r}
+		if !r.Removed && r.DeviceID == "" {
+			v.Repo = a.repoView(settings, r.ID)
+			_, _, changed, err := a.agents.SkillChange(r)
+			v.Skill = err == nil && changed
+		}
+		s.Roles = append(s.Roles, v)
+	}
+	for _, d := range devices {
+		if d.PeerID == "" {
+			s.Devices = append(s.Devices, DeviceView{Device: d, Online: a.hub.Online(d.ID)})
+		}
+	}
+	for _, ch := range channels {
+		v := ChannelView{Channel: ch, Online: ch.PeerID == "" || a.hub.Online(ch.RemoteDevice)}
+		if i := slices.IndexFunc(devices, func(d core.Device) bool { return d.ID == ch.RemoteDevice }); i >= 0 {
+			v.LastSeen, v.Problem = devices[i].LastSeen, devices[i].Problem
+		}
+		s.Channels = append(s.Channels, v)
+	}
+	n := namesOf(s.Lang, roles, channels, s.Peers)
+	for _, e := range events {
+		v := EventView{Event: e, Text: n.sentence(e)}
+		if e.Topic == core.RepoTopic && len(e.Args) == 5 {
+			v.URL = e.Args[4]
+		}
+		s.Events = append(s.Events, v)
+	}
+	return s, nil
+}
+
+func netView(s tailnet.State) NetView {
+	return NetView{Running: s.Running, Login: s.LoginURL != "", Approval: s.Approval, Error: s.Error, Name: s.Login, Tailnet: s.Tailnet, Expiry: s.KeyExpiry}
+}
+
+func (a *App) repoView(settings map[string]string, roleID string) *RepoView {
+	v := &RepoView{repoSetting: repoOf(settings, roleID)}
+	if r, err := repo.Parse(v.URL); err == nil {
+		v.Service = r.Service
+	}
+	v.OwnToken = v.Own && a.secret(core.SecretGitRole(roleID)) != ""
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if w := a.repos[roleID]; w != nil && v.On {
+		v.Trouble, v.Last = w.Trouble, w.Last
+	}
+	return v
+}
+
+// loader keeps the first error of many questions to the core.
+type loader struct {
+	ctx context.Context
+	err error
+}
+
+func load[T any](l *loader, ask func(context.Context) (T, error)) T {
+	var v T
+	if l.err == nil {
+		v, l.err = ask(l.ctx)
+	}
+	return v
+}

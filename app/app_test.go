@@ -1,0 +1,409 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Serajian/kandoo/core"
+	"github.com/Serajian/kandoo/core/secrets"
+	"github.com/Serajian/kandoo/core/tailnet"
+)
+
+// The real commands of the agents would write to the user's own settings.
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "bin")
+	if err != nil {
+		panic(err)
+	}
+	for _, name := range []string{"claude", "codex"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"), 0o700); err != nil {
+			panic(err)
+		}
+	}
+	os.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+// loopback is a network on this computer that can be switched off.
+type loopback struct {
+	addr string
+	mu   sync.Mutex
+	off  bool
+}
+
+func (l *loopback) Node() string { return l.addr }
+func (l *loopback) Listen(ctx context.Context) (net.Listener, error) {
+	return (&net.ListenConfig{}).Listen(ctx, "tcp", l.addr)
+}
+
+func (l *loopback) Dial(ctx context.Context, node string) (net.Conn, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.off {
+		return nil, errors.New("switched off")
+	}
+	return (&net.Dialer{}).DialContext(ctx, "tcp", node)
+}
+func (l *loopback) Run(ctx context.Context) { <-ctx.Done() }
+func (l *loopback) State() tailnet.State {
+	return tailnet.State{Running: true, Name: "Ali", Login: "ali@example.org"}
+}
+func (l *loopback) Logout(context.Context) error { return nil }
+
+// spy is a desktop that writes down what it was asked for.
+type spy struct {
+	Shell
+	mu        sync.Mutex
+	notes     []Note
+	withdrawn []string
+	path      string // what the next dialog returns
+}
+
+func (s *spy) Notify(n Note) { s.mu.Lock(); defer s.mu.Unlock(); s.notes = append(s.notes, n) }
+func (s *spy) Withdraw(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.withdrawn = append(s.withdrawn, id)
+}
+func (s *spy) Badge(int, bool)               {}
+func (s *spy) SaveAs(string) (string, error) { return s.path, nil }
+func (s *spy) PickBackup() (string, error)   { return s.path, nil }
+func (s *spy) noted(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.ContainsFunc(s.notes, func(n Note) bool { return n.ID == id })
+}
+
+type desk struct {
+	*Host
+	t     *testing.T
+	shell *spy
+	net   *loopback
+	dir   string
+}
+
+func newDesk(t *testing.T) *desk {
+	t.Helper()
+	root, err := os.MkdirTemp("", "k") // the path of a socket must be short
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(root) })
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln.Close()
+	command := filepath.Join(root, "kandoo")
+	if err := os.WriteFile(command, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	d := &desk{t: t, shell: &spy{}, net: &loopback{addr: ln.Addr().String()}, dir: filepath.Join(root, "data")}
+	keys := map[bool]core.Secrets{true: &secrets.Memory{}, false: &secrets.Memory{}}
+	d.Host, err = Start(context.Background(), Config{
+		Version: "1.0.0", Command: command, Home: root, Lang: "en",
+		Secrets: func(test bool) core.Secrets { return keys[test] },
+		Network: func(string, string, func()) Network { return d.net },
+		Shell:   d.shell, Log: slog.New(slog.DiscardHandler), Changed: func() {},
+	}, d.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Stop() })
+	return d
+}
+
+// call goes the way of the interface: through JSON, there and back.
+func call[T any](d *desk, method string, args any) (T, error) {
+	d.t.Helper()
+	var out T
+	in, err := json.Marshal(args)
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	v, err := d.Call(d.t.Context(), method, in)
+	if err != nil {
+		return out, err
+	}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		d.t.Fatalf("%s returned %s: %v", method, raw, err)
+	}
+	return out, nil
+}
+
+func must[T any](d *desk, method string, args any) T {
+	d.t.Helper()
+	out, err := call[T](d, method, args)
+	if err != nil {
+		d.t.Fatalf("%s: %v", method, err)
+	}
+	return out
+}
+
+type obj = map[string]any
+
+func (d *desk) state() State {
+	d.t.Helper()
+	s, err := d.State(d.t.Context())
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	return s
+}
+
+// twoRoles makes a project with two roles and a channel between them.
+func (d *desk) twoRoles() (a, b core.Role, ch core.Channel) {
+	d.t.Helper()
+	roles := must[[]core.Role](d, "roles.add", obj{"Folders": []obj{
+		{"Path": d.t.TempDir(), "Agents": []string{"codex"}, "Project": "Shop", "Name": "backend"},
+		{"Path": d.t.TempDir(), "Agents": []string{"claude", "codex"}, "Project": "Shop", "Name": "frontend"},
+	}})
+	return roles[0], roles[1], must[core.Channel](d, "channel.open", obj{"A": roles[0].ID, "B": roles[1].ID})
+}
+
+func eventually(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for range 1500 {
+		if ok() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("never happened: %s", what)
+}
+
+func TestCall_TakesAMessageFromOneRoleToTheOther(t *testing.T) {
+	d := newDesk(t)
+	a, b, ch := d.twoRoles()
+	if a.ProjectID != b.ProjectID {
+		t.Error("two folders with the same new project got two projects")
+	}
+	side := must[struct{ Side core.Side }](d, "channel.defaults", obj{"ID": b.ID}).Side
+	side.RoleID, side.AskIn, side.AskOut = b.ID, true, false
+	must[any](d, "channel.side", obj{"ID": ch.ID, "Side": side})
+	m := must[core.Message](d, "message.send", obj{"ChannelID": ch.ID, "FromRole": a.ID, "Kind": "question", "Title": "Which port?", "Body": "?"})
+	if !m.Manual {
+		t.Error("a message the user wrote is not marked as such")
+	}
+	eventually(t, "a notification that asks", func() bool { return d.shell.noted(m.ID) })
+	must[any](d, "message.approve", obj{"ID": m.ID})
+	eventually(t, "the notification goes away", func() bool {
+		d.shell.mu.Lock()
+		defer d.shell.mu.Unlock()
+		return slices.Contains(d.shell.withdrawn, m.ID)
+	})
+	s := d.state()
+	if len(s.Messages) != 1 || s.Messages[0].Status != core.Approved || len(s.Roles) != 2 || s.Roles[0].InstallError != "" {
+		t.Errorf("state = %+v", s)
+	}
+	if _, err := os.Stat(filepath.Join(d.dir, "bin", "kandoo")); err != nil {
+		t.Error("the command for the hooks is not in its place:", err)
+	}
+}
+
+func TestCall_RefusesWhatItDoesNotKnow(t *testing.T) {
+	d := newDesk(t)
+	for method, args := range map[string]obj{"nothing": {}, "workspace.add": {"Nmae": "x"}, "setting": {"Key": "repo:1", "Value": "x"}, "url.open": {"URL": "file:///etc/passwd"}} {
+		if _, err := call[any](d, method, args); !errors.Is(err, core.ErrInvalid) {
+			t.Errorf("%s(%v) = %v, want ErrInvalid", method, args, err)
+		}
+	}
+}
+
+func TestState_KeepsTokensOut(t *testing.T) {
+	d := newDesk(t)
+	a, _, _ := d.twoRoles()
+	const token = "tskey-very-secret"
+	must[any](d, "repo.token", obj{"RoleID": a.ID, "Token": token})
+	if err := d.app.setSecret(core.SecretTailscale, token); err != nil {
+		t.Fatal(err)
+	}
+	s := d.state()
+	raw, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), token) || !s.Net.Token {
+		t.Errorf("state shows a token or does not know of it: %s", raw)
+	}
+}
+
+func TestCall_DecidesOnTheDeviceAMessageBelongsTo(t *testing.T) {
+	mac, laptop := newDesk(t), newDesk(t)
+	link := must[struct{ Link, QR string }](mac, "device.link", obj{})
+	if link.QR == "" {
+		t.Error("the link has no QR code")
+	}
+	eventually(t, "the names come from Tailscale", func() bool { return mac.state().Me.Name == "Ali" && laptop.state().Me.Name == "Ali" })
+	must[any](laptop, "device.join", obj{"Link": link.Link})
+	a, b, ch := mac.twoRoles()
+	side := must[struct{ Side core.Side }](mac, "channel.defaults", obj{"ID": b.ID}).Side
+	side.RoleID, side.AskIn = b.ID, true
+	must[any](mac, "channel.side", obj{"ID": ch.ID, "Side": side})
+	send := func(title string) core.Message {
+		m := must[core.Message](mac, "message.send", obj{"ChannelID": ch.ID, "FromRole": a.ID, "Kind": "question", "Title": title, "Body": "?"})
+		eventually(t, "the laptop sees "+title, func() bool {
+			return slices.ContainsFunc(laptop.state().Messages, func(x core.Message) bool { return x.ID == m.ID && x.Status == core.Waiting })
+		})
+		return m
+	}
+	status := func(id string) (core.Status, string) {
+		for _, m := range mac.state().Messages {
+			if m.ID == id {
+				return m.Status, m.DecidedOn
+			}
+		}
+		return "", ""
+	}
+
+	now, later := send("now"), send("later")
+	must[any](laptop, "message.approve", obj{"ID": now.ID})
+	if s, on := status(now.ID); s != core.Approved || on != laptop.state().DeviceName {
+		t.Errorf("status = %s on %q, want approved on the laptop", s, on)
+	}
+
+	// The settings of one device are no business of the other.
+	if _, err := mac.app.answer(t.Context(), "setting", json.RawMessage(`{"Key":"theme","Value":"dark"}`)); !errors.Is(err, core.ErrNotAllowed) {
+		t.Errorf("setting from another device = %v, want ErrNotAllowed", err)
+	}
+
+	if err := mac.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the mac is off", func() bool { return !laptop.state().Devices[0].Online })
+	must[any](laptop, "message.reject", obj{"ID": later.ID, "Reason": "no"})
+	if got := laptop.state().Commands; len(got) != 1 || got[0].About != later.ID {
+		t.Errorf("waiting decisions = %v, want the one about %s", got, later.ID)
+	}
+}
+
+func TestTestMode_HasItsOwnDataAndGivesTheFolderBack(t *testing.T) {
+	d := newDesk(t)
+	folder := t.TempDir()
+	add := func() {
+		t.Helper()
+		must[any](d, "roles.add", obj{"Folders": []obj{{"Path": folder, "Agents": []string{"codex"}, "Name": "backend"}}})
+	}
+	setup := func() string {
+		raw, err := os.ReadFile(filepath.Join(folder, ".codex", "config.toml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	add()
+	must[any](d, "test.set", obj{"On": true})
+	if s := d.state(); !s.Test || len(s.Roles) != 0 {
+		t.Fatalf("test mode %v with %d roles, want true with none", s.Test, len(s.Roles))
+	}
+	add()
+	if !strings.Contains(setup(), d.testDir()) {
+		t.Errorf("the folder does not talk to the test mode: %s", setup())
+	}
+	must[any](d, "test.set", obj{"On": false})
+	eventually(t, "the folder talks to the real mode again", func() bool {
+		raw, err := os.ReadFile(filepath.Join(folder, ".codex", "config.toml"))
+		return err == nil && strings.Contains(string(raw), d.dir) && !strings.Contains(string(raw), d.testDir())
+	})
+	must[any](d, "test.reset", obj{})
+	if _, err := os.Stat(d.testDir()); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the test data is still there: %v", err)
+	}
+	if n := len(d.state().Roles); n != 1 {
+		t.Errorf("%d roles after the reset of the test mode, want 1", n)
+	}
+}
+
+func TestRestore_BringsTheDataBackAndKeepsItWhenThePasswordIsWrong(t *testing.T) {
+	d := newDesk(t)
+	must[any](d, "workspace.add", obj{"Name": "Home"})
+	d.shell.path = filepath.Join(t.TempDir(), "backup")
+	must[string](d, "backup.make", obj{"Password": "long enough"})
+	must[any](d, "workspace.add", obj{"Name": "Work"})
+	if _, err := call[bool](d, "backup.restore", obj{"Password": "wrong wrong"}); !errors.Is(err, core.ErrPassword) {
+		t.Errorf("wrong password = %v, want ErrPassword", err)
+	}
+	if n := len(d.state().Workspaces); n != 2 {
+		t.Fatalf("%d workspaces after a failed restore, want 2", n)
+	}
+	must[bool](d, "backup.restore", obj{"Password": "long enough"})
+	if got := d.state().Workspaces; len(got) != 1 || got[0].Name != "Home" {
+		t.Errorf("workspaces = %v, want only Home", got)
+	}
+}
+
+func TestLogout_WithWipeStartsAnew(t *testing.T) {
+	d := newDesk(t)
+	d.twoRoles()
+	must[any](d, "logout", obj{"Wipe": true})
+	if s := d.state(); len(s.Roles) != 0 || len(s.Channels) != 0 || s.Problem != "" {
+		t.Errorf("state after the wipe = %+v", s)
+	}
+}
+
+func TestReport_NamesNobody(t *testing.T) {
+	d := newDesk(t)
+	a, _, ch := d.twoRoles()
+	must[any](d, "message.send", obj{"ChannelID": ch.ID, "FromRole": a.ID, "Kind": "notice", "Title": "the secret plan", "Body": "words"})
+	d.shell.path = filepath.Join(t.TempDir(), "report.txt")
+	must[string](d, "report.make", obj{})
+	raw, err := os.ReadFile(d.shell.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, word := range []string{"secret plan", "words", "Shop", "ali@example.org"} {
+		if strings.Contains(string(raw), word) {
+			t.Errorf("the report contains %q", word)
+		}
+	}
+}
+
+func TestLook_HoldsBackWhileSnoozedAndTellsAfterwards(t *testing.T) {
+	t.Parallel()
+	roles := []core.Role{{ID: "r", ProjectID: "p", Name: "backend", DoneMessage: true}}
+	channels := []core.Channel{{ID: "c", PeerID: "x", Open: true, Sides: []core.Side{{RoleID: "r", Notify: true}}}}
+	in := func(s core.Status, held ...string) news {
+		n := news{names: namesOf("en", roles, channels, []core.Peer{{ID: "x", Name: "Sara"}}), projects: map[string]core.Project{"p": {ID: "p"}}, held: map[string]bool{}}
+		for _, h := range held {
+			n.held[h] = true
+		}
+		if s != "" {
+			n.messages = []core.Message{{ID: "m", ChannelID: "c", ToRole: "r", Title: "Hi", Status: s}}
+		}
+		return n
+	}
+	var n notifier
+	n.look(in(""))
+	if notes, _, waiting, _ := n.look(in(core.Waiting, core.SnoozeProject("p"))); len(notes) != 0 || waiting != 0 {
+		t.Errorf("snoozed: %v, %d waiting, want silence", notes, waiting)
+	}
+	notes, _, waiting, _ := n.look(in(core.Waiting))
+	if len(notes) != 1 || !notes[0].Decide || !strings.HasPrefix(notes[0].Title, "Sara") || waiting != 1 {
+		t.Errorf("after the snooze: %+v, %d waiting, want the message", notes, waiting)
+	}
+	if notes, _, _, _ := n.look(in(core.Waiting)); len(notes) != 0 {
+		t.Errorf("told twice: %v", notes)
+	}
+	if _, gone, _, _ := n.look(in(core.Delivered)); !slices.Equal(gone, []string{"m"}) {
+		t.Errorf("withdrawn = %v, want m", gone)
+	}
+	if notes, _, _, _ := n.look(in(core.Done)); len(notes) != 1 || notes[0].Decide {
+		t.Errorf("done: %v, want one note", notes)
+	}
+}

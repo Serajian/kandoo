@@ -120,8 +120,12 @@ func (h *Hub) answerCall(ctx context.Context, c *conn, f frame) error {
 	var in call
 	var out any
 	err := json.Unmarshal(f.Body, &in)
+	var from core.Device
 	if err == nil {
-		out, err = h.Handle(ctx, in.Method, in.Args)
+		from, err = h.core.Device(ctx, c.device.ID)
+	}
+	if err == nil {
+		out, err = h.Handle(core.OnDevice(ctx, from.Name), in.Method, in.Args)
 	}
 	r := frame{Type: "result", ID: f.ID}
 	if err != nil {

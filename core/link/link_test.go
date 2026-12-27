@@ -355,7 +355,7 @@ func TestRemoveDevice_TakesOverItsProjectsAndLocksItOut(t *testing.T) {
 		r, err := mac.core.Role(context.Background(), laptop.role.ID)
 		return err == nil && r.DeviceID == laptop.core.DeviceID()
 	})
-	if err := mac.core.RemoveDevice(t.Context(), laptop.core.DeviceID()); err != nil {
+	if err := mac.core.RemoveDevice(t.Context(), laptop.core.DeviceID(), ""); err != nil {
 		t.Fatal(err)
 	}
 	r, err := mac.core.Role(t.Context(), laptop.role.ID)

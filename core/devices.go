@@ -181,9 +181,9 @@ func (c *Core) Adopt(ctx context.Context, id Identity, p Profile, others []Devic
 	return nil
 }
 
-// RemoveDevice forgets a device that was lost. Its projects move here, its
-// roles are gone with their folders.
-func (c *Core) RemoveDevice(ctx context.Context, id string) error {
+// RemoveDevice forgets a device that was lost. Its projects move to the device
+// heir, "" for this one, and its roles are gone with their folders.
+func (c *Core) RemoveDevice(ctx context.Context, id, heir string) error {
 	return c.inTx(ctx, func(tx *sql.Tx) error {
 		all, err := devices(ctx, tx, `WHERE id = ?`, id)
 		d, err := one(all, err, "device")
@@ -196,10 +196,10 @@ func (c *Core) RemoveDevice(ctx context.Context, id string) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE channel SET status = 'closed' WHERE id IN
 				(SELECT s.channel_id FROM side s JOIN role r ON r.id = s.role_id WHERE r.device_id = ?1);
 			DELETE FROM session WHERE role_id IN (SELECT id FROM role WHERE device_id = ?1);
-			UPDATE role SET removed = 1, device_id = '' WHERE device_id = ?1;
-			UPDATE project SET device_id = '' WHERE device_id = ?1;
-			UPDATE workspace SET device_id = '' WHERE device_id = ?1;
-			DELETE FROM device WHERE id = ?1`, id); err != nil {
+			UPDATE role SET removed = 1, device_id = ?2 WHERE device_id = ?1;
+			UPDATE project SET device_id = ?2 WHERE device_id = ?1;
+			UPDATE workspace SET device_id = ?2 WHERE device_id = ?1;
+			DELETE FROM device WHERE id = ?1`, id, heir); err != nil {
 			return err
 		}
 		return c.record(ctx, tx, DeviceTopic, "device.removed", "", d.Name)

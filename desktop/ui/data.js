@@ -7,7 +7,7 @@ export const I = {}; // the state by id
 export const POP = location.hash === '#popover';
 
 export const S = {
-  view:'all', ws:'', project:'', role:'', chan:'', sel:'', wsTab:'in', pTab:'msg', prefTab:'gen', connTab:'ts', open:{},
+  view:'all', ws:'', project:'', role:'', chan:'', sel:'', wsTab:'map', pTab:'msg', prefTab:'gen', connTab:'ts', open:{},
   fDir:'all', fSt:'all', fKind:'', fRole:'', q:'', fOpen:false, qOpen:false,
   modal:null, m:{}, nodeMenu:null, cardEdit:false, editName:false, msg:{}, list:[], focus:null,
 };

@@ -295,7 +295,7 @@ export function vWs(){
   const w = I.ws[S.ws];
   if(!w) return vAll();
   const ps = wsProjects(w.ID), sub = (w.Note ? iso(esc(w.Note)) + SEP() : '') + count(ps.length, 'پروژه', ps.length === 1 ? 'project' : 'projects') + (w.DeviceID ? SEP() + esc(elsewhere(w)) : '');
-  const tabs = `<div class="tabs">${[['in', 'wsIn'], ['map', 'wsMap'], ['prefs', 'wsPrefs']].map(([k, l]) => `<button class="${S.wsTab === k ? 'on' : ''}" data-a="set|wsTab|${k}">${t(l)}</button>`).join('')}</div>`;
+  const tabs = `<div class="tabs">${[['map', 'wsMap'], ['in', 'wsIn'], ['prefs', 'wsPrefs']].map(([k, l]) => `<button class="${S.wsTab === k ? 'on' : ''}" data-a="set|wsTab|${k}">${t(l)}</button>`).join('')}</div>`;
   const head = `<div class="head"><h1>${esc(w.Name)}</h1><p class="sub">${sub}</p></div>${tabs}`;
   if(S.wsTab === 'in'){
     const [rows, side] = listOf(msgsOfWs(w.ID), ps.length ? start() : empty(t('emptyWs'), btn(t('addProject'), 'open|addproj', 'pri')));

@@ -235,7 +235,7 @@ const DO = {
   go:view => show(view), prefs:(a, b) => show('prefs', {prefTab:a, connTab:b}), sysview:() => show('all', {fDir:'sys'}),
   project:id => show('project', {project:id, pTab:S.view === 'project' ? S.pTab : 'msg', chan:chansOf(id)[0]?.ID || ''}),
   role:id => show('role', {role:id, project:I.role[id].ProjectID}),
-  ws:id => { if(S.view === 'ws' && S.ws === id){ S.open[id] = !S.open[id]; render(); } else { S.open[id] = true; show('ws', {ws:id, wsTab:S.view === 'ws' ? S.wsTab : 'in'}); } },
+  ws:id => { if(S.view === 'ws' && S.ws === id){ S.open[id] = !S.open[id]; render(); } else { S.open[id] = true; show('ws', {ws:id, wsTab:S.view === 'ws' ? S.wsTab : 'map'}); } },
   gochan:showChannel, gomsg:id => show('all', {sel:I.msg[id].ThreadID, fDir:'all', fSt:'all', fKind:'', fRole:'', q:'', scroll:true}),
   sel:id => { S.sel = id; if(S.view === 'role') S.roleMsg = true; render(); }, roleback:() => { S.roleMsg = false; render(); },
   chan:id => { S.chan = id; render(); }, node:id => { S.nodeMenu = S.nodeMenu === id ? null : id; render(); },
@@ -320,7 +320,7 @@ const DO = {
   mkws:async () => {
     const m = S.m, ids = Object.keys(m.sel).filter(k => m.sel[k]), r = await call('workspace.add', {Name:val('nw-name'), Note:val('nw-note')});
     if(!r.ok) return;
-    await load(); show('ws', {ws:r.value.ID, wsTab:'in'}); S.open[r.value.ID] = true;
+    await load(); show('ws', {ws:r.value.ID, wsTab:'map'}); S.open[r.value.ID] = true;
     if(ids.length) await move(ids, r.value.ID);
   },
   msel:id => { S.m.sel[id] = !S.m.sel[id]; render(); }, move:(id, ws) => move([id], ws),

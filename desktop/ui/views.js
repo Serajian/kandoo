@@ -10,7 +10,7 @@ export const seg = (options, cur, action) => `<div class="seg">${options.map(([v
 export const lrow = (l, note, right, extra = '') => `<div class="lrow"><span class="l">${l}${note ? `<span class="path" style="direction:inherit">${note}</span>` : ''}${extra}</span>${right}</div>`;
 export const tog = (l, on, action, note) => lrow(l, note, sw(on, action, l));
 export const btn = (label, action, cls = '', attr = '') => `<button class="btn ${cls}" data-a="${action}" ${attr}>${label}</button>`;
-const addRow = (label, action, note = '') => `<button class="lrow" data-a="${action}"><span class="l" style="color:var(--accent-ink);font-weight:600">${label}</span><span class="v">${note}</span></button>`;
+const addRow = (label, action, note = '') => `<button class="lrow" data-a="${action}"><span class="l" style="color:var(--tint);font-weight:600">${label}</span><span class="v">${note}</span></button>`;
 const said = key => S.msg[key] ? `<span class="path" role="status" style="direction:inherit;color:var(--${S.msg[key].bad ? 'bad' : 'good'})">${txt(S.msg[key].text)}</span>` : '';
 const empty = (text, button = '') => `<p class="quiet" style="padding:14px 0">${text}</p>${button ? `<div class="row2">${button}</div>` : ''}`;
 const inp = (id, value, o = {}) => `<input id="${id}" class="field ${o.ltr ? 'ltr' : ''} ${o.cls || ''}" value="${esc(value)}" type="${o.type || 'text'}" style="max-width:${o.w || '260px'}"
@@ -43,10 +43,10 @@ export function sidebar(){
     <button class="nav ${S.view === 'all' ? 'on' : ''}" data-a="go|all"><span class="pdot ${anyErr() ? 'err' : ''}"></span><span class="l">${t('all')}</span><span class="n">${fa(Object.keys(I.thread).length)}</span></button>
     <div class="gl">${t('spaces')}</div>
     ${D.Workspaces.map(wsBlock).join('')}
-    <button class="nav" data-a="open|newws" style="margin-top:6px"><span class="l" style="color:var(--accent-ink)">${t('newSpace')}</span></button>
+    <button class="nav" data-a="open|newws" style="margin-top:6px"><span class="l" style="color:var(--tint)">${t('newSpace')}</span></button>
     <div class="gl" data-drop="">${t('noSpace')}</div>
     ${loose.length ? `<div class="tree">${loose.map(projRow).join('')}</div>` : D.Projects.length ? `<p class="hint" style="padding:0 9px">${t('dragHint')}</p>` : ''}
-    <button class="nav" data-a="open|addroles" style="margin-top:6px"><span class="l" style="color:var(--accent-ink)">${T('افزودن پوشه', 'Add a folder')}</span></button>
+    <button class="nav" data-a="open|addroles" style="margin-top:6px"><span class="l" style="color:var(--tint)">${T('افزودن پوشه', 'Add a folder')}</span></button>
     <div class="foot">
       <button class="ico ${S.view === 'prefs' ? 'on' : ''}" data-a="go|prefs" title="${t('prefs')}" aria-label="${t('prefs')}">${GEAR}</button>
       <button class="ico ${until ? 'on' : ''}" data-a="open|snooze" title="${hold}" aria-label="${hold}">${MOON}</button>
@@ -245,7 +245,7 @@ function asks(){
 
 /* ---------- workspace ---------- */
 const line = (d, c, extra = '') => {
-  const k = chKind(c), col = chBad(c) ? 'var(--bad)' : k === 'xp' ? 'var(--accent)' : 'var(--line2)', dash = c.PeerID && !c.Online ? 'stroke-dasharray="6 5"' : '';
+  const k = chKind(c), col = chBad(c) ? 'var(--bad)' : k === 'xp' ? 'var(--tint)' : 'var(--line2)', dash = c.PeerID && !c.Online ? 'stroke-dasharray="6 5"' : '';
   // A channel that leaves the project is a double line, so that one look tells.
   return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${k === 'xp' ? 6 : 2}" ${dash} ${extra}/>` + (k === 'xp' ? `<path d="${d}" fill="none" stroke="var(--panel)" stroke-width="2.4"/>` : '');
 };

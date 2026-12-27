@@ -1,6 +1,6 @@
 // The window: asks Go for the state, draws it, and turns clicks into calls.
 import {Call, Events} from '/wails/runtime.js';
-import {D, I, S, POP, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, projRoles, projOf, chTitle, sideOf, canWipe} from './data.js';
+import {D, I, S, POP, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, projRoles, projOf, chTitle, sideOf, canWipe, joins} from './data.js';
 import {sidebar, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn} from './views.js';
 import {modal, onboarding, paletteHits, spacePicked} from './dialogs.js';
 
@@ -118,7 +118,7 @@ function paint(part, el, html, sig){
 }
 
 function render(){
-  if(!D) return;
+  if(!D || pull?.line) return; // a new page would take the node out of the hand
   const root = document.documentElement;
   root.lang = LANG; root.dir = LANG === 'en' ? 'ltr' : 'rtl';
   if(D.Settings.theme) root.dataset.theme = D.Settings.theme; else delete root.dataset.theme;
@@ -283,6 +283,11 @@ const DO = {
     S.project = I.role[S.m.role].ProjectID;
     await load(); showChannel(r.value.ID); toast(T('کانال ساخته شد', 'The channel is open'));
   },
+  pair:async (a, b) => {
+    if(!(await call('channel.open', {A:a, B:b})).ok) return;
+    if(S.modal) close();
+    await load(); toast(T('کانال ساخته شد', 'The channel is open'));
+  },
   side:(k, v) => { S.m.side[k] = parse(v); render(); },
   mkinvite:async () => {
     const m = S.m, cap = whole(val('w-cap'));
@@ -438,7 +443,7 @@ document.addEventListener('keydown', e => {
   if(!D) return;
   const cmd = e.metaKey || e.ctrlKey, key = e.key.toLowerCase(), typing = e.target.matches?.('input,textarea,select');
   if(e.key === 'Escape'){
-    if(S.modal) close(); else if(S.nodeMenu){ S.nodeMenu = null; render(); } else if(S.q || S.qOpen){ S.q = ''; S.qOpen = false; render(); } else if(POP) go('HidePopover');
+    if(pull?.line) letGo(); else if(S.modal) close(); else if(S.nodeMenu){ S.nodeMenu = null; render(); } else if(S.q || S.qOpen){ S.q = ''; S.qOpen = false; render(); } else if(POP) go('HidePopover');
     return;
   }
   if(cmd && !POP && !S.ob && ['k', 'n', ','].includes(key)){
@@ -490,6 +495,50 @@ document.addEventListener('drop', e => {
   const x = target(e), id = drag; drag = null;
   if(x && id && (I.proj[id].WorkspaceID || '') !== x.dataset.drop){ x.classList.remove('drop'); move([id], x.dataset.drop); }
 });
+
+/* ---------- a channel by hand: one node of a map onto another ---------- */
+let pull = null, pulled = false;
+const nodeAt = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-join]');
+function letGo(){
+  pull?.line?.remove();
+  document.querySelectorAll('.joinable,.drop,.pulling').forEach(x => x.classList.remove('joinable', 'drop', 'pulling'));
+  const moved = !!pull?.line;
+  pull = null;
+  if(moved) render();
+}
+document.addEventListener('pointerdown', e => {
+  pulled = false;
+  const from = e.button === 0 && e.target.closest?.('[data-join]');
+  if(from) pull = {from, x:e.clientX, y:e.clientY};
+});
+document.addEventListener('pointermove', e => {
+  if(!pull) return;
+  if(!pull.line){
+    if(Math.hypot(e.clientX - pull.x, e.clientY - pull.y) < 6) return; // a click that shook
+    const id = pull.from.dataset.join;
+    pull.line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    pull.line.setAttribute('class', 'pull');
+    pull.from.closest('.mapin').querySelector('svg').append(pull.line);
+    pull.from.classList.add('pulling');
+    document.querySelectorAll('[data-join]').forEach(x => joins(id, x.dataset.join).length && x.classList.add('joinable'));
+  }
+  const box = pull.from.closest('.mapin').getBoundingClientRect(), from = pull.from.getBoundingClientRect();
+  pull.line.setAttribute('d', `M${from.left + from.width / 2 - box.left} ${from.top + from.height / 2 - box.top} L${e.clientX - box.left} ${e.clientY - box.top}`);
+  const over = nodeAt(e);
+  document.querySelectorAll('.joinable').forEach(x => x.classList.toggle('drop', x === over));
+});
+document.addEventListener('pointerup', e => {
+  if(!pull?.line) return pull = null;
+  const from = pull.from.dataset.join, to = nodeAt(e)?.dataset.join, pairs = to ? joins(from, to) : [];
+  pulled = true; // the click that follows is none
+  letGo();
+  if(pairs.length === 1) DO.pair(...pairs[0]);
+  else if(pairs.length) open('pair', {pairs});
+  else if(to && to !== from) toast(T('بین این دو دیگر جایی برای کانال تازه نیست', 'There is no room for another channel between these two'));
+});
+document.addEventListener('pointercancel', letGo);
+window.addEventListener('blur', letGo);
+document.addEventListener('click', e => { if(pulled){ pulled = false; e.stopPropagation(); } }, true);
 
 /* ---------- start ---------- */
 if(POP) document.documentElement.classList.add('popover');

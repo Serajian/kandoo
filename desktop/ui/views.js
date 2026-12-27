@@ -248,7 +248,7 @@ const line = (d, c, extra = '') => {
   // A channel that leaves the project is a double line, so that one look tells.
   return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${k === 'xp' ? 6 : 2}" ${dash} ${extra}/>` + (k === 'xp' ? `<path d="${d}" fill="none" stroke="var(--panel)" stroke-width="2.4"/>` : '');
 };
-const legend = () => `<div class="legend"><span style="color:var(--accent-ink)"><i class="ln x"></i>${T('به پروژهٔ دیگرِ خودت', 'To another project of yours')}</span>
+const legend = nodes => `${nodes > 1 ? `<p class="hint" style="margin-top:10px">${T('برای ساختن کانال، یکی را با ماوس بکش و روی دیگری رها کن.', 'To make a channel, drag one onto the other with the mouse.')}</p>` : ''}<div class="legend"><span style="color:var(--accent-ink)"><i class="ln x"></i>${T('به پروژهٔ دیگرِ خودت', 'To another project of yours')}</span>
     <span><i class="ln"></i>${T('وصل', 'Connected')}</span><span><i class="ln d"></i>${T('آفلاین', 'Offline')}</span><span style="color:var(--bad)"><i class="ln"></i>${t('stErr')}</span></div>`;
 
 function wsMap(w){
@@ -273,17 +273,18 @@ function wsMap(w){
       seen.add(k);
       const a = y[p.ID] + 26, b = y[o] + 26;
       lines += line(`M520 ${a} C 586 ${a}, 586 ${b}, 520 ${b}`, c);
-      tags += `<div class="tag on" style="top:${(a + b) / 2 - 10}px;left:548px">${T('بین‌پروژه‌ای', 'cross project')}</div>`;
+      const all = chansOf(p.ID).filter(x => projRoles(o).some(r => x.Sides.some(s => s.RoleID === r.ID)));
+      tags += `<button class="tag on" style="top:${(a + b) / 2 - 10}px;left:548px" data-a="${all.length > 1 ? 'gochan' : 'chanprefs'}|${c.ID}">${T('بین‌پروژه‌ای', 'cross project')}${all.length > 1 ? ' · ' + fa(all.length) : ''}</button>`;
     });
     const n = pendP(p.ID);
-    nodes += `<button class="node mine ${errP(p.ID) ? 'bad' : n ? 'wait' : 'live'}" style="top:${y[p.ID]}px;left:324px" data-a="node|${p.ID}" aria-haspopup="menu"><span class="t">${esc(p.Name)}</span>
+    nodes += `<button class="node mine ${errP(p.ID) ? 'bad' : n ? 'wait' : 'live'}" style="top:${y[p.ID]}px;left:324px" data-join="${p.ID}" data-a="node|${p.ID}" aria-haspopup="menu"><span class="t">${esc(p.Name)}</span>
       <span class="s">${roles(projRoles(p.ID).length)}${SEP()}${chans(chansOf(p.ID).length)}${n ? SEP() + count(n, 'منتظر', 'waiting') : ''}</span></button>`;
     if(S.nodeMenu === p.ID) menus += `<div class="nmenu" style="top:${y[p.ID] + 56}px;left:324px"><div class="mh">${esc(p.Name)}</div>
       ${projRoles(p.ID).map(r => { const c = chansOfRole(r.ID).find(x => !x.PeerID); return `<button class="mi" data-a="${c ? 'compose|' + c.ID : 'wiz|' + r.ID}"><span class="l">${esc(r.Name)}</span><span class="v">${c ? t('newMsg') : t('makeChannel')}</span></button>`; }).join('')}
       <button class="mi" data-a="project|${p.ID}" style="border-top:1px solid var(--line);margin-top:4px;padding-top:9px"><span class="l" style="color:var(--sub)">${t('openProject')}</span></button></div>`;
   });
   H = Math.max(H, 260);
-  return `<div class="map"><div class="mapin" style="height:${H}px"><svg width="720" height="${H}" style="position:absolute;inset:0" role="img" aria-label="${esc(w.Name)}">${lines}</svg>${nodes}${tags}${menus}</div></div>${legend()}`;
+  return `<div class="map"><div class="mapin" style="height:${H}px"><svg width="720" height="${H}" style="position:absolute;inset:0" role="img" aria-label="${esc(w.Name)}">${lines}</svg>${nodes}${tags}${menus}</div></div>${legend(ps.length)}`;
 }
 
 const onlyDelivers = () => `<p class="note">${txt(t('notKandoo'))}</p>`;
@@ -340,9 +341,9 @@ function projMap(p){
       ${xp ? `<span class="badge">${T('پروژهٔ دیگر', 'Other project')}: ${iso(esc(o.project))}</span>` : ''}<span class="t">${esc(xp ? o.role : names(o.who, o.role))}</span>
       <span class="s">${xp ? (c.Legacy ? t('legacy') : t('sameSpace')) : esc(o.project) + SEP() + t('outside')}</span></button>`; }).join('');
   const right = mine.map(r => { const live = sessions(r.ID).length;
-    return `<button class="node mine ${r.InstallError ? 'bad' : live ? 'live' : ''}" style="top:${y[r.ID]}px;left:450px" data-a="role|${r.ID}"><span class="t">${esc(r.Name)}</span>
+    return `<button class="node mine ${r.InstallError ? 'bad' : live ? 'live' : ''}" style="top:${y[r.ID]}px;left:450px" data-join="${r.ID}" data-a="role|${r.ID}"><span class="t">${esc(r.Name)}</span>
       <span class="s">${r.InstallError ? T('نصب نشد', 'Not installed') : live ? T('ایجنت باز', 'Agent open') : T('سشنی باز نیست', 'No session')}</span></button>`; }).join('');
-  return `<div class="map"><div class="mapin" style="height:${H}px"><svg width="720" height="${H}" style="position:absolute;inset:0" role="img" aria-label="${esc(p.Name)}">${lines}</svg>${leftNodes}${right}${tags}</div></div>${legend()}`;
+  return `<div class="map"><div class="mapin" style="height:${H}px"><svg width="720" height="${H}" style="position:absolute;inset:0" role="img" aria-label="${esc(p.Name)}">${lines}</svg>${leftNodes}${right}${tags}</div></div>${legend(mine.length)}`;
 }
 function chanRow(c, p){
   const me = sideOf(c, p.ID), k = chKind(c), store = I.store[c.StoreID];
@@ -373,7 +374,7 @@ export function vProject(){
   else if(S.pTab === 'chan'){
     const c = cs.find(x => x.ID === S.chan);
     inner = `<div class="row2" style="margin-top:14px;justify-content:space-between"><span class="hint">${T('کانال‌های این پروژه و اینکه هر کدام به کدام نقش وصل‌اند', 'Channels of this project and the role each one reaches')}</span>${btn(t('newChannel'), 'wiz', 'pri')}</div>
-      ${cs.length ? projMap(p) + `<div class="rows" style="margin-top:18px">${cs.map(x => chanRow(x, p)).join('')}</div>` +
+      ${cs.length || rs.length > 1 ? projMap(p) : ''}${cs.length ? `<div class="rows" style="margin-top:18px">${cs.map(x => chanRow(x, p)).join('')}</div>` +
         (c ? `<div class="row2" style="margin-top:14px">${btn(t('newMsg'), 'compose|' + c.ID, 'pri')}${btn(t('chanPrefs'), 'chanprefs|' + c.ID)}${btn(t('closeChan'), 'open|close|' + c.ID, 'quiet')}</div>` : '')
         : empty(t('emptyChans'))}`;
   } else inner = `

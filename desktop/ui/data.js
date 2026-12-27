@@ -77,6 +77,13 @@ export const projRoles = id => D.roles.filter(r => r.ProjectID === id);
 export const wsProjects = id => D.Projects.filter(p => p.WorkspaceID === id);
 export const chansOfRole = id => D.chans.filter(c => c.Sides.some(s => s.RoleID === id));
 export const chansOf = id => D.chans.filter(c => c.Sides.some(s => I.role[s.RoleID]?.ProjectID === id));
+export const taken = (a, b) => chansOfRole(a).some(c => c.Sides.some(s => s.RoleID === b));
+// joins are the pairs of roles that may still get a channel when one node of a
+// map is dropped on the other. A node is a project or a role.
+export function joins(from, to){
+  const roles = id => I.role[id] ? [I.role[id]] : projRoles(id);
+  return from === to ? [] : roles(from).flatMap(a => roles(to).filter(b => a.DeviceID === b.DeviceID && !taken(a.ID, b.ID)).map(b => [a.ID, b.ID]));
+}
 export const sessions = roleID => D.Sessions.filter(s => s.RoleID === roleID);
 export const deviceName = id => id ? I.dev[id]?.Name || T('دستگاه دیگر', 'another device') : D.DeviceName;
 // ext: with another person, int: inside one project, xp: between two own projects

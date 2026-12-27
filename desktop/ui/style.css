@@ -309,9 +309,13 @@ input.num{width:84px;text-align:center}
 .wait::before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid var(--accent);border-inline-end-color:transparent;animation:spin .8s linear infinite}
 .splash{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--bg);transition:opacity .35s var(--ease)}
 .splash.off{opacity:0;pointer-events:none}
-.splash canvas{width:min(340px,60vw);aspect-ratio:1;display:block}
-.splash b{font-size:27px;opacity:0;transform:translateY(8px);transition:opacity .45s ease,transform .45s ease}
-.splash b.on{opacity:1;transform:none}
+.splash canvas{width:min(360px,60vw,60vh);aspect-ratio:1;display:block}
+/* the name is written from its own first letter on, then the honey warms it */
+.splash b{--from:inset(-60px 0 -60px 100%);margin-top:4px;font-size:40px;font-weight:800;letter-spacing:-.5px;line-height:1.25;
+  animation:writein calc(var(--dur)*.26) cubic-bezier(.33,0,.12,1) calc(var(--dur)*.66) both,warm calc(var(--dur)*.3) ease-in-out calc(var(--dur)*.82) both}
+[dir="ltr"] .splash b{--from:inset(-60px 100% -60px 0)}
+@keyframes writein{from{opacity:0;clip-path:var(--from)}12%{opacity:1}to{opacity:1;clip-path:inset(-60px)}}
+@keyframes warm{0%{text-shadow:none}40%{text-shadow:0 0 24px rgba(224,155,45,.6),0 0 54px rgba(224,155,45,.22)}100%{text-shadow:0 0 12px rgba(224,155,45,.14)}}
 .popover .shell{border-radius:0}
 .popover .mb{position:static;width:100%;max-width:none;height:100%;border:0;border-radius:0;box-shadow:none;display:flex;flex-direction:column;animation:none}
 .popover .mb .c{flex:1;max-height:none}

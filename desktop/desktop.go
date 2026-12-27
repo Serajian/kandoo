@@ -34,7 +34,7 @@ var Version = "0.0.0"
 
 // Where newer versions come from, and the key they have to be signed with. The
 // other half of the key is not in the repository.
-const updateURL = "https://github.com/Serajian/kandoo-app/releases/latest/download/update.json"
+var updateURL = "https://github.com/Serajian/kandoo-app/releases/latest/download/update.json"
 
 //go:embed icons/update.pub
 var updateKey string
@@ -78,7 +78,8 @@ func run(log *slog.Logger) error {
 		s.notes.OnNotificationResponse(s.answered)
 		services = append(services, application.NewService(s.notes))
 	}
-	quiet := slices.Contains(os.Args[1:], quietFlag) || os.Remove(s.quietly) == nil
+	_, err = os.Stat(s.quietly)
+	quiet := slices.Contains(os.Args[1:], quietFlag) || err == nil
 	policy := application.ActivationPolicyRegular
 	if quiet {
 		policy = application.ActivationPolicyAccessory
@@ -103,6 +104,7 @@ func run(log *slog.Logger) error {
 			}
 		},
 	})
+	_ = os.Remove(s.quietly) // only now, or the helper would take it from the new version
 	if err := s.setUpdater(); err != nil {
 		return err
 	}

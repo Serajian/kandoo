@@ -46,8 +46,9 @@ const wsPick = m => `<div class="sect">${T('در کدام فضای کاری بن
 /* ---------- first run ---------- */
 export function onboarding(){
   const m = S.ob, n = D.Net, picked = (m.folders || []).filter(f => f.on).length;
-  const step = (i, name, note) => `<div class="step"><b class="${m.step > i ? 'ok' : m.step === i ? 'now' : ''}">${m.step > i ? '✓' : fa(i)}</b><span><span class="d">${name}</span><span class="m">${note}</span></span></div>`;
-  const now = i => m.step > i ? T('انجام شد', 'Done') : m.step === i ? T('همین حالا', 'Now') : T('قدم بعد', 'Next');
+  const skipped = i => i === 1 && m.step > 1 && !n.Running, done = i => m.step > i && !skipped(i);
+  const step = (i, name, note) => `<div class="step"><b class="${done(i) ? 'ok' : m.step === i ? 'now' : ''}">${done(i) ? '✓' : fa(i)}</b><span><span class="d">${name}</span><span class="m">${note}</span></span></div>`;
+  const now = i => skipped(i) ? T('برای بعد', 'Later') : m.step > i ? T('انجام شد', 'Done') : m.step === i ? T('همین حالا', 'Now') : T('قدم بعد', 'Next');
   const head = (title, sub) => `<div class="head" style="padding-top:0"><h1>${title}</h1><p class="sub">${sub}</p></div>`;
   let main;
   if(m.step === 1) main = head(T('اول به Tailscale وارد شو', 'First, sign in to Tailscale'), T('کندو سرور ندارد. دو کندو مستقیم و رمزشده با هم حرف می‌زنند و Tailscale راه را بین آن‌ها باز می‌کند. نام و عکست هم از همان‌جا می‌آید.', 'Kandoo has no server. Two Kandoos talk directly and encrypted, and Tailscale opens the way between them. Your name and picture come from there too.')) +

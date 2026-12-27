@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+	<key>CFBundleIdentifier</key><string>com.serajian.kandoo</string>
+	<key>CFBundleName</key><string>Kandoo</string>
+	<key>CFBundleDisplayName</key><string>Kandoo</string>
+	<key>CFBundleExecutable</key><string>Kandoo</string>
+	<key>CFBundleIconFile</key><string>app</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>0.0.0</string>
+	<key>CFBundleVersion</key><string>0.0.0</string>
+	<key>CFBundleDevelopmentRegion</key><string>en</string>
+	<key>CFBundleLocalizations</key><array><string>en</string><string>fa</string></array>
+	<key>LSMinimumSystemVersion</key><string>13.0</string>
+	<key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>CFBundleURLTypes</key><array><dict>
+		<key>CFBundleURLName</key><string>com.serajian.kandoo</string>
+		<key>CFBundleURLSchemes</key><array><string>kandoo</string></array>
+	</dict></array>
+	<key>NSDocumentsFolderUsageDescription</key><string>Kandoo works in the project folders you give it.</string>
+	<key>NSDesktopFolderUsageDescription</key><string>Kandoo works in the project folders you give it.</string>
+	<key>NSDownloadsFolderUsageDescription</key><string>Kandoo works in the project folders you give it.</string>
+</dict></plist>

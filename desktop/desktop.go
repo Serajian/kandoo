@@ -34,7 +34,7 @@ var Version = "0.0.0"
 
 // Where newer versions come from, and the key they have to be signed with. The
 // other half of the key is not in the repository.
-var updateURL = "https://github.com/Serajian/kandoo/releases/latest/download/update.json"
+var updateURL = "https://github.com/Serajian/homebrew-tap/releases/latest/download/update.json"
 
 //go:embed icons/update.pub
 var updateKey string

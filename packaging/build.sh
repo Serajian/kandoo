@@ -47,6 +47,6 @@ ditto -c -k --keepParent --norsrc --noextattr --noacl "$app" "$out/Kandoo.zip"
 if zipinfo -1 "$out/Kandoo.zip" | grep -q '/\._'; then echo "the zip holds ._ files" >&2; exit 1; fi
 cp -R "$app" "$out/dmg/"
 ln -s /Applications "$out/dmg/Applications"
-hdiutil create -quiet -volname Kandoo -srcfolder "$out/dmg" -format UDZO "$out/Kandoo.dmg"
+hdiutil create -quiet -volname Kandoo -srcfolder "$out/dmg" -format ULMO "$out/Kandoo.dmg"
 rm -r "$out/dmg"
 ls -lh "$out"

@@ -4,7 +4,11 @@
 
 ## نصب
 
-**[دانلود آخرین نسخه](https://github.com/Serajian/kandoo/releases/latest/download/Kandoo.dmg)** (باید در مرورگر وارد گیت‌هاب باشی و به این ریپو دسترسی داشته باشی). راهنمای نصب در [packaging/INSTALL.md](packaging/INSTALL.md) است.
+```bash
+brew install --cask serajian/tap/kandoo
+```
+
+بدون brew: [دانلود آخرین نسخه](https://github.com/Serajian/homebrew-tap/releases/latest/download/Kandoo.dmg) و [راهنمای نصب](packaging/INSTALL.md).
 
 ## ساختن و اجرا
 
@@ -34,7 +38,7 @@ packaging/build.sh 1.0.1
 packaging/release.sh 1.0.1
 ```
 
-دستور اول `dist/Kandoo.app` و فایل‌های zip و dmg را برای هر دو نوع مک می‌سازد. دستور دوم آن‌ها را امضا و در بخش Releases همین ریپو منتشر می‌کند. تا وقتی ریپو خصوصی است، کندوهای نصب‌شده نسخهٔ تازه را پیدا نمی‌کنند و باید دستی نصب شود.
+دستور اول `dist/Kandoo.app` و فایل‌های zip و dmg را برای هر دو نوع مک می‌سازد. دستور دوم آن‌ها را امضا و در ریپوی عمومی `Serajian/homebrew-tap` منتشر می‌کند. نصب با brew و کندوهای نصب‌شده نسخهٔ تازه را از همان‌جا می‌گیرند.
 
 کلید امضا در `~/.config/kandoo/update.key` است و در ریپو نیست. از آن نسخهٔ پشتیبان نگه دار: بدون آن هیچ کندوی نصب‌شده‌ای نسخهٔ تازه را قبول نمی‌کند.
 

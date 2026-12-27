@@ -147,17 +147,27 @@ func pickSession(asked string, open []Session) string {
 // Claim hands a session its next message and marks it delivered. Kinds narrow
 // it down. It returns ErrNotFound when nothing is meant for this session now.
 func (c *Core) Claim(ctx context.Context, sessionID string, kinds ...Kind) (Message, error) {
+	s, err := c.Session(ctx, sessionID)
+	if err != nil {
+		return Message{}, err
+	}
+	return c.claim(ctx, s.RoleID, sessionID, kinds)
+}
+
+// ClaimAlone hands over the next message of a role that has no known session,
+// for an agent whose hooks do not run.
+func (c *Core) ClaimAlone(ctx context.Context, roleID string) (Message, error) {
+	return c.claim(ctx, roleID, "", nil)
+}
+
+func (c *Core) claim(ctx context.Context, roleID, sessionID string, kinds []Kind) (Message, error) {
 	var got Message
 	err := c.inTx(ctx, func(tx *sql.Tx) error {
-		s, _, err := session(ctx, tx, sessionID)
+		open, err := sessions(ctx, tx, `WHERE role_id = ?`, roleID)
 		if err != nil {
 			return err
 		}
-		open, err := sessions(ctx, tx, `WHERE role_id = ?`, s.RoleID)
-		if err != nil {
-			return err
-		}
-		ready, err := c.ready(ctx, tx, s.RoleID)
+		ready, err := c.ready(ctx, tx, roleID)
 		if err != nil {
 			return err
 		}
@@ -165,7 +175,7 @@ func (c *Core) Claim(ctx context.Context, sessionID string, kinds ...Kind) (Mess
 			if len(kinds) > 0 && !slices.Contains(kinds, m.Kind) {
 				continue
 			}
-			asked, err := askedBy(ctx, tx, m, s.RoleID)
+			asked, err := askedBy(ctx, tx, m, roleID)
 			if err != nil {
 				return err
 			}

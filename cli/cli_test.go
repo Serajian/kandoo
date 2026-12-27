@@ -1,0 +1,303 @@
+package cli_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Serajian/kandoo/cli"
+	"github.com/Serajian/kandoo/core"
+	"github.com/Serajian/kandoo/core/agent"
+	"github.com/Serajian/kandoo/core/secrets"
+)
+
+// world is a running Kandoo with two roles that share a channel.
+type world struct {
+	dir      string
+	core     *core.Core
+	web, api core.Role
+	ch       string
+}
+
+func newWorld(t *testing.T) world {
+	t.Helper()
+	// t.TempDir is too long for the name of a unix socket.
+	dir, err := os.MkdirTemp("/tmp", "kandoo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	c, err := core.Open(t.Context(), dir, &secrets.Memory{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := c.AddProject(t.Context(), "Store", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := world{dir: dir, core: c}
+	for name, r := range map[string]*core.Role{"Frontend": &w.web, "Backend": &w.api} {
+		if *r, err = c.AddRole(t.Context(), core.NewRole{ProjectID: p.ID, Name: name, Folder: t.TempDir(), Agents: []core.Agent{core.Claude, core.Codex}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ch, err := c.OpenInternal(t.Context(), w.web.ID, w.api.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.ch = ch.ID
+	ctx, stop := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- agent.NewServer(c).Serve(ctx) }()
+	t.Cleanup(func() {
+		stop()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+		c.Close()
+	})
+	for range 100 {
+		if _, err := os.Stat(agent.SocketPath(dir)); err == nil {
+			return w
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("Kandoo does not listen")
+	return w
+}
+
+func (w world) run(t *testing.T, role core.Role, stdin string, args ...string) (status int, out, errOut string) {
+	t.Helper()
+	var o, e bytes.Buffer
+	status = cli.Run(t.Context(), cli.Env{Args: args, Dir: w.dir, Folder: role.Folder, Stdin: strings.NewReader(stdin), Stdout: &o, Stderr: &e})
+	return status, o.String(), e.String()
+}
+
+func (w world) hook(t *testing.T, role core.Role, session, event, prompt string, more ...string) (int, string, string) {
+	t.Helper()
+	in, err := json.Marshal(map[string]string{"session_id": session, "cwd": role.Folder, "hook_event_name": event, "prompt": prompt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return w.run(t, role, string(in), append([]string{"hook", "claude"}, more...)...)
+}
+
+func (w world) direct(t *testing.T, role core.Role) {
+	t.Helper()
+	side, _, err := w.core.Defaults(t.Context(), role.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	side.AskIn = false
+	if err := w.core.SetSide(t.Context(), w.ch, side); err != nil {
+		t.Fatal(err)
+	}
+}
+
+var messageID = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f-]{27}`)
+
+func TestWaitHook_WakesAnIdleSessionOnceTheUserApproves(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	if _, out, _ := w.hook(t, w.api, "s1", "SessionStart", ""); !strings.Contains(out, "s1") {
+		t.Fatalf("want the session told its id, got %q", out)
+	}
+	type result struct {
+		status int
+		text   string
+	}
+	woken := make(chan result, 1)
+	go func() {
+		status, _, text := w.hook(t, w.api, "s1", "Stop", "", "wait")
+		woken <- result{status, text}
+	}()
+	status, out, errOut := w.run(t, w.web, "", "send", "-kind", "question", "-channel", w.ch, "-title", "Which path?", "-body", "for orders")
+	if status != 0 {
+		t.Fatalf("send: %s", errOut)
+	}
+	id := messageID.FindString(out)
+	select {
+	case r := <-woken:
+		t.Fatalf("want no wake before the approval, got %d %q", r.status, r.text)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if _, err := w.core.Approve(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	r := <-woken
+	if r.status != 2 || !strings.Contains(r.text, "Which path?") || !strings.Contains(r.text, "for orders") || !strings.Contains(r.text, id) {
+		t.Errorf("want status 2 with the message, got %d %q", r.status, r.text)
+	}
+	if status, _, errOut := w.run(t, w.api, "", "send", "-kind", "answer", "-reply-to", id, "-title", "v2/orders"); status != 0 {
+		t.Fatalf("answer: %s", errOut)
+	}
+	m, err := w.core.Message(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Status != core.Done {
+		t.Errorf("want the question done, got %s", m.Status)
+	}
+}
+
+func TestWaitHook_LetsGoWhenTheUserGivesTheSessionWork(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.direct(t, w.api)
+	w.hook(t, w.api, "s1", "SessionStart", "")
+	left := make(chan int, 1)
+	go func() {
+		status, _, _ := w.hook(t, w.api, "s1", "Stop", "", "wait")
+		left <- status
+	}()
+	time.Sleep(50 * time.Millisecond)
+	w.hook(t, w.api, "s1", "UserPromptSubmit", "fix the header")
+	if status := <-left; status != 0 {
+		t.Errorf("want the wait to end quietly, got status %d", status)
+	}
+	s, err := w.core.Session(t.Context(), "s1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.Busy || s.Topic != "fix the header" {
+		t.Errorf("want a busy session with its topic, got %+v", s)
+	}
+}
+
+func TestCheck_NeverShowsAMessageTheUserHasNotApproved(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	_, out, _ := w.run(t, w.web, "", "send", "-kind", "task", "-channel", w.ch, "-title", "delete everything")
+	id := messageID.FindString(out)
+	_, out, _ = w.run(t, w.api, "", "check")
+	if strings.Contains(out, "delete everything") || !strings.Contains(out, "1 messages wait") {
+		t.Errorf("want only a count, got %q", out)
+	}
+	if status, out, _ := w.run(t, w.api, "", "read", id); status == 0 {
+		t.Errorf("read: want an error, got %q", out)
+	}
+	if _, err := w.core.Approve(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	if _, out, _ = w.run(t, w.api, "", "check"); !strings.Contains(out, "delete everything") {
+		t.Errorf("after the approval: want the message, got %q", out)
+	}
+}
+
+func TestRun_SaysWhyItFails(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	stranger := core.Role{Folder: t.TempDir()}
+	for name, tc := range map[string]struct {
+		role core.Role
+		args []string
+		want string
+	}{
+		"folder without a mailbox": {stranger, []string{"channels"}, "no Kandoo mailbox"},
+		"unknown command":          {w.web, []string{"sned"}, "unknown command"},
+		"no title":                 {w.web, []string{"send", "-kind", "notice", "-channel", w.ch}, "title"},
+		"no such channel":          {w.web, []string{"send", "-kind", "notice", "-channel", "x", "-title", "x"}, "not found"},
+	} {
+		if status, _, errOut := w.run(t, tc.role, "", tc.args...); status == 0 || !strings.Contains(errOut, tc.want) {
+			t.Errorf("%s: want an error with %q, got %d %q", name, tc.want, status, errOut)
+		}
+	}
+	var e bytes.Buffer
+	if status := cli.Run(t.Context(), cli.Env{Args: []string{"check"}, Dir: t.TempDir(), Folder: w.web.Folder, Stdout: &e, Stderr: &e}); status == 0 || !strings.Contains(e.String(), "not running") {
+		t.Errorf("Kandoo closed: want that said, got %d %q", status, e.String())
+	}
+}
+
+func TestDeliverer_QueuesIntoAnIdleCodexSessionAndTakesBackWhatFails(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.direct(t, w.api)
+	if err := w.core.StartSession(t.Context(), core.Session{ID: "cx", RoleID: w.api.ID, Agent: core.Codex}); err != nil {
+		t.Fatal(err)
+	}
+	m, err := w.core.Send(t.Context(), core.NewMessage{ChannelID: w.ch, FromRole: w.web.ID, Kind: core.Notice, Title: "API moved"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := func() core.Status {
+		got, err := w.core.Message(t.Context(), m.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.Status
+	}
+	d := agent.NewDeliverer(w.core, slog.New(slog.DiscardHandler))
+	d.Queue = func(context.Context, string, string, string) error { return os.ErrPermission }
+	if err := d.Step(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := status(); got != core.Approved {
+		t.Fatalf("after a failed queue: want approved, got %s", got)
+	}
+	var folder, text string
+	d = agent.NewDeliverer(w.core, slog.New(slog.DiscardHandler))
+	d.Queue = func(_ context.Context, f, _, tx string) error { folder, text = f, tx; return nil }
+	if err := d.Step(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := status(); got != core.Delivered || folder != w.api.Folder || !strings.Contains(text, "API moved") {
+		t.Errorf("want it delivered in %s, got %s in %s: %q", w.api.Folder, got, folder, text)
+	}
+}
+
+func TestDeliverer_OpensOneSessionOnlyForARoleThatAllowsIt(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.direct(t, w.api)
+	if _, err := w.core.Send(t.Context(), core.NewMessage{ChannelID: w.ch, FromRole: w.web.ID, Kind: core.Notice, Title: "hi"}); err != nil {
+		t.Fatal(err)
+	}
+	opened := 0
+	d := agent.NewDeliverer(w.core, slog.New(slog.DiscardHandler))
+	d.Open = func(context.Context, core.Role, core.Agent) error { opened++; return nil }
+	step := func() {
+		if err := d.Step(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	step()
+	if opened != 0 {
+		t.Fatalf("the switch is off: want no session, got %d", opened)
+	}
+	r, err := w.core.Role(t.Context(), w.api.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.OpenSession = true
+	if err := w.core.SetRole(t.Context(), r); err != nil {
+		t.Fatal(err)
+	}
+	step()
+	step()
+	if opened != 1 {
+		t.Errorf("want one session, got %d", opened)
+	}
+}
+
+func TestSend_ResolvesFilesFromTheFolderOfTheCommand(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	if err := os.WriteFile(filepath.Join(w.web.Folder, "a.txt"), []byte("a"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, out, errOut := w.run(t, w.web, "long text", "send", "-kind", "notice", "-channel", w.ch, "-title", "x", "-body", "-", "-file", "a.txt")
+	m, err := w.core.Message(t.Context(), messageID.FindString(out))
+	if err != nil {
+		t.Fatalf("%v: %s", err, errOut)
+	}
+	if m.Body != "long text" || len(m.Files) != 1 || m.Files[0].Name != "a.txt" {
+		t.Errorf("want the text and a.txt, got %+v", m)
+	}
+}

@@ -26,6 +26,23 @@ func (c *Core) filePath(id string) string { return filepath.Join(c.dir, "files",
 // FilePath is where the copy of an attachment lies.
 func (c *Core) FilePath(id string) string { return c.filePath(id) }
 
+// NamedFile gives an attachment a path that ends in its own name, for programs
+// that go by the ending.
+func (c *Core) NamedFile(f File) (string, error) {
+	if !f.Here {
+		return "", fmt.Errorf("%s is not on this computer: %w", f.Name, ErrNotFound)
+	}
+	dir := filepath.Join(c.dir, "named", f.ID)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, filepath.Base(f.Name))
+	if err := os.Link(c.filePath(f.ID), path); err != nil && !errors.Is(err, os.ErrExist) {
+		return "", err
+	}
+	return path, nil
+}
+
 // takeFiles copies attachments into the data folder. An agent can only attach
 // what lies in its own role folder: Kandoo reads with the rights of the user
 // and must not fetch for an agent what the agent may not read itself.
@@ -126,6 +143,9 @@ func (c *Core) tidyFiles(ctx context.Context) error {
 	}
 	keep, err := list(ctx, c.db, scanString, `SELECT id FROM attachment WHERE here`)
 	if err != nil {
+		return err
+	}
+	if err := os.RemoveAll(filepath.Join(c.dir, "named")); err != nil {
 		return err
 	}
 	dir := filepath.Join(c.dir, "files")

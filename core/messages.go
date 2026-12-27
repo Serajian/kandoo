@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -437,5 +438,6 @@ func (c *Core) WipeClosedThreads(ctx context.Context) error {
 func (c *Core) removeFiles(files []File) {
 	for _, f := range files {
 		os.Remove(c.filePath(f.ID)) // a file that is gone already is fine
+		os.RemoveAll(filepath.Join(c.dir, "named", f.ID))
 	}
 }

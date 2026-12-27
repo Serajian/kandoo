@@ -1,0 +1,137 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"github.com/Serajian/kandoo/core"
+)
+
+// Deliverer does what a hook cannot: it queues messages into open Codex
+// sessions, opens a session where the user allowed that, and forgets sessions
+// whose program is gone. Claude Code sessions fetch their messages themselves.
+type Deliverer struct {
+	Core   *core.Core
+	Log    *slog.Logger
+	Queue  func(ctx context.Context, folder, session, text string) error
+	Open   func(ctx context.Context, role core.Role, agent core.Agent) error
+	failed map[string]time.Time // Codex sessions that took nothing, by id
+	opened map[string]time.Time // roles that got a new session, by id
+}
+
+func NewDeliverer(c *core.Core, log *slog.Logger) *Deliverer {
+	d := &Deliverer{Core: c, Log: log, failed: map[string]time.Time{}, opened: map[string]time.Time{}}
+	d.Queue = func(ctx context.Context, folder, session, text string) error {
+		return runIn(ctx, folder, "codex", "queue", "--thread", session, "--message", text)
+	}
+	d.Open = func(ctx context.Context, r core.Role, a core.Agent) error { return openTerminal(ctx, c.Dir(), r, a) }
+	return d
+}
+
+// Run works until ctx ends.
+func (d *Deliverer) Run(ctx context.Context) {
+	changed, stop := d.Core.Watch()
+	defer stop()
+	tick := time.NewTicker(20 * time.Second)
+	defer tick.Stop()
+	for {
+		if err := d.Step(ctx); err != nil && ctx.Err() == nil {
+			d.Log.ErrorContext(ctx, "deliver messages", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-changed:
+		case <-tick.C:
+		}
+	}
+}
+
+// Step looks at everything once.
+func (d *Deliverer) Step(ctx context.Context) error {
+	sessions, err := d.Core.Sessions(ctx)
+	if err != nil {
+		return err
+	}
+	open := map[string]bool{}
+	for _, s := range sessions {
+		if s.PID > 0 && errors.Is(syscall.Kill(s.PID, 0), syscall.ESRCH) {
+			if err := d.Core.EndSession(ctx, s.ID); err != nil {
+				return err
+			}
+			continue
+		}
+		open[s.RoleID] = true
+		if s.Agent == core.Codex && !s.Busy && time.Since(d.failed[s.ID]) > time.Minute {
+			if err := d.queue(ctx, s); err != nil {
+				return err
+			}
+		}
+	}
+	roles, err := d.Core.Roles(ctx)
+	if err != nil {
+		return err
+	}
+	for _, r := range roles {
+		// The new session needs time to show up, and the user may close it at
+		// once: never more than one window in ten minutes.
+		if r.Removed || !r.OpenSession || open[r.ID] || time.Since(d.opened[r.ID]) < 10*time.Minute {
+			continue
+		}
+		n, err := d.Core.Ready(ctx, r.ID)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			continue
+		}
+		d.opened[r.ID] = time.Now()
+		if err := d.Open(ctx, r, r.DefaultAgent); err != nil {
+			d.Log.ErrorContext(ctx, "open a session", "role", r.Name, "error", err)
+		}
+	}
+	return nil
+}
+
+func (d *Deliverer) queue(ctx context.Context, s core.Session) error {
+	m, err := d.Core.Claim(ctx, s.ID)
+	if errors.Is(err, core.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	n, err := readNames(ctx, d.Core)
+	if err != nil {
+		return errors.Join(err, d.Core.Unclaim(ctx, m.ID))
+	}
+	r := n.roles[s.RoleID]
+	if err := d.Queue(ctx, r.Folder, s.ID, n.deliver(d.Core, m)); err != nil {
+		d.failed[s.ID] = time.Now()
+		d.Log.ErrorContext(ctx, "queue a message into Codex", "session", s.ID, "error", err)
+		return d.Core.Unclaim(ctx, m.ID)
+	}
+	return nil
+}
+
+// openTerminal starts the agent in a window of the Terminal app. A command file
+// needs no permission to control another app.
+func openTerminal(ctx context.Context, dir string, r core.Role, a core.Agent) error {
+	start := "claude"
+	if a == core.Codex {
+		// Codex has no session to queue into before its first turn.
+		start = "codex " + quote("Check the Kandoo mailbox of this folder and handle what is there.")
+	}
+	path := filepath.Join(dir, "open-"+r.ID+".command")
+	script := "#!/bin/zsh -il\ncd " + quote(r.Folder) + " && exec " + start + "\n"
+	if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
+		return err
+	}
+	return exec.CommandContext(ctx, "/usr/bin/open", path).Run()
+}

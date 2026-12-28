@@ -2,7 +2,7 @@
 import {D, I, S, T, t, fa, esc, txt, count, kind, zero, when, exact, bytes, SEP, iso, names, KINDS, AGENTS, GITS, STORES, LANG,
   roleName, projOf, projRoles, wsProjects, chansOf, chansOfRole, sessions, deviceName, chKind, sideOf, otherEnd, endName, chTitle, chState, chBad,
   sharesOf, sharedWith, remotesOf, remoteName, theirRoles, between, linkedTo, peerName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, manualBy, statusText, statusClass, threads, threadOf, pending, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
-  snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, MOON, HEX, TALK, homesOf, homeName, agentName, agentsOf, sessName, finds} from './data.js';
+  snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, HUSH, HEX, TALK, homesOf, homeName, agentName, agentsOf, sessName, finds} from './data.js';
 import {mark} from './marks.js';
 
 export const sw = (on, action, label, off) => `<button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" data-a="${action}" ${off ? 'disabled' : ''}><i></i></button>`;
@@ -67,7 +67,7 @@ export function sidebar(){
     <button class="nav" data-a="open|newproj" style="margin-top:6px"><span class="l" style="color:var(--tint)">${t('newProject')}</span></button>
     <div class="foot">
       <button class="ico ${S.view === 'prefs' ? 'on' : ''}" data-a="go|prefs" title="${t('prefs')}" aria-label="${t('prefs')}">${GEAR}</button>
-      <button class="ico ${until ? 'on' : ''}" data-a="open|snooze" title="${hold}" aria-label="${hold}">${MOON}</button>
+      <button class="ico ${until ? 'on' : ''}" data-a="open|snooze" title="${hold}" aria-label="${hold}">${HUSH}</button>
       <button class="ver" data-a="prefs|gen" title="${T('نسخهٔ کندو', 'Version of Kandoo')}">${T('نسخهٔ ', 'Version ')}<bdi>${esc(D.Version)}</bdi></button>
     </div>
   </aside>`;
@@ -403,7 +403,7 @@ function chanRow(c, p){
   return `<button class="lrow ${S.chan === c.ID ? 'on' : ''}" data-a="chan|${c.ID}"><span class="pdot ${chBad(c) ? 'err' : c.Online ? 'live' : ''}"></span>
     <span class="l"><b>${esc(chTitle(c, p.ID))}</b><span class="path" style="direction:inherit">${txt(sum)}</span>
       <span class="path" style="direction:inherit;${chBad(c) ? 'color:var(--bad)' : ''}">${txt(chState(c))}</span></span>
-    <span class="v">${[c.Legacy ? t('legacy') : '', c.Test ? t('testLabel') : '', snoozed('channel:' + c.ID) ? '☾' : ''].filter(Boolean).join(' · ')}</span></button>`;
+    <span class="v">${[c.Legacy ? t('legacy') : '', c.Test ? t('testLabel') : '', snoozed('channel:' + c.ID) ? `<span role="img" aria-label="${t('snooze')}" title="${t('snooze')}">${HUSH}</span>` : ''].filter(Boolean).join(' · ')}</span></button>`;
 }
 
 export function vProject(){

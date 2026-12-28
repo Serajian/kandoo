@@ -241,6 +241,6 @@ const gearPath = (function(){
   }).join('') + 'Z';
 })();
 export const GEAR = '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><path d="' + gearPath + '"/><circle cx="10" cy="10" r="2.5"/></svg>';
-export const MOON = '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M16.2 12.4A6.8 6.8 0 0 1 7.6 3.8a6.8 6.8 0 1 0 8.6 8.6Z"/></svg>';
+export const HUSH = '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5.6 8.2a4.4 4.4 0 0 1 8.8 0c0 3.4 1.4 4.6 1.4 4.6H4.2s1.4-1.2 1.4-4.6ZM8.6 15.6a1.6 1.6 0 0 0 2.8 0M3.4 3.4l13.2 13.2"/></svg>';
 export const TALK = '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4.6 3.8h10.8a1.8 1.8 0 0 1 1.8 1.8v6.6a1.8 1.8 0 0 1-1.8 1.8H9.6L6 17v-3H4.6a1.8 1.8 0 0 1-1.8-1.8V5.6a1.8 1.8 0 0 1 1.8-1.8Z"/></svg>';
 export const HEX = '<svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true"><path d="M10 1.4 17.4 5.7 17.4 14.3 10 18.6 2.6 14.3 2.6 5.7Z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';

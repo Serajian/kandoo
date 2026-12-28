@@ -197,7 +197,13 @@ export const snoozed = scope => D.Snoozes[scope] && new Date(D.Snoozes[scope]) >
 /* ---------- sizes ---------- */
 export const sizeOf = m => m.Wiped ? 0 : new Blob([m.Body]).size + m.Files.reduce((n, f) => n + f.Size, 0);
 export const inStore = m => [m.ID, ...m.Files.map(f => f.ID)].map(id => I.kept[id]).filter(Boolean);
-export const canWipe = m => !m.Wiped && !['sent', 'held', 'waiting'].includes(m.Status);
+export const canWipe = m => !m.Wiped && m.Status !== 'sent' && !needsMe(m);
+// staying says which messages cannot be cleared yet, and why.
+export function staying(ms){
+  const mine = ms.filter(m => !m.Wiped && needsMe(m)).length, away = ms.filter(m => !m.Wiped && m.Status === 'sent').length;
+  return [mine && T(`${fa(mine)} پیام منتظر تأیید توست و تا تصمیم نگیری می‌ماند.`, `${mine === 1 ? '1 message waits' : mine + ' messages wait'} for your approval and stay${mine === 1 ? 's' : ''} until you decide.`),
+    away && T(`${fa(away)} پیام هنوز به همکارت نرسیده و تا نرسد می‌ماند.`, `${away === 1 ? '1 message has' : away + ' messages have'} not reached your colleague and stay${away === 1 ? 's' : ''} until then.`)].filter(Boolean).join(' ');
+}
 
 /* ---------- icons ---------- */
 export const MAG = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>';

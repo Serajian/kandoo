@@ -393,43 +393,53 @@ func messages(ctx context.Context, q querier, where string, args ...any) ([]Mess
 
 // Wipe clears the text and the files of messages, and once a whole thread is
 // cleared also its titles. The bare rows stay: without them a message that the
-// other side sends once more would come back.
-func (c *Core) Wipe(ctx context.Context, ids []string) error {
+// other side sends once more would come back. A message that has not left yet
+// or waits for the user of this computer stays; n counts the cleared ones.
+func (c *Core) Wipe(ctx context.Context, ids []string) (n int, err error) {
 	var gone []File
-	err := c.inTx(ctx, func(tx *sql.Tx) error {
-		var err error
-		gone, err = c.wipe(ctx, tx, ids)
+	err = c.inTx(ctx, func(tx *sql.Tx) error {
+		n, gone, err = c.wipe(ctx, tx, ids)
 		return err
 	})
-	if err == nil {
-		c.removeFiles(gone)
+	if err != nil {
+		return 0, err
 	}
-	return err
+	c.removeFiles(gone)
+	return n, nil
 }
 
-func (c *Core) wipe(ctx context.Context, tx *sql.Tx, ids []string) ([]File, error) {
-	var gone []File
+func (c *Core) wipe(ctx context.Context, tx *sql.Tx, ids []string) (n int, gone []File, err error) {
 	for _, id := range ids {
 		m, err := message(ctx, tx, id)
 		if err != nil {
-			return nil, err
+			return 0, nil, err
 		}
-		if m.Status == Sent || m.Status == Held || m.Status == Waiting {
-			return nil, fmt.Errorf("the message has not left yet or waits for a decision: %w", ErrWrongStatus)
+		stays := m.Wiped || m.Status == Sent || m.Status == Held
+		if m.Status == Waiting {
+			ch, err := channel(ctx, tx, m.ChannelID)
+			if err != nil {
+				return 0, nil, err
+			}
+			_, here := ch.side(m.ToRole) // a peer who decides has a copy
+			stays = stays || here
 		}
+		if stays {
+			continue
+		}
+		n++
 		gone = append(gone, m.Files...)
 		if _, err := tx.ExecContext(ctx, `UPDATE message SET body = '', wiped = 1 WHERE id = ?`, id); err != nil {
-			return nil, err
+			return 0, nil, err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE attachment SET here = 0 WHERE message_id = ?`, id); err != nil {
-			return nil, err
+			return 0, nil, err
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE message SET title = '' WHERE wiped AND thread_id NOT IN (SELECT thread_id FROM message WHERE NOT wiped)`); err != nil {
-		return nil, err
+		return 0, nil, err
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE attachment SET name = '' WHERE message_id IN (SELECT id FROM message WHERE wiped AND title = '')`)
-	return gone, err
+	_, err = tx.ExecContext(ctx, `UPDATE attachment SET name = '' WHERE message_id IN (SELECT id FROM message WHERE wiped AND title = '')`)
+	return n, gone, err
 }
 
 // WipeClosedThreads clears every thread in which nothing is open any more. It
@@ -444,7 +454,8 @@ func (c *Core) WipeClosedThreads(ctx context.Context) error {
 	if err != nil || len(ids) == 0 {
 		return err
 	}
-	return c.Wipe(ctx, ids)
+	_, err = c.Wipe(ctx, ids)
+	return err
 }
 
 func (c *Core) removeFiles(files []File) {

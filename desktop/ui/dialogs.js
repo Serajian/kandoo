@@ -1,7 +1,7 @@
 // The dialogs and the first run. S.m holds what the user chose inside the open one.
 import {D, I, S, T, t, fa, esc, txt, count, when, bytes, SEP, iso, names, KINDS, AGENTS, STORES, ARROW, kind,
   roleName, projOf, projRoles, chansOfRole, deviceName, chKind, otherEnd, endName, chTitle, chState, chBad,
-  taken, sharesOf, sharedWith, remotesOf, remoteName, link, asking, threadOf, pending, needsMe, snoozed, sizeOf, inStore, canWipe, HEX, CLIP, homesOf, homeName, finds} from './data.js';
+  taken, sharesOf, sharedWith, remotesOf, remoteName, link, asking, threadOf, pending, needsMe, snoozed, sizeOf, inStore, canWipe, staying, HEX, CLIP, homesOf, homeName, finds} from './data.js';
 import {sw, seg, lrow, tog, btn, inp, face, diff, threadBody, tokenForm, remoteState, finder, homeSelect} from './views.js';
 import {MARKS, markName, mark} from './marks.js';
 
@@ -251,6 +251,7 @@ function storeForm(m){
       ${tog(T('بعد از گرفتن هم آن‌جا بماند', 'Keep things there after they were picked up'), m.keep, 'm|keep|' + (m.keep ? '' : 1), T('خاموش که باشد، کندو هر پیام را بعد از گرفتن از فضا پاک می‌کند', 'When off, Kandoo deletes each message from the space once it has it'))}</div>
     <p class="hint" style="margin-top:8px">${T('رمز در Keychain مک می‌ماند.', 'The secret stays in the macOS Keychain.')}</p>${row2(btn(T('آزمایش و ذخیره', 'Test and save'), 'savestore', 'pri') + cancel())}`);
 }
+const stayNote = ms => { const x = staying(ms); return x ? `<p class="note">${x}</p>` : ''; };
 export function spaceRows(m){
   const old = {all:0, d1:1, d7:7, d30:30}[m.age] * 864e5, q = (m.q || '').trim().toLowerCase();
   const ok = x => canWipe(x) && new Date() - new Date(x.CreatedAt) >= old;
@@ -266,7 +267,7 @@ function space(m){
     <input id="sq" class="srch" style="margin-top:14px" placeholder="${t('searchHere')}" aria-label="${t('searchHere')}" value="${esc(m.q || '')}" data-live="mq">
     <div class="chips" style="margin-top:8px;align-items:center"><span class="hint">${t('purgeBy3')}</span>${['all', 'd1', 'd7', 'd30'].map(k => `<button class="chip ${m.age === k ? 'on' : ''}" aria-pressed="${m.age === k}" data-a="m|age|${k}">${t(k === 'all' ? 'olderAll' : k)}</button>`).join('')}</div>
     <div class="rows" style="margin-top:10px;max-height:330px;overflow:auto">${rows.map(r => pickRow(m.sel[r.key], 'spacesel|' + r.key, esc(r.name), r.kind + SEP() + count(r.ms.length, 'پیام', 'messages') + SEP() + count(r.files, 'پیوست', 'files'), bytes(r.size))).join('') || none(t('purgeNone'))}</div>
-    <div class="row2" style="margin-top:18px;justify-content:space-between"><span class="hint">${ids.length ? t('purgeCount', fa(ids.length), fa(files)) + '. ' + T('برگشت ندارد.', 'This cannot be undone.') : ''}</span>${btn(t('purgeDo'), 'purge', 'del', ids.length ? '' : 'disabled')}</div><p class="hint" style="margin-top:10px">${t('purgeKeep')}</p>`, {cls:'wide'});
+    <div class="row2" style="margin-top:18px;justify-content:space-between"><span class="hint">${ids.length ? t('purgeCount', fa(ids.length), fa(files)) + '. ' + T('برگشت ندارد.', 'This cannot be undone.') : ''}</span>${btn(t('purgeDo'), 'purge', 'del', ids.length ? '' : 'disabled')}</div>${stayNote(D.Messages)}<p class="hint" style="margin-top:10px">${t('purgeKeep')}</p>`, {cls:'wide'});
 }
 
 function look(m){
@@ -324,7 +325,7 @@ const DIALOGS = {
   movech:m => box(T('کانال‌های بین‌پروژه‌ای', 'Cross project channels'), `<p class="quiet" style="margin-top:8px">${T('این جابه‌جایی ' + fa(m.lost.length) + ' کانال را از قاعدهٔ بدون دعوت بیرون می‌برد، چون دو سرشان دیگر در یک فضای کاری نیستند. نگهشان دارم یا ببندم؟', 'This move takes ' + m.lost.length + ' channels out of the no invite rule, because their two ends no longer share a workspace. Keep them or close them?')}</p>
     <div class="rows" style="margin-top:12px">${m.lost.map(id => `<div class="lrow"><span class="l"><b>${esc(chTitle(I.chan[id]))}</b></span></div>`).join('')}</div>${row2(btn(T('نگهشان دار', 'Keep them'), 'moved|1', 'pri') + btn(T('ببند', 'Close them'), 'moved|', 'del') + cancel())}<p class="hint" style="margin-top:10px">${T('کانالی که نگه داشته شود با نشان «از قبل» می‌آید. بستن کانال، پیام‌های گذشته را پاک نمی‌کند.', 'A kept channel is marked grandfathered. Closing one does not delete past messages.')}</p>`, {w:560}),
   msg:m => I.msg[m.id] ? box(I.msg[m.id].Title, `<div class="row2" style="justify-content:flex-end;margin-bottom:-26px">${close()}</div>${threadBody(threadOf(I.msg[m.id]), 'h2')}`, {bare:true}) : '',
-  wipe:m => { const ms = (I.thread[m.id] || []).filter(canWipe); return ask(t('purgeTitle'), t('purgeCount', fa(ms.length), fa(ms.reduce((n, x) => n + x.Files.length, 0))) + '. ' + t('purgeKeep') + ' ' + T('برگشت ندارد.', 'This cannot be undone.'), t('purgeDo'), 'wipe', {bad:true}); },
+  wipe:m => { const all = I.thread[m.id] || [], ms = all.filter(canWipe); return ask(t('purgeTitle'), t('purgeCount', fa(ms.length), fa(ms.reduce((n, x) => n + x.Files.length, 0))) + '. ' + t('purgeKeep') + ' ' + T('برگشت ندارد.', 'This cannot be undone.'), t('purgeDo'), 'wipe', {bad:true, more:stayNote(all)}); },
   okall:() => ask(t('approveAll'), T(fa(pending().length) + ' پیام بدون باز کردن تأیید می‌شود و به ایجنت‌ها می‌رسد.', pending().length + ' messages are approved unread and go to the agents.'), t('approveAll'), 'okall'),
   close:m => { const c = I.chan[m.id]; return c ? ask(t('closeChan'), esc(chTitle(c)) + '<br>' + T('به طرف مقابل خبر داده می‌شود. پیام‌های گذشته در فهرست می‌مانند.', 'The other side is told. Past messages stay in the list.'), t('closeChan'), 'closechan', {bad:true, more:`<div class="rows" style="margin-top:10px">${tog(T('پیام‌هایی که هنوز به ایجنت نرسیده‌اند هم پاک شوند', 'Also delete messages no agent has seen yet'), m.drop, 'm|drop|' + (m.drop ? '' : 1))}</div>`}) : ''; },
   guests:m => box(T('دسترسی به این کندو از راه Tailscale', 'Access to this Kandoo through Tailscale'), `<p class="quiet" style="margin-top:8px">${T('این حساب‌ها دعوتت را قبول کرده‌اند و دستگاه کندو را در شبکه می‌بینند، حتی اگر کانالی نمانده باشد.', 'These accounts took your invite and see the Kandoo device in the network, even when no channel is left.')}</p>

@@ -428,13 +428,13 @@ func TestWipe_LeavesNothingToReadAndTheMessageDoesNotReachAnAgent(t *testing.T) 
 	p.set(t, p.api, func(s *core.Side) { s.AskIn = false })
 	first := p.send(t, p.web, core.Notice, "Secret plan", "", "")
 	second := p.send(t, p.web, core.Notice, "More of it", first.ID, "")
-	if err := p.c.Wipe(t.Context(), []string{first.ID}); err != nil {
+	if _, err := p.c.Wipe(t.Context(), []string{first.ID}); err != nil {
 		t.Fatal(err)
 	}
 	if got := get(t, p.c, first.ID).Title; got != "Secret plan" {
 		t.Errorf("the thread goes on: want its title kept, got %q", got)
 	}
-	if err := p.c.Wipe(t.Context(), []string{second.ID}); err != nil {
+	if _, err := p.c.Wipe(t.Context(), []string{second.ID}); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{first.ID, second.ID} {
@@ -448,14 +448,19 @@ func TestWipe_LeavesNothingToReadAndTheMessageDoesNotReachAnAgent(t *testing.T) 
 	}
 }
 
-func TestWipe_RefusesAMessageThatWaitsForADecision(t *testing.T) {
+func TestWipe_KeepsAMessageThatWaitsForTheUserHereAndClearsTheRest(t *testing.T) {
 	t.Parallel()
 	p := newPair(t)
 	m := p.send(t, p.web, core.Notice, "Decide first", "", "")
-	if err := p.c.Wipe(t.Context(), []string{m.ID}); !errors.Is(err, core.ErrWrongStatus) {
-		t.Errorf("want ErrWrongStatus, got %v", err)
+	p.set(t, p.api, func(s *core.Side) { s.AskIn = false })
+	free := p.send(t, p.web, core.Notice, "No question", "", "")
+	if n, err := p.c.Wipe(t.Context(), []string{m.ID, free.ID}); err != nil || n != 1 {
+		t.Errorf("want one message cleared, got %d, %v", n, err)
 	}
 	if got := get(t, p.c, m.ID); got.Wiped || got.Title != "Decide first" {
 		t.Errorf("want the message as it was, got %+v", got)
+	}
+	if !get(t, p.c, free.ID).Wiped {
+		t.Error("want the message without a question cleared")
 	}
 }

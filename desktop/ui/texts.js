@@ -35,7 +35,7 @@ export const L = {
  purgeWhere:['%1 روی این لپ‌تاپ، %2 در فضای ذخیره‌سازی','%1 on this laptop, %2 in your storage'],
  purgeNone:['چیزی برای پاک کردن نیست.','Nothing to clean up here.'],
  purgeDo:['پاک کن','Clear them'],
- purgeKeep:['پیام از فهرست هم می‌رود. اگر طرف مقابل دستگاه دیگری دارد، نسخهٔ خودش می‌ماند. پیام منتظر تأیید پاک نمی‌شود.','The message leaves the list too. Somebody on another computer keeps their own copy. A message that waits for approval stays.'],
+ purgeKeep:['پیام از فهرست هم می‌رود. اگر طرف مقابل دستگاه دیگری دارد، نسخهٔ خودش می‌ماند. پیامی را که فرستاده‌ای، او هنوز می‌تواند تأیید کند.','The message leaves the list too. Somebody on another computer keeps their own copy. They can still approve what you sent.'],
  purgeDone:['%1 پیام پاک شد','%1 messages cleared'],
  nameLbl:['نام','Name'],
  addDevTitle:['افزودن دستگاه','Add a device'],

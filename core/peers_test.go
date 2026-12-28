@@ -109,6 +109,36 @@ func TestExternalChannel_CarriesAQuestionItsStatusAndTheAnswer(t *testing.T) {
 	}
 }
 
+func TestWipe_ClearsASentMessageOnceThePeerHasItAndThePeerStillDecides(t *testing.T) {
+	t.Parallel()
+	x := newTwo(t)
+	q, err := x.sara.Send(t.Context(), core.NewMessage{ChannelID: x.ch, FromRole: x.saraRole.ID, Kind: core.Question, Title: "Which path?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wipe := func(c *core.Core, want int) {
+		t.Helper()
+		if n, err := c.Wipe(t.Context(), []string{q.ID}); err != nil || n != want {
+			t.Errorf("want %d cleared, got %d, %v", want, n, err)
+		}
+	}
+	wipe(x.sara, 0) // it has not left yet
+	x.carry(t, x.sara, x.ali)
+	x.carry(t, x.ali, x.sara)
+	wipe(x.ali, 0) // it waits for this user
+	wipe(x.sara, 1)
+	if _, err := x.ali.Approve(t.Context(), q.ID); err != nil {
+		t.Fatal(err)
+	}
+	x.carry(t, x.ali, x.sara)
+	if got := get(t, x.ali, q.ID).Title; got != "Which path?" {
+		t.Errorf("want the copy of the peer untouched, got title %q", got)
+	}
+	if got := get(t, x.sara, q.ID); !got.Wiped || got.Status != core.Approved {
+		t.Errorf("want it cleared and approved, got wiped %v, %s", got.Wiped, got.Status)
+	}
+}
+
 func TestExternalChannel_DeliversAFileAndRefusesOneOutsideTheRole(t *testing.T) {
 	t.Parallel()
 	x := newTwo(t)

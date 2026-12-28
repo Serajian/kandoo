@@ -776,10 +776,10 @@ func (a *App) send(ctx context.Context, m core.NewMessage) (any, error) {
 	return a.core.Send(ctx, m)
 }
 
-// wipe clears messages wherever they are kept. What has not left yet or waits
-// for a decision stays.
+// wipe clears messages wherever they are kept.
 func (a *App) wipe(ctx context.Context, in struct{ IDs []string }) (any, error) {
-	here, there := []string{}, map[string][]string{}
+	var here []string
+	there := map[string][]string{}
 	for _, id := range in.IDs {
 		device, err := a.core.OwnerOf(ctx, id)
 		if err != nil {
@@ -789,15 +789,10 @@ func (a *App) wipe(ctx context.Context, in struct{ IDs []string }) (any, error) 
 			there[device] = append(there[device], id)
 			continue
 		}
-		m, err := a.core.Message(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		if m.Status != core.Sent && m.Status != core.Held && m.Status != core.Waiting && !m.Wiped {
-			here = append(here, id)
-		}
+		here = append(here, id)
 	}
-	if err := a.core.Wipe(ctx, here); err != nil {
+	n, err := a.core.Wipe(ctx, here)
+	if err != nil {
 		return nil, err
 	}
 	var errs []error
@@ -808,7 +803,7 @@ func (a *App) wipe(ctx context.Context, in struct{ IDs []string }) (any, error) 
 		}
 		errs = append(errs, err)
 	}
-	return len(here), errors.Join(errs...)
+	return n, errors.Join(errs...)
 }
 
 // showFile shows an attachment in the Finder. Kandoo never opens one by itself:

@@ -19,20 +19,13 @@ import (
 type Folder struct {
 	Path   string
 	Agents []core.Agent
+	Homes  map[core.Agent][]string // the config folders it was used with, "" for the usual one
 }
 
 // Folders lists the folders under home that still exist, sorted by path.
 func Folders(home string) ([]Folder, error) {
-	claude, err := claudeFolders(filepath.Join(home, ".claude.json"))
-	if err != nil {
-		return nil, fmt.Errorf("claude code projects: %w", err)
-	}
-	codex, err := codexFolders(filepath.Join(home, ".codex", "sessions"))
-	if err != nil {
-		return nil, fmt.Errorf("codex projects: %w", err)
-	}
-	found := map[string][]core.Agent{}
-	add := func(paths []string, a core.Agent) {
+	found := map[string]Folder{}
+	add := func(paths []string, a core.Agent, dir string) {
 		for _, p := range paths {
 			real, err := filepath.EvalSymlinks(p)
 			if err != nil || real == home || !filepath.IsAbs(real) {
@@ -41,17 +34,48 @@ func Folders(home string) ([]Folder, error) {
 			if info, err := os.Stat(real); err != nil || !info.IsDir() {
 				continue
 			}
-			if !slices.Contains(found[real], a) {
-				found[real] = append(found[real], a)
+			f := found[real]
+			f.Path = real
+			if !slices.Contains(f.Agents, a) {
+				f.Agents = append(f.Agents, a)
 			}
+			if f.Homes == nil {
+				f.Homes = map[core.Agent][]string{}
+			}
+			if !slices.Contains(f.Homes[a], dir) {
+				f.Homes[a] = append(f.Homes[a], dir)
+			}
+			found[real] = f
 		}
 	}
-	add(claude, core.Claude)
-	add(codex, core.Codex)
+	claude, err := claudeFolders(filepath.Join(home, ".claude.json"))
+	if err != nil {
+		return nil, fmt.Errorf("claude code projects: %w", err)
+	}
+	add(claude, core.Claude, "")
+	codex, err := codexFolders(filepath.Join(home, ".codex", "sessions"))
+	if err != nil {
+		return nil, fmt.Errorf("codex projects: %w", err)
+	}
+	homes := Homes(home)
+	for _, h := range homes {
+		if h.Agent == core.Claude {
+			// Not worth hiding all the others for.
+			paths, _ := claudeFolders(filepath.Join(h.Dir, ".claude.json"))
+			add(paths, core.Claude, h.Dir)
+		}
+	}
+	add(codex, core.Codex, "")
+	for _, h := range homes {
+		if h.Agent == core.Codex {
+			paths, _ := codexFolders(filepath.Join(h.Dir, "sessions"))
+			add(paths, core.Codex, h.Dir)
+		}
+	}
 
 	out := make([]Folder, 0, len(found))
-	for p, agents := range found {
-		out = append(out, Folder{Path: p, Agents: agents})
+	for _, f := range found {
+		out = append(out, f)
 	}
 	slices.SortFunc(out, func(a, b Folder) int { return strings.Compare(a.Path, b.Path) })
 	return out, nil

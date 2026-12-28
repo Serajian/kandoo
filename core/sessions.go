@@ -14,6 +14,7 @@ type Session struct {
 	ID         string
 	RoleID     string
 	Agent      Agent
+	Home       string // the config folder it runs with, "" for the usual one
 	Topic      string // what it works on, for the user to read
 	PID        int    // the agent's process, 0 when unknown
 	Busy       bool
@@ -24,8 +25,8 @@ type Session struct {
 // its state.
 func (c *Core) StartSession(ctx context.Context, s Session) error {
 	return c.inTx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `INSERT INTO session (id, role_id, agent, pid, last_active) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
-			s.ID, s.RoleID, s.Agent, s.PID, c.now().UnixMilli())
+		res, err := tx.ExecContext(ctx, `INSERT INTO session (id, role_id, agent, home, pid, last_active) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
+			s.ID, s.RoleID, s.Agent, s.Home, s.PID, c.now().UnixMilli())
 		if err != nil {
 			return err
 		}
@@ -88,7 +89,7 @@ func (c *Core) EndSession(ctx context.Context, id string) error {
 	})
 }
 
-const sessionColumns = `id, role_id, agent, topic, pid, busy, last_active, from_message`
+const sessionColumns = `id, role_id, agent, home, topic, pid, busy, last_active, from_message`
 
 type sessionRow struct {
 	Session
@@ -98,7 +99,7 @@ type sessionRow struct {
 func scanSession(scan func(...any) error) (sessionRow, error) {
 	var s sessionRow
 	var at int64
-	err := scan(&s.ID, &s.RoleID, &s.Agent, &s.Topic, &s.PID, &s.Busy, &at, &s.fromMessage)
+	err := scan(&s.ID, &s.RoleID, &s.Agent, &s.Home, &s.Topic, &s.PID, &s.Busy, &at, &s.fromMessage)
 	s.LastActive = time.UnixMilli(at)
 	return s, err
 }

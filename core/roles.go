@@ -18,6 +18,15 @@ const (
 	Codex  Agent = "codex"
 )
 
+// HomeVar is the variable that sends an agent to another config folder. Each
+// one has its own sign-in, so it is how people run several Claudes.
+func (a Agent) HomeVar() string {
+	if a == Codex {
+		return "CODEX_HOME"
+	}
+	return "CLAUDE_CONFIG_DIR"
+}
+
 type Workspace struct {
 	ID, Name, Note string
 	AskIn          bool
@@ -46,6 +55,7 @@ type Role struct {
 	Folder       string
 	Agents       []Agent
 	DefaultAgent Agent
+	Home         string // the config folder DefaultAgent starts with, "" for its usual one
 	Card         string
 	CardNew      string // what the agent wants the card to say, until the user decides
 	CardDirect   bool   // the agent may publish the card by itself
@@ -62,6 +72,7 @@ type NewRole struct {
 	Name      string // the folder's own name when empty
 	Folder    string
 	Agents    []Agent
+	Home      string // of the first agent
 }
 
 func (c *Core) AddWorkspace(ctx context.Context, name, note string) (Workspace, error) {
@@ -224,7 +235,10 @@ func (c *Core) AddRole(ctx context.Context, n NewRole) (Role, error) {
 	if err != nil {
 		return Role{}, err
 	}
-	r := Role{ID: newID(), ProjectID: n.ProjectID, Name: strings.TrimSpace(n.Name), Folder: folder, DoneMessage: true, DoneDirect: true}
+	if err := checkHome(n.Home); err != nil {
+		return Role{}, err
+	}
+	r := Role{ID: newID(), ProjectID: n.ProjectID, Name: strings.TrimSpace(n.Name), Folder: folder, Home: n.Home, DoneMessage: true, DoneDirect: true}
 	if r.Name == "" {
 		r.Name = filepath.Base(folder)
 	}
@@ -249,19 +263,26 @@ func (c *Core) AddRole(ctx context.Context, n NewRole) (Role, error) {
 			return fmt.Errorf("folder %s already has a mailbox: %w", folder, ErrConflict)
 		}
 		_, err := tx.ExecContext(ctx,
-			`INSERT INTO role (id, project_id, name, folder, claude, codex, default_agent) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			r.ID, r.ProjectID, r.Name, r.Folder, claude, codex, r.DefaultAgent)
+			`INSERT INTO role (id, project_id, name, folder, claude, codex, default_agent, home) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			r.ID, r.ProjectID, r.Name, r.Folder, claude, codex, r.DefaultAgent, r.Home)
 		return err
 	})
 }
 
-const roleColumns = `id, project_id, name, folder, claude, codex, default_agent, card, card_new, card_direct,
+func checkHome(dir string) error {
+	if dir != "" && !filepath.IsAbs(dir) {
+		return fmt.Errorf("config folder %q: %w", dir, ErrInvalid)
+	}
+	return nil
+}
+
+const roleColumns = `id, project_id, name, folder, claude, codex, default_agent, home, card, card_new, card_direct,
 	open_session, done_message, done_direct, install_error, removed, device_id`
 
 func scanRole(scan func(...any) error) (Role, error) {
 	var r Role
 	var claude, codex bool
-	err := scan(&r.ID, &r.ProjectID, &r.Name, &r.Folder, &claude, &codex, &r.DefaultAgent, &r.Card, &r.CardNew, &r.CardDirect,
+	err := scan(&r.ID, &r.ProjectID, &r.Name, &r.Folder, &claude, &codex, &r.DefaultAgent, &r.Home, &r.Card, &r.CardNew, &r.CardDirect,
 		&r.OpenSession, &r.DoneMessage, &r.DoneDirect, &r.InstallError, &r.Removed, &r.DeviceID)
 	r.Agents = agentList(claude, codex)
 	return r, err
@@ -313,10 +334,16 @@ func (c *Core) SetRole(ctx context.Context, r Role) error {
 	if !slices.Contains(old.Agents, r.DefaultAgent) {
 		return fmt.Errorf("agent %q is not set up for this role: %w", r.DefaultAgent, ErrInvalid)
 	}
+	if r.DefaultAgent != old.DefaultAgent && r.Home == old.Home {
+		r.Home = "" // it was one of the other agent
+	}
+	if err := checkHome(r.Home); err != nil {
+		return err
+	}
 	return c.inTx(ctx, func(tx *sql.Tx) error {
-		if err := mustAffect(tx.ExecContext(ctx, `UPDATE role SET name = ?, default_agent = ?, card_direct = ?, open_session = ?,
+		if err := mustAffect(tx.ExecContext(ctx, `UPDATE role SET name = ?, default_agent = ?, home = ?, card_direct = ?, open_session = ?,
 				done_message = ?, done_direct = ? WHERE id = ?`,
-			r.Name, r.DefaultAgent, r.CardDirect, r.OpenSession, r.DoneMessage, r.DoneDirect, r.ID)); err != nil {
+			r.Name, r.DefaultAgent, r.Home, r.CardDirect, r.OpenSession, r.DoneMessage, r.DoneDirect, r.ID)); err != nil {
 			return err
 		}
 		if r.Name == old.Name {

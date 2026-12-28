@@ -172,3 +172,31 @@ func TestSetRole_RefusesAnAgentTheRoleDoesNotHave(t *testing.T) {
 		t.Error("want an error for codex on a claude-only role, got nil")
 	}
 }
+
+func TestSetRole_ForgetsTheConfigFolderWithItsAgent(t *testing.T) {
+	t.Parallel()
+	c := open(t, t.TempDir())
+	p, err := c.AddProject(t.Context(), "Shop", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	add := core.NewRole{ProjectID: p.ID, Folder: t.TempDir(), Agents: []core.Agent{core.Claude, core.Codex}, Home: "work"}
+	if _, err := c.AddRole(t.Context(), add); !errors.Is(err, core.ErrInvalid) {
+		t.Errorf("a config folder without its full path: want ErrInvalid, got %v", err)
+	}
+	add.Home = "/u/.claude-work"
+	r, err := c.AddRole(t.Context(), add)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, err = c.Role(t.Context(), r.ID); err != nil || r.Home != add.Home {
+		t.Fatalf("want the config folder kept, got %q %v", r.Home, err)
+	}
+	r.DefaultAgent = core.Codex
+	if err := c.SetRole(t.Context(), r); err != nil {
+		t.Fatal(err)
+	}
+	if r, err = c.Role(t.Context(), r.ID); err != nil || r.Home != "" {
+		t.Errorf("Codex must not start with a folder of Claude Code, got %q %v", r.Home, err)
+	}
+}

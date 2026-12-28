@@ -71,13 +71,13 @@ type spy struct {
 	path      string // what the next dialog returns
 	newer     string // the version the update server has
 	fetched   int
-	out       map[core.Agent]bool // agents without a sign-in
+	out       map[login]bool // agents without a sign-in
 }
 
-func (s *spy) signedOut(_ context.Context, a core.Agent) bool {
+func (s *spy) signedOut(_ context.Context, a core.Agent, home string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.out[a]
+	return s.out[loginOf(a, home)]
 }
 
 func (s *spy) Notify(n Note) { s.mu.Lock(); defer s.mu.Unlock(); s.notes = append(s.notes, n) }
@@ -458,10 +458,10 @@ func TestMoveProject_MovesTheOthersNamedWithIt(t *testing.T) {
 
 func TestAskSignIns_WarnsOnlyAboutTheAgentThatGetsMessagesUntilTheUserSignedIn(t *testing.T) {
 	d := newDesk(t)
-	d.shell.out = map[core.Agent]bool{core.Claude: true, core.Codex: true}
+	d.shell.out = map[login]bool{"claude": true, "codex": true}
 	must[[]core.Role](d, "roles.add", obj{"ProjectID": d.project("Shop", ""), "Folders": []obj{{"Path": t.TempDir(), "Agents": []string{"claude", "codex"}, "Name": "web"}}})
 	eventually(t, "a note about Claude Code", func() bool { return d.shell.noted("signin:claude") })
-	if got := d.state().SignedOut; !got[core.Claude] || !got[core.Codex] {
+	if got := d.state().SignedOut; !got["claude"] || !got["codex"] {
 		t.Errorf("want both agents signed out in the state, got %v", got)
 	}
 	if d.shell.noted("signin:codex") {
@@ -474,7 +474,7 @@ func TestAskSignIns_WarnsOnlyAboutTheAgentThatGetsMessagesUntilTheUserSignedIn(t
 	if _, err := d.app.askSignIns(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if got := d.state().SignedOut; got[core.Claude] || got[core.Codex] {
+	if got := d.state().SignedOut; got["claude"] || got["codex"] {
 		t.Errorf("want nobody signed out after the sign-in, got %v", got)
 	}
 	d.shell.mu.Lock()
@@ -516,4 +516,31 @@ func TestShare_LetsTheColleagueAddARoleAndAskForAChannel(t *testing.T) {
 		c := sara.state().Channels
 		return len(c) == 1 && c[0].ID == ask.ID && c[0].Open
 	})
+}
+
+func TestAskSignIns_AsksTheClaudeThatTheRoleUses(t *testing.T) {
+	d := newDesk(t)
+	work := filepath.Join(d.app.Home, ".claude-work")
+	if err := os.MkdirAll(work, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work, ".claude.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	must[any](d, "folders", obj{})
+	if h := d.state().Homes; len(h) != 1 || h[0].Dir != work || h[0].Name != "work" {
+		t.Fatalf("want the second Claude found, got %+v", h)
+	}
+	key := loginOf(core.Claude, work)
+	d.shell.mu.Lock()
+	d.shell.out = map[login]bool{key: true}
+	d.shell.mu.Unlock()
+	must[[]core.Role](d, "roles.add", obj{"ProjectID": d.project("Shop", ""), "Folders": []obj{{"Path": t.TempDir(), "Agents": []string{"claude"}, "Home": work, "Name": "web"}}})
+	eventually(t, "a note about the second Claude", func() bool { return d.shell.noted("signin:" + string(key)) })
+	if got := d.state().SignedOut; !got[key] || len(got) != 1 {
+		t.Errorf("want only the second Claude signed out, got %v", got)
+	}
+	if got := d.app.loginName(key); got != "Claude Code · work" {
+		t.Errorf("want it called by its name, got %q", got)
+	}
 }

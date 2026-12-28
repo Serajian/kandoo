@@ -242,6 +242,8 @@ var migrations = []string{
 		file_cap_mb INTEGER NOT NULL,
 		status      TEXT NOT NULL
 	);`,
+	`ALTER TABLE role ADD COLUMN home TEXT NOT NULL DEFAULT '';
+	ALTER TABLE session ADD COLUMN home TEXT NOT NULL DEFAULT '';`,
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

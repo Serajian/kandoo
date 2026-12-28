@@ -26,6 +26,8 @@ var skillText string
 type Installer struct {
 	Command string // the kandoo command
 	Dir     string // the data folder it should talk to
+	// Homes lists the config folders of an agent next to its usual one.
+	Homes func(core.Agent) []string
 }
 
 func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
@@ -208,20 +210,35 @@ func ours(group map[string]any, a core.Agent) bool {
 }
 
 // claudeMCP goes through Claude's own command: ~/.claude.json is written by
-// every open session, and only Claude knows how to share it.
+// every open session, and only Claude knows how to share it. Each config folder
+// has a list of its own, and the user may open the role with any of them.
 func (i Installer) claudeMCP(ctx context.Context, r core.Role) error {
 	if err := i.removeClaudeMCP(ctx, r); err != nil {
 		return err
 	}
-	return runIn(ctx, r.Folder, "claude", "mcp", "add", "--scope", "local", "kandoo", "--", i.Command, "-dir", i.Dir, "mcp")
+	var errs []error
+	for _, home := range i.claudeHomes() {
+		errs = append(errs, runIn(ctx, r.Folder, core.Claude, home, "mcp", "add", "--scope", "local", "kandoo", "--", i.Command, "-dir", i.Dir, "mcp"))
+	}
+	return errors.Join(errs...)
 }
 
 func (i Installer) removeClaudeMCP(ctx context.Context, r core.Role) error {
-	err := runIn(ctx, r.Folder, "claude", "mcp", "remove", "--scope", "local", "kandoo")
-	if _, failed := errors.AsType[*exec.ExitError](err); failed {
-		return nil // it was not there
+	var errs []error
+	for _, home := range i.claudeHomes() {
+		err := runIn(ctx, r.Folder, core.Claude, home, "mcp", "remove", "--scope", "local", "kandoo")
+		if _, failed := errors.AsType[*exec.ExitError](err); !failed { // it was not there
+			errs = append(errs, err)
+		}
 	}
-	return err
+	return errors.Join(errs...)
+}
+
+func (i Installer) claudeHomes() []string {
+	if i.Homes == nil {
+		return []string{""}
+	}
+	return append([]string{""}, i.Homes(core.Claude)...)
 }
 
 const blockStart, blockEnd = "# kandoo: begin, written by the Kandoo app\n", "# kandoo: end\n"
@@ -331,7 +348,9 @@ func exclude(ctx context.Context, r core.Role) error {
 	return writeFile(file, []byte(text))
 }
 
-func runIn(ctx context.Context, dir, name string, args ...string) error {
+// runIn runs the command of an agent with one of its config folders.
+func runIn(ctx context.Context, dir string, a core.Agent, home string, args ...string) error {
+	name := string(a)
 	path, err := Find(name)
 	if err != nil {
 		return err
@@ -342,6 +361,10 @@ func runIn(ctx context.Context, dir, name string, args ...string) error {
 	cmd.Dir = dir
 	// claude is a node script for some, and node lies next to it.
 	cmd.Env = append(os.Environ(), "PATH="+filepath.Dir(path)+":"+os.Getenv("PATH"))
+	if home != "" {
+		cmd.Env = append(cmd.Env, a.HomeVar()+"="+home)
+		name += " in " + home
+	}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("%s %s: %w: %s", name, strings.Join(args[:min(2, len(args))], " "), err, bytes.TrimSpace(out))

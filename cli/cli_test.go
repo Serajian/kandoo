@@ -234,7 +234,7 @@ func TestDeliverer_QueuesIntoAnIdleCodexSessionAndTakesBackWhatFails(t *testing.
 		return got.Status
 	}
 	d := agent.NewDeliverer(w.core, slog.New(slog.DiscardHandler))
-	d.Queue = func(context.Context, string, string, string) error { return os.ErrPermission }
+	d.Queue = func(context.Context, string, core.Session, string) error { return os.ErrPermission }
 	if err := d.Step(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +243,7 @@ func TestDeliverer_QueuesIntoAnIdleCodexSessionAndTakesBackWhatFails(t *testing.
 	}
 	var folder, text string
 	d = agent.NewDeliverer(w.core, slog.New(slog.DiscardHandler))
-	d.Queue = func(_ context.Context, f, _, tx string) error { folder, text = f, tx; return nil }
+	d.Queue = func(_ context.Context, f string, _ core.Session, tx string) error { folder, text = f, tx; return nil }
 	if err := d.Step(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +261,7 @@ func TestDeliverer_OpensOneSessionOnlyForARoleThatAllowsIt(t *testing.T) {
 	}
 	opened := 0
 	d := agent.NewDeliverer(w.core, slog.New(slog.DiscardHandler))
-	d.Open = func(context.Context, core.Role, core.Agent) error { opened++; return nil }
+	d.Open = func(context.Context, core.Role) error { opened++; return nil }
 	step := func() {
 		if err := d.Step(t.Context()); err != nil {
 			t.Fatal(err)
@@ -299,5 +299,26 @@ func TestSend_ResolvesFilesFromTheFolderOfTheCommand(t *testing.T) {
 	}
 	if m.Body != "long text" || len(m.Files) != 1 || m.Files[0].Name != "a.txt" {
 		t.Errorf("want the text and a.txt, got %+v", m)
+	}
+}
+
+func TestHook_SaysWhichClaudeTheSessionRunsWith(t *testing.T) {
+	w := newWorld(t)
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for session, dir := range map[string]string{"usual": filepath.Join(home, ".claude"), "work": "/u/.claude-work/"} {
+		t.Setenv("CLAUDE_CONFIG_DIR", dir)
+		w.hook(t, w.api, session, "SessionStart", "")
+	}
+	for session, want := range map[string]string{"usual": "", "work": "/u/.claude-work"} {
+		got, err := w.core.Session(t.Context(), session)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Home != want {
+			t.Errorf("session %s: want the config folder %q, got %q", session, want, got.Home)
+		}
 	}
 }

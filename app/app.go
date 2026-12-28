@@ -15,12 +15,14 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/Serajian/kandoo/core"
 	"github.com/Serajian/kandoo/core/agent"
+	"github.com/Serajian/kandoo/core/discover"
 	"github.com/Serajian/kandoo/core/link"
 	"github.com/Serajian/kandoo/core/store"
 	"github.com/Serajian/kandoo/core/tailnet"
@@ -64,7 +66,7 @@ type Config struct {
 	Logs    *Logs  // where Log ends up
 	Changed func() // the state is not what it was
 	// SignedOut asks an agent whether the user has to sign in to it.
-	SignedOut func(ctx context.Context, a core.Agent) bool
+	SignedOut func(ctx context.Context, a core.Agent, home string) bool
 }
 
 // App is one open data folder with everything that works on it.
@@ -85,9 +87,10 @@ type App struct {
 	mu        sync.Mutex
 	tokens    map[string]string // the keychain is slow to ask
 	repos     map[string]*watched
-	problem   string              // why agents cannot reach this Kandoo
-	pictured  bool                // the picture of the profile was asked for
-	signedOut map[core.Agent]bool // what each agent in use said last
+	problem   string          // why agents cannot reach this Kandoo
+	pictured  bool            // the picture of the profile was asked for
+	signedOut map[login]bool  // what each agent in use said last
+	homes     []discover.Home // config folders of the agents next to the usual ones
 }
 
 func open(ctx context.Context, cfg Config, dir string, test bool) (*App, error) {
@@ -101,7 +104,8 @@ func open(ctx context.Context, cfg Config, dir string, test bool) (*App, error) 
 		cfg.Log.ErrorContext(ctx, "copy the kandoo command", "error", err)
 		a.problem = err.Error()
 	}
-	a.agents = agent.Installer{Command: command, Dir: dir}
+	a.homes = discover.Homes(cfg.Home)
+	a.agents = agent.Installer{Command: command, Dir: dir, Homes: a.homesOf}
 	a.net = cfg.Network(dir, hostname(c.DeviceName(ctx), test), a.changed)
 	a.hub = link.NewHub(c, a.net, cfg.Version, cfg.Log)
 	a.hub.Handle = a.answer
@@ -160,6 +164,32 @@ func (a *App) installAll(ctx context.Context) {
 			a.install(ctx, r)
 		}
 	}
+}
+
+// findHomes looks for the config folders again: the user may have set up one
+// more Claude since.
+func (a *App) findHomes() []discover.Home {
+	now := discover.Homes(a.Home)
+	a.mu.Lock()
+	old := a.homes
+	a.homes = now
+	a.mu.Unlock()
+	if !slices.Equal(old, now) {
+		a.changed()
+	}
+	return now
+}
+
+func (a *App) homesOf(x core.Agent) []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var out []string
+	for _, h := range a.homes {
+		if h.Agent == x {
+			out = append(out, h.Dir)
+		}
+	}
+	return out
 }
 
 // install shows on the role itself when it does not work.

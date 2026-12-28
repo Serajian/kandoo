@@ -331,6 +331,7 @@ func (a *App) removeProject(ctx context.Context, in byID) error {
 
 // folders lists where the agents have worked and what has no mailbox yet.
 func (a *App) folders(ctx context.Context, _ none) (any, error) {
+	a.findHomes() // the interface names them
 	all, err := discover.Folders(a.Home)
 	if err != nil {
 		return nil, err
@@ -349,6 +350,7 @@ type newRoles struct {
 	Folders   []struct {
 		Path   string
 		Agents []core.Agent
+		Home   string // of the first agent
 		Name   string
 	}
 }
@@ -359,7 +361,7 @@ func (a *App) addRoles(ctx context.Context, in newRoles) (any, error) {
 		if len(f.Agents) == 0 {
 			return out, fmt.Errorf("a folder without an agent: %w", core.ErrInvalid)
 		}
-		r, err := a.core.AddRole(ctx, core.NewRole{ProjectID: in.ProjectID, Name: f.Name, Folder: f.Path, Agents: f.Agents})
+		r, err := a.core.AddRole(ctx, core.NewRole{ProjectID: in.ProjectID, Name: f.Name, Folder: f.Path, Agents: f.Agents, Home: f.Home})
 		if err != nil {
 			return out, err
 		}

@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"maps"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/Serajian/kandoo/core"
@@ -14,12 +16,30 @@ const (
 	askSignedOut = 15 * time.Second // the warning goes soon after the sign-in
 )
 
+// login is an agent together with its config folder, as in "claude" or
+// "claude /Users/ali/.claude-work".
+type login string
+
+func loginOf(a core.Agent, home string) login {
+	return login(strings.TrimSpace(string(a) + " " + home))
+}
+
+func (l login) split() (core.Agent, string) {
+	a, home, _ := strings.Cut(string(l), " ")
+	return core.Agent(a), home
+}
+
 // watchSignIns keeps asking the agents in use whether the user is signed in to
 // them. Without that nobody answers a message, and nothing says why.
 func (a *App) watchSignIns(ctx context.Context) {
 	changed, stop := a.core.Watch()
 	defer stop()
+	ready := a.findHomes() // the start installs for these
 	for {
+		if now := a.findHomes(); !slices.Equal(ready, now) {
+			a.installAll(ctx) // the roles need their tools there too
+			ready = now
+		}
 		out, err := a.askSignIns(ctx)
 		if err != nil && ctx.Err() == nil {
 			a.Log.ErrorContext(ctx, "ask the agents for their sign-in", "error", err)
@@ -45,24 +65,28 @@ func (a *App) watchSignIns(ctx context.Context) {
 
 // agentsInUse are the agents of the roles on this device. The value is true for
 // those that get the messages of a role.
-func (a *App) agentsInUse(ctx context.Context) (map[core.Agent]bool, error) {
+func (a *App) agentsInUse(ctx context.Context) (map[login]bool, error) {
 	roles, err := a.core.Roles(ctx)
 	if err != nil {
 		return nil, err
 	}
-	used := map[core.Agent]bool{}
+	used := map[login]bool{}
 	for _, r := range roles {
 		if r.Removed || r.DeviceID != "" {
 			continue
 		}
 		for _, x := range r.Agents {
-			used[x] = used[x] || x == r.DefaultAgent
+			if x == r.DefaultAgent {
+				used[loginOf(x, r.Home)] = true
+			} else if key := loginOf(x, ""); !used[key] {
+				used[key] = false
+			}
 		}
 	}
 	return used, nil
 }
 
-func (a *App) anyUnasked(used map[core.Agent]bool) bool {
+func (a *App) anyUnasked(used map[login]bool) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for x := range used {
@@ -78,9 +102,10 @@ func (a *App) askSignIns(ctx context.Context) (anyOut bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	now := map[core.Agent]bool{}
+	now := map[login]bool{}
 	for x := range used {
-		now[x] = a.SignedOut(ctx, x)
+		agent, home := x.split()
+		now[x] = a.SignedOut(ctx, agent, home)
 		anyOut = anyOut || now[x]
 	}
 	if ctx.Err() != nil {
@@ -100,7 +125,7 @@ func (a *App) askSignIns(ctx context.Context) (anyOut bool, err error) {
 
 // tellSignIns notifies only about an agent that gets messages. One that is
 // merely installed next to it may well stay signed out.
-func (a *App) tellSignIns(ctx context.Context, before, now, used map[core.Agent]bool) error {
+func (a *App) tellSignIns(ctx context.Context, before, now, used map[login]bool) error {
 	l := loader{ctx: ctx}
 	settings, held := load(&l, a.core.Settings), load(&l, a.core.Snoozes)
 	if l.err != nil {
@@ -112,7 +137,7 @@ func (a *App) tellSignIns(ctx context.Context, before, now, used map[core.Agent]
 		id := "signin:" + string(x)
 		switch {
 		case out && !before[x] && used[x] && !quiet:
-			a.Shell.Notify(Note{ID: id, Title: n.say("به %s وارد نشده‌ای", "You are not signed in to %s", agentNames[string(x)]),
+			a.Shell.Notify(Note{ID: id, Title: n.say("به %s وارد نشده‌ای", "You are not signed in to %s", a.loginName(x)),
 				Body: n.say("تا وارد نشوی به پیام‌ها جواب نمی‌دهد", "It cannot answer messages until you are")})
 		case !out && before[x]:
 			a.Shell.Withdraw(id)
@@ -133,11 +158,28 @@ func (a *App) openRole(ctx context.Context, in byID) error {
 		if r.DeviceID != "" {
 			return core.ErrElsewhere
 		}
-		return agent.OpenTerminal(ctx, a.core.Dir(), r, r.DefaultAgent)
+		return agent.OpenTerminal(ctx, a.core.Dir(), r)
 	}
 	return core.ErrNotFound
 }
 
-func (a *App) signIn(ctx context.Context, in struct{ Agent core.Agent }) error {
-	return agent.SignIn(ctx, a.core.Dir(), in.Agent)
+// loginName is what the user calls it, as in "Claude Code · work".
+func (a *App) loginName(l login) string {
+	x, home := l.split()
+	name := agentNames[string(x)]
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, h := range a.homes {
+		if h.Agent == x && h.Dir == home {
+			return name + " · " + h.Name
+		}
+	}
+	return name
+}
+
+func (a *App) signIn(ctx context.Context, in struct {
+	Agent core.Agent
+	Home  string
+}) error {
+	return agent.SignIn(ctx, a.core.Dir(), in.Agent, in.Home)
 }

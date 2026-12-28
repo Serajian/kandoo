@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Serajian/kandoo/core"
 	"github.com/Serajian/kandoo/core/agent"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -178,7 +179,7 @@ func hook(ctx context.Context, client *agent.Client, e Env, args []string) int {
 	if p := os.Getenv("CLAUDE_PROJECT_DIR"); p != "" {
 		folder = p
 	}
-	r := agent.Request{Folder: folder, Session: in.SessionID, Agent: args[0], Event: in.Event, Prompt: in.Prompt, Source: in.Source}
+	r := agent.Request{Folder: folder, Session: in.SessionID, Agent: args[0], Home: agentHome(core.Agent(args[0])), Event: in.Event, Prompt: in.Prompt, Source: in.Source}
 	if slices.Contains(args[1:], "wait") {
 		return wait(ctx, client, e, r)
 	}
@@ -195,6 +196,19 @@ func hook(ctx context.Context, client *agent.Client, e Env, args []string) int {
 		"hookSpecificOutput": map[string]string{"hookEventName": in.Event, "additionalContext": text},
 	})
 	return 0
+}
+
+// agentHome names the config folder the agent runs with, "" for the usual one.
+func agentHome(a core.Agent) string {
+	dir := os.Getenv(a.HomeVar())
+	if dir == "" {
+		return ""
+	}
+	dir = filepath.Clean(dir)
+	if home, err := os.UserHomeDir(); err == nil && dir == filepath.Join(home, "."+string(a)) {
+		return ""
+	}
+	return dir
 }
 
 // wait stays in the background of an idle Claude Code session. Status 2 wakes

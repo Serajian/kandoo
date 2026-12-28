@@ -20,18 +20,18 @@ import (
 type Deliverer struct {
 	Core   *core.Core
 	Log    *slog.Logger
-	Queue  func(ctx context.Context, folder, session, text string) error
-	Open   func(ctx context.Context, role core.Role, agent core.Agent) error
+	Queue  func(ctx context.Context, folder string, s core.Session, text string) error
+	Open   func(ctx context.Context, role core.Role) error
 	failed map[string]time.Time // Codex sessions that took nothing, by id
 	opened map[string]time.Time // roles that got a new session, by id
 }
 
 func NewDeliverer(c *core.Core, log *slog.Logger) *Deliverer {
 	d := &Deliverer{Core: c, Log: log, failed: map[string]time.Time{}, opened: map[string]time.Time{}}
-	d.Queue = func(ctx context.Context, folder, session, text string) error {
-		return runIn(ctx, folder, "codex", "queue", "--thread", session, "--message", text)
+	d.Queue = func(ctx context.Context, folder string, s core.Session, text string) error {
+		return runIn(ctx, folder, core.Codex, s.Home, "queue", "--thread", s.ID, "--message", text)
 	}
-	d.Open = func(ctx context.Context, r core.Role, a core.Agent) error { return OpenTerminal(ctx, c.Dir(), r, a) }
+	d.Open = func(ctx context.Context, r core.Role) error { return OpenTerminal(ctx, c.Dir(), r) }
 	return d
 }
 
@@ -97,7 +97,7 @@ func (d *Deliverer) Step(ctx context.Context) error {
 			continue
 		}
 		d.opened[r.ID] = time.Now()
-		if err := d.Open(ctx, r, r.DefaultAgent); err != nil {
+		if err := d.Open(ctx, r); err != nil {
 			d.Log.ErrorContext(ctx, "open a session", "role", r.Name, "error", err)
 		}
 	}
@@ -117,7 +117,7 @@ func (d *Deliverer) queue(ctx context.Context, s core.Session) error {
 		return errors.Join(err, d.Core.Unclaim(ctx, m.ID))
 	}
 	r := n.roles[s.RoleID]
-	if err := d.Queue(ctx, r.Folder, s.ID, n.deliver(d.Core, m)); err != nil {
+	if err := d.Queue(ctx, r.Folder, s, n.deliver(d.Core, m)); err != nil {
 		d.failed[s.ID] = time.Now()
 		d.Log.ErrorContext(ctx, "queue a message into Codex", "session", s.ID, "error", err)
 		return d.Core.Unclaim(ctx, m.ID)
@@ -126,13 +126,21 @@ func (d *Deliverer) queue(ctx context.Context, s core.Session) error {
 }
 
 // OpenTerminal starts the agent of a role in a window of the Terminal app.
-func OpenTerminal(ctx context.Context, dir string, r core.Role, a core.Agent) error {
+func OpenTerminal(ctx context.Context, dir string, r core.Role) error {
 	start := "claude"
-	if a == core.Codex {
+	if r.DefaultAgent == core.Codex {
 		// Codex has no session to queue into before its first turn.
 		start = "codex " + quote("Check the Kandoo mailbox of this folder and handle what is there.")
 	}
-	return inTerminal(ctx, filepath.Join(dir, "open-"+r.ID+".command"), "cd "+quote(r.Folder)+" && exec "+start)
+	return inTerminal(ctx, filepath.Join(dir, "open-"+r.ID+".command"), setHome(r.DefaultAgent, r.Home)+"cd "+quote(r.Folder)+" && exec "+start)
+}
+
+// setHome is the start of a shell command for an agent with another config folder.
+func setHome(a core.Agent, home string) string {
+	if home == "" {
+		return ""
+	}
+	return "export " + a.HomeVar() + "=" + quote(home) + " && "
 }
 
 // inTerminal uses a command file, which needs no permission to control another app.

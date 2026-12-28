@@ -22,6 +22,7 @@ type Request struct {
 	Folder  string   `json:"folder"`
 	Session string   `json:"session,omitempty"`
 	Agent   string   `json:"agent,omitempty"`
+	Home    string   `json:"home,omitempty"` // the config folder of the agent, when it is not the usual one
 	Event   string   `json:"event,omitempty"`
 	Prompt  string   `json:"prompt,omitempty"`
 	Source  string   `json:"source,omitempty"`

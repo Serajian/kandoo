@@ -34,7 +34,7 @@ func fakeClaude(t *testing.T) (log string) {
 	dir := t.TempDir()
 	log = filepath.Join(dir, "log")
 	script := filepath.Join(dir, "claude")
-	write(t, script, "#!/bin/sh\necho \"$PWD $@\" >> "+quote(log)+"\n")
+	write(t, script, "#!/bin/sh\necho \"$CLAUDE_CONFIG_DIR$PWD $@\" >> "+quote(log)+"\n")
 	if err := os.Chmod(script, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -152,5 +152,42 @@ func TestSkillChange_ShowsANewVersionBeforeItIsInstalled(t *testing.T) {
 	}
 	if _, _, changed, _ = i.SkillChange(role); changed {
 		t.Error("want no change left after the install")
+	}
+}
+
+func TestInstall_AddsTheToolsToEveryClaudeOfTheUser(t *testing.T) {
+	log := fakeClaude(t)
+	folder, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	role := core.Role{ID: "r", Folder: folder, Agents: []core.Agent{core.Claude}}
+	i := Installer{Command: "/kandoo", Dir: "/d", Homes: func(core.Agent) []string { return []string{"/my claude"} }}
+	if err := i.Install(context.Background(), role); err != nil {
+		t.Fatal(err)
+	}
+	if err := i.Uninstall(context.Background(), role); err != nil {
+		t.Fatal(err)
+	}
+	got := read(t, log)
+	for _, home := range []string{"", "/my claude"} {
+		for _, did := range []string{"add", "remove"} {
+			if !strings.Contains("\n"+got, "\n"+home+folder+" mcp "+did+" --scope local kandoo") {
+				t.Errorf("want mcp %s with the config folder %q, got %s", did, home, got)
+			}
+		}
+	}
+}
+
+func TestSetHome_QuotesTheFolderForTheShell(t *testing.T) {
+	t.Parallel()
+	for home, want := range map[string]string{"": "claude", "/it's $HOME": "/it's $HOME claude"} {
+		out, err := exec.Command("/bin/zsh", "-fc", setHome(core.Claude, home)+`echo ${CLAUDE_CONFIG_DIR:+$CLAUDE_CONFIG_DIR }claude`).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.TrimSpace(string(out)); got != want {
+			t.Errorf("home %q: want %q, got %q", home, want, got)
+		}
 	}
 }

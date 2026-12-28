@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Serajian/kandoo/core"
+	"github.com/Serajian/kandoo/core/discover"
 	"github.com/Serajian/kandoo/core/repo"
 	"github.com/Serajian/kandoo/core/tailnet"
 )
@@ -18,10 +19,11 @@ import (
 type State struct {
 	Version   string
 	Test      bool
-	Lang      string              // the language to show, fa or en
-	Problem   string              // why agents cannot reach this Kandoo
-	SignedOut map[core.Agent]bool // agents the user has to sign in to
-	Link      string              // a kandoo:// link that waits for the user
+	Lang      string          // the language to show, fa or en
+	Problem   string          // why agents cannot reach this Kandoo
+	SignedOut map[login]bool  // agents the user has to sign in to
+	Homes     []discover.Home // config folders of the agents next to the usual ones
+	Link      string          // a kandoo:// link that waits for the user
 	Update    Update
 
 	Me         core.Profile
@@ -122,7 +124,7 @@ func (a *App) State(ctx context.Context) (State, error) {
 		return State{}, l.err
 	}
 	a.mu.Lock()
-	s.Problem, s.SignedOut = a.problem, maps.Clone(a.signedOut)
+	s.Problem, s.SignedOut, s.Homes = a.problem, maps.Clone(a.signedOut), slices.Clone(a.homes)
 	a.mu.Unlock()
 	s.Net = netView(a.net.State())
 	s.Net.Node, s.Net.Token = a.net.Node(), a.secret(core.SecretTailscale) != ""

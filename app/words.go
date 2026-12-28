@@ -91,6 +91,14 @@ func (n names) sentence(e core.Event) string {
 		return n.say("کانال «%s» با %s بسته شد", "The channel of %s with %s is closed", role, ch)
 	case "channel.closed.peer":
 		return n.say("%[2]s کانالش با «%[1]s» را بست", "%[2]s closed the channel with %[1]s", role, ch)
+	case "channel.asked":
+		return n.say("%[2]s می‌خواهد نقش «%[3]s» با «%[1]s» کانال داشته باشد", "%[2]s asks for a channel between %[3]s and %[1]s", role, arg(0), arg(1))
+	case "channel.declined":
+		return n.say("%[2]s درخواست کانال «%[1]s» با «%[3]s» را نپذیرفت", "%[2]s declined the channel of %[1]s with %[3]s", role, arg(0), arg(1))
+	case "share.opened":
+		return n.say("«%s» با %s به اشتراک گذاشته شد", "%s is now shared with %s", arg(0), arg(1))
+	case "share.ended":
+		return n.say("اشتراک «%s» با %s تمام شد", "%s is no longer shared with %s", arg(0), arg(1))
 	case "access.asked":
 		return n.say("%s فضای ذخیره‌سازی‌اش را عوض کرده و منتظر تأیید توست", "%s moved to another storage space and waits for your yes", ch)
 	case "access.used":

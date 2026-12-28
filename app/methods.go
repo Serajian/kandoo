@@ -81,6 +81,9 @@ func init() {
 		"workspace.set":    {about: "ID", run: act(func(a *A, ctx C, w core.Workspace) error { return a.core.SetWorkspace(ctx, w) })},
 		"workspace.remove": {about: "ID", run: act(func(a *A, ctx C, in byID) error { return a.core.RemoveWorkspace(ctx, in.ID) })},
 
+		"project.add": {run: do(func(a *A, ctx C, in struct{ Name, WorkspaceID string }) (any, error) {
+			return a.core.AddProject(ctx, in.Name, in.WorkspaceID)
+		})},
 		"project.set":    {about: "ID", run: act(func(a *A, ctx C, p core.Project) error { return a.core.SetProject(ctx, p) })},
 		"project.lost":   {about: "ID", run: do((*App).lostChannels)},
 		"project.move":   {about: "ID", run: act((*App).moveProject)},
@@ -150,6 +153,19 @@ func init() {
 		"invite.new":    {run: do((*App).newInvite)},
 		"invite.read":   {run: do((*App).readInvite)},
 		"invite.accept": {run: do((*App).acceptInvite)},
+		"share.new":     {run: do((*App).newShare)},
+		"share.end":     {run: act(func(a *A, ctx C, in byID) error { return a.core.EndShare(ctx, in.ID) })},
+		"ask.new": {run: act(func(a *A, ctx C, in struct{ RoleID, RemoteID string }) error {
+			return a.core.AskChannel(ctx, in.RoleID, in.RemoteID)
+		})},
+		"ask.cancel": {run: act(func(a *A, ctx C, in byID) error { return a.core.CancelAsk(ctx, in.ID) })},
+		"ask.accept": {run: do(func(a *A, ctx C, in struct {
+			ID   string
+			Side core.Side
+		}) (any, error) {
+			return a.core.AcceptAsk(ctx, in.ID, in.Side)
+		})},
+		"ask.decline":   {run: act(func(a *A, ctx C, in byID) error { return a.core.DeclineAsk(ctx, in.ID) })},
 		"device.link":   {run: do(func(a *A, _ C, _ none) (any, error) { return linkView(a.hub.NewDeviceLink()) })},
 		"device.join":   {run: act((*App).join)},
 		"device.remove": {run: act((*App).removeDevice)},
@@ -329,32 +345,21 @@ func (a *App) folders(ctx context.Context, _ none) (any, error) {
 }
 
 type newRoles struct {
-	WorkspaceID string
-	Folders     []struct {
-		Path      string
-		Agents    []core.Agent
-		ProjectID string // a project that is there, or
-		Project   string // the name of a new one; the same name is the same project
-		Name      string
+	ProjectID string
+	Folders   []struct {
+		Path   string
+		Agents []core.Agent
+		Name   string
 	}
 }
 
 func (a *App) addRoles(ctx context.Context, in newRoles) (any, error) {
-	made, out := map[string]string{}, []core.Role{}
+	out := []core.Role{}
 	for _, f := range in.Folders {
 		if len(f.Agents) == 0 {
 			return out, fmt.Errorf("a folder without an agent: %w", core.ErrInvalid)
 		}
-		project := cmp.Or(f.ProjectID, made[f.Project])
-		if project == "" {
-			p, err := a.core.AddProject(ctx, cmp.Or(f.Project, filepath.Base(f.Path)), in.WorkspaceID)
-			if err != nil {
-				return out, err
-			}
-			project = p.ID
-			made[f.Project] = p.ID
-		}
-		r, err := a.core.AddRole(ctx, core.NewRole{ProjectID: project, Name: f.Name, Folder: f.Path, Agents: f.Agents})
+		r, err := a.core.AddRole(ctx, core.NewRole{ProjectID: in.ProjectID, Name: f.Name, Folder: f.Path, Agents: f.Agents})
 		if err != nil {
 			return out, err
 		}
@@ -565,25 +570,45 @@ func linkView(address string, err error) (any, error) {
 	return out, nil
 }
 
+// shareNode makes a Tailscale link for somebody who cannot reach this device yet.
+func (a *App) shareNode(ctx context.Context, reachable bool) (string, error) {
+	if reachable {
+		return "", nil
+	}
+	token := a.secret(core.SecretTailscale)
+	if token == "" {
+		return "", ErrNeedToken
+	}
+	s := a.net.State()
+	if !s.Running {
+		return "", link.ErrOffline
+	}
+	return tailnet.NewAPI(token).Share(ctx, s.DeviceID)
+}
+
+func (a *App) newShare(ctx context.Context, in struct {
+	WorkspaceID, ProjectID string
+	Here                   bool
+}) (any, error) {
+	share, err := a.shareNode(ctx, in.Here)
+	if err != nil {
+		return nil, err
+	}
+	i, err := a.hub.NewShare(ctx, in.WorkspaceID, in.ProjectID, share, a.test)
+	if err != nil {
+		return nil, err
+	}
+	return linkView(i.Link(), nil)
+}
+
 func (a *App) newInvite(ctx context.Context, in struct {
 	Side      core.Side
 	FileCapMB int
 	Here      bool // the other one is in the same Tailscale network
 }) (any, error) {
-	share := ""
-	if !in.Here {
-		token := a.secret(core.SecretTailscale)
-		if token == "" {
-			return nil, ErrNeedToken
-		}
-		s := a.net.State()
-		if !s.Running {
-			return nil, link.ErrOffline
-		}
-		var err error
-		if share, err = tailnet.NewAPI(token).Share(ctx, s.DeviceID); err != nil {
-			return nil, err
-		}
+	share, err := a.shareNode(ctx, in.Here)
+	if err != nil {
+		return nil, err
 	}
 	i, err := a.hub.NewInvite(ctx, in.Side, in.FileCapMB, share, a.test)
 	if err != nil {
@@ -607,10 +632,11 @@ func (a *App) readInvite(ctx context.Context, in struct{ Link string }) (any, er
 		Blocked   bool
 		Own       bool
 		Role      core.Remote
+		Space     *link.Space // instead of a role
 		FileCapMB int
 		Test      bool
 		Expired   bool
-	}{i.Name, p.ID != "", p.Blocked, i.Person == a.core.Identity().ID(), i.Role, i.FileCapMB, i.Test, time.Now().After(i.Expires)}, nil
+	}{i.Name, p.ID != "", p.Blocked, i.Person == a.core.Identity().ID(), i.Role, i.Space, i.FileCapMB, i.Test, time.Now().After(i.Expires)}, nil
 }
 
 // acceptWait is long enough for the user to accept the share in the browser.
@@ -641,11 +667,16 @@ func (a *App) acceptInvite(ctx context.Context, in struct {
 	}
 	ctx, cancel := context.WithTimeout(ctx, acceptWait)
 	defer cancel()
-	ch, err := a.hub.Accept(ctx, i, in.Side)
+	var out any
+	if i.Space != nil {
+		out, err = a.hub.AcceptShare(ctx, i)
+	} else {
+		out, err = a.hub.Accept(ctx, i, in.Side)
+	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return nil, ErrNetwork
 	}
-	return ch, err
+	return out, err
 }
 
 // reaches says whether a device was shared with this one before.
@@ -863,6 +894,10 @@ func (a *App) report(ctx context.Context, _ none) (any, error) {
 	for _, c := range s.Channels {
 		line("  %s open %v, peer %v, online %v, last seen %s, own space %v, peer space %q, problem %q, error %q", short(c.ID), c.Open, c.PeerID != "", c.Online,
 			c.LastSeen.Format(time.RFC3339), c.StoreID != "", c.AccessKind, c.Problem, c.Error)
+	}
+	line("\nshares")
+	for _, x := range s.Shares {
+		line("  %s online %v, last seen %s, problem %q, requests %d", short(x.ID), x.Online, x.LastSeen.Format(time.RFC3339), x.Problem, len(x.Asks))
 	}
 	line("\nstorage spaces")
 	for _, x := range s.Stores {

@@ -35,6 +35,7 @@ type State struct {
 	Projects   []core.Project
 	Roles      []RoleView
 	Channels   []ChannelView
+	Shares     []ShareView
 	Messages   []core.Message
 	Sessions   []core.Session
 	Events     []EventView
@@ -79,6 +80,13 @@ type ChannelView struct {
 	Problem  string // the two versions do not fit
 }
 
+type ShareView struct {
+	core.Share
+	Online   bool
+	LastSeen time.Time
+	Problem  string
+}
+
 type EventView struct {
 	core.Event
 	Text string
@@ -92,7 +100,7 @@ type DeviceView struct {
 
 // publicSettings are what the interface may read and set.
 var publicSettings = []string{"theme", "language", "badge", "notify_mac", "notify_agents", "notify_devices", "notify_repo", "notify_channels",
-	"auto_update", settingLogin, core.SettingAutoDelete, "device_name", "welcomed"}
+	"auto_update", settingLogin, core.SettingAutoDelete, "device_name", "welcomed", "zoom"}
 
 const settingLogin = "open_at_login"
 
@@ -108,7 +116,7 @@ func (a *App) State(ctx context.Context) (State, error) {
 		Me: load(&l, c.Profile), Workspaces: load(&l, c.Workspaces), Projects: load(&l, c.Projects), Messages: load(&l, c.Messages),
 		Sessions: load(&l, c.Sessions), Peers: load(&l, c.Peers), Stores: load(&l, c.Stores), Kept: load(&l, c.Kept),
 		Snoozes: load(&l, c.Snoozes), Commands: load(&l, c.Commands), Settings: map[string]string{}, Git: map[string]bool{}}
-	roles, channels, devices := load(&l, c.Roles), load(&l, c.Channels), load(&l, c.Devices)
+	roles, channels, devices, shares := load(&l, c.Roles), load(&l, c.Channels), load(&l, c.Devices), load(&l, c.Shares)
 	events := load(&l, func(ctx context.Context) ([]core.Event, error) { return c.Events(ctx, 500) })
 	if l.err != nil {
 		return State{}, l.err
@@ -138,12 +146,21 @@ func (a *App) State(ctx context.Context) (State, error) {
 			s.Devices = append(s.Devices, DeviceView{Device: d, Online: a.hub.Online(d.ID)})
 		}
 	}
+	seen := func(id string) (at time.Time, problem string) {
+		if i := slices.IndexFunc(devices, func(d core.Device) bool { return d.ID == id }); i >= 0 {
+			return devices[i].LastSeen, devices[i].Problem
+		}
+		return at, ""
+	}
 	for _, ch := range channels {
 		v := ChannelView{Channel: ch, Online: ch.PeerID == "" || a.hub.Online(ch.RemoteDevice)}
-		if i := slices.IndexFunc(devices, func(d core.Device) bool { return d.ID == ch.RemoteDevice }); i >= 0 {
-			v.LastSeen, v.Problem = devices[i].LastSeen, devices[i].Problem
-		}
+		v.LastSeen, v.Problem = seen(ch.RemoteDevice)
 		s.Channels = append(s.Channels, v)
+	}
+	for _, x := range shares {
+		v := ShareView{Share: x, Online: a.hub.Online(x.DeviceID)}
+		v.LastSeen, v.Problem = seen(x.DeviceID)
+		s.Shares = append(s.Shares, v)
 	}
 	n := namesOf(s.Lang, roles, channels, s.Peers)
 	for _, e := range events {

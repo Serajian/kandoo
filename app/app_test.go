@@ -179,12 +179,17 @@ func (d *desk) state() State {
 	return s
 }
 
+func (d *desk) project(name, workspaceID string) string {
+	d.t.Helper()
+	return must[core.Project](d, "project.add", obj{"Name": name, "WorkspaceID": workspaceID}).ID
+}
+
 // twoRoles makes a project with two roles and a channel between them.
 func (d *desk) twoRoles() (a, b core.Role, ch core.Channel) {
 	d.t.Helper()
-	roles := must[[]core.Role](d, "roles.add", obj{"Folders": []obj{
-		{"Path": d.t.TempDir(), "Agents": []string{"codex"}, "Project": "Shop", "Name": "backend"},
-		{"Path": d.t.TempDir(), "Agents": []string{"claude", "codex"}, "Project": "Shop", "Name": "frontend"},
+	roles := must[[]core.Role](d, "roles.add", obj{"ProjectID": d.project("Shop", ""), "Folders": []obj{
+		{"Path": d.t.TempDir(), "Agents": []string{"codex"}, "Name": "backend"},
+		{"Path": d.t.TempDir(), "Agents": []string{"claude", "codex"}, "Name": "frontend"},
 	}})
 	return roles[0], roles[1], must[core.Channel](d, "channel.open", obj{"A": roles[0].ID, "B": roles[1].ID})
 }
@@ -203,9 +208,6 @@ func eventually(t *testing.T, what string, ok func() bool) {
 func TestCall_TakesAMessageFromOneRoleToTheOther(t *testing.T) {
 	d := newDesk(t)
 	a, b, ch := d.twoRoles()
-	if a.ProjectID != b.ProjectID {
-		t.Error("two folders with the same new project got two projects")
-	}
 	side := must[struct{ Side core.Side }](d, "channel.defaults", obj{"ID": b.ID}).Side
 	side.RoleID, side.AskIn, side.AskOut = b.ID, true, false
 	must[any](d, "channel.side", obj{"ID": ch.ID, "Side": side})
@@ -310,7 +312,7 @@ func TestTestMode_HasItsOwnDataAndGivesTheFolderBack(t *testing.T) {
 	folder := t.TempDir()
 	add := func() {
 		t.Helper()
-		must[any](d, "roles.add", obj{"Folders": []obj{{"Path": folder, "Agents": []string{"codex"}, "Name": "backend"}}})
+		must[any](d, "roles.add", obj{"ProjectID": d.project("Shop", ""), "Folders": []obj{{"Path": folder, "Agents": []string{"codex"}, "Name": "backend"}}})
 	}
 	setup := func() string {
 		raw, err := os.ReadFile(filepath.Join(folder, ".codex", "config.toml"))
@@ -446,11 +448,7 @@ func TestLookForUpdate_TellsOnceAndFetchesOnlyWhenAllowed(t *testing.T) {
 func TestMoveProject_MovesTheOthersNamedWithIt(t *testing.T) {
 	d := newDesk(t)
 	ws := must[core.Workspace](d, "workspace.add", obj{"Name": "Shop"})
-	roles := must[[]core.Role](d, "roles.add", obj{"Folders": []obj{
-		{"Path": d.t.TempDir(), "Agents": []string{"codex"}, "Project": "One", "Name": "a"},
-		{"Path": d.t.TempDir(), "Agents": []string{"codex"}, "Project": "Two", "Name": "b"},
-	}})
-	must[any](d, "project.move", obj{"ID": roles[0].ProjectID, "With": []string{roles[1].ProjectID}, "WorkspaceID": ws.ID, "Keep": true})
+	must[any](d, "project.move", obj{"ID": d.project("One", ""), "With": []string{d.project("Two", "")}, "WorkspaceID": ws.ID, "Keep": true})
 	for _, p := range d.state().Projects {
 		if p.WorkspaceID != ws.ID {
 			t.Errorf("project %s stayed behind", p.Name)
@@ -461,7 +459,7 @@ func TestMoveProject_MovesTheOthersNamedWithIt(t *testing.T) {
 func TestAskSignIns_WarnsOnlyAboutTheAgentThatGetsMessagesUntilTheUserSignedIn(t *testing.T) {
 	d := newDesk(t)
 	d.shell.out = map[core.Agent]bool{core.Claude: true, core.Codex: true}
-	must[[]core.Role](d, "roles.add", obj{"Folders": []obj{{"Path": t.TempDir(), "Agents": []string{"claude", "codex"}, "Project": "Shop", "Name": "web"}}})
+	must[[]core.Role](d, "roles.add", obj{"ProjectID": d.project("Shop", ""), "Folders": []obj{{"Path": t.TempDir(), "Agents": []string{"claude", "codex"}, "Name": "web"}}})
 	eventually(t, "a note about Claude Code", func() bool { return d.shell.noted("signin:claude") })
 	if got := d.state().SignedOut; !got[core.Claude] || !got[core.Codex] {
 		t.Errorf("want both agents signed out in the state, got %v", got)
@@ -484,4 +482,38 @@ func TestAskSignIns_WarnsOnlyAboutTheAgentThatGetsMessagesUntilTheUserSignedIn(t
 	if !slices.Contains(d.shell.withdrawn, "signin:claude") {
 		t.Errorf("want the note taken back, got %v", d.shell.withdrawn)
 	}
+}
+
+func TestShare_LetsTheColleagueAddARoleAndAskForAChannel(t *testing.T) {
+	ali, sara := newDesk(t), newDesk(t)
+	ws := must[core.Workspace](ali, "workspace.add", obj{"Name": "Work"})
+	project := ali.project("Shop", ws.ID)
+	role := func(d *desk, name string) core.Role {
+		return must[[]core.Role](d, "roles.add", obj{"ProjectID": project, "Folders": []obj{{"Path": t.TempDir(), "Agents": []string{"claude"}, "Name": name}}})[0]
+	}
+	backend := role(ali, "backend")
+	link := must[struct{ Link string }](ali, "share.new", obj{"WorkspaceID": ws.ID, "Here": true}).Link
+	if info := must[struct{ Space struct{ N string } }](sara, "invite.read", obj{"Link": link}); info.Space.N != "Work" {
+		t.Errorf("the invite says %+v", info)
+	}
+	must[any](sara, "invite.accept", obj{"Link": link})
+	s := sara.state()
+	if len(s.Workspaces) != 1 || len(s.Projects) != 1 || len(s.Roles) != 0 || len(s.Shares) != 1 {
+		t.Fatalf("after the invite: %+v", s)
+	}
+	frontend := role(sara, "frontend")
+	must[any](sara, "ask.new", obj{"RoleID": frontend.ID, "RemoteID": backend.ID})
+	var ask core.Ask
+	eventually(t, "the request", func() bool {
+		if s := ali.state().Shares; len(s) == 1 && len(s[0].Asks) == 1 {
+			ask = s[0].Asks[0]
+		}
+		return ask.ID != ""
+	})
+	side := must[struct{ Side core.Side }](ali, "channel.defaults", obj{"ID": backend.ID}).Side
+	must[any](ali, "ask.accept", obj{"ID": ask.ID, "Side": side})
+	eventually(t, "the channel at the one who asked", func() bool {
+		c := sara.state().Channels
+		return len(c) == 1 && c[0].ID == ask.ID && c[0].Open
+	})
 }

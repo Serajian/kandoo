@@ -301,6 +301,12 @@ export function paletteHits(){
 }
 const pw = (id, l) => `<div class="lrow"><label class="l" for="${id}">${l}</label><input id="${id}" type="password" class="field ltr" style="max-width:240px" autocomplete="new-password"></div>`;
 
+// lostPhotos warns that a space takes the pictures of the user with it.
+function lostPhotos(store){
+  const all = [...D.Workspaces, ...D.Projects, ...D.roles].filter(x => x.Photo?.split('/')[0] === store), names = all.map(x => iso(esc(x.Name))).join(SEP());
+  return all.length ? `<p class="note">${T(`${fa(all.length)} عکس از آواتارهایت در این فضاست و پاک می‌شود: ${names}. نسخهٔ کوچکشان روی مک می‌ماند و آواتارها همان‌طور دیده می‌شوند، ولی عکس بزرگ برنمی‌گردد.`,
+    `${all.length === 1 ? '1 of your avatar pictures lies in this space and is' : all.length + ' of your avatar pictures lie in this space and are'} deleted: ${names}. The small copies stay on this Mac, so the avatars look the same, but the large pictures do not come back.`)}</p>` : '';
+}
 const gone = id => sharesOf(id).length ? T('اشتراک آن با ' + sharedWith(id).map(esc).join(SEP()) + ' تمام می‌شود و نسخهٔ او نزد خودش می‌ماند. ', 'It is no longer shared with ' + sharedWith(id).map(esc).join(SEP()) + ', who keeps their own copy. ') : '';
 
 const DIALOGS = {
@@ -341,7 +347,7 @@ const DIALOGS = {
   join:m => box(T('وصل کردن این مک به کندوی دیگرم', 'Join this Mac to my other Kandoo'), `<p class="quiet" style="margin-top:8px">${T('در کندوی دستگاه دیگر از تنظیمات، دستگاه‌ها، «افزودن دستگاه» را بزن و لینکش را اینجا بگذار. فقط لینکی را بگذار که خودت ساخته‌ای.', 'In Kandoo on the other device choose “Add a device” under Devices in the settings, and paste its link here. Only use a link you made yourself.')}</p>
     <input id="j-link" class="field ltr" style="max-width:100%;margin-top:14px" value="${esc(m.link || '')}" placeholder="kandoo://device/..." aria-label="${T('لینک', 'Link')}" autocomplete="off">${D.Net.Running ? '' : `<p class="errbox" style="margin-top:10px">${T('اول باید به Tailscale وارد شوی.', 'You have to sign in to Tailscale first.')} ${D.Net.Login ? btn(T('ورود', 'Sign in'), 'login', 'quiet') : ''}</p>`}${row2(btn(T('وصل کن', 'Join'), 'join', 'pri', D.Net.Running ? '' : 'disabled') + cancel())}`),
   rmdev:m => ask(t('rmDevTitle', esc(I.dev[m.id]?.Name)), t('rmDevNote') + ' ' + T('نقش‌هایش حذف و کانال‌هایشان بسته می‌شوند.', 'Its roles go and their channels close.'), t('rmDo'), 'rmdev', {bad:true, more:D.Net.Token ? '' : `<div class="note">${T('برای بیرون انداختن دستگاه از شبکه، توکن Tailscale لازم است.', 'Kandoo needs a Tailscale token to throw the device out of the network.')}</div>${tokenForm()}`}),
-  rmstore:m => ask(t('rmStoreTitle', esc(I.store[m.id]?.Name)), t('rmStoreBody'), t('rmDo'), 'rmstore', {bad:true}),
+  rmstore:m => ask(t('rmStoreTitle', esc(I.store[m.id]?.Name)), t('rmStoreBody'), t('rmDo'), 'rmstore', {bad:true, more:lostPhotos(m.id)}),
   storechan:m => { const free = D.chans.filter(c => c.PeerID && !c.DeviceID && c.StoreID !== m.id); return box(t('addChanToStore'), `<div class="rows" style="margin-top:12px">${free.map(c => `<button class="lrow" data-a="chanstore|${c.ID}|${m.id}"><span class="l" style="color:var(--tint);font-weight:600">${esc(chTitle(c))}</span><span class="v">${I.store[c.StoreID] ? T('الان: ', 'now: ') + esc(I.store[c.StoreID].Name) : ''}</span></button>`).join('') || none(t('allChansSet'))}</div>`); },
   backup:() => box(t('backup'), `<p class="quiet" style="margin-top:8px">${T('با این رمز قفل می‌شود. اگر گمش کنی، فایل دیگر باز نمی‌شود.', 'It is locked with this password. Without it nobody can open the file, you included.')}</p><div class="rows" style="margin-top:10px">${pw('b-pw', T('رمز، دست‌کم ۸ حرف', 'Password, at least 8 characters'))}${pw('b-pw2', T('دوباره', 'Again'))}</div>${row2(btn(t('backupMake'), 'backup', 'pri') + cancel())}`, {w:480}),
   restore:() => box(t('restoreTitle'), `<p class="quiet" style="margin-top:8px">${t('restoreNote')}</p><div class="rows" style="margin-top:10px">${pw('b-pw', T('رمز فایل', 'Password of the file'))}</div>${row2(btn(t('restoreDo'), 'restore', 'pri') + cancel())}`, {w:480}),

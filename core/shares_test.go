@@ -289,6 +289,35 @@ func TestCancelAsk_ClosesTheChannelWhenTheYesWasFaster(t *testing.T) {
 	}
 }
 
+func TestAskChannel_ReachesARoleInAnotherProjectOfTheSharedWorkspace(t *testing.T) {
+	t.Parallel()
+	x := newShared(t)
+	p, err := x.sara.AddProject(t.Context(), "Mobile", x.ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := x.sara.AddRole(t.Context(), core.NewRole{ProjectID: p.ID, Name: "App", Folder: t.TempDir(), Agents: []core.Agent{core.Claude}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := x.sara.AskChannel(t.Context(), r.ID, x.aliRole.ID); err != nil {
+		t.Fatal(err)
+	}
+	x.tell(x.sara, x.ali)
+	asks := share(t, x.ali).Asks
+	if len(asks) != 1 || asks[0].RoleID != x.aliRole.ID || asks[0].RemoteID != r.ID {
+		t.Fatalf("want one ask from %s to %s, got %+v", r.ID, x.aliRole.ID, asks)
+	}
+	ch, err := x.ali.AcceptAsk(t.Context(), asks[0].ID, side(t, x.ali, x.aliRole.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	x.tell(x.ali, x.sara)
+	if got := openChannels(t, x.sara); len(got) != 1 || got[0].ID != ch.ID || got[0].Sides[0].RoleID != r.ID {
+		t.Errorf("want channel %s at the role that asked, got %+v", ch.ID, got)
+	}
+}
+
 func TestAskChannel_RefusesRolesThatShareNothing(t *testing.T) {
 	t.Parallel()
 	x := newShared(t)

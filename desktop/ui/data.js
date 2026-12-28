@@ -41,7 +41,7 @@ export function take(state){
   // What colleagues have in the shared projects, and who asked for a channel.
   I.remote = {}; D.asks = [];
   D.Shares.forEach(s => {
-    (s.Theirs.projects || []).forEach(p => (p.roles || []).forEach(r => I.remote[r.RoleID] = {...r, project:p.id, peer:s.PeerID, share:s.ID}));
+    (s.Theirs.projects || []).forEach(p => (p.roles || []).forEach(r => I.remote[r.RoleID] = {...r, project:p.id, peer:s.PeerID, share:s.ID, shares:[...I.remote[r.RoleID]?.shares || [], s]}));
     D.asks.push(...(s.Asks || []).filter(a => a.Status === 'asked').map(a => ({...a, share:s.ID})));
   });
   D.asks = D.asks.filter(a => I.remote[a.RemoteID]);
@@ -96,11 +96,14 @@ export const theirRoles = id => Object.values(chansOf(id).filter(c => c.PeerID).
   (all[c.PeerID + ' ' + (c.Remote.RoleID || c.Remote.Role)] ||= []).push(c);
   return all;
 }, {}));
-// between are the channels of two own projects, linkedTo the projects whose roles one of them shows.
-export const between = (a, b) => chansOf(a).filter(c => c.Sides.some(s => I.role[s.RoleID]?.ProjectID === b));
+// ends are the projects a channel joins, also when a colleague has the role at the other end.
+const ends = c => [...c.Sides.map(s => I.role[s.RoleID]?.ProjectID), I.remote[c.Remote.RoleID]?.project];
+// between are the channels of two projects, linkedTo the projects whose roles one of them shows.
+export const between = (a, b) => D.chans.filter(c => ends(c).includes(a) && ends(c).includes(b));
 export const linkedTo = id => [...new Set([...D.Links.filter(l => l.A === id || l.B === id).map(l => l.A === id ? l.B : l.A),
-  ...chansOf(id).filter(c => chKind(c) === 'xp').map(c => projOf(otherEnd(c, sideOf(c, id).RoleID).id)?.ID)])].filter(x => I.proj[x]);
-export const taken = (a, b) => chansOfRole(a).some(c => c.Sides.some(s => s.RoleID === b));
+  ...D.chans.map(ends).filter(e => e.includes(id)).flat()])].filter(x => x !== id && I.proj[x]);
+const chanWith = (a, b) => chansOfRole(a).find(c => c.Sides.some(s => s.RoleID === b));
+export const taken = (a, b) => !!chanWith(a, b);
 // A workspace is shared with all its projects, or a project alone.
 export const sharesOf = id => D.Shares.filter(s => s.ProjectID === id || s.WorkspaceID && s.WorkspaceID === (I.ws[id]?.ID || I.proj[id]?.WorkspaceID));
 export const sharedWith = id => [...new Set(sharesOf(id).map(s => I.peer[s.PeerID]?.Name || '?'))];
@@ -109,8 +112,22 @@ export const remoteName = r => names(I.peer[r.peer]?.Name || '?', r.Role);
 export const incoming = () => D.asks.filter(a => !a.Here);
 // link says how an own role and one of a colleague stand: a channel, an open request or nothing.
 export const link = (roleID, remoteID) => ({chan:chansOfRole(roleID).find(c => c.Remote.RoleID === remoteID), ask:D.asks.find(a => a.RoleID === roleID && a.RemoteID === remoteID)});
-// asking are the own roles in the project of a remote one.
-export const asking = remoteID => projRoles(I.remote[remoteID]?.project).filter(r => !r.DeviceID);
+// asking are the own roles that may ask a remote one for a channel: those in the same share, whatever their project.
+export const asking = remoteID => D.roles.filter(r => !r.DeviceID && sharesOf(r.ProjectID).some(s => I.remote[remoteID]?.shares.includes(s)));
+// reach are the roles that an own one has or may get a channel with, each in its place: a project here, or that of a colleague who shares nothing.
+export function reach(roleID){
+  const r = I.role[roleID], ws = projOf(roleID)?.WorkspaceID;
+  if(!r) return [];
+  const own = D.roles.filter(x => x.ID !== r.ID && x.DeviceID === r.DeviceID).map(x => {
+    const to = projOf(x.ID)?.WorkspaceID, near = x.ProjectID === r.ProjectID || !!to && to === ws;
+    return {id:x.ID, name:x.Name, place:x.ProjectID, project:projOf(x.ID)?.Name, role:x, chan:chanWith(r.ID, x.ID), invited:!near, ok:near || I.ws[to]?.InviteOther};
+  }).filter(x => x.ok || x.chan);
+  const theirs = Object.values(I.remote).filter(x => I.proj[x.project] && asking(x.RoleID).includes(r))
+    .map(x => ({id:x.RoleID, name:x.Role, place:x.project, project:I.proj[x.project].Name, peer:x.peer, look:x, ...link(r.ID, x.RoleID)}));
+  const there = chansOfRole(r.ID).filter(c => c.PeerID && !theirs.some(x => x.chan === c))
+    .map(c => ({id:c.ID, name:c.Remote.Role, place:encodeURIComponent(c.PeerID + ' ' + c.Remote.Project), project:c.Remote.Project, peer:c.PeerID, look:c.Remote, chan:c}));
+  return [...own, ...theirs, ...there];
+}
 // joins are the pairs that may still be joined when one node of a map is
 // dropped on the other: two projects, or roles that get a channel.
 export function joins(from, to){

@@ -1,6 +1,6 @@
 // The window: asks Go for the state, draws it, and turns clicks into calls.
 import {Call, Events} from '/wails/runtime.js';
-import {D, I, S, POP, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, projRoles, projOf, chTitle, sideOf, canWipe, joins, between, asking, link} from './data.js';
+import {D, I, S, POP, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, projRoles, projOf, chTitle, sideOf, canWipe, joins, between, asking, reach, link} from './data.js';
 import {L} from './texts.js';
 import {sidebar, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn} from './views.js';
 import {vChats, chatting} from './chat.js';
@@ -228,6 +228,9 @@ const OPEN = { // what a dialog starts with
   space:() => ({sel:{}, age:'all', q:''}), snooze:() => ({scope:'all'}), palette:() => ({q:'', at:0}),
 };
 
+// reveal brings the project that was just opened, and so its roles, into sight.
+const reveal = () => document.querySelector('.picklist [aria-expanded="true"]')?.scrollIntoView({block:'start'});
+
 const DO = {
   reload:() => load(), quit:() => go('Quit'), window:page => go('ShowWindow', page || ''),
   close, open:(name, id) => open(name, OPEN[name]?.(id) || {id}), set:(k, v) => { S[k] = v; if(k === 'editName' && v) S.focus = 'pname'; if(k === 'cardEdit' && v) S.focus = 'card'; if(k.endsWith('Tab')){ S.msg = {}; S.sel = ''; S.rq = ''; } render(); },
@@ -286,25 +289,29 @@ const DO = {
     if(r.ok){ close(); toast(T('پیام در راه است', 'The message is on its way')); }
   },
 
-  wiz:id => {
-    const here = S.view === 'project' || S.view === 'role' ? S.project : '';
-    open('wiz', {step:1, project:id ? projOf(id).ID : here, role:id || (S.view === 'role' ? S.role : ''), fixed:!!id || S.view === 'role'});
+  // wiz starts from a role, from the two projects of a line on the map, or from the page the user is on.
+  wiz:(id, a, b) => {
+    const near = a ? [a, b] : S.view === 'project' ? [S.project] : [], mine = a ? D.roles.filter(r => near.includes(r.ProjectID)) : D.roles;
+    open('wiz', {near, to:''});
+    const role = id || (S.view === 'role' ? S.role : '') || (mine.length === 1 ? mine[0].ID : '');
+    if(role) DO.wizrole(role);
   },
-  wizkind:async k => {
-    const m = S.m, own = k === 'out' || k === 'far', mine = projRoles(m.project).filter(r => !own || !r.DeviceID);
-    m.kind = k; m.q = '';
-    if(own && I.role[m.role]?.DeviceID){ m.role = ''; m.fixed = false; }
-    if(!m.role && mine.length === 1) m.role = mine[0].ID;
-    m.step = m.role && m.fixed ? 3 : 2;
-    if(m.step === 3 && k === 'out') await sideFor(m, m.role);
-    render();
+  wizrole:id => {
+    const m = S.m, here = projOf(id)?.ID;
+    Object.assign(m, {role:id || '', step:id ? 2 : 1, to:'', q:'', open:m.near.includes(here) && m.near.find(x => x !== here) || ''});
+    S.focus = 'find-mq'; render(); reveal();
   },
-  wiznext:async () => { S.m.step = 3; S.m.q = ''; if(S.m.kind === 'out') await sideFor(S.m, S.m.role); render(); },
-  wizback:() => { const m = S.m; m.step = m.step === 3 && m.fixed ? 1 : m.step - 1; m.side = null; m.q = ''; render(); },
-  mkchan:async id => {
-    const r = await call(S.m.kind === 'own' ? 'channel.openOwn' : 'channel.open', {A:S.m.role, B:id});
+  wizopen:place => { S.m.open = S.m.open === place ? '' : place; render(); reveal(); },
+  wizgo:async () => {
+    const m = S.m, x = reach(m.role).find(x => x.id === m.to);
+    if(m.to === 'link') return DO.mkinvite();
+    if(!x) return;
+    if(x.chan) return DO.compose(x.chan.ID);
+    if(x.ask) return x.ask.Here ? DO.askcancel(x.ask.ID) : open('askin', OPEN.askin(x.ask.ID));
+    if(!x.role) return DO.asknew(m.role, x.id);
+    const r = await call(x.invited ? 'channel.openOwn' : 'channel.open', {A:m.role, B:x.id});
     if(!r.ok) return;
-    S.project = I.role[S.m.role].ProjectID;
+    S.project = I.role[m.role].ProjectID;
     await load(); showChannel(r.value.ID); toast(T('کانال ساخته شد', 'The channel is open'));
   },
   pair:async (a, b) => {
@@ -338,11 +345,13 @@ const DO = {
   },
   side:(k, v) => { S.m.side[k] = parse(v); render(); },
   mkinvite:async () => {
-    const m = S.m, cap = whole(val('w-cap'));
-    if(!cap) return S.focus = 'w-cap', toast(sentence({Code:'invalid'}), true), render();
+    const m = S.m;
+    m.side = null;
+    await sideFor(m, m.role);
+    if(!m.side) return;
     m.before = new Set(D.Channels.map(c => c.ID));
-    const r = await call('invite.new', {Side:m.side, FileCapMB:cap, Here:!!m.here});
-    if(r.ok){ m.link = r.value; render(); }
+    const r = await call('invite.new', {Side:m.side, FileCapMB:m.cap, Here:!!m.here});
+    if(r.ok){ m.link = r.value; m.step = 3; render(); }
   },
   copylink:async () => { if((await call('copy', {Text:S.m.link.Link})).ok) toast(T('کپی شد', 'Copied')); },
   readinvite:() => readInvite(val('i-link')), inviterole:async id => { await sideFor(S.m, id); render(); },

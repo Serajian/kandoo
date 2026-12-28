@@ -21,8 +21,14 @@ go run ./cmd/kandoo-release -key "$key" -version "$version" \
 # the script again to go on after a bad connection.
 gh release view "$tag" --repo "$repo" >/dev/null 2>&1 ||
 	gh release create "$tag" --repo "$repo" --draft --title "کندو $version" --notes-file packaging/INSTALL.md
-id=$(gh api "repos/$repo/releases" -q ".[] | select(.tag_name == \"$tag\" and .draft) | .id")
-[ -n "$id" ] || { echo "version $version is out already" >&2; exit 1; }
+[ "$(gh release view "$tag" --repo "$repo" --json isDraft -q .isDraft)" = true ] || { echo "version $version is out already" >&2; exit 1; }
+id= try=0
+until [ -n "$id" ]; do # a new draft takes a moment to show up in the list
+	try=$((try + 1))
+	[ "$try" -le 10 ] || { echo "the draft of $version does not show up" >&2; exit 1; }
+	[ "$try" -eq 1 ] || sleep 3
+	id=$(gh api "repos/$repo/releases" -q ".[] | select(.tag_name == \"$tag\" and .draft) | .id")
+done
 for file in Kandoo.dmg Kandoo.zip update.json; do
 	sum=sha256:$(shasum -a 256 "dist/$file" | cut -d' ' -f1)
 	try=0

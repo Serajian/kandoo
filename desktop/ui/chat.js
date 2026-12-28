@@ -8,6 +8,8 @@ const svg = d => `<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="t
 const ROBOT = svg('<rect x="4" y="7" width="12" height="9" rx="2.2"/><path d="M10 7V4M8 11v1.4M12 11v1.4M2.2 10.6v2.6M17.8 10.6v2.6"/><circle cx="10" cy="3.4" r=".8"/>');
 const REPLY = svg('<path d="M8 5 3.6 9.2 8 13.4M3.8 9.2h7.4a5 5 0 0 1 5 5v1"/>');
 const CHECKS = svg('<path d="m2.4 10.4 3.4 3.4 7-7.6M9.4 12.6l1.4 1.2 6.8-7.6"/>');
+const CHECK = svg('<path d="m4.4 10.4 3.8 3.6 7.6-8"/>'), CLOCK = svg('<circle cx="10" cy="10" r="6.4"/><path d="M10 6.4V10l2.4 1.6"/>');
+const SELECT = svg('<rect x="3.4" y="3.4" width="13.2" height="13.2" rx="3.4"/><path d="m6.6 10.2 2.5 2.4 4.4-4.9"/>');
 const MIC = svg('<rect x="7.4" y="2.6" width="5.2" height="9" rx="2.6"/><path d="M4.4 9.4a5.6 5.6 0 0 0 11.2 0M10 15v2.6"/>');
 const PLAY = svg('<path d="M6.4 4.4v11.2l9-5.6Z" fill="currentColor"/>'), PAUSE = svg('<path d="M7 4.6v10.8M13 4.6v10.8" stroke-width="2.6"/>');
 const UP = svg('<path d="m5 12.4 5-5 5 5"/>'), DOWN = svg('<path d="m5 7.6 5 5 5-5"/>'), CROSS = svg('<path d="m5.4 5.4 9.2 9.2M14.6 5.4l-9.2 9.2"/>');
@@ -29,7 +31,12 @@ export const said = m => (m.Mine ? T('تو', 'You') : roomName(m.PeerID)) + ': '
 // quoted is said with the name and the text each in its own direction.
 export const quoted = m => `<bdi>${esc(m.Mine ? T('تو', 'You') : roomName(m.PeerID))}</bdi>: <bdi>${esc(snippet(m) || '…')}</bdi>`;
 const clock = s => fa(Math.floor(s / 60)) + ':' + (n => n < 10 ? fa(0) + fa(n) : fa(n))(Math.floor(s % 60));
-const status = m => ({sent:T('در راه', 'On its way'), arrived:T('رسید', 'Arrived'), seen:T('دیده شد', 'Seen'), failed:T('نرسید', 'Not delivered')})[m.Status];
+// How far my message is: a clock, one tick when it arrived, two in colour when it was seen. A failure is said in words.
+function ticks(m){
+  if(m.Status === 'failed') return `· <span class="badtxt">${T('نرسید', 'Not delivered')}</span>`;
+  const [icon, label] = {sent:[CLOCK, T('در راه', 'On its way')], arrived:[CHECK, T('رسید', 'Arrived')], seen:[CHECKS, T('دیده شد', 'Seen')]}[m.Status];
+  return `<span class="tk ${m.Status}" role="img" aria-label="${label}" title="${label}">${icon}</span>`;
+}
 // Two keyboards write these letters differently. Each stays one letter, so that a place in one is a place in the other.
 const plain = s => s.replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/./gs, c => c.toLowerCase().length === 1 ? c.toLowerCase() : c);
 const hits = () => { const q = plain((C.find || '').trim()); return q ? C.all.filter(m => plain(m.Body + '\n' + (m.File && !m.Voice ? m.File.Name : '')).includes(q)).reverse() : []; };
@@ -67,7 +74,7 @@ function bubble(m, hit){
   const on = C.picked?.has(m.ID), to = m.ReplyTo && C.all.find(x => x.ID === m.ReplyTo), handed = m.HandedTo && I.role[m.HandedTo];
   const inner = `<div class="bub">${m.ReplyTo ? to && !C.picked ? `<button class="quote" data-a="cgoto|${to.ID}" title="${T('رفتن به پیام اصلی', 'Go to the message')}">${quoted(to)}</button>` : `<span class="quote">${to ? quoted(to) : T('پیام اصلی پاک شده', 'The message was cleared')}</span>` : ''}
     ${content(m)}${m.Body ? `<div class="btxt" dir="auto">${marked(m.Body)}</div>` : ''}
-    <div class="mt"><time datetime="${m.CreatedAt}" title="${exact(m.CreatedAt)}">${when(m.CreatedAt)}</time>${m.Mine ? ` · <span class="${m.Status === 'failed' ? 'badtxt' : ''}">${status(m)}</span>` : ''}${handed ? ' · ' + T('سپرده شد به ', 'Handed to ') + `<bdi>${esc(handed.Name)}</bdi>` + (m.Taken ? '' : T('، هنوز نگرفته', ', not taken yet')) : ''}</div></div>`;
+    <div class="mt"><time datetime="${m.CreatedAt}" title="${exact(m.CreatedAt)}">${when(m.CreatedAt)}</time>${m.Mine ? ' ' + ticks(m) : ''}${handed ? ' · ' + T('سپرده شد به ', 'Handed to ') + `<bdi>${esc(handed.Name)}</bdi>` + (m.Taken ? '' : T('، هنوز نگرفته', ', not taken yet')) : ''}</div></div>`;
   const cls = `say ${m.Mine ? 'mine' : ''} ${on ? 'pk' : ''} ${hit === m.ID || C.flash === m.ID ? 'fl' : ''}`;
   if(C.picked) return `<div class="${cls} picks" data-msg="${m.ID}" data-a="cpick|${m.ID}"><button class="tickbox" id="pick-${m.ID}" role="checkbox" aria-checked="${!!on}" aria-label="${esc(said(m))}">${on ? '✓' : ''}</button><div inert>${inner}</div></div>`;
   return `<div class="${cls}" data-msg="${m.ID}"><div>${inner}</div><span class="acts">${I.room[m.PeerID]?.Open ? ico(REPLY, 'creply|' + m.ID, t('reply')) : ''}${ico(ROBOT, 'chand|' + m.ID, t('handTo'))}</span></div>`;
@@ -98,7 +105,7 @@ export function vChats(){
   const n = found.length ? T(`${fa(C.at + 1)} از ${fa(found.length)}`, `${C.at + 1} of ${found.length}`) : (C.find || '').trim() ? t('noHit') : '';
   return people + `<section class="chatp" aria-label="${T('گفتگو با ', 'Chat with ')}${esc(roomName(S.peer))}">
     <div class="chead">${face(I.peer[S.peer], true)}<div class="l"><b><bdi>${esc(roomName(S.peer))}</bdi></b><div class="mt">${c ? esc(chState(c)) : T('کانال بازی نیست', 'No open channel')}</div></div>
-      ${ico(MAG.replace('width="12" height="12"', 'width="15" height="15"'), 'cfind', T('جستجو در گفتگو', 'Search in this chat'), C.find !== null)}${ico(CHECKS, 'cpickmode', T('انتخاب چند پیام', 'Select messages'), !!C.picked)}</div>
+      ${ico(MAG.replace('width="12" height="12"', 'width="15" height="15"'), 'cfind', T('جستجو در گفتگو', 'Search in this chat'), C.find !== null)}${ico(SELECT, 'cpickmode', T('انتخاب چند پیام', 'Select messages'), !!C.picked)}</div>
     ${C.find !== null ? `<div class="cbar cfind" data-key="find"><input id="chat-find" class="srch" data-chat="find" placeholder="${T('در پیام‌ها بگرد', 'Search the messages')}" aria-label="${T('جستجو در گفتگو', 'Search in this chat')}" value="${esc(C.find)}" autocomplete="off" spellcheck="false"><span class="mt" role="status" style="min-width:52px;text-align:center">${n}</span>${ico(UP, 'chit|1', T('قدیمی‌تر', 'Older'))}${ico(DOWN, 'chit|-1', T('تازه‌تر', 'Newer'))}</div>` : ''}
     <div class="talk" ${C.older ? 'data-calm' : ''} tabindex="0" role="log" aria-label="${T('پیام‌ها', 'Messages')}">${here.length > C.shown ? btn(T('پیام‌های قدیمی‌تر', 'Older messages'), 'colder', 'quiet', 'style="align-self:center"') : ''}
       ${here.slice(-C.shown).map(m => bubble(m, hit)).join('') || (C.peer === S.peer ? `<p class="quiet" style="margin:auto">${T('هنوز پیامی نیست. اولی را تو بنویس.', 'No messages yet. Write the first one.')}</p>` : '')}</div>

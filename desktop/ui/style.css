@@ -347,6 +347,9 @@ button.tag:hover{background:var(--rail)}
 [dir="rtl"] .bub{direction:rtl}
 .mine .bub{background:var(--tint-soft)}
 .bub{outline:2px solid transparent}
+.tk{display:inline-grid;vertical-align:-3px;margin-inline-start:2px;transition:color .22s var(--ease)}
+.tk>*{grid-area:1/1} /* the old mark fades away under the new one */
+.tk.seen{color:var(--accent-ink)}
 .pk .bub,.fl .bub{outline-color:var(--tint)}
 .btxt{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
 .bub mark{background:var(--tint);color:var(--on-tint);border-radius:3px}

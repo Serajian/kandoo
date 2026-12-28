@@ -1,0 +1,139 @@
+// The microphone: recording, and speech to text in every field that takes words.
+import {D, LANG, POP, T, clock, esc} from './data.js';
+
+const svg = d => `<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+// A microphone that writes, so that it is not taken for the one that records a voice message.
+const DICTATE = svg('<rect x="4.6" y="2.6" width="4.6" height="8" rx="2.3"/><path d="M2.4 8.8a4.5 4.5 0 0 0 9 0M6.9 13.4v2.8M12.6 16.4h5M14.2 12.6h3.4"/>');
+const STOP = svg('<rect x="5.6" y="5.6" width="8.8" height="8.8" rx="1.8" fill="currentColor"/>');
+const LIMIT = 300; // seconds
+const IDLE = 5 * 60e3; // the model leaves the memory after this
+
+// tape starts to record, or says why it cannot. secs grows until the limit, then full is called.
+export async function tape(toast, {tick, full}){
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({audio:true}); }
+  catch(e){
+    toast(e?.name === 'NotFoundError' ? T('میکروفونی پیدا نشد', 'No microphone was found')
+      : T('کندو اجازهٔ میکروفون ندارد. در تنظیمات مک، بخش Privacy & Security، قسمت Microphone، کندو را روشن کن', 'Kandoo may not use the microphone. Turn it on in System Settings, Privacy & Security, Microphone'), true);
+    return null;
+  }
+  const type = ['audio/mp4', 'audio/webm'].find(x => MediaRecorder.isTypeSupported(x));
+  const parts = [], mr = new MediaRecorder(stream, {mimeType:type, audioBitsPerSecond:48000}), done = new Promise(ok => mr.onstop = ok), from = Date.now();
+  mr.ondataavailable = e => parts.push(e.data);
+  mr.start();
+  const r = {secs:0, stop(){
+    clearInterval(timer);
+    if(mr.state !== 'inactive') mr.stop();
+    stream.getTracks().forEach(x => x.stop());
+    return done.then(() => new Blob(parts, {type:mr.mimeType}));
+  }};
+  const timer = setInterval(() => {
+    r.secs = Math.min(LIMIT, (Date.now() - from) / 1000);
+    tick(r);
+    if(r.secs >= LIMIT){ r.stop(); full(r); }
+  }, 250);
+  return r;
+}
+
+/* ---------- speech to text ---------- */
+let worker, asked = 0, sleep;
+const waiting = new Map();
+function wake(){
+  clearTimeout(sleep);
+  if(worker) return;
+  worker = new Worker('hear.js');
+  worker.onmessage = ({data:{id, text, error}}) => { const w = waiting.get(id); waiting.delete(id); if(error === undefined) w?.ok(text); else { w?.no(new Error(error)); quit(); } rest(); };
+  worker.onerror = e => { waiting.forEach(w => w.no(new Error(e.message))); waiting.clear(); quit(); };
+}
+const quit = () => { clearTimeout(sleep); worker?.terminate(); worker = null; };
+const rest = () => { clearTimeout(sleep); if(!waiting.size) sleep = setTimeout(quit, IDLE); };
+async function words(blob, lang){
+  // The model takes 16000 values a second, and a context decodes to its own rate.
+  const pcm = (await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await blob.arrayBuffer())).getChannelData(0).slice();
+  wake();
+  return new Promise((ok, no) => { waiting.set(++asked, {ok, no}); worker.postMessage({id:asked, pcm, lang}, [pcm.buffer]); });
+}
+
+// What is written from left to right is a link, an address, a key or a token. Nobody says those aloud, and secrets must not be said.
+const FIELD = 'textarea, input:not([type]), input[type="text"]', NOT = '.ltr, .num, [readonly], :disabled';
+const takes = el => !!el?.matches?.(FIELD) && !el.matches(NOT);
+
+export function dictation({call, toast}){
+  if(!window.DecompressionStream || !window.Worker) return; // macOS before 13.3
+  const box = document.body.appendChild(Object.assign(document.createElement('div'), {id:'dict'}));
+  let el = null, label = '', state = '', rec = null, turn = 0; // state: '', ask, on, busy
+  const lang = () => D?.Settings.speech_lang || LANG;
+
+  function draw(){
+    const on = state === 'on', say = on ? T('تمام شد، بنویس', 'Done, write it') : T('با صدا بنویس', 'Write by voice');
+    box.className = el ? 'show ' + state : '';
+    box.innerHTML = !el ? '' : state === 'busy' ? `<span class="spin" role="status" aria-label="${T('در حال نوشتن', 'Writing it down')}"></span>`
+      : (on ? `<span class="bell red"></span><span id="dict-time" role="timer">${clock(rec?.secs || 0)}</span>
+        <button type="button" data-d="lang" title="${T('زبانی که حرف می‌زنی', 'The language you speak')}" aria-label="${T('زبان صدا: ', 'Spoken language: ')}${lang() === 'fa' ? T('فارسی', 'Persian') : T('انگلیسی', 'English')}">${lang() === 'fa' ? 'فا' : 'EN'}</button>` : '')
+      + `<button type="button" class="go" data-d="go" title="${esc(say)} (⇧⌘D)" aria-label="${esc(say)}">${on ? STOP : DICTATE}</button>`;
+    place();
+  }
+  // place keeps the button in its field while the page scrolls, grows or is drawn again.
+  function place(){
+    if(!el) return;
+    if(!el.isConnected) el = document.getElementById(el.id || '-');
+    // The field of the chat stays when another person is chosen, and what was said is not for them.
+    if(!el || state && el.getAttribute('aria-label') !== label) return leave();
+    const r = el.getBoundingClientRect(), left = document.documentElement.dir === 'rtl', h = box.offsetHeight;
+    const x = left ? r.left + 5 : r.right - box.offsetWidth - 5, y = r.height < 60 ? r.top + (r.height - h) / 2 : getComputedStyle(el).resize === 'none' ? r.bottom - h - 6 : r.top + 6; // away from the grip
+    box.style.transform = `translate(${Math.round(x)}px,${Math.round(Math.max(6, Math.min(innerHeight - h - 6, y)))}px)`;
+    // Hidden with a field that is under something or scrolled away, but never while it records.
+    box.classList.toggle('off', !state && document.elementFromPoint(left ? r.right - 6 : r.left + 6, r.top + r.height / 2) !== el);
+  }
+  // leave forgets the field, and what was said for it.
+  function leave(){ turn++; rec?.stop(); rec = null; el = null; state = ''; draw(); }
+
+  async function begin(){
+    const mine = ++turn;
+    state = 'ask'; label = el.getAttribute('aria-label'); draw();
+    wake(); rest(); // the model loads while the user speaks
+    const r = await tape(toast, {tick:r => { const s = box.querySelector('#dict-time'); if(s) s.textContent = clock(r.secs); }, full:() => mine === turn && write()});
+    if(mine !== turn) return r?.stop();
+    rec = r; state = r ? 'on' : ''; draw();
+  }
+  async function write(){
+    const mine = turn, r = rec;
+    rec = null; state = 'busy'; draw();
+    let text = '';
+    try {
+      text = await words(await r.stop(), lang());
+      if(mine === turn && !text) toast(T('حرفی شنیده نشد', 'No words were heard'), true);
+    } catch(e){
+      console.error('speech', e);
+      if(mine === turn) toast(T('صدا به متن تبدیل نشد', 'The speech could not be turned into text'), true);
+    }
+    place(); // the field may have changed since
+    if(mine !== turn) return;
+    state = '';
+    if(text) insert(text); else if(document.activeElement !== el) el = null;
+    draw();
+  }
+  // insert types the text, so the field takes it as if the user had written it: it can be undone and is saved.
+  function insert(text){
+    el.focus({preventScroll:true});
+    if(/\S$/.test(el.value.slice(0, el.selectionStart))) text = ' ' + text;
+    if(!document.execCommand('insertText', false, text)){ el.setRangeText(text, el.selectionStart, el.selectionEnd, 'end'); el.dispatchEvent(new Event('input', {bubbles:true})); }
+  }
+  const press = () => state === 'on' ? write() : state === '' && el && begin();
+
+  setInterval(place, 250);
+  addEventListener('scroll', place, true); addEventListener('resize', place); document.addEventListener('input', place);
+  if(POP) document.addEventListener('visibilitychange', () => { if(document.hidden && state) leave(); }); // it is closed by a click elsewhere
+  document.addEventListener('focusin', e => { if(!state && !box.contains(e.target)){ el = takes(e.target) ? e.target : null; draw(); } });
+  document.addEventListener('focusout', () => setTimeout(() => { if(!state && el && document.activeElement !== el && !box.contains(document.activeElement)){ el = null; draw(); } }));
+  box.addEventListener('mousedown', e => e.preventDefault()); // the field keeps the cursor
+  box.addEventListener('click', e => {
+    const what = e.target.closest('[data-d]')?.dataset.d;
+    if(what === 'go') press();
+    if(what === 'lang'){ const to = lang() === 'fa' ? 'en' : 'fa'; D.Settings.speech_lang = to; call('setting', {Key:'speech_lang', Value:to}); draw(); }
+  });
+  document.addEventListener('keydown', e => {
+    if(e.metaKey && e.shiftKey && e.code === 'KeyD'){ e.preventDefault(); press(); }
+    else if(e.key === 'Escape' && state && state !== 'busy'){ e.stopPropagation(); const was = el; leave(); if(was.isConnected){ el = was; el.focus(); draw(); } }
+  }, true);
+}

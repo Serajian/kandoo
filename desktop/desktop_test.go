@@ -3,10 +3,13 @@ package desktop
 import (
 	"encoding/xml"
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/Serajian/kandoo/core"
 )
@@ -45,6 +48,24 @@ func TestAssets_CallTheServiceByItsRealName(t *testing.T) {
 	}
 	if !strings.Contains(string(js), "'github.com/Serajian/kandoo/desktop.UI.'") {
 		t.Error("app.js calls the service by another name")
+	}
+}
+
+func TestAssets_ServePagesAndSpeechUnderTheSamePolicy(t *testing.T) {
+	assets, err := Assets(fstest.MapFS{"tinyasr.wasm": {Data: []byte("model")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := assets.Middleware(assets.Handler)
+	for path, want := range map[string]string{"/speech/tinyasr.wasm": "model", "/hear.js": "WebAssembly"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), want) {
+			t.Errorf("%s: status %d, without %q", path, w.Code, want)
+		}
+		if p := w.Header().Get("Content-Security-Policy"); !strings.Contains(p, "default-src 'self'; script-src 'self' 'wasm-unsafe-eval';") {
+			t.Errorf("%s: policy %q", path, p)
+		}
 	}
 }
 

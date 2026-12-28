@@ -71,7 +71,7 @@ func run(dir string, log *slog.Logger, logs *app.Logs) error {
 	if err != nil {
 		return err
 	}
-	assets, err := Assets()
+	assets, err := Assets(os.DirFS(resource(exe, "speech")))
 	if err != nil {
 		return err
 	}
@@ -201,11 +201,14 @@ func keychain(dir string, test bool) string {
 	return name
 }
 
-// command finds the kandoo command: in the app, or beside the program while developing.
-func command(exe string) string {
-	in := filepath.Join(filepath.Dir(exe), "..", "Resources", "bin", "kandoo")
+// command finds the kandoo command.
+func command(exe string) string { return resource(exe, filepath.Join("bin", "kandoo")) }
+
+// resource finds a part of the app, or the one beside the program while developing.
+func resource(exe, name string) string {
+	in := filepath.Join(filepath.Dir(exe), "..", "Resources", name)
 	if _, err := os.Stat(in); errors.Is(err, os.ErrNotExist) {
-		return filepath.Join(filepath.Dir(exe), "kandoo")
+		return filepath.Join(filepath.Dir(exe), filepath.Base(name))
 	}
 	return in
 }

@@ -81,6 +81,8 @@ export function when(iso){
   if(days === -1) return T('فردا ', 'Tomorrow ') + clock;
   return fmt(d, {day:'numeric', month:'long', ...(d.getFullYear() === new Date().getFullYear() ? {} : {year:'numeric'})});
 }
+// clock shows the length of a recording.
+export const clock = s => fa(Math.floor(s / 60)) + ':' + (n => n < 10 ? fa(0) + fa(n) : fa(n))(Math.floor(s % 60));
 export const exact = iso => zero(iso) ? '' : fmt(new Date(iso), {dateStyle:'medium', timeStyle:'medium'});
 export const bytes = n => n < 1024 * 1024 ? fa(Math.ceil(n / 1024)) + T(' کیلوبایت', ' KB') : fa((n / 1048576).toFixed(1)) + T(' مگابایت', ' MB');
 

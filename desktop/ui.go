@@ -43,17 +43,22 @@ func (u *UI) Quit()                  { u.shell.wails.Quit() }
 
 // Assets serves the pages. Messages come from other people, so the pages may
 // load nothing from outside and run no script but their own. A blob: is made by
-// the page itself, from the pictures and recordings of a chat.
-func Assets() (application.AssetOptions, error) {
+// the page itself, from the pictures and recordings of a chat. Speech becomes
+// text in WebAssembly. Its files are large, so they are in the app once and not
+// in the program of each kind of Mac.
+func Assets(speech fs.FS) (application.AssetOptions, error) {
 	pages, err := fs.Sub(files, "ui")
-	const policy = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
+	const policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
 	return application.AssetOptions{
 		Handler:        application.AssetFileServerFS(pages),
 		DisableLogging: true,
 		Middleware: func(next http.Handler) http.Handler {
+			mux := http.NewServeMux()
+			mux.Handle("/", next)
+			mux.Handle("GET /speech/", http.StripPrefix("/speech/", http.FileServerFS(speech)))
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Security-Policy", policy)
-				next.ServeHTTP(w, r)
+				mux.ServeHTTP(w, r)
 			})
 		},
 	}, err

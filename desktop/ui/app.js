@@ -4,6 +4,7 @@ import {D, I, S, POP, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, n
 import {L} from './texts.js';
 import {sidebar, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn} from './views.js';
 import {vChats, chatting} from './chat.js';
+import {dictation} from './mic.js';
 import {morph, play, canMove} from './motion.js';
 import {modal, onboarding, paletteHits, spacePicked, first, homeOf} from './dialogs.js';
 
@@ -485,6 +486,7 @@ const DO = {
 };
 const chat = chatting({call, render, toast, open, close, pop:POP});
 Object.assign(DO, chat.DO);
+dictation({call, toast});
 // leftover offers to take the Tailscale access away once nothing with a person is open.
 async function leftover(id){
   if(!id || !D.Net.Token) return;

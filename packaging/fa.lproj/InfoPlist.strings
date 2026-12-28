@@ -2,4 +2,4 @@ CFBundleDisplayName = "کندو";
 NSDocumentsFolderUsageDescription = "کندو در پوشهٔ پروژه‌هایی کار می‌کند که خودت به آن داده‌ای.";
 NSDesktopFolderUsageDescription = "کندو در پوشهٔ پروژه‌هایی کار می‌کند که خودت به آن داده‌ای.";
 NSDownloadsFolderUsageDescription = "کندو در پوشهٔ پروژه‌هایی کار می‌کند که خودت به آن داده‌ای.";
-NSMicrophoneUsageDescription = "کندو پیام صوتی‌ای را که خودت برای همکارت می‌فرستی ضبط می‌کند.";
+NSMicrophoneUsageDescription = "کندو پیام صوتی‌ای را که خودت برای همکارت می‌فرستی ضبط می‌کند، و حرفت را در کادرهای متنی می‌نویسد. این نوشتن روی همین مک انجام می‌شود.";

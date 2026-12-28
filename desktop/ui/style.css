@@ -391,6 +391,18 @@ button.quote:hover{color:var(--ink)}
 .node.other{border:3px double var(--accent)}
 .node .badge,.mapcap .badge{display:inline-block;font-size:10px;font-weight:700;color:var(--accent-ink);background:var(--accent-soft);border-radius:99px;padding:1px 8px;margin-bottom:3px}
 .ln.x{border-top:5px double currentColor}
+/* writing by voice: the button lies over the end of the field that has the cursor */
+[dir="rtl"] :is(textarea,.field:not(.ltr,.num,select),.srch,#pq){padding-left:38px}
+[dir="ltr"] :is(textarea,.field:not(.ltr,.num,select),.srch,#pq){padding-right:38px}
+#dict{position:fixed;top:0;left:0;z-index:50;display:none;align-items:center;gap:6px;height:26px;border-radius:var(--r1);font-size:var(--t1);color:var(--mut);animation:fade .15s var(--ease)}
+#dict.show{display:flex}
+#dict.off{visibility:hidden}
+#dict.on{background:var(--panel);border:1px solid var(--line2);padding-inline:9px 2px;color:var(--ink)}
+#dict button{display:grid;place-items:center;min-width:26px;height:24px;border-radius:7px}
+#dict button:hover{background:var(--sel);color:var(--ink)}
+#dict.ask .go{opacity:.5}
+#dict.on .go{color:var(--bad)}
+.spin{width:14px;height:14px;margin:6px;border-radius:50%;border:2px solid currentColor;border-inline-end-color:transparent;animation:spin .7s linear infinite}
 .toast{position:fixed;inset-block-end:18px;inset-inline:0;margin-inline:auto;width:max-content;max-width:min(560px,calc(100% - 40px));z-index:60;
   background:var(--ink);color:var(--bg);border-radius:var(--r1);padding:10px 16px;font-size:var(--t2);line-height:1.7;box-shadow:0 12px 30px rgba(0,0,0,.25);
   opacity:0;transform:translateY(8px);transition:opacity .18s var(--ease),transform .18s var(--ease);pointer-events:none}

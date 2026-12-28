@@ -21,19 +21,23 @@ lipo -create -output "$app/Contents/MacOS/Kandoo" "$out/arm64/kandoo-app" "$out/
 lipo -create -output "$app/Contents/Resources/bin/kandoo" "$out/arm64/kandoo" "$out/amd64/kandoo"
 rm -r "$out/arm64" "$out/amd64"
 
+packaging/speech.sh build/speech
+mkdir "$app/Contents/Resources/speech"
+cp build/speech/* "$app/Contents/Resources/speech/"
 cp desktop/icons/app.icns "$app/Contents/Resources/"
 cp packaging/fa.lproj/InfoPlist.strings "$app/Contents/Resources/fa.lproj/"
 cp packaging/Info.plist "$app/Contents/"
 plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$version" "$app/Contents/Info.plist"
 
-# The licenses of the libraries ask to travel with the program.
+# The licenses of the libraries ask to travel with the program, as does Kandoo's own.
 {
+	cat LICENSE
 	go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}|{{.Dir}}{{end}}{{end}}' ./cmd/kandoo ./cmd/kandoo-app | sort -u | while IFS='|' read -r name dir; do
 		printf '\n===== %s =====\n\n' "$name"
 		find "$dir" -maxdepth 1 -type f \( -iname 'LICENSE*' -o -iname 'COPYING*' -o -iname 'NOTICE*' -o -iname 'PATENTS*' \) -exec cat {} +
 	done
-	for f in desktop/ui/vendor/*.LICENSE; do printf '\n===== %s =====\n\n' "$(basename "$f" .LICENSE)"; cat "$f"; done
+	for f in desktop/ui/vendor/*.LICENSE packaging/speech/*.LICENSE; do printf '\n===== %s =====\n\n' "$(basename "$f" .LICENSE)"; cat "$f"; done
 	printf '\n===== Go =====\n\n'; cat "$(go env GOROOT)/LICENSE"
 } > "$app/Contents/Resources/licenses.txt"
 

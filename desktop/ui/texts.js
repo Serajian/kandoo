@@ -215,7 +215,7 @@ export const L = {
  keyOk:['تأیید پیام','Approve'], keyNo:['رد پیام','Reject'],
  keyPal:['پالت فرمان','Command palette'], keyNew:['پیام جدید','New message'],
  keyIn:['بزرگ‌تر کردن صفحه','Zoom in'], keyOut:['کوچک‌تر کردن صفحه','Zoom out'], keyZero:['اندازهٔ عادی صفحه','Actual size'],
- keyHelp:['همین فهرست','This list'], keyEsc:['بستن','Close'],
+ keySay:['نوشتن با صدا','Write by voice'], keyHelp:['همین فهرست','This list'], keyEsc:['بستن','Close'],
  firstChannel:['اولین کانالت را بساز','Open your first channel'],
  skip:['فعلاً رد شو','Skip for now'], continueWith:['ادامه با %1 نقش','Continue with %1 roles'],
  inviteFrom:['%1 تو را به یک کانال دعوت کرده','%1 invited you to a channel'],

@@ -1,8 +1,9 @@
 // The chat of the user with other people: its page, what clicks do there, and
 // recording and playing voice messages.
-import {D, I, S, T, t, fa, esc, zero, when, exact, bytes, finds, roleName, chState, MAG, CLIP, TRASH} from './data.js';
+import {D, I, S, T, t, fa, esc, zero, when, exact, bytes, finds, roleName, chState, clock, MAG, CLIP, TRASH} from './data.js';
 import {btn, face} from './views.js';
 import {canMove} from './motion.js';
+import {tape} from './mic.js';
 
 const svg = d => `<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ROBOT = svg('<rect x="4" y="7" width="12" height="9" rx="2.2"/><path d="M10 7V4M8 11v1.4M12 11v1.4M2.2 10.6v2.6M17.8 10.6v2.6"/><circle cx="10" cy="3.4" r=".8"/>');
@@ -14,7 +15,7 @@ const MIC = svg('<rect x="7.4" y="2.6" width="5.2" height="9" rx="2.6"/><path d=
 const PLAY = svg('<path d="M6.4 4.4v11.2l9-5.6Z" fill="currentColor"/>'), PAUSE = svg('<path d="M7 4.6v10.8M13 4.6v10.8" stroke-width="2.6"/>');
 const UP = svg('<path d="m5 12.4 5-5 5 5"/>'), DOWN = svg('<path d="m5 7.6 5 5 5-5"/>'), CROSS = svg('<path d="m5.4 5.4 9.2 9.2M14.6 5.4l-9.2 9.2"/>');
 
-const STEP = 200, LIMIT = 300; // messages shown at once, seconds of a recording
+const STEP = 200; // messages shown at once
 const PICTURE = /\.(png|jpe?g|gif|webp|heic)$/i, LARGE = 10 << 20;
 
 // What the page holds beside the state from Go. It lasts through a redraw.
@@ -30,7 +31,6 @@ export const snippet = m => m.Body.trim().split('\n')[0] || (m.Voice ? T('پیا
 export const said = m => (m.Mine ? T('تو', 'You') : roomName(m.PeerID)) + ': ' + (snippet(m) || '…');
 // quoted is said with the name and the text each in its own direction.
 export const quoted = m => `<bdi>${esc(m.Mine ? T('تو', 'You') : roomName(m.PeerID))}</bdi>: <bdi>${esc(snippet(m) || '…')}</bdi>`;
-const clock = s => fa(Math.floor(s / 60)) + ':' + (n => n < 10 ? fa(0) + fa(n) : fa(n))(Math.floor(s % 60));
 // How far my message is: a clock, one tick when it arrived, two in colour when it was seen. A failure is said in words.
 function ticks(m){
   if(m.Status === 'failed') return `· <span class="badtxt">${T('نرسید', 'Not delivered')}</span>`;
@@ -195,37 +195,15 @@ export function chatting({call, render, toast, open, close, pop}){
   function grow(){ const x = $('chat-in'); if(x){ x.style.height = 'auto'; x.style.height = Math.min(x.scrollHeight + 2, 150) + 'px'; } }
 
   /* a recording */
-  function drop(){
-    const r = C.rec;
-    if(!r) return;
-    C.rec = null; clearInterval(r.tick);
-    if(r.mr.state !== 'inactive') r.mr.stop();
-    r.stream.getTracks().forEach(x => x.stop());
-  }
+  function drop(){ const r = C.rec; C.rec = null; r?.stop(); }
   async function record(){
     const peer = S.peer;
-    let stream;
     quiet();
-    try { stream = await navigator.mediaDevices.getUserMedia({audio:true}); }
-    catch(e){
-      return toast(e?.name === 'NotFoundError' ? T('میکروفونی پیدا نشد', 'No microphone was found')
-        : T('کندو اجازهٔ میکروفون ندارد. در تنظیمات مک، بخش Privacy & Security، قسمت Microphone، کندو را روشن کن', 'Kandoo may not use the microphone. Turn it on in System Settings, Privacy & Security, Microphone'), true);
-    }
-    if(S.view !== 'chats' || S.peer !== peer || C.rec) return stream.getTracks().forEach(x => x.stop());
-    const type = ['audio/mp4', 'audio/webm'].find(x => MediaRecorder.isTypeSupported(x));
-    const r = {peer, stream, secs:0, parts:[], mr:new MediaRecorder(stream, {mimeType:type, audioBitsPerSecond:48000})};
-    r.mr.ondataavailable = e => r.parts.push(e.data);
-    r.done = new Promise(ok => r.mr.onstop = ok);
-    r.mr.start();
-    const from = Date.now();
-    r.tick = setInterval(() => {
-      r.secs = Math.min(LIMIT, (Date.now() - from) / 1000);
-      if($('rec-time')) $('rec-time').textContent = clock(r.secs);
-      if(r.secs >= LIMIT){ r.full = true; halt(r); render(); }
-    }, 250);
-    C.rec = r; render();
+    const r = await tape(toast, {tick:r => { if($('rec-time')) $('rec-time').textContent = clock(r.secs); }, full:r => { r.full = true; render(); }});
+    if(!r) return;
+    if(S.view !== 'chats' || S.peer !== peer || C.rec) return r.stop();
+    r.peer = peer; C.rec = r; render();
   }
-  const halt = r => { clearInterval(r.tick); if(r.mr.state !== 'inactive') r.mr.stop(); r.stream.getTracks().forEach(x => x.stop()); return r.done; };
   const base64 = blob => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result.split(',')[1]); f.onerror = no; f.readAsDataURL(blob); });
 
   const failed = r => toast(r.code === 'too_big' ? T('هر فایل حداکثر ۵۰ مگابایت است', 'A file can have up to 50 MB') : r.text, true);
@@ -264,10 +242,10 @@ export function chatting({call, render, toast, open, close, pop}){
     crec:record, crecoff:() => { drop(); S.focus = 'chat-in'; render(); },
     crecsend:async () => {
       const r = C.rec, secs = Math.max(1, Math.round(r.secs));
-      await halt(r);
+      const sound = await r.stop();
       if(C.rec !== r) return;
       C.end = true;
-      if(await send({Sound:await base64(new Blob(r.parts, {type:r.mr.mimeType})), Voice:secs})){ C.rec = null; S.focus = 'chat-in'; await refresh(); }
+      if(await send({Sound:await base64(sound), Voice:secs})){ C.rec = null; S.focus = 'chat-in'; await refresh(); }
       else { r.full = true; render(); } // it stays to be sent again
     },
     cplay:async (id, secs) => {

@@ -1,0 +1,6 @@
+tinyasr and its models, https://github.com/dkaraush/tinyasr
+Licensed under the GNU General Public License, version 3 or later, the text at
+the top of this file. The source of the version in this app is at
+https://github.com/dkaraush/tinyasr/tree/39021c5372df3d311c9968583c60331e03ab097b
+The models were trained mostly on YODAS v3 (https://huggingface.co/datasets/espnet/yodas3),
+CC BY 3.0.

@@ -107,7 +107,7 @@ type DeviceView struct {
 
 // publicSettings are what the interface may read and set.
 var publicSettings = []string{"theme", "language", "badge", "notify_mac", "notify_agents", "notify_devices", "notify_repo", "notify_channels", "chat_notify", core.SettingChatSeen,
-	"auto_update", settingLogin, core.SettingAutoDelete, "device_name", "welcomed", "zoom"}
+	"auto_update", settingLogin, core.SettingAutoDelete, "device_name", "welcomed", "zoom", "speech_lang"}
 
 const settingLogin = "open_at_login"
 

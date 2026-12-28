@@ -50,10 +50,10 @@ func serveMCP(ctx context.Context, client *agent.Client, folder string, t mcp.Tr
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, nil, nil
 	}
 	mcp.AddTool(s, &mcp.Tool{Name: "list_channels", Description: "Who this project can write to, with the role card of each: what they do and what can be asked of them."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
-			return run(ctx, "channels", agent.Request{})
+		func(ctx context.Context, _ *mcp.CallToolRequest, a checkArgs) (*mcp.CallToolResult, any, error) {
+			return run(ctx, "channels", agent.Request{Session: a.Session})
 		})
-	mcp.AddTool(s, &mcp.Tool{Name: "send_message", Description: "Send a message to another project, or reply to one that came in."},
+	mcp.AddTool(s, &mcp.Tool{Name: "send_message", Description: "Send a message to another project, or reply to one that came in. Read the role card of the other side first (list_channels): Kandoo sends nothing to a role whose card you have not read, or whose card changed since."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, a sendArgs) (*mcp.CallToolResult, any, error) {
 			for i, f := range a.Files {
 				a.Files[i] = inFolder(folder, f)

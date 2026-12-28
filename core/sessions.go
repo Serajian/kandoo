@@ -85,6 +85,9 @@ func (c *Core) EndSession(ctx context.Context, id string) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM session WHERE id = ?`, id); err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM card_read WHERE session <> '' AND session NOT IN (SELECT id FROM session)`); err != nil {
+			return err
+		}
 		return c.record(ctx, tx, AgentTopic, "session.ended", s.RoleID, string(s.Agent))
 	})
 }
@@ -184,13 +187,26 @@ func (c *Core) claim(ctx context.Context, roleID, sessionID string, kinds []Kind
 				continue
 			}
 			m.Status, m.ToSession = Delivered, sessionID
-			if m.Chat != nil {
+			switch m.Kind {
+			case FromChat:
 				_, err = tx.ExecContext(ctx, `UPDATE handover SET taken = 1, session = ? WHERE id = ?`, sessionID, m.ID)
-			} else {
+			case FromCard:
+				_, err = tx.ExecContext(ctx, `UPDATE card_news SET session = ? WHERE id = ?`, sessionID, m.ID)
+			default:
 				var ch Channel
-				if ch, err = channel(ctx, tx, m.ChannelID); err == nil {
-					err = c.saveStatus(ctx, tx, ch, m)
+				if ch, err = channel(ctx, tx, m.ChannelID); err != nil {
+					return err
 				}
+				if m.Kind == Question || m.Kind == Task { // they want a reply, and that needs the card
+					card, unread, err := readCard(ctx, tx, ch, roleID, sessionID)
+					if err != nil {
+						return err
+					}
+					if unread {
+						m.Card = card
+					}
+				}
+				err = c.saveStatus(ctx, tx, ch, m)
 			}
 			if err != nil {
 				return err
@@ -205,14 +221,18 @@ func (c *Core) claim(ctx context.Context, roleID, sessionID string, kinds []Kind
 }
 
 // ready lists what may go to an agent of the role now: urgent first, then the
-// oldest, without what the user holds back.
+// oldest, changed cards last, without what the user holds back.
 func (c *Core) ready(ctx context.Context, q querier, roleID string) ([]Message, error) {
 	all, err := messages(ctx, q, `WHERE m.to_role = ? AND m.status = ? AND NOT m.wiped`, roleID, Approved)
 	if err != nil {
 		return nil, err
 	}
 	fromChat, err := handovers(ctx, q, roleID)
-	if all = append(all, fromChat...); err != nil || len(all) == 0 {
+	if err != nil {
+		return nil, err
+	}
+	cards, err := news(ctx, q, roleID)
+	if all = slices.Concat(all, fromChat, cards); err != nil || len(all) == 0 {
 		return nil, err
 	}
 	held, err := c.snoozes(ctx, q)
@@ -227,6 +247,12 @@ func (c *Core) ready(ctx context.Context, q querier, roleID string) ([]Message, 
 		return !held[SnoozeAll].IsZero() || !held[SnoozeProject(r.ProjectID)].IsZero() || !held[SnoozeChannel(m.ChannelID)].IsZero()
 	})
 	slices.SortFunc(all, func(a, b Message) int {
+		if x, y := a.Kind == FromCard, b.Kind == FromCard; x != y { // a question may bring that card with it
+			if x {
+				return 1
+			}
+			return -1
+		}
 		if a.Urgent != b.Urgent {
 			if a.Urgent {
 				return -1
@@ -238,9 +264,11 @@ func (c *Core) ready(ctx context.Context, q querier, roleID string) ([]Message, 
 	return all, nil
 }
 
-// Ready counts the messages of a role that wait for a session.
+// Ready counts the messages of a role that wait for a session. A changed card is
+// no reason to open one.
 func (c *Core) Ready(ctx context.Context, roleID string) (int, error) {
 	all, err := c.ready(ctx, c.db, roleID)
+	all = slices.DeleteFunc(all, func(m Message) bool { return m.Kind == FromCard })
 	return len(all), err
 }
 
@@ -263,8 +291,10 @@ func askedBy(ctx context.Context, q querier, m Message, roleID string) (string, 
 // Unclaim puts a message back that could not be handed over after all.
 func (c *Core) Unclaim(ctx context.Context, id string) error {
 	return c.inTx(ctx, func(tx *sql.Tx) error {
-		if done, err := unclaimChat(ctx, tx, id); err != nil || done {
-			return err
+		for _, other := range []func(context.Context, *sql.Tx, string) (bool, error){unclaimChat, unclaimNews} {
+			if done, err := other(ctx, tx, id); err != nil || done {
+				return err
+			}
 		}
 		m, err := message(ctx, tx, id)
 		if err != nil {
@@ -278,6 +308,10 @@ func (c *Core) Unclaim(ctx context.Context, id string) error {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE session SET busy = 0, from_message = 0 WHERE id = ?`, m.ToSession); err != nil {
+			return err
+		}
+		// The card went with the message, so it did not arrive either.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM card_read WHERE channel_id = ? AND role_id = ? AND session = ?`, m.ChannelID, m.ToRole, m.ToSession); err != nil {
 			return err
 		}
 		m.Status, m.ToSession = Approved, ""

@@ -360,6 +360,9 @@ func (c *Core) SetRole(ctx context.Context, r Role) error {
 		if r.Name == old.Name {
 			return nil
 		}
+		if err := c.tellRoles(ctx, tx, r.ID); err != nil {
+			return err
+		}
 		return c.tellCard(ctx, tx, r.ID)
 	})
 }
@@ -374,7 +377,18 @@ func (c *Core) SetCard(ctx context.Context, id, card string) error {
 }
 
 func (c *Core) setCard(ctx context.Context, tx *sql.Tx, id, card string) error {
-	if err := mustAffect(tx.ExecContext(ctx, `UPDATE role SET card = ?, card_new = '' WHERE id = ?`, strings.TrimSpace(card), id)); err != nil {
+	r, err := role(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	card = strings.TrimSpace(card)
+	if err := mustAffect(tx.ExecContext(ctx, `UPDATE role SET card = ?, card_new = '' WHERE id = ?`, card, id)); err != nil {
+		return err
+	}
+	if card == r.Card {
+		return nil
+	}
+	if err := c.tellRoles(ctx, tx, id); err != nil {
 		return err
 	}
 	if err := c.record(ctx, tx, ChannelTopic, "card.updated", id); err != nil {

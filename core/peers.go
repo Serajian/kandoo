@@ -399,6 +399,9 @@ func (c *Core) Receive(ctx context.Context, peerID string, e Envelope, file io.R
 				if w.Role == ch.Remote.Role && w.Project == ch.Remote.Project && w.Card == ch.Remote.Card {
 					return nil // a new picture is no news
 				}
+				if err := c.cardNews(ctx, tx, ch.ID, ch.Sides[0].RoleID); err != nil {
+					return err
+				}
 				return c.record(ctx, tx, ChannelTopic, "card.updated.peer", ch.Sides[0].RoleID, ch.ID)
 			})
 		case profileChanged:

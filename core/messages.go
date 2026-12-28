@@ -71,6 +71,7 @@ type Message struct {
 	Reminders   []time.Time
 	Files       []File
 	Chat        *Handover `json:",omitempty"` // for the kind FromChat
+	Card        string    `json:"-"`          // of the sender, when the session that claims this has not read it
 }
 
 type NewMessage struct {

@@ -308,6 +308,23 @@ var migrations = []string{
 		created_at INTEGER NOT NULL
 	);
 	CREATE INDEX topic_by_peer ON topic (peer_id);`,
+	`-- The card at the other end of a channel as a session read it last.
+	CREATE TABLE card_read (
+		role_id    TEXT NOT NULL REFERENCES role(id) ON DELETE CASCADE,
+		session    TEXT NOT NULL,
+		channel_id TEXT NOT NULL REFERENCES channel(id) ON DELETE CASCADE,
+		card       TEXT NOT NULL,
+		PRIMARY KEY (role_id, session, channel_id)
+	);
+	-- That card changed; session is who was told, NULL for nobody yet.
+	CREATE TABLE card_news (
+		id         TEXT PRIMARY KEY,
+		channel_id TEXT NOT NULL REFERENCES channel(id) ON DELETE CASCADE,
+		role_id    TEXT NOT NULL REFERENCES role(id) ON DELETE CASCADE,
+		session    TEXT,
+		created_at INTEGER NOT NULL,
+		UNIQUE (channel_id, role_id)
+	);`,
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

@@ -111,6 +111,11 @@ func (s *Server) hook(ctx context.Context, role core.Role, r Request) (string, e
 		if err := start(); err != nil {
 			return "", err
 		}
+		if r.Source == "compact" { // the cards may be gone from its memory
+			if err := s.core.ForgetCards(ctx, r.Session); err != nil {
+				return "", err
+			}
+		}
 		return fmt.Sprintf("This folder has a Kandoo mailbox as the role %q. Your Kandoo session id is %q: give it as session in every Kandoo tool. The kandoo skill says how to work with messages.", role.Name, r.Session), nil
 	case "UserPromptSubmit":
 		if err := start(); err != nil { // Kandoo may have been started after the session
@@ -225,7 +230,11 @@ func (s *Server) session(ctx context.Context, role core.Role, named string) (str
 	return open[0].ID, nil
 }
 
-func (s *Server) channels(ctx context.Context, role core.Role, _ Request) (string, error) {
+func (s *Server) channels(ctx context.Context, role core.Role, r Request) (string, error) {
+	session, err := s.session(ctx, role, r.Session)
+	if err != nil {
+		return "", err
+	}
 	n, err := readNames(ctx, s.core)
 	if err != nil {
 		return "", err
@@ -240,7 +249,10 @@ func (s *Server) channels(ctx context.Context, role core.Role, _ Request) (strin
 		if !ch.Open || !on {
 			continue
 		}
-		card := n.card(ch, other)
+		card, _, err := s.core.ReadCard(ctx, ch.ID, role.ID, session)
+		if err != nil {
+			return "", err
+		}
 		if card == "" {
 			card = "(no role card yet)"
 		}
@@ -287,6 +299,14 @@ func (s *Server) send(ctx context.Context, role core.Role, r Request) (string, e
 			return "", err
 		}
 		r.Channel = m.ChannelID
+	}
+	card, unread, err := s.core.ReadCard(ctx, r.Channel, role.ID, session)
+	if err != nil {
+		return "", err
+	}
+	if unread {
+		return "", fmt.Errorf("not sent yet: read the role card of the other side first. It says what they do and what can be asked of them:\n\n%s\n\n"+
+			"If your message still fits, send it again. If not, change it or choose another channel", card)
 	}
 	m, err := s.core.Send(ctx, core.NewMessage{ChannelID: r.Channel, FromRole: role.ID, Kind: core.Kind(r.Kind), Urgent: r.Urgent,
 		Title: r.Title, Body: r.Body, ReplyTo: r.Message, Session: session, Files: r.Files})

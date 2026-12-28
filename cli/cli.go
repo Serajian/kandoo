@@ -24,7 +24,7 @@ import (
 
 var usage = `kandoo lets the agent of this folder talk to other projects.
 
-  kandoo channels                 who this folder can write to, with their role cards
+  kandoo channels                 who this folder can write to, with their role cards; read before you send
   kandoo check                    take new messages and see what is still open
   kandoo send -kind question -channel ID -title "…" [-body "…"] [-urgent] [-file PATH]…
   kandoo send -kind answer -reply-to MESSAGE -title "…" [-body "…"]

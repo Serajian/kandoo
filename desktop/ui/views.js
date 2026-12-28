@@ -247,7 +247,7 @@ export function vPending(){
 function asks(){
   const out = incoming().map(a => [T('می‌خواهد کانال بزند', 'Asks for a channel'), remoteName(I.remote[a.RemoteID]) + ' ↔ ' + iso(roleName(a.RoleID)), 'open|askin|' + a.ID]);
   D.roles.forEach(r => {
-    if(r.CardNew) out.push([T('ایجنت کارت نقش را عوض کرده', 'The agent changed the role card'), r.Name, 'role|' + r.ID]);
+    if(r.CardNew) out.push([r.Card ? T('ایجنت کارت نقش را عوض کرده', 'The agent changed the role card') : T('ایجنت کارت نقش را نوشته', 'The agent wrote the role card'), r.Name, 'role|' + r.ID]);
     if(r.Skill) out.push([T('نسخهٔ تازهٔ اسکیل کندو آماده است', 'A newer Kandoo skill is ready'), r.Name, 'role|' + r.ID]);
   });
   D.chans.forEach(c => {
@@ -445,7 +445,7 @@ export const diff = (old, now) => `<div class="diff"><div><div class="hint">${T(
 export function vRole(){
   const r = I.role[S.role];
   if(!r || r.Removed) return vAll();
-  const far = !!r.DeviceID, ses = sessions(r.ID), p = I.proj[r.ProjectID];
+  const far = !!r.DeviceID, ai = !far && r.Agents.includes('claude'), ses = sessions(r.ID), p = I.proj[r.ProjectID];
   const [rows, ] = listOf(msgsOfRole(r.ID), empty(t('emptyInbox'), btn(t('newChannel'), 'wiz|' + r.ID, 'pri')));
   const done = D.Events.filter(e => e.RoleID === r.ID && e.Code === 'session.done').slice(0, 5);
   const agents = `<span class="row2">${Object.keys(AGENTS).map(a => `<button class="chip ${r.Agents.includes(a) ? 'on' : ''}" aria-pressed="${r.Agents.includes(a)}" data-a="roleagent|${a}" ${far ? 'disabled' : ''}><bdi>${AGENTS[a]}</bdi></button>`).join('')}</span>`;
@@ -454,11 +454,13 @@ export function vRole(){
       ${r.InstallError ? `<p class="errbox">${t('errInstall')}<br><bdi>${esc(r.InstallError)}</bdi><br>${btn(t('tryAgain'), 'reinstall', 'quiet', 'style="margin-top:8px"')}</p>` : ''}
       ${signedOut(r, r.Agents)}
       ${r.Skill ? `<div class="note">${T('نسخهٔ تازهٔ اسکیل کندو آماده است. اول تغییرش را ببین، بعد نصب کن.', 'A newer Kandoo skill is ready. Look at what changed, then install it.')} ${btn(T('دیدن تغییر', 'See the change'), 'skill')}</div>` : ''}
-      ${r.CardNew ? `<div class="box"><b>${T('ایجنت کارت را عوض کرده و منتظر توست', 'The agent changed the card and waits for you')}</b>${diff(r.Card, r.CardNew)}
+      ${r.CardNew ? `<div class="box"><b>${r.Card ? T('ایجنت کارت را عوض کرده و منتظر توست', 'The agent changed the card and waits for you') : T('ایجنت کارت را نوشته و منتظر توست', 'The agent wrote the card and waits for you')}</b>${r.Card ? diff(r.Card, r.CardNew) : `<p class="p" dir="auto" style="font-size:var(--t3);margin-top:10px">${esc(r.CardNew)}</p>`}
           <div class="row2" style="margin-top:12px">${btn(t('approveShort'), 'cardok', 'pri')}${btn(t('reject'), 'cardno', 'quiet')}</div></div>` : ''}
       ${S.cardEdit ? `<textarea id="card" class="field" style="max-width:100%" dir="auto" aria-label="${t('roleCard')}">${esc(r.Card)}</textarea><div class="row2" style="margin-top:10px">${btn(t('save'), 'savecard', 'pri')}${btn(t('cancel'), 'set|cardEdit|', 'quiet')}</div>`
-        : `<p class="p" dir="auto" style="font-size:var(--t3)">${r.Card ? esc(r.Card) : `<span class="quiet">${T('هنوز کارتی ندارد. ایجنت بار اول خودش می‌نویسد، یا خودت بنویس.', 'No card yet. The agent writes one the first time, or write it yourself.')}</span>`}</p>
-           <div class="row2" style="margin-top:14px">${btn(t('edit'), 'set|cardEdit|1')}</div>`}
+        : `${r.Card ? `<p class="p" dir="auto" style="font-size:var(--t3)">${esc(r.Card)}</p>` : r.Writing ? `<p class="wait" role="status">${T('Claude کارت را می‌نویسد', 'Claude is writing the card')}</p>`
+            : r.CardNew ? '' : `<p class="p quiet">${ai ? T('هنوز کارتی ندارد. بگو Claude بنویسد، یا خودت بنویس.', 'No card yet. Let Claude write it, or write it yourself.') : T('هنوز کارتی ندارد. ایجنت بار اول خودش می‌نویسد، یا خودت بنویس.', 'No card yet. The agent writes one the first time, or write it yourself.')}</p>
+              ${ai && r.CardError ? `<p class="errbox" role="status">${T('Claude نتوانست کارت را بنویسد', 'Claude could not write the card')}<br><bdi>${esc(r.CardError)}</bdi></p>` : ''}`}
+           <div class="row2" style="margin-top:14px">${ai && !r.Card && !r.CardNew && !r.Writing ? btn(r.CardError ? t('tryAgain') : T('Claude بنویسد', 'Let Claude write it'), 'cardwrite', '', `title="${t('cardWriteNote')}"`) : ''}${btn(t('edit'), 'set|cardEdit|1')}</div>`}
       <div class="rows" style="margin-top:10px">${tog(T('ایجنت کارت را بدون پرسیدن عوض کند', 'The agent may change the card without asking'), r.CardDirect, 'roleset|CardDirect|' + !r.CardDirect)}</div>
       <div class="sect">${t('sessions')}</div>
       ${finder(ses.length, S.rq, 'rq', t('searchSessions'))}

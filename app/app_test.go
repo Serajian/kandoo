@@ -72,6 +72,7 @@ type spy struct {
 	newer     string // the version the update server has
 	fetched   int
 	out       map[login]bool // agents without a sign-in
+	card      func(core.Role) (string, error)
 }
 
 func (s *spy) signedOut(_ context.Context, a core.Agent, home string) bool {
@@ -79,6 +80,8 @@ func (s *spy) signedOut(_ context.Context, a core.Agent, home string) bool {
 	defer s.mu.Unlock()
 	return s.out[loginOf(a, home)]
 }
+
+func (s *spy) writeCard(_ context.Context, r core.Role, _ string) (string, error) { return s.card(r) }
 
 func (s *spy) Notify(n Note) { s.mu.Lock(); defer s.mu.Unlock(); s.notes = append(s.notes, n) }
 func (s *spy) Withdraw(id string) {
@@ -128,7 +131,7 @@ func newDesk(t *testing.T) *desk {
 		Version: "1.0.0", Command: command, Home: root, Lang: "en",
 		Secrets: func(test bool) core.Secrets { return keys[test] },
 		Network: func(string, string, func()) Network { return d.net },
-		Shell:   d.shell, Log: slog.New(logs.Handler()), Logs: logs, Changed: func() {}, SignedOut: d.shell.signedOut,
+		Shell:   d.shell, Log: slog.New(logs.Handler()), Logs: logs, Changed: func() {}, SignedOut: d.shell.signedOut, WriteCard: d.shell.writeCard,
 	}, d.dir)
 	if err != nil {
 		t.Fatal(err)

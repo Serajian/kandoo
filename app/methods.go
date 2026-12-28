@@ -98,6 +98,7 @@ func init() {
 		"role.skill":        {about: "ID", run: do((*App).skillChange)},
 		"role.skillInstall": {about: "ID", run: act((*App).installSkill)},
 		"role.open":         {run: act((*App).openRole)}, // only from this device: it opens a window
+		"role.cardWrite":    {run: act((*App).askCard)},
 		"agent.signIn":      {run: act((*App).signIn)},
 		"role.undelivered":  {about: "ID", run: do((*App).undelivered)},
 		"role.remove":       {about: "ID", run: act((*App).removeRole)},
@@ -349,6 +350,7 @@ func (a *App) folders(ctx context.Context, _ none) (any, error) {
 
 type newRoles struct {
 	ProjectID string
+	Card      bool // Claude writes the cards
 	Folders   []struct {
 		Path   string
 		Agents []core.Agent
@@ -376,6 +378,11 @@ func (a *App) addRoles(ctx context.Context, in newRoles) (any, error) {
 				if err := a.setRepo(ctx, r.ID, repoSetting{URL: address, Poll: true, Every: 10}); err != nil {
 					return out, err
 				}
+			}
+		}
+		if in.Card && wantsCard(r) && slices.Contains(r.Agents, core.Claude) {
+			if err := a.askCard(ctx, byID{r.ID}); err != nil {
+				return out, err
 			}
 		}
 	}

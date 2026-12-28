@@ -130,6 +130,7 @@ func run(dir string, log *slog.Logger, logs *app.Logs) error {
 		},
 		Changed:   func() { s.wails.Event.Emit("changed") },
 		SignedOut: agent.SignedOut,
+		WriteCard: agent.WriteCard,
 	}, dir)
 	if s.ui.err != nil {
 		log.Error("open the data", "error", s.ui.err)

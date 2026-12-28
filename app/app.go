@@ -67,6 +67,8 @@ type Config struct {
 	Changed func() // the state is not what it was
 	// SignedOut asks an agent whether the user has to sign in to it.
 	SignedOut func(ctx context.Context, a core.Agent, home string) bool
+	// WriteCard lets Claude suggest the card of a role.
+	WriteCard func(ctx context.Context, r core.Role, project string) (string, error)
 	// API talks to Tailscale with a token, tailnet.NewAPI when nil.
 	API func(token string) tailnet.API
 }
@@ -86,15 +88,19 @@ type App struct {
 	wg     sync.WaitGroup
 	poke   chan struct{}
 
+	moreCards chan struct{}
+
 	askedEnd bool // when the token ends, only follow uses it
 
-	mu        sync.Mutex
-	tokens    map[string]string // the keychain is slow to ask
-	repos     map[string]*watched
-	problem   string          // why agents cannot reach this Kandoo
-	pictured  bool            // the picture of the profile was asked for
-	signedOut map[login]bool  // what each agent in use said last
-	homes     []discover.Home // config folders of the agents next to the usual ones
+	mu         sync.Mutex
+	tokens     map[string]string // the keychain is slow to ask
+	repos      map[string]*watched
+	problem    string            // why agents cannot reach this Kandoo
+	pictured   bool              // the picture of the profile was asked for
+	signedOut  map[login]bool    // what each agent in use said last
+	homes      []discover.Home   // config folders of the agents next to the usual ones
+	cards      []string          // roles whose card is being written, the first one right now
+	cardErrors map[string]string // why the last try failed, by role
 }
 
 func open(ctx context.Context, cfg Config, dir string, test bool) (*App, error) {
@@ -102,7 +108,8 @@ func open(ctx context.Context, cfg Config, dir string, test bool) (*App, error) 
 	if err != nil {
 		return nil, err
 	}
-	a := &App{Config: cfg, core: c, test: test, poke: make(chan struct{}, 1), tokens: map[string]string{}, repos: map[string]*watched{}}
+	a := &App{Config: cfg, core: c, test: test, poke: make(chan struct{}, 1), moreCards: make(chan struct{}, 1),
+		tokens: map[string]string{}, repos: map[string]*watched{}, cardErrors: map[string]string{}}
 	command, err := copyCommand(cfg.Command, dir)
 	if err != nil {
 		cfg.Log.ErrorContext(ctx, "copy the kandoo command", "error", err)
@@ -130,6 +137,7 @@ func open(ctx context.Context, cfg Config, dir string, test bool) (*App, error) 
 	a.wg.Go(func() { a.follow(ctx) })
 	a.wg.Go(func() { a.installAll(ctx) })
 	a.wg.Go(func() { a.watchSignIns(ctx) })
+	a.wg.Go(func() { a.writeCards(ctx) })
 	return a, nil
 }
 

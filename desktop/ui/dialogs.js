@@ -35,6 +35,7 @@ export function folders(m){
   return `<div class="row2" style="margin-top:12px">${seg(Object.keys(AGENTS).map(a => [a, `<bdi>${AGENTS[a]}</bdi>`]), m.agent, 'm|agent')}
       <span style="margin-inline-start:auto">${btn(T('افزودن پوشهٔ دستی', 'Add a folder by hand'), 'pickfolder', 'quiet')}</span></div>
     ${finder(all.length, m.q, 'mq', homesOf(m.agent).length ? T('جستجو در نام، مسیر یا نام Claude', 'Search by name, path or Claude') : T('جستجو در نام یا مسیر پوشه', 'Search by name or path'))}
+    ${m.agent === 'claude' ? `<div class="rows" style="margin-top:6px">${tog(T('Claude کارت نقش را بنویسد', 'Let Claude write the role card'), !m.nocard, 'm|nocard|' + (m.nocard ? '' : 1), t('cardWriteNote'))}</div>` : ''}
     <div class="rows" style="margin-top:10px;max-height:380px;overflow:auto">${list.map(f => {
       const i = m.folders.indexOf(f), name = f.Path.split('/').pop();
       return pickRow(f.on, 'folder|' + i, `<bdi>${esc(name)}</bdi>`, `<bdi>${esc(f.Path)}</bdi>`, f.Agents.map(a => f.Homes?.[a] && homesOf(a).length ? `<bdi>${AGENTS[a]}</bdi> · ` + f.Homes[a].map(h => `<bdi>${esc(homeName(a, h))}</bdi>`).join(SEP()) : `<bdi>${AGENTS[a]}</bdi>`).join(SEP())) + (f.on ? `<div class="pick2">

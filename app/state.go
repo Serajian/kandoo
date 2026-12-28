@@ -64,8 +64,10 @@ type NetView struct {
 
 type RoleView struct {
 	core.Role
-	Skill bool // a newer skill waits for a yes
-	Repo  *RepoView
+	Skill     bool // a newer skill waits for a yes
+	Repo      *RepoView
+	Writing   bool // Claude writes the card
+	CardError string
 }
 
 type RepoView struct {
@@ -126,6 +128,7 @@ func (a *App) State(ctx context.Context) (State, error) {
 	}
 	a.mu.Lock()
 	s.Problem, s.SignedOut, s.Homes = a.problem, maps.Clone(a.signedOut), slices.Clone(a.homes)
+	cards, cardErrors := slices.Clone(a.cards), maps.Clone(a.cardErrors)
 	a.mu.Unlock()
 	s.Net = netView(a.net.State())
 	s.Net.Node, s.Net.Token = a.net.Node(), a.secret(core.SecretTailscale) != ""
@@ -137,7 +140,7 @@ func (a *App) State(ctx context.Context) (State, error) {
 		s.Git[k] = a.secret(core.SecretGit(k)) != ""
 	}
 	for _, r := range roles {
-		v := RoleView{Role: r}
+		v := RoleView{Role: r, Writing: slices.Contains(cards, r.ID), CardError: cardErrors[r.ID]}
 		if !r.Removed && r.DeviceID == "" {
 			v.Repo = a.repoView(settings, r.ID)
 			_, _, changed, err := a.agents.SkillChange(r)

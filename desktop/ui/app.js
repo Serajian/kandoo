@@ -201,7 +201,7 @@ async function loadFolders(m){
 async function addFolders(m){
   const picked = m.folders.filter(f => f.on);
   if(picked.some(f => !f.use.length)) return toast(T('برای هر پوشه دست‌کم یک ایجنت انتخاب کن', 'Pick at least one agent for every folder'), true);
-  const r = await call('roles.add', {ProjectID:m.project, Folders:picked.map(f => ({Path:f.Path, Agents:f.use, Home:homeOf(f), Name:f.name ?? ''}))});
+  const r = await call('roles.add', {ProjectID:m.project, Card:!m.nocard, Folders:picked.map(f => ({Path:f.Path, Agents:f.use, Home:homeOf(f), Name:f.name ?? ''}))});
   if(!r.ok) await loadFolders(m); // some of them may be in
   return r.ok;
 }
@@ -366,7 +366,7 @@ const DO = {
   },
   savecard:async () => { if((await call('role.card', {ID:S.role, Card:$('card').value.trim()})).ok){ S.cardEdit = false; await load(); } },
   cardok:() => call('role.card', {ID:S.role, Card:I.role[S.role].CardNew}), cardno:() => call('role.cardReject', {ID:S.role}), reinstall:() => call('role.install', {ID:S.role}),
-  openrole:id => call('role.open', {ID:id}), signin:(a, home) => call('agent.signIn', {Agent:a, Home:home}),
+  openrole:id => call('role.open', {ID:id}), cardwrite:() => call('role.cardWrite', {ID:S.role}), signin:(a, home) => call('agent.signIn', {Agent:a, Home:home}),
   skill:async () => { const r = await call('role.skill', {ID:S.role}); if(r.ok) open('skill', r.value); }, skillinstall:async () => { if((await call('role.skillInstall', {ID:S.role})).ok) close(); },
   rmrole:async () => { const r = await call('role.undelivered', {ID:S.role}); if(r.ok) open('rmrole', {left:r.value}); },
   rmrolego:async () => { const p = I.role[S.role].ProjectID; if((await call('role.remove', {ID:S.role})).ok) show('project', {project:p, pTab:'role'}); },

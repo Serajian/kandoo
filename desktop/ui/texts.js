@@ -200,6 +200,7 @@ export const L = {
  errRetry:['نرسید، کندو دارد دوباره تلاش می‌کند','Did not arrive, Kandoo is retrying'],
  errFull:['فضای ذخیره‌سازی پر است','Storage is full'],
  errClosed:['طرف مقابل این کانال را بسته','The other side closed this channel'],
+ cardWriteNote:['Claude پوشه را در پس‌زمینه می‌خواند و کارت را پیشنهاد می‌دهد. چیزی را عوض نمی‌کند و کمی از سهمیهٔ Claude تو مصرف می‌شود','Claude reads the folder in the background and suggests the card. It changes nothing and uses a little of your Claude limits'],
  errInstall:['نصب MCP و hook در این پوشه شکست خورد','Installing MCP and the hook in this folder failed'],
  tryAgain:['تلاش دوباره','Try again'], freeSpace:['باز کردن جا','Free up space'],
  emptyInbox:['هنوز پیامی نیست. وقتی کانالی بسازی و کسی پیام بفرستد، اینجا می‌نشیند.','Nothing yet. Open a channel and messages land here.'],

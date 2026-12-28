@@ -53,11 +53,11 @@ export function sidebar(){
         <span style="font-size:9px;color:var(--mut)" aria-hidden="true">${S.open[w.ID] ? '▾' : T('◂', '▸')}</span>
       </button>${S.open[w.ID] ? `<div class="tree" data-key="in ${w.ID}">${ps.map(projRow).join('')}</div>` : ''}`;
   };
-  const np = pending().length + incoming().length, loose = D.Projects.filter(p => !I.ws[p.WorkspaceID]), until = snoozed('all'), unread = D.Chats.reduce((n, r) => n + r.Unread, 0);
+  const np = pending().length + incoming().length, nAll = Object.keys(I.thread).length, loose = D.Projects.filter(p => !I.ws[p.WorkspaceID]), until = snoozed('all'), unread = D.Chats.reduce((n, r) => n + r.Unread, 0);
   const hold = until ? t('snoozeOn', when(until)) : t('snooze');
   return `<aside class="side">
     <button class="nav ${S.view === 'pending' ? 'on' : ''}" data-a="go|pending"><span class="bell ${np ? '' : 'off'}"></span><span class="l">${t('pending')}</span>${np ? `<span class="cnt">${fa(np)}</span>` : ''}</button>
-    <button class="nav ${S.view === 'all' ? 'on' : ''}" data-a="go|all"><span class="pdot ${anyErr() ? 'err' : ''}"></span><span class="l">${t('all')}</span><span class="n">${fa(Object.keys(I.thread).length)}</span></button>
+    <button class="nav ${S.view === 'all' ? 'on' : ''}" data-a="go|all"><span class="pdot ${anyErr() ? 'err' : ''}"></span><span class="l">${t('all')}</span>${nAll ? `<span class="n">${fa(nAll)}</span>` : ''}</button>
     <button class="nav ${S.view === 'chats' ? 'on' : ''}" data-a="go|chats"><span class="navico">${TALK}</span><span class="l">${t('chats')}</span>${unread ? `<span class="cnt">${fa(unread)}</span>` : ''}</button>
     <div class="gl">${t('spaces')}</div>
     ${D.Workspaces.map(wsBlock).join('')}

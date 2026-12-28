@@ -334,11 +334,15 @@ button.tag:hover{background:var(--rail)}
 .chatp{flex:1 1 400px;min-width:0;display:flex;flex-direction:column}
 .chead{display:flex;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid var(--line)}
 .mt{font-size:var(--t1);color:var(--sub)}
-.talk{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:16px 18px}
+/* My messages are on the right and theirs on the left, in every language. The box itself is ltr, because
+   WebKit mixes the sides up when only the messages are. */
+.talk{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:16px 18px;direction:ltr}
+[dir="rtl"] .talk>.quiet{direction:rtl}
 .talk:focus-visible{outline-offset:-2px}
+[dir="rtl"] [dir="auto"]:placeholder-shown{direction:rtl} /* an empty box has no text to take its side from */
 .talk>:first-child{margin-top:auto}
-.say{display:flex;align-items:center;gap:4px;max-width:78%;flex-direction:row;direction:ltr;margin-right:auto}
-.say.mine{flex-direction:row-reverse;margin-right:0;margin-left:auto}
+.say{display:flex;align-items:center;gap:4px;max-width:78%;align-self:flex-start}
+.say.mine{flex-direction:row-reverse;align-self:flex-end}
 .bub{min-width:0;padding:8px 12px;border-radius:var(--r2);background:var(--sel2);line-height:1.75;font-size:var(--t3)}
 [dir="rtl"] .bub{direction:rtl}
 .mine .bub{background:var(--tint-soft)}

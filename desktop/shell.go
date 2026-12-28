@@ -50,7 +50,7 @@ func (s *shell) inBundle() bool { return strings.HasSuffix(filepath.Dir(s.exe), 
 
 func (s *shell) windows(quiet bool) {
 	s.main = s.wails.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name: "main", Title: "Kandoo", Width: 1180, Height: 780, MinWidth: 860, MinHeight: 560, URL: "/", Hidden: quiet,
+		Name: "main", Title: "Kandoo", Width: 1180, Height: 780, MinWidth: 860, MinHeight: 560, URL: "/", Hidden: quiet, EnableFileDrop: true,
 		Mac: application.MacWindow{TitleBar: application.MacTitleBarHidden, InvisibleTitleBarHeight: 38},
 		// Only our own page runs here. The system still asks the user.
 		Permissions: map[application.PermissionType]application.Permission{application.PermissionMicrophone: application.PermissionAllow},
@@ -58,6 +58,9 @@ func (s *shell) windows(quiet bool) {
 	s.popover = s.wails.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name: "popover", Title: "Kandoo", Width: 380, Height: 500, URL: "/#popover", Hidden: true,
 		Frameless: true, AlwaysOnTop: true, DisableResize: true, HideOnFocusLost: true, HideOnEscape: true,
+	})
+	s.main.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
+		s.wails.Event.Emit("dropped", sendable(e.Context().DroppedFiles()))
 	})
 	// Kandoo lives in the menu bar. Closing the window only puts it away.
 	s.main.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
@@ -84,6 +87,24 @@ func (s *shell) windows(quiet bool) {
 		s.wanted.Store(true)
 		s.tray.ShowWindow()
 	})
+}
+
+// Dropped is what the user let go over a chat.
+type Dropped struct {
+	Files  []string
+	Others bool // there was something else too, such as a folder
+}
+
+func sendable(paths []string) Dropped {
+	var d Dropped
+	for _, p := range paths {
+		if info, err := os.Stat(p); err == nil && info.Mode().IsRegular() {
+			d.Files = append(d.Files, p)
+		} else {
+			d.Others = true
+		}
+	}
+	return d
 }
 
 // show brings the window up, on a page or on a message when one is named.

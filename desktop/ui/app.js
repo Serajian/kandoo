@@ -686,6 +686,12 @@ Events.On('changed', load);
 const fetching = (got, size) => { S.dl = {got, size}; if(!POP && S.view === 'prefs') render(); };
 Events.On('wails:updater:download-started', () => fetching(0, 0));
 Events.On('wails:updater:download-progress', e => { const p = [].concat(e.data)[0]; fetching(p.written, p.total); });
+Events.On('dropped', e => chat.dropped([].concat(e.data)[0]));
+// Wails finds what lies under a held file by the points of the window, and a zoomed page has others. Go takes only whole ones.
+if(window._wails) for(const [name, at] of [['handleDragOver', 0], ['handlePlatformFileDrop', 1]]){
+  const was = _wails[name];
+  _wails[name] = (...a) => { for(const i of [at, at + 1]) a[i] = Math.round(a[i] / (S.zoom || 1)); return was?.(...a); };
+}
 Events.On('page', e => { if(!POP && D && !S.ob){ const p = [].concat(e.data)[0]; if(I.msg[p]) DO.gomsg(p); else if(p?.startsWith('chat:')){ show('chats'); DO.chat(p.slice(5)); } else if(p) show(p); } });
 setInterval(() => document.hidden || render(), 60000); // “yesterday” and a snooze end by themselves
 document.addEventListener('visibilitychange', () => document.hidden || load());

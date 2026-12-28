@@ -41,8 +41,9 @@ type Chat struct {
 	Mine      bool
 	Body      string
 	ReplyTo   string
-	Voice     int   // the seconds of a recording, 0 for anything else
-	File      *File // at most one, or the recording
+	Voice     int    // the seconds of a recording, 0 for anything else
+	Heard     string // what this computer made of the recording, once the user asked
+	File      *File  // at most one, or the recording
 	Status    ChatStatus
 	HandedTo  string // the role that got it last
 	HandedAll bool   // with everything before it
@@ -300,7 +301,7 @@ func scanChat(scan func(...any) error) (Chat, error) {
 	var m Chat
 	var f File
 	var at int64
-	err := scan(&m.ID, &m.PeerID, &m.Mine, &m.Body, &m.ReplyTo, &m.Voice, &m.Status, &f.ID, &f.Name, &f.Size, &f.SHA256, &f.Here, &at, &m.HandedTo, &m.Taken, &m.HandedAll)
+	err := scan(&m.ID, &m.PeerID, &m.Mine, &m.Body, &m.ReplyTo, &m.Voice, &m.Heard, &m.Status, &f.ID, &f.Name, &f.Size, &f.SHA256, &f.Here, &at, &m.HandedTo, &m.Taken, &m.HandedAll)
 	if f.ID != "" {
 		m.File = &f
 	}
@@ -309,7 +310,7 @@ func scanChat(scan func(...any) error) (Chat, error) {
 }
 
 func chats(ctx context.Context, q querier, where string, args ...any) ([]Chat, error) {
-	return list(ctx, q, scanChat, `SELECT c.id, c.peer_id, c.mine, c.body, c.reply_to, c.voice, c.status, c.file_id, c.file_name, c.file_size, c.file_sha256, c.file_here, c.created_at,
+	return list(ctx, q, scanChat, `SELECT c.id, c.peer_id, c.mine, c.body, c.reply_to, c.voice, c.heard, c.status, c.file_id, c.file_name, c.file_size, c.file_sha256, c.file_here, c.created_at,
 			COALESCE(h.role_id, ''), COALESCE(h.taken, 0), COALESCE(h.body ->> 'All', 0)
 		FROM chat c LEFT JOIN handover h ON h.id = c.handover `+where+` ORDER BY c.created_at, c.id`, args...)
 }
@@ -322,6 +323,15 @@ func oneChat(ctx context.Context, q querier, id, peerID string) (Chat, error) {
 // Chats lists the conversation with a peer, the oldest first.
 func (c *Core) Chats(ctx context.Context, peerID string) ([]Chat, error) {
 	return chats(ctx, c.db, `WHERE c.peer_id = ?`, peerID)
+}
+
+// HearChat keeps the text of a recording. It stays on this computer.
+func (c *Core) HearChat(ctx context.Context, id, text string) error {
+	text = strings.TrimSpace(text)
+	if text == "" || len(text) > chatBody {
+		return fmt.Errorf("the text of a recording: %w", ErrInvalid)
+	}
+	return c.update(ctx, `UPDATE chat SET heard = ? WHERE id = ? AND voice > 0`, text, id)
 }
 
 // ChatFile finds the file of a chat message.
@@ -446,6 +456,7 @@ type HandoverLine struct {
 	At    time.Time
 	Body  string
 	Voice int
+	Heard string
 	File  *File
 }
 
@@ -491,7 +502,7 @@ func (c *Core) handOver(ctx context.Context, roleID string, h Handover, ids []st
 			if m.PeerID != h.PeerID {
 				return fmt.Errorf("messages of two conversations: %w", ErrInvalid)
 			}
-			h.Lines = append(h.Lines, HandoverLine{Mine: m.Mine, At: m.CreatedAt, Body: m.Body, Voice: m.Voice, File: m.File})
+			h.Lines = append(h.Lines, HandoverLine{Mine: m.Mine, At: m.CreatedAt, Body: m.Body, Voice: m.Voice, Heard: m.Heard, File: m.File})
 		}
 		id := newID()
 		if _, err := tx.ExecContext(ctx, `INSERT INTO handover (id, role_id, body, created_at) VALUES (?, ?, ?, ?)`, id, roleID, toJSON(h), c.now().UnixMilli()); err != nil {

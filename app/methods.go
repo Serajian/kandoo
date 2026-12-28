@@ -191,6 +191,7 @@ func init() {
 		"chat.look":  {run: act((*App).lookAtChat)},
 		"chat.media": {run: do((*App).chatMedia)},
 		"chat.show":  {run: act((*App).showChatFile)},
+		"chat.heard": {run: act(func(a *A, ctx C, in struct{ ID, Text string }) error { return a.core.HearChat(ctx, in.ID, in.Text) })},
 		"chat.wipe":  {run: do(func(a *A, ctx C, in core.ChatWipe) (any, error) { return a.core.WipeChats(ctx, in) })},
 		"chat.hand": {run: act(func(a *A, ctx C, in struct {
 			RoleID, Note string

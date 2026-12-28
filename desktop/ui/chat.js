@@ -3,7 +3,7 @@
 import {D, I, S, T, t, fa, esc, zero, when, exact, bytes, finds, roleName, chState, clock, MAG, CLIP, TRASH} from './data.js';
 import {btn, face} from './views.js';
 import {canMove} from './motion.js';
-import {tape} from './mic.js';
+import {tape, words, spoken, canHear} from './mic.js';
 
 const svg = d => `<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ROBOT = svg('<rect x="4" y="7" width="12" height="9" rx="2.2"/><path d="M10 7V4M8 11v1.4M12 11v1.4M2.2 10.6v2.6M17.8 10.6v2.6"/><circle cx="10" cy="3.4" r=".8"/>');
@@ -13,6 +13,7 @@ const CHECK = svg('<path d="m4.4 10.4 3.8 3.6 7.6-8"/>'), CLOCK = svg('<circle c
 const SELECT = svg('<rect x="3.4" y="3.4" width="13.2" height="13.2" rx="3.4"/><path d="m6.6 10.2 2.5 2.4 4.4-4.9"/>');
 const MIC = svg('<rect x="7.4" y="2.6" width="5.2" height="9" rx="2.6"/><path d="M4.4 9.4a5.6 5.6 0 0 0 11.2 0M10 15v2.6"/>');
 const PLAY = svg('<path d="M6.4 4.4v11.2l9-5.6Z" fill="currentColor"/>'), PAUSE = svg('<path d="M7 4.6v10.8M13 4.6v10.8" stroke-width="2.6"/>');
+const WRITE = svg('<path d="M3.6 5.2h12.8M3.6 10h12.8M3.6 14.8h7.4"/>');
 const UP = svg('<path d="m5 12.4 5-5 5 5"/>'), DOWN = svg('<path d="m5 7.6 5 5 5-5"/>'), CROSS = svg('<path d="m5.4 5.4 9.2 9.2M14.6 5.4l-9.2 9.2"/>');
 
 const STEP = 200; // messages shown at once
@@ -21,7 +22,7 @@ const PICTURE = /\.(png|jpe?g|gif|webp|heic)$/i, LARGE = 10 << 20;
 // What the page holds beside the state from Go. It lasts through a redraw.
 export const C = {
   peer:'', all:[], shown:STEP, drafts:{}, files:{}, reply:{}, // of the open conversation, and what is not sent yet by person
-  find:null, at:0, picked:null, flash:'', goto:'', media:{}, img:{}, rec:null, audio:null,
+  find:null, at:0, picked:null, flash:'', goto:'', media:{}, img:{}, rec:null, audio:null, hearing:new Set(),
   end:true, top:0, below:0, older:false, looking:'',
 };
 
@@ -39,7 +40,7 @@ function ticks(m){
 }
 // Two keyboards write these letters differently. Each stays one letter, so that a place in one is a place in the other.
 const plain = s => s.replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/./gs, c => c.toLowerCase().length === 1 ? c.toLowerCase() : c);
-const hits = () => { const q = plain((C.find || '').trim()); return q ? C.all.filter(m => plain(m.Body + '\n' + (m.File && !m.Voice ? m.File.Name : '')).includes(q)).reverse() : []; };
+const hits = () => { const q = plain((C.find || '').trim()); return q ? C.all.filter(m => plain(m.Body + '\n' + m.Heard + '\n' + (m.File && !m.Voice ? m.File.Name : '')).includes(q)).reverse() : []; };
 function marked(text){
   const q = plain((C.find || '').trim());
   if(!q) return esc(text);
@@ -56,10 +57,13 @@ const ico = (icon, action, label, on) => `<button class="ico ${on ? 'on' : ''}" 
 function content(m){
   const f = m.File;
   if(!f) return '';
-  if(!f.Here) return `<div class="hint">${CLIP} <bdi>${m.Voice ? T('پیام صوتی', 'Voice message') : esc(f.Name)}</bdi> · ${T('از این مک پاک شده', 'cleared from this Mac')}</div>`;
+  // What was heard stays when the recording is cleared. The other language is a click away, because nobody says which one was spoken.
+  const en = /[\u0600-\u06FF]/.test(m.Heard), busy = C.hearing.has(m.ID);
+  const heard = m.Heard ? `<div class="btxt heard" dir="auto">${marked(m.Heard)}</div>` : '';
+  if(!f.Here) return `<div class="hint">${CLIP} <bdi>${m.Voice ? T('پیام صوتی', 'Voice message') : esc(f.Name)}</bdi> · ${T('از این مک پاک شده', 'cleared from this Mac')}</div>${heard}`;
   if(m.Voice){
     const on = C.audio?.id === f.ID && !C.audio.el.paused;
-    return `<div class="voice" dir="ltr">${ico(on ? PAUSE : PLAY, 'cplay|' + f.ID + '|' + m.Voice, on ? T('توقف', 'Pause') : T('پخش پیام صوتی', 'Play the voice message'))}<span class="prog"><i data-play="${f.ID}" style="width:${C.audio?.id === f.ID ? C.audio.done : 0}%"></i></span><span class="mt">${clock(m.Voice)}</span></div>`;
+    return `<div class="voice" dir="ltr">${ico(on ? PAUSE : PLAY, 'cplay|' + f.ID + '|' + m.Voice, on ? T('توقف', 'Pause') : T('پخش پیام صوتی', 'Play the voice message'))}<span class="prog"><i data-play="${f.ID}" style="width:${C.audio?.id === f.ID ? C.audio.done : 0}%"></i></span><span class="mt">${clock(m.Voice)}</span>${busy ? `<span class="spin" role="status" aria-label="${T('در حال نوشتن', 'Writing it down')}"></span>` : canHear && !m.Heard ? ico(WRITE, 'chear|' + m.ID, T('متنش را بنویس', 'Write it down')) : ''}</div>${heard}${heard && canHear && !busy ? `<button class="again" data-a="chear|${m.ID}|${en ? 'en' : 'fa'}">${en ? T('انگلیسی بود، دوباره بنویس', 'It was English, write it again') : T('فارسی بود، دوباره بنویس', 'It was Persian, write it again')}</button>` : ''}`;
   }
   if(PICTURE.test(f.Name) && f.Size <= LARGE && C.media[f.ID] !== 'bad') return C.img[f.ID]
     ? `<button class="pic" data-a="open|pic|${f.ID}" aria-label="${T('بزرگ دیدن ', 'Enlarge ')}${esc(f.Name)}"><img src="${C.img[f.ID].src}" ${fit(C.img[f.ID])} alt="${esc(f.Name)}"></button>`
@@ -103,7 +107,7 @@ export function vChats(){
   if(!room) return people + `<section class="detail"><div class="head"><h1>${T('هنوز کسی نیست', 'Nobody here yet')}</h1></div><p class="quiet">${T('با هر کسی که کانال باز داشته باشی، اینجا می‌توانی گفتگو کنی.', 'You can chat here with everybody you have an open channel with.')}</p><div class="row2" style="margin-top:14px">${btn(t('newChannel'), 'wiz', 'pri')}</div></section>`;
   const c = line(S.peer), found = hits(), hit = found[C.at]?.ID, here = C.peer === S.peer ? C.all : [];
   const n = found.length ? T(`${fa(C.at + 1)} از ${fa(found.length)}`, `${C.at + 1} of ${found.length}`) : (C.find || '').trim() ? t('noHit') : '';
-  return people + `<section class="chatp" aria-label="${T('گفتگو با ', 'Chat with ')}${esc(roomName(S.peer))}">
+  return people + `<section class="chatp" ${room.Open && !C.picked ? `data-file-drop-target="${T('فایل را اینجا رها کن', 'Let go of the file here')}"` : ''} aria-label="${T('گفتگو با ', 'Chat with ')}${esc(roomName(S.peer))}">
     <div class="chead">${face(I.peer[S.peer], true)}<div class="l"><b><bdi>${esc(roomName(S.peer))}</bdi></b><div class="mt">${c ? esc(chState(c)) : T('کانال بازی نیست', 'No open channel')}</div></div>
       ${ico(MAG.replace('width="12" height="12"', 'width="15" height="15"'), 'cfind', T('جستجو در گفتگو', 'Search in this chat'), C.find !== null)}${ico(SELECT, 'cpickmode', T('انتخاب چند پیام', 'Select messages'), !!C.picked)}${here.length ? ico(ROBOT, 'chandall', T('سپردن کل گفتگو به ایجنت', 'Hand the whole chat to an agent')) : ''}</div>
     ${C.find !== null ? `<div class="cbar cfind" data-key="find"><input id="chat-find" class="srch" data-chat="find" placeholder="${T('در پیام‌ها بگرد', 'Search the messages')}" aria-label="${T('جستجو در گفتگو', 'Search in this chat')}" value="${esc(C.find)}" autocomplete="off" spellcheck="false"><span class="mt" role="status" style="min-width:52px;text-align:center">${n}</span>${ico(UP, 'chit|1', T('قدیمی‌تر', 'Older'))}${ico(DOWN, 'chit|-1', T('تازه‌تر', 'Newer'))}</div>` : ''}
@@ -147,10 +151,14 @@ export function chatting({call, render, toast, open, close, pop}){
     return refresh();
   }
 
+  async function loaded(id){
+    const r = await call('chat.media', {ID:id}, true);
+    return r.ok ? new Blob([Uint8Array.from(atob(r.value.Data), c => c.charCodeAt(0))], {type:r.value.Type}) : null;
+  }
   async function media(id){
     if(C.media[id]) return C.media[id];
-    const r = await call('chat.media', {ID:id}, true);
-    return C.media[id] = r.ok ? URL.createObjectURL(new Blob([Uint8Array.from(atob(r.value.Data), c => c.charCodeAt(0))], {type:r.value.Type})) : 'bad';
+    const b = await loaded(id);
+    return C.media[id] = b ? URL.createObjectURL(b) : 'bad';
   }
   const seen = new IntersectionObserver(all => all.filter(x => x.isIntersecting).forEach(async x => {
     seen.unobserve(x.target);
@@ -206,6 +214,14 @@ export function chatting({call, render, toast, open, close, pop}){
   }
   const base64 = blob => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result.split(',')[1]); f.onerror = no; f.readAsDataURL(blob); });
 
+  function attach(id, files){ C.files[id] = [...new Set([...(C.files[id] || []), ...files])]; S.focus = 'chat-in'; render(); }
+  // dropped takes the files that were let go over the open chat.
+  function dropped({Files, Others}){
+    if(S.view !== 'chats' || S.modal || C.picked || !I.room[S.peer]?.Open) return;
+    if(Files?.length) attach(S.peer, Files);
+    if(Others) toast(T('پوشه را نمی‌شود فرستاد. اول آن را فشرده کن', 'A folder cannot be sent. Compress it first'), true);
+  }
+
   const failed = r => toast(r.code === 'too_big' ? T('هر فایل حداکثر ۵۰ مگابایت است', 'A file can have up to 50 MB') : r.text, true);
   async function send(args){
     const r = await call('chat.send', {PeerID:S.peer, ReplyTo:C.reply[S.peer] || '', ...args}, true);
@@ -224,7 +240,7 @@ export function chatting({call, render, toast, open, close, pop}){
     cpickmode:() => { C.picked = C.picked ? null : new Set(); render(); },
     cpick:id => { C.picked.has(id) ? C.picked.delete(id) : C.picked.add(id); render(); },
     cshow:id => call('chat.show', {ID:id}),
-    cfiles:async () => { const id = S.peer, r = await call('pick.files'); if(r.ok && r.value){ C.files[id] = [...new Set([...(C.files[id] || []), ...r.value])]; render(); } },
+    cfiles:async () => { const id = S.peer, r = await call('pick.files'); if(r.ok && r.value) attach(id, r.value); },
     cunfile:i => { C.files[S.peer].splice(i, 1); render(); },
     csend:async () => {
       const id = S.peer, x = $('chat-in'), files = C.files[id] || [];
@@ -247,6 +263,18 @@ export function chatting({call, render, toast, open, close, pop}){
       C.end = true;
       if(await send({Sound:await base64(sound), Voice:secs})){ C.rec = null; S.focus = 'chat-in'; await refresh(); }
       else { r.full = true; render(); } // it stays to be sent again
+    },
+    chear:async (id, lang) => {
+      const m = C.all.find(m => m.ID === id), to = lang || spoken();
+      if(!m || C.hearing.has(id)) return;
+      C.hearing.add(id); render();
+      try {
+        const sound = await loaded(m.File.ID);
+        const text = await words(sound, to) || !lang && await words(sound, to === 'fa' ? 'en' : 'fa');
+        if(text) await call('chat.heard', {ID:id, Text:text}); else toast(T('حرفی شنیده نشد', 'No words were heard'), true);
+      } catch(e){ console.error('speech', e); toast(T('متن این پیام صوتی نوشته نشد', 'This voice message could not be written down'), true); }
+      C.hearing.delete(id);
+      render(); await refresh();
     },
     cplay:async (id, secs) => {
       if(C.audio?.id === id){ const a = C.audio.el; if(a.paused) await a.play().catch(() => {}); else a.pause(); return render(); }
@@ -304,5 +332,5 @@ export function chatting({call, render, toast, open, close, pop}){
     render();
     return true;
   }
-  return {DO, refresh, settle, back};
+  return {DO, refresh, settle, back, dropped};
 }

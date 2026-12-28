@@ -134,6 +134,29 @@ func TestChat_CarriesAFileAndARecording(t *testing.T) {
 	}
 }
 
+func TestHearChat_KeepsTheTextOfARecordingOnlyHere(t *testing.T) {
+	t.Parallel()
+	x := chatting(t)
+	voice := say(t, x.sara, x.ali, core.NewChat{Sound: []byte("sound"), Voice: 3})
+	text := say(t, x.sara, x.ali, core.NewChat{Body: "hello"})
+	x.carry(t, x.sara, x.ali)
+	if err := x.ali.HearChat(t.Context(), voice.ID, " add the field "); err != nil {
+		t.Fatal(err)
+	}
+	if got := talk(t, x.ali, x.sara); got[0].Heard != "add the field" || got[1].Heard != "" {
+		t.Errorf("want the text on the recording, got %+v", got)
+	}
+	if got := talk(t, x.sara, x.ali); got[0].Heard != "" {
+		t.Errorf("want nothing at the sender, got %q", got[0].Heard)
+	}
+	if err := x.ali.HearChat(t.Context(), text.ID, "x"); !errors.Is(err, core.ErrNotFound) {
+		t.Errorf("a written message: want ErrNotFound, got %v", err)
+	}
+	if err := x.ali.HearChat(t.Context(), voice.ID, " "); !errors.Is(err, core.ErrInvalid) {
+		t.Errorf("no text: want ErrInvalid, got %v", err)
+	}
+}
+
 func TestSendChat_RefusesWhatCannotGoOut(t *testing.T) {
 	t.Parallel()
 	x := chatting(t)

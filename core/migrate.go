@@ -294,6 +294,7 @@ var migrations = []string{
 		created_at  INTEGER NOT NULL
 	);
 	CREATE INDEX chat_by_peer ON chat (peer_id, created_at);`,
+	`ALTER TABLE chat ADD COLUMN heard TEXT NOT NULL DEFAULT '';`,
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

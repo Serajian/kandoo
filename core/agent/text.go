@@ -159,7 +159,9 @@ func chatText(c *core.Core, h *core.Handover, peer string) string {
 			who = "your user"
 		}
 		fmt.Fprintf(&b, "[%s] %s: %s\n", l.At.Format(chatTime), inside(who), inside(l.Body))
-		if l.Voice > 0 {
+		if l.Heard != "" {
+			fmt.Fprintf(&b, "(a voice message of %d seconds. This computer wrote it down and may have misheard words: %s)\n", l.Voice, inside(l.Heard))
+		} else if l.Voice > 0 {
 			fmt.Fprintf(&b, "(a voice message of %d seconds; ask your user what it says if you cannot listen to it)\n", l.Voice)
 		}
 		if l.File != nil {

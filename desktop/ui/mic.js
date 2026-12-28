@@ -47,7 +47,9 @@ function wake(){
 }
 const quit = () => { clearTimeout(sleep); worker?.terminate(); worker = null; };
 const rest = () => { clearTimeout(sleep); if(!waiting.size) sleep = setTimeout(quit, IDLE); };
-async function words(blob, lang){
+export const canHear = !!window.DecompressionStream && !!window.Worker; // not on macOS before 13.3
+export const spoken = () => D?.Settings.speech_lang || LANG;
+export async function words(blob, lang){
   // The model takes 16000 values a second, and a context decodes to its own rate.
   const pcm = (await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await blob.arrayBuffer())).getChannelData(0).slice();
   wake();
@@ -59,17 +61,16 @@ const FIELD = 'textarea, input:not([type]), input[type="text"]', NOT = '.ltr, .n
 const takes = el => !!el?.matches?.(FIELD) && !el.matches(NOT);
 
 export function dictation({call, toast}){
-  if(!window.DecompressionStream || !window.Worker) return; // macOS before 13.3
+  if(!canHear) return;
   const box = document.body.appendChild(Object.assign(document.createElement('div'), {id:'dict'}));
   let el = null, label = '', state = '', rec = null, turn = 0; // state: '', ask, on, busy
-  const lang = () => D?.Settings.speech_lang || LANG;
 
   function draw(){
     const on = state === 'on', say = on ? T('تمام شد، بنویس', 'Done, write it') : T('با صدا بنویس', 'Write by voice');
     box.className = el ? 'show ' + state : '';
     box.innerHTML = !el ? '' : state === 'busy' ? `<span class="spin" role="status" aria-label="${T('در حال نوشتن', 'Writing it down')}"></span>`
       : (on ? `<span class="bell red"></span><span id="dict-time" role="timer">${clock(rec?.secs || 0)}</span>
-        <button type="button" data-d="lang" title="${T('زبانی که حرف می‌زنی', 'The language you speak')}" aria-label="${T('زبان صدا: ', 'Spoken language: ')}${lang() === 'fa' ? T('فارسی', 'Persian') : T('انگلیسی', 'English')}">${lang() === 'fa' ? 'فا' : 'EN'}</button>` : '')
+        <button type="button" data-d="lang" title="${T('زبانی که حرف می‌زنی', 'The language you speak')}" aria-label="${T('زبان صدا: ', 'Spoken language: ')}${spoken() === 'fa' ? T('فارسی', 'Persian') : T('انگلیسی', 'English')}">${spoken() === 'fa' ? 'فا' : 'EN'}</button>` : '')
       + `<button type="button" class="go" data-d="go" title="${esc(say)} (⇧⌘D)" aria-label="${esc(say)}">${on ? STOP : DICTATE}</button>`;
     place();
   }
@@ -101,7 +102,7 @@ export function dictation({call, toast}){
     rec = null; state = 'busy'; draw();
     let text = '';
     try {
-      text = await words(await r.stop(), lang());
+      text = await words(await r.stop(), spoken());
       if(mine === turn && !text) toast(T('حرفی شنیده نشد', 'No words were heard'), true);
     } catch(e){
       console.error('speech', e);
@@ -130,7 +131,7 @@ export function dictation({call, toast}){
   box.addEventListener('click', e => {
     const what = e.target.closest('[data-d]')?.dataset.d;
     if(what === 'go') press();
-    if(what === 'lang'){ const to = lang() === 'fa' ? 'en' : 'fa'; D.Settings.speech_lang = to; call('setting', {Key:'speech_lang', Value:to}); draw(); }
+    if(what === 'lang'){ const to = spoken() === 'fa' ? 'en' : 'fa'; D.Settings.speech_lang = to; call('setting', {Key:'speech_lang', Value:to}); draw(); }
   });
   document.addEventListener('keydown', e => {
     if(e.metaKey && e.shiftKey && e.code === 'KeyD'){ e.preventDefault(); press(); }

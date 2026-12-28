@@ -5,6 +5,8 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -37,6 +39,20 @@ func TestLaunchAgent_KeepsAnOddPathWhole(t *testing.T) {
 	}
 	if len(list.Args) != 2 || list.Args[0] != exe || list.Args[1] != quietFlag {
 		t.Errorf("arguments = %q", list.Args)
+	}
+}
+
+func TestSendable_LeavesFoldersOut(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "order.json")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := sendable([]string{dir, file}); !slices.Equal(got.Files, []string{file}) || !got.Others {
+		t.Errorf("a folder and a file: got %+v", got)
+	}
+	if got := sendable([]string{file}); got.Others {
+		t.Errorf("a file alone: got %+v", got)
 	}
 }
 

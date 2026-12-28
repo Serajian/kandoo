@@ -48,6 +48,7 @@ type State struct {
 	Kept       []core.Kept
 	Snoozes    map[string]time.Time
 	Commands   []core.Command // decisions that wait for another device
+	Chats      []core.ChatRoom
 }
 
 type NetView struct {
@@ -105,7 +106,7 @@ type DeviceView struct {
 }
 
 // publicSettings are what the interface may read and set.
-var publicSettings = []string{"theme", "language", "badge", "notify_mac", "notify_agents", "notify_devices", "notify_repo", "notify_channels",
+var publicSettings = []string{"theme", "language", "badge", "notify_mac", "notify_agents", "notify_devices", "notify_repo", "notify_channels", "chat_notify", core.SettingChatSeen,
 	"auto_update", settingLogin, core.SettingAutoDelete, "device_name", "welcomed", "zoom"}
 
 const settingLogin = "open_at_login"
@@ -121,7 +122,7 @@ func (a *App) State(ctx context.Context) (State, error) {
 	s := State{Version: a.Version, Test: a.test, Lang: a.lang(settings), DeviceID: c.DeviceID(), DeviceName: c.DeviceName(ctx),
 		Me: load(&l, c.Profile), Workspaces: load(&l, c.Workspaces), Projects: load(&l, c.Projects), Links: load(&l, c.ProjectLinks), Messages: load(&l, c.Messages),
 		Sessions: load(&l, c.Sessions), Peers: load(&l, c.Peers), Stores: load(&l, c.Stores), Kept: load(&l, c.Kept),
-		Snoozes: load(&l, c.Snoozes), Commands: load(&l, c.Commands), Settings: map[string]string{}, Git: map[string]bool{}}
+		Snoozes: load(&l, c.Snoozes), Commands: load(&l, c.Commands), Chats: load(&l, c.ChatRooms), Settings: map[string]string{}, Git: map[string]bool{}}
 	roles, channels, devices, shares := load(&l, c.Roles), load(&l, c.Channels), load(&l, c.Devices), load(&l, c.Shares)
 	events := load(&l, func(ctx context.Context) ([]core.Event, error) { return c.Events(ctx, 500) })
 	if l.err != nil {

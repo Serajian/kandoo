@@ -2,7 +2,7 @@
 import {D, I, S, T, t, fa, esc, txt, count, kind, zero, when, exact, bytes, SEP, iso, names, KINDS, AGENTS, GITS, STORES, LANG,
   roleName, projOf, projRoles, wsProjects, chansOf, chansOfRole, sessions, deviceName, chKind, sideOf, otherEnd, endName, chTitle, chState, chBad,
   sharesOf, sharedWith, remotesOf, remoteName, theirRoles, between, linkedTo, peerName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, manualBy, statusText, statusClass, threads, threadOf, pending, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
-  snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, MOON, HEX, homesOf, homeName, agentName, agentsOf, finds} from './data.js';
+  snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, MOON, HEX, TALK, homesOf, homeName, agentName, agentsOf, finds} from './data.js';
 import {mark} from './marks.js';
 
 export const sw = (on, action, label, off) => `<button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" data-a="${action}" ${off ? 'disabled' : ''}><i></i></button>`;
@@ -53,11 +53,12 @@ export function sidebar(){
         <span style="font-size:9px;color:var(--mut)" aria-hidden="true">${S.open[w.ID] ? '▾' : T('◂', '▸')}</span>
       </button>${S.open[w.ID] ? `<div class="tree">${ps.map(projRow).join('')}</div>` : ''}`;
   };
-  const np = pending().length + incoming().length, loose = D.Projects.filter(p => !I.ws[p.WorkspaceID]), until = snoozed('all');
+  const np = pending().length + incoming().length, loose = D.Projects.filter(p => !I.ws[p.WorkspaceID]), until = snoozed('all'), unread = D.Chats.reduce((n, r) => n + r.Unread, 0);
   const hold = until ? t('snoozeOn', when(until)) : t('snooze');
   return `<aside class="side">
     <button class="nav ${S.view === 'pending' ? 'on' : ''}" data-a="go|pending"><span class="bell ${np ? '' : 'off'}"></span><span class="l">${t('pending')}</span>${np ? `<span class="cnt">${fa(np)}</span>` : ''}</button>
     <button class="nav ${S.view === 'all' ? 'on' : ''}" data-a="go|all"><span class="pdot ${anyErr() ? 'err' : ''}"></span><span class="l">${t('all')}</span><span class="n">${fa(Object.keys(I.thread).length)}</span></button>
+    <button class="nav ${S.view === 'chats' ? 'on' : ''}" data-a="go|chats"><span class="navico">${TALK}</span><span class="l">${t('chats')}</span>${unread ? `<span class="cnt">${fa(unread)}</span>` : ''}</button>
     <div class="gl">${t('spaces')}</div>
     ${D.Workspaces.map(wsBlock).join('')}
     <button class="nav" data-a="open|newws" style="margin-top:6px"><span class="l" style="color:var(--tint)">${t('newSpace')}</span></button>
@@ -574,6 +575,16 @@ function storePart(){
     <div class="rows" style="margin-top:12px">${addRow(t('addStore'), 'editstore', `<bdi>${t('addStoreNote')}</bdi>`)}</div>`;
 }
 
+function chatPart(){
+  const all = D.Chats.filter(r => r.Count), sum = k => all.reduce((n, r) => n + r[k], 0);
+  const holds = (n, files, size) => [count(n, 'پیام', n === 1 ? 'message' : 'messages'), T(fa(files) + ' عکس، فایل و صدا', fa(files) + ' pictures, files and recordings'), bytes(size)].join(' · ');
+  return `<div class="rows" style="margin-top:12px">${setTog(T('اعلان پیام تازه', 'Notify about new messages'), 'chat_notify', T('نام فرستنده در اعلان مک می‌آید، نه متن پیام', 'The notification has the name of the sender, never the text'))}
+      ${setTog(T('نشان «دیده شد»', 'Show “Seen”'), 'chat_seen', T('همکارت می‌بیند که پیامش را خوانده‌ای', 'Your colleague sees that you have read their message'))}</div>
+    <div class="sect">${T('پاک کردن گفتگوها', 'Clear chats')}</div><p class="hint">${T('پیام‌ها می‌مانند تا خودت پاکشان کنی. فقط از همین مک پاک می‌شوند.', 'Messages stay until you clear them. They are cleared from this Mac only.')}</p>
+    <div class="rows" style="margin-top:6px">${all.map(r => `<div class="lrow">${face(I.peer[r.PeerID], true)}<span class="l"><b><bdi>${esc(I.peer[r.PeerID]?.Name)}</bdi></b><span class="path" style="direction:inherit">${holds(r.Count, r.Files, r.Size)}</span></span>${btn(T('پاک کردن…', 'Clear…'), 'cwipe|' + r.PeerID, '', `aria-label="${T('پاک کردن گفتگو با ', 'Clear the chat with ')}${esc(I.peer[r.PeerID]?.Name)}"`)}</div>`).join('') || `<p class="quiet" style="padding:10px 0">${T('هنوز گفتگویی نیست.', 'There are no chats yet.')}</p>`}
+      ${all.length ? lrow(T('همهٔ گفتگوها', 'All chats'), holds(sum('Count'), sum('Files'), sum('Size')), btn(T('پاک کردن همه…', 'Clear all…'), 'cwipe|', 'del')) : ''}</div>${said('chat')}`;
+}
+
 function logPart(){
   const x = S.logs, when = l => new Date(l.At).toLocaleString(LANG === 'en' ? 'en-GB' : 'fa-IR', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit'});
   return `<p class="hint" style="margin-top:14px">${T('کارهایی که کندو کرده و خطاهایش. ۷ روز و حداکثر ۱۰ مگابایت می‌ماند. متن پیام‌ها، توکن‌ها و کلیدها در آن نیست.', 'What Kandoo did, and its errors. Kept for 7 days and up to 10 MB. No message texts, tokens or keys are in it.')}</p>
@@ -590,6 +601,7 @@ export function vPrefs(){
   else if(S.prefTab === 'dev') inner = prefsDev();
   else if(S.prefTab === 'conn') inner = `<div class="tabs" style="margin-top:12px">${[['ts', 'connTs'], ['git', 'gitAccounts'], ['store', 'storeSpaces']].map(([k, x]) => `<button class="${S.connTab === k ? 'on' : ''}" data-a="set|connTab|${k}">${t(x)}</button>`).join('')}</div>`
     + (S.connTab === 'ts' ? netPart() : S.connTab === 'git' ? gitPart() : storePart());
+  else if(S.prefTab === 'chat') inner = chatPart();
   else if(S.prefTab === 'notif') inner = `<div class="sect">${t('notifs')}</div>
     <div class="rows">${setTog(t('mbBadge'), 'badge')}${setTog(t('osNotif'), 'notify_mac')}</div>
     <div class="sect">${t('notifKinds')}</div>
@@ -603,7 +615,7 @@ export function vPrefs(){
     <div class="rows">${lrow(t('backup'), T('پیام‌ها، کانال‌ها و کلیدها. پیوست‌ها داخلش نیستند.', 'Messages, channels and keys. Attachments are not in it.'), btn(t('backupMake'), 'open|backup', 'quiet') + btn(t('backupRestore'), 'open|restore', 'quiet'), said('backup'))}
       ${lrow(t('techReport'), t('techNote'), btn(t('make'), 'report', 'quiet'), said('report'))}</div>`;
   return `<section class="pane anim"><div class="head"><h1>${t('prefs')}</h1><p class="sub">${T('چیزهایی که به همهٔ فضاهای کاری مربوط‌اند', 'Everything that applies across workspaces')}</p></div>
-    <div class="tabs">${tb('gen', 'tabGen')}${tb('dev', 'tabDevices')}${tb('conn', 'tabConn')}${tb('notif', 'tabNotifs')}<button class="${S.prefTab === 'logs' ? 'on' : ''}" data-a="logs|">${t('tabLogs')}</button>${tb('adv', 'tabAdv')}</div>${inner}</section>`;
+    <div class="tabs">${tb('gen', 'tabGen')}${tb('dev', 'tabDevices')}${tb('conn', 'tabConn')}${tb('chat', 'tabChat')}${tb('notif', 'tabNotifs')}<button class="${S.prefTab === 'logs' ? 'on' : ''}" data-a="logs|">${t('tabLogs')}</button>${tb('adv', 'tabAdv')}</div>${inner}</section>`;
 }
 
 /* ---------- menu bar popover ---------- */

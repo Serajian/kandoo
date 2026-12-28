@@ -52,6 +52,8 @@ func (s *shell) windows(quiet bool) {
 	s.main = s.wails.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name: "main", Title: "Kandoo", Width: 1180, Height: 780, MinWidth: 860, MinHeight: 560, URL: "/", Hidden: quiet,
 		Mac: application.MacWindow{TitleBar: application.MacTitleBarHidden, InvisibleTitleBarHeight: 38},
+		// Only our own page runs here. The system still asks the user.
+		Permissions: map[application.PermissionType]application.Permission{application.PermissionMicrophone: application.PermissionAllow},
 	})
 	s.popover = s.wails.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name: "popover", Title: "Kandoo", Width: 380, Height: 500, URL: "/#popover", Hidden: true,
@@ -137,7 +139,7 @@ func (s *shell) Notify(n app.Note) {
 	if s.notes == nil {
 		return
 	}
-	o := notifications.NotificationOptions{ID: n.ID, Title: n.Title, Subtitle: n.Subtitle, Body: n.Body, Data: map[string]any{"message": ""}}
+	o := notifications.NotificationOptions{ID: n.ID, Title: n.Title, Subtitle: n.Subtitle, Body: n.Body, Data: map[string]any{"message": n.Page}}
 	send := s.notes.SendNotification
 	if n.Decide {
 		o.Data["message"], o.CategoryID = n.ID, s.category(n)

@@ -304,6 +304,53 @@ button.tag:hover{background:var(--rail)}
 .lrow.on .tickbox{background:var(--tint);border-color:var(--tint);color:var(--on-tint)}
 
 
+/* chats: people, then the open conversation. What the user wrote is on the right in both languages. */
+.navico{display:flex;width:20px;flex:0 0 20px;justify-content:center;color:var(--mut)}
+.nav.on .navico{color:inherit}
+.people{width:264px;flex-basis:264px}
+.person{display:flex;align-items:center;gap:10px;width:calc(100% + 20px);margin:0 -10px;padding:9px 10px;border-radius:var(--r1)}
+.person:hover{background:var(--sel)}
+.person.on{background:var(--sel2)}
+.person .l,.chead .l{flex:1;min-width:0;font-size:var(--t3);line-height:1.55}
+.person b,.chead b{font-weight:600}
+.cut{display:block;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pr{display:flex;flex-direction:column;align-items:flex-end;gap:4px;align-self:flex-start;padding-top:3px}
+.new{min-width:18px;padding:0 5px;border-radius:99px;background:var(--tint);color:var(--on-tint);font-size:var(--t1);font-weight:700;text-align:center;line-height:18px}
+.chatp{flex:1 1 400px;min-width:0;display:flex;flex-direction:column}
+.chead{display:flex;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid var(--line)}
+.mt{font-size:var(--t1);color:var(--sub)}
+.talk{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:16px 18px}
+.talk:focus-visible{outline-offset:-2px}
+.talk>:first-child{margin-top:auto}
+.say{display:flex;align-items:center;gap:4px;max-width:78%;flex-direction:row;direction:ltr;margin-right:auto}
+.say.mine{flex-direction:row-reverse;margin-right:0;margin-left:auto}
+.bub{min-width:0;padding:8px 12px;border-radius:var(--r2);background:var(--sel2);line-height:1.75;font-size:var(--t3)}
+[dir="rtl"] .bub{direction:rtl}
+.mine .bub{background:var(--tint-soft)}
+.pk .bub,.fl .bub{outline:2px solid var(--tint)}
+.btxt{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.bub mark{background:var(--tint);color:var(--on-tint);border-radius:3px}
+.badtxt{color:var(--bad);font-weight:600}
+.picks{gap:10px;cursor:pointer}
+.picks>div{min-width:0}
+.pk .tickbox{background:var(--tint);border-color:var(--tint);color:var(--on-tint)}
+.acts{display:flex;color:var(--mut)}
+.quote{display:block;max-width:100%;border-inline-start:2px solid var(--tint);padding-inline-start:9px;margin-bottom:5px;font-size:var(--t2);color:var(--sub);line-height:1.6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button.quote:hover{color:var(--ink)}
+.bub .att{margin:0 0 4px;border-color:var(--line2)}
+.pic{display:block;margin:2px 0 4px;border-radius:8px;overflow:hidden}
+.pic img{display:block;max-width:100%;max-height:260px}
+.wait0{width:200px;height:140px;background:var(--sel);display:flex;align-items:center;justify-content:center;font-size:var(--t1);color:var(--sub)}
+.large{display:block;max-width:100%;max-height:60vh;margin:14px auto 0;border-radius:var(--r1)}
+.voice{display:flex;align-items:center;gap:8px;min-width:210px}
+.prog{flex:1;height:4px;border-radius:99px;background:var(--line2);overflow:hidden}
+.prog i{display:block;height:100%;background:var(--tint)}
+.cbar{display:flex;align-items:center;gap:6px;padding:10px 14px;border-top:1px solid var(--line);font-size:var(--t2);min-height:52px}
+.cbar+.cbar{border-top:0;padding-top:0;min-height:0}
+.cbar textarea.field{flex:1;max-width:none;min-height:0;height:38px;resize:none;line-height:1.6;padding:7px 11px}
+.cfind{border-top:0;border-bottom:1px solid var(--line)}
+.cnote{margin:0 14px 8px}
+
 /* what the real window needs on top of the prototype */
 .tbar{-webkit-app-region:drag;--wails-draggable:drag;padding-left:84px;cursor:default;user-select:none}
 .tbar button{--wails-draggable:no-drag}
@@ -356,4 +403,4 @@ input.num{width:84px;text-align:center}
 .popover .mb{position:static;width:100%;max-width:none;height:100%;border:0;border-radius:0;box-shadow:none;display:flex;flex-direction:column;animation:none}
 .popover .mb .c{flex:1;max-height:none}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-@media (max-width:1000px){.side{width:196px;flex-basis:196px}.list{width:290px;flex-basis:290px}}
+@media (max-width:1000px){.side{width:196px;flex-basis:196px}.list{width:290px;flex-basis:290px}.people{width:220px;flex-basis:220px}}

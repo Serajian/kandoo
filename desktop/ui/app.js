@@ -3,6 +3,7 @@ import {Call, Events} from '/wails/runtime.js';
 import {D, I, S, POP, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, projRoles, projOf, chTitle, sideOf, canWipe, joins, between, asking, link} from './data.js';
 import {L} from './texts.js';
 import {sidebar, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn} from './views.js';
+import {vChats, chatting} from './chat.js';
 import {modal, onboarding, paletteHits, spacePicked, first, homeOf} from './dialogs.js';
 
 const $ = id => document.getElementById(id);
@@ -53,6 +54,7 @@ async function load(){
       if(!POP && !S.zoom){ S.zoom = Number(D.Settings.zoom) || 1; if(S.zoom !== 1) go('Zoom', S.zoom); }
       arrived();
       render();
+      chat.refresh();
     } while(again);
   } catch(e){
     if(!D) $('shell').innerHTML = `<div class="ob"><div style="max-width:520px"><h1>${T('کندو باز نشد', 'Kandoo could not open')}</h1><p class="errbox" style="margin-top:14px"><bdi>${esc(e?.message || e)}</bdi></p>
@@ -80,10 +82,10 @@ function arrived(){
 }
 
 /* ---------- drawing ---------- */
-const VIEW = {pending:vPending, all:vAll, ws:vWs, project:vProject, role:vRole, prefs:vPrefs};
+const VIEW = {pending:vPending, all:vAll, chats:vChats, ws:vWs, project:vProject, role:vRole, prefs:vPrefs};
 function crumb(){
   if(S.ob) return t('onboarding');
-  if(['pending', 'all', 'prefs'].includes(S.view)) return t(S.view);
+  if(['pending', 'all', 'chats', 'prefs'].includes(S.view)) return t(S.view);
   if(S.view === 'ws') return I.ws[S.ws]?.Name || '';
   const p = I.proj[S.project];
   return names(I.ws[p?.WorkspaceID]?.Name, p?.Name, S.view === 'role' && I.role[S.role]?.Name);
@@ -127,8 +129,9 @@ function render(){
   root.lang = LANG; root.dir = LANG === 'en' ? 'ltr' : 'rtl';
   if(D.Settings.theme) root.dataset.theme = D.Settings.theme; else delete root.dataset.theme;
   document.title = t('brand') + ' · ' + crumb();
-  const where = [S.view, S.ws, S.project, S.role, S.wsTab, S.pTab, S.prefTab, S.connTab, S.roleMsg, LANG, S.ob?.step].join('|');
+  const where = [S.view, S.ws, S.project, S.role, S.wsTab, S.pTab, S.prefTab, S.connTab, S.roleMsg, LANG, S.ob?.step, S.view === 'chats' && S.peer].join('|');
   paint('page', $('shell'), page(), where);
+  chat.settle();
   let dialog = POP ? '' : modal();
   if(!dialog) S.modal = null;
   const opened = dialog && last.modal?.sig.split('|')[0] !== String(S.serial);
@@ -160,6 +163,7 @@ function show(view, more = {}){
   const p = view === 'project' || view === 'role' ? I.proj[S.project] : null;
   if(p?.WorkspaceID){ S.ws = p.WorkspaceID; S.open[S.ws] = true; }
   render();
+  chat.refresh();
 }
 const ofProject = c => { const s = c.Sides.find(s => I.role[s.RoleID]?.ProjectID === S.project) || c.Sides[0]; return s?.RoleID; };
 const showChannel = id => { const c = I.chan[id], p = c && (chansOf(S.project).includes(c) ? I.proj[S.project] : projOf(c.Sides[0]?.RoleID)); if(p) show('project', {project:p.ID, pTab:'chan', chan:id}); };
@@ -472,6 +476,8 @@ const DO = {
   obroles:async () => { if(await addFolders(S.ob)) DO.ob(5); else render(); },
   obdone:async next => { await call('setting', {Key:'welcomed', Value:'1'}); S.ob = null; await load(); show(D.Projects[0] && next ? 'project' : 'all', {project:D.Projects[0]?.ID || ''}); if(next === 'wiz') DO.wiz(); if(next === 'invite') open('invite', {}); },
 };
+const chat = chatting({call, render, toast, open, close, pop:POP});
+Object.assign(DO, chat.DO);
 // leftover offers to take the Tailscale access away once nothing with a person is open.
 async function leftover(id){
   if(!id || !D.Net.Token) return;
@@ -563,7 +569,7 @@ document.addEventListener('keydown', e => {
   if(!D) return;
   const cmd = e.metaKey || e.ctrlKey, key = e.key.toLowerCase(), typing = e.target.matches?.('input,textarea,select');
   if(e.key === 'Escape'){
-    if(pull?.line) letGo(); else if(S.modal) close(); else if(S.nodeMenu){ S.nodeMenu = null; render(); } else if(S.q || S.qOpen){ S.q = ''; S.qOpen = false; render(); } else if(POP) go('HidePopover');
+    if(pull?.line) letGo(); else if(S.modal) close(); else if(chat.back()); else if(S.nodeMenu){ S.nodeMenu = null; render(); } else if(S.q || S.qOpen){ S.q = ''; S.qOpen = false; render(); } else if(POP) go('HidePopover');
     return;
   }
   const step = cmd && !POP && ZOOM[e.code];
@@ -667,7 +673,7 @@ document.addEventListener('click', e => { if(pulled){ pulled = false; e.stopProp
 /* ---------- start ---------- */
 if(POP) document.documentElement.classList.add('popover');
 Events.On('changed', load);
-Events.On('page', e => { if(!POP && D && !S.ob){ const p = [].concat(e.data)[0]; if(I.msg[p]) DO.gomsg(p); else if(p) show(p); } });
+Events.On('page', e => { if(!POP && D && !S.ob){ const p = [].concat(e.data)[0]; if(I.msg[p]) DO.gomsg(p); else if(p?.startsWith('chat:')){ show('chats'); DO.chat(p.slice(5)); } else if(p) show(p); } });
 setInterval(() => document.hidden || render(), 60000); // “yesterday” and a snooze end by themselves
 document.addEventListener('visibilitychange', () => document.hidden || load());
 load();

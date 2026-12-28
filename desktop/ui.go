@@ -42,10 +42,11 @@ func (u *UI) HidePopover()           { u.shell.popover.Hide() }
 func (u *UI) Quit()                  { u.shell.wails.Quit() }
 
 // Assets serves the pages. Messages come from other people, so the pages may
-// load nothing from outside and run no script but their own.
+// load nothing from outside and run no script but their own. A blob: is made by
+// the page itself, from the pictures and recordings of a chat.
 func Assets() (application.AssetOptions, error) {
 	pages, err := fs.Sub(files, "ui")
-	const policy = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'"
+	const policy = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
 	return application.AssetOptions{
 		Handler:        application.AssetFileServerFS(pages),
 		DisableLogging: true,

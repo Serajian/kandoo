@@ -14,6 +14,7 @@ type Note struct {
 	Body     string
 	Decide   bool   // with a button for yes and one for no; ID is the message
 	Yes, No  string // what stands on the two buttons
+	Page     string // where a click leads, the list of messages when it is empty
 }
 
 // notifier finds out what is new since it looked the last time.
@@ -24,6 +25,7 @@ type notifier struct {
 	event  string // the newest one that was told
 	asks   map[string]bool
 	shown  map[string]bool
+	unread map[string]int // chat messages by person, as far as they were told
 }
 
 type news struct {
@@ -34,6 +36,8 @@ type news struct {
 	messages []core.Message
 	events   []core.Event // newest first
 	held     map[string]bool
+	chats    []core.ChatRoom
+	reading  string // the person whose chat is in front of the user
 }
 
 func (n *notifier) step(ctx context.Context) error {
@@ -51,9 +55,13 @@ func (n *notifier) step(ctx context.Context) error {
 	for scope := range load(&l, c.Snoozes) {
 		in.held[scope] = true
 	}
+	in.chats = load(&l, c.ChatRooms)
 	if l.err != nil {
 		return l.err
 	}
+	n.app.mu.Lock()
+	in.reading = n.app.reading
+	n.app.mu.Unlock()
 	in.names = namesOf(n.app.lang(in.settings), roles, channels, peers)
 	n.record(ctx, in)
 	notes, gone, waiting, trouble := n.look(in)
@@ -100,6 +108,7 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 		n.ready, n.shown = true, map[string]bool{}
 	}
 	words := in.names
+	notes, gone = n.lookChats(in, first)
 	// place says whether a side wants to be told, and whether it is held back.
 	place := func(channelID, roleID string) (notify, held bool) {
 		r := words.roles[roleID]

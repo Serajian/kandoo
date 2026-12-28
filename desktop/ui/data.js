@@ -9,7 +9,7 @@ export const POP = location.hash === '#popover';
 export const S = {
   view:'all', ws:'', project:'', role:'', chan:'', sel:'', wsTab:'map', pTab:'msg', prefTab:'gen', connTab:'ts', open:{},
   fDir:'all', fSt:'all', fKind:'', fRole:'', q:'', rq:'', fOpen:false, qOpen:false,
-  modal:null, m:{}, nodeMenu:null, cardEdit:false, editName:false, msg:{}, list:[], focus:null,
+  modal:null, m:{}, nodeMenu:null, cardEdit:false, editName:false, msg:{}, list:[], focus:null, peer:'', pq:'',
 };
 
 export const KINDS = {question:['سؤال','Question'], answer:['جواب','Answer'], task:['درخواست کار','Task'], result:['گزارش نتیجه','Result'],
@@ -22,7 +22,7 @@ const by = (list, key = 'ID') => Object.fromEntries(list.map(x => [x[key], x]));
 
 export function take(state){
   D = state; LANG = D.Lang === 'en' ? 'en' : 'fa';
-  for(const k of ['Workspaces','Projects','Roles','Channels','Messages','Sessions','Events','Devices','Peers','Stores','Kept','Commands','Shares','Homes','Links']) D[k] ||= [];
+  for(const k of ['Workspaces','Projects','Roles','Channels','Messages','Sessions','Events','Devices','Peers','Stores','Kept','Commands','Shares','Homes','Links','Chats']) D[k] ||= [];
   D.Snoozes ||= {}; D.SignedOut ||= {};
   D.Channels.forEach(c => { c.Sides ||= []; c.Sides.forEach(s => s.AutoKinds ||= []); });
   D.Messages.forEach(m => { m.Files ||= []; m.Reminders ||= []; });
@@ -37,7 +37,7 @@ export function take(state){
   I.thread = {};
   D.Messages.forEach(m => (I.thread[m.ThreadID] ||= []).push(m));
   Object.values(I.thread).forEach(ms => ms.sort((a, b) => a.CreatedAt < b.CreatedAt ? -1 : 1));
-  I.share = by(D.Shares);
+  I.share = by(D.Shares); I.room = by(D.Chats, 'PeerID');
   // What colleagues have in the shared projects, and who asked for a channel.
   I.remote = {}; D.asks = [];
   D.Shares.forEach(s => {
@@ -222,4 +222,5 @@ const gearPath = (function(){
 })();
 export const GEAR = '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><path d="' + gearPath + '"/><circle cx="10" cy="10" r="2.5"/></svg>';
 export const MOON = '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M16.2 12.4A6.8 6.8 0 0 1 7.6 3.8a6.8 6.8 0 1 0 8.6 8.6Z"/></svg>';
+export const TALK = '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4.6 3.8h10.8a1.8 1.8 0 0 1 1.8 1.8v6.6a1.8 1.8 0 0 1-1.8 1.8H9.6L6 17v-3H4.6a1.8 1.8 0 0 1-1.8-1.8V5.6a1.8 1.8 0 0 1 1.8-1.8Z"/></svg>';
 export const HEX = '<svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true"><path d="M10 1.4 17.4 5.7 17.4 14.3 10 18.6 2.6 14.3 2.6 5.7Z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';

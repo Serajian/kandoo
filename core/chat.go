@@ -367,11 +367,19 @@ type ChatWipe struct {
 	PeerID    string    // "" for everybody
 	Before    time.Time // the zero time for everything
 	FilesOnly bool      // the texts stay
+	Dry       bool      // only count
 }
 
-// WipeChats clears conversations and counts the messages it touched. What has
-// not left yet stays.
-func (c *Core) WipeChats(ctx context.Context, w ChatWipe) (n int, err error) {
+// ChatWiped is what a ChatWipe clears.
+type ChatWiped struct {
+	Messages int
+	Files    int
+	Size     int64
+}
+
+// WipeChats clears conversations and says how much that was. What has not left
+// yet stays.
+func (c *Core) WipeChats(ctx context.Context, w ChatWipe) (n ChatWiped, err error) {
 	var gone []File
 	err = c.inTx(ctx, func(tx *sql.Tx) error {
 		before := int64(1) << 62
@@ -382,6 +390,16 @@ func (c *Core) WipeChats(ctx context.Context, w ChatWipe) (n int, err error) {
 			AND c.id NOT IN (SELECT chat_id FROM outbox)`, w.PeerID, before, w.FilesOnly)
 		if err != nil {
 			return err
+		}
+		for _, m := range all {
+			n.Messages++
+			if m.File != nil && m.File.Here {
+				n.Files++
+				n.Size += m.File.Size
+			}
+		}
+		if w.Dry {
+			return nil
 		}
 		change := `DELETE FROM chat WHERE id = ?`
 		if w.FilesOnly {
@@ -395,12 +413,11 @@ func (c *Core) WipeChats(ctx context.Context, w ChatWipe) (n int, err error) {
 				gone = append(gone, *m.File)
 			}
 		}
-		n = len(all)
 		_, err = tx.ExecContext(ctx, `DELETE FROM handover WHERE taken AND id NOT IN (SELECT handover FROM chat)`)
 		return err
 	})
 	if err != nil {
-		return 0, err
+		return ChatWiped{}, err
 	}
 	c.removeFiles(gone)
 	return n, nil

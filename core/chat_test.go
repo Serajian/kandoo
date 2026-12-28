@@ -203,11 +203,12 @@ func TestWipeChats_ClearsOnlyHereAndLeavesWhatHasNotLeft(t *testing.T) {
 
 	wipe := func(w core.ChatWipe, want int) {
 		t.Helper()
-		if n, err := x.sara.WipeChats(t.Context(), w); err != nil || n != want {
-			t.Fatalf("%+v: want %d cleared, got %d, %v", w, want, n, err)
+		if n, err := x.sara.WipeChats(t.Context(), w); err != nil || n.Messages != want {
+			t.Fatalf("%+v: want %d cleared, got %+v, %v", w, want, n, err)
 		}
 	}
 	wipe(core.ChatWipe{Before: time.Now().Add(-time.Hour)}, 0)
+	wipe(core.ChatWipe{Dry: true}, 2)
 	wipe(core.ChatWipe{FilesOnly: true}, 1)
 	if _, err := os.Stat(x.sara.FilePath(voice.File.ID)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("want the recording gone, got %v", err)

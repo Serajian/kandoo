@@ -101,6 +101,7 @@ type App struct {
 	homes      []discover.Home   // config folders of the agents next to the usual ones
 	cards      []string          // roles whose card is being written, the first one right now
 	cardErrors map[string]string // why the last try failed, by role
+	reading    string            // the person whose chat is in front of the user
 }
 
 func open(ctx context.Context, cfg Config, dir string, test bool) (*App, error) {

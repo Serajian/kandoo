@@ -186,6 +186,19 @@ func init() {
 		"message.wipe":   {any: true, run: do((*App).wipe)},
 		"file.show":      {run: act((*App).showFile)},
 
+		"chat.list":  {run: do(func(a *A, ctx C, in byID) (any, error) { return a.core.Chats(ctx, in.ID) })},
+		"chat.send":  {run: do(func(a *A, ctx C, in core.NewChat) (any, error) { return a.core.SendChat(ctx, in) })},
+		"chat.look":  {run: act((*App).lookAtChat)},
+		"chat.media": {run: do((*App).chatMedia)},
+		"chat.show":  {run: act((*App).showChatFile)},
+		"chat.wipe":  {run: do(func(a *A, ctx C, in core.ChatWipe) (any, error) { return a.core.WipeChats(ctx, in) })},
+		"chat.hand": {run: act(func(a *A, ctx C, in struct {
+			RoleID, Note string
+			IDs          []string
+		}) error {
+			return a.core.HandOver(ctx, in.RoleID, in.Note, in.IDs)
+		})},
+
 		"store.put":    {run: do((*App).putStore)},
 		"store.remove": {run: act(func(a *A, ctx C, in byID) error { return a.stores.Remove(ctx, in.ID) })},
 

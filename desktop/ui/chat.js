@@ -1,0 +1,306 @@
+// The chat of the user with other people: its page, what clicks do there, and
+// recording and playing voice messages.
+import {D, I, S, T, t, fa, esc, zero, when, exact, bytes, finds, roleName, chState, MAG, CLIP, TRASH} from './data.js';
+import {btn, face} from './views.js';
+
+const svg = d => `<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ROBOT = svg('<rect x="4" y="7" width="12" height="9" rx="2.2"/><path d="M10 7V4M8 11v1.4M12 11v1.4M2.2 10.6v2.6M17.8 10.6v2.6"/><circle cx="10" cy="3.4" r=".8"/>');
+const REPLY = svg('<path d="M8 5 3.6 9.2 8 13.4M3.8 9.2h7.4a5 5 0 0 1 5 5v1"/>');
+const CHECKS = svg('<path d="m2.4 10.4 3.4 3.4 7-7.6M9.4 12.6l1.4 1.2 6.8-7.6"/>');
+const MIC = svg('<rect x="7.4" y="2.6" width="5.2" height="9" rx="2.6"/><path d="M4.4 9.4a5.6 5.6 0 0 0 11.2 0M10 15v2.6"/>');
+const PLAY = svg('<path d="M6.4 4.4v11.2l9-5.6Z" fill="currentColor"/>'), PAUSE = svg('<path d="M7 4.6v10.8M13 4.6v10.8" stroke-width="2.6"/>');
+const UP = svg('<path d="m5 12.4 5-5 5 5"/>'), DOWN = svg('<path d="m5 7.6 5 5 5-5"/>'), CROSS = svg('<path d="m5.4 5.4 9.2 9.2M14.6 5.4l-9.2 9.2"/>');
+
+const STEP = 200, LIMIT = 300; // messages shown at once, seconds of a recording
+const PICTURE = /\.(png|jpe?g|gif|webp|heic)$/i, LARGE = 10 << 20;
+
+// What the page holds beside the state from Go. It lasts through a redraw.
+export const C = {
+  peer:'', all:[], shown:STEP, drafts:{}, files:{}, reply:{}, // of the open conversation, and what is not sent yet by person
+  find:null, at:0, picked:null, flash:'', goto:'', media:{}, rec:null, audio:null,
+  end:true, top:0, below:0, older:false, looking:'',
+};
+
+/* ---------- words ---------- */
+export const roomName = id => I.peer[id]?.Name || '?';
+export const snippet = m => m.Body.trim().split('\n')[0] || (m.Voice ? T('پیام صوتی', 'Voice message') : m.File ? m.File.Name : '');
+export const said = m => (m.Mine ? T('تو', 'You') : roomName(m.PeerID)) + ': ' + (snippet(m) || '…');
+// quoted is said with the name and the text each in its own direction.
+export const quoted = m => `<bdi>${esc(m.Mine ? T('تو', 'You') : roomName(m.PeerID))}</bdi>: <bdi>${esc(snippet(m) || '…')}</bdi>`;
+const clock = s => fa(Math.floor(s / 60)) + ':' + (n => n < 10 ? fa(0) + fa(n) : fa(n))(Math.floor(s % 60));
+const status = m => ({sent:T('در راه', 'On its way'), arrived:T('رسید', 'Arrived'), seen:T('دیده شد', 'Seen'), failed:T('نرسید', 'Not delivered')})[m.Status];
+// Two keyboards write these letters differently. Each stays one letter, so that a place in one is a place in the other.
+const plain = s => s.replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/./gs, c => c.toLowerCase().length === 1 ? c.toLowerCase() : c);
+const hits = () => { const q = plain((C.find || '').trim()); return q ? C.all.filter(m => plain(m.Body + '\n' + (m.File && !m.Voice ? m.File.Name : '')).includes(q)).reverse() : []; };
+function marked(text){
+  const q = plain((C.find || '').trim());
+  if(!q) return esc(text);
+  let out = '', from = 0, i;
+  for(const all = plain(text); (i = all.indexOf(q, from)) >= 0; from = i + q.length) out += esc(text.slice(from, i)) + '<mark>' + esc(text.slice(i, i + q.length)) + '</mark>';
+  return out + esc(text.slice(from));
+}
+const line = id => { const all = D.chans.filter(c => c.PeerID === id); return all.find(c => c.Online) || all.find(c => c.AccessKind) || all[0]; };
+export const rooms = () => [...D.Chats].sort((a, b) => (b.Last?.CreatedAt || '').localeCompare(a.Last?.CreatedAt || '') || roomName(a.PeerID).localeCompare(roomName(b.PeerID)));
+
+/* ---------- page ---------- */
+const ico = (icon, action, label, on) => `<button class="ico ${on ? 'on' : ''}" data-a="${action}" title="${label}" aria-label="${label}" ${on === undefined ? '' : `aria-pressed="${!!on}"`}>${icon}</button>`;
+
+function content(m){
+  const f = m.File;
+  if(!f) return '';
+  if(!f.Here) return `<div class="hint">${CLIP} <bdi>${m.Voice ? T('پیام صوتی', 'Voice message') : esc(f.Name)}</bdi> · ${T('از این مک پاک شده', 'cleared from this Mac')}</div>`;
+  if(m.Voice){
+    const on = C.audio?.id === f.ID && !C.audio.el.paused;
+    return `<div class="voice" dir="ltr">${ico(on ? PAUSE : PLAY, 'cplay|' + f.ID + '|' + m.Voice, on ? T('توقف', 'Pause') : T('پخش پیام صوتی', 'Play the voice message'))}<span class="prog"><i data-play="${f.ID}" style="width:${C.audio?.id === f.ID ? C.audio.done : 0}%"></i></span><span class="mt">${clock(m.Voice)}</span></div>`;
+  }
+  const url = C.media[f.ID];
+  if(PICTURE.test(f.Name) && f.Size <= LARGE && url !== 'bad') return url
+    ? `<button class="pic" data-a="open|pic|${f.ID}" aria-label="${T('بزرگ دیدن ', 'Enlarge ')}${esc(f.Name)}"><img src="${url}" alt="${esc(f.Name)}"></button>`
+    : `<div class="pic wait0" data-need="${f.ID}">${esc(f.Name)}</div>`;
+  return `<div class="att"><span class="mt">${CLIP}</span><span class="n"><bdi>${marked(f.Name)}</bdi></span><span class="s">${bytes(f.Size)}</span>${btn(T('نشان دادن در Finder', 'Show in Finder'), 'cshow|' + f.ID, 'quiet', 'style="padding:3px 8px"')}</div>`;
+}
+
+function bubble(m, hit){
+  const on = C.picked?.has(m.ID), to = m.ReplyTo && C.all.find(x => x.ID === m.ReplyTo), handed = m.HandedTo && I.role[m.HandedTo];
+  const inner = `<div class="bub">${m.ReplyTo ? to && !C.picked ? `<button class="quote" data-a="cgoto|${to.ID}" title="${T('رفتن به پیام اصلی', 'Go to the message')}">${quoted(to)}</button>` : `<span class="quote">${to ? quoted(to) : T('پیام اصلی پاک شده', 'The message was cleared')}</span>` : ''}
+    ${content(m)}${m.Body ? `<div class="btxt" dir="auto">${marked(m.Body)}</div>` : ''}
+    <div class="mt"><time datetime="${m.CreatedAt}" title="${exact(m.CreatedAt)}">${when(m.CreatedAt)}</time>${m.Mine ? ` · <span class="${m.Status === 'failed' ? 'badtxt' : ''}">${status(m)}</span>` : ''}${handed ? ' · ' + T('سپرده شد به ', 'Handed to ') + `<bdi>${esc(handed.Name)}</bdi>` + (m.Taken ? '' : T('، هنوز نگرفته', ', not taken yet')) : ''}</div></div>`;
+  const cls = `say ${m.Mine ? 'mine' : ''} ${on ? 'pk' : ''} ${hit === m.ID || C.flash === m.ID ? 'fl' : ''}`;
+  if(C.picked) return `<div class="${cls} picks" data-msg="${m.ID}" data-a="cpick|${m.ID}"><button class="tickbox" id="pick-${m.ID}" role="checkbox" aria-checked="${!!on}" aria-label="${esc(said(m))}">${on ? '✓' : ''}</button><div inert>${inner}</div></div>`;
+  return `<div class="${cls}" data-msg="${m.ID}">${inner}<span class="acts">${I.room[m.PeerID]?.Open ? ico(REPLY, 'creply|' + m.ID, t('reply')) : ''}${ico(ROBOT, 'chand|' + m.ID, t('handTo'))}</span></div>`;
+}
+
+function composer(room){
+  const id = room.PeerID, to = C.reply[id] && C.all.find(m => m.ID === C.reply[id]), files = C.files[id] || [];
+  if(!room.Open) return `<p class="hint cbar">${T('با این شخص کانال بازی نداری، پس نمی‌شود پیام فرستاد. گفتگو می‌ماند.', 'You have no open channel with this person, so nothing can be sent. The chat stays.')}</p>`;
+  if(C.picked) return `<div class="cbar"><span aria-live="polite" style="flex:1">${C.picked.size ? T(`${fa(C.picked.size)} پیام انتخاب شده`, `${C.picked.size} selected`) : T('پیام‌ها را انتخاب کن', 'Pick the messages')}</span>${btn(t('cancel'), 'cpickmode', 'quiet')}${btn(t('handTo'), 'chand', 'pri', C.picked.size ? '' : 'disabled')}</div>`;
+  return `${room.Old ? `<p class="note cnote">${T('کندوی این شخص هنوز گفتگو را نمی‌شناسد، یا از وقتی به‌روز شده به تو وصل نشده. پیام‌هایت در صف می‌مانند تا آن موقع.', 'Their Kandoo does not know the chat yet, or has not connected since its update. Your messages wait until then.')}</p>` : ''}
+    ${to ? `<div class="cbar"><span style="color:var(--tint)">${REPLY}</span><span class="cut">${quoted(to)}</span>${ico(CROSS, 'creply|', T('جواب نده', 'No reply'))}</div>` : ''}
+    ${files.map((f, i) => `<div class="cbar"><span class="mt">${CLIP}</span><span class="cut"><bdi>${esc(f.split('/').pop())}</bdi></span>${ico(CROSS, 'cunfile|' + i, T('برداشتن فایل', 'Take the file off'))}</div>`).join('')}
+    ${C.rec ? `<div class="cbar crec"><span class="bell red"></span><span style="flex:1"><span role="status">${C.rec.full ? T('به سقف ۵ دقیقه رسید', 'This is the limit of 5 minutes') : T('در حال ضبط', 'Recording')}</span> <b id="rec-time">${clock(C.rec.secs)}</b></span>${btn(TRASH + ' ' + T('دور بریز', 'Discard'), 'crecoff', 'quiet')}${btn(t('send'), 'crecsend', 'pri')}</div>`
+    : `<div class="cbar">${ico(MIC, 'crec', T('ضبط پیام صوتی', 'Record a voice message'))}${ico(CLIP.replace('width="12" height="12"', 'width="16" height="16"'), 'cfiles', T('پیوست عکس یا فایل', 'Attach pictures or files'))}
+      <textarea id="chat-in" class="field" rows="1" dir="auto" data-chat="draft" placeholder="${T('پیام بنویس', 'Write a message')}" aria-label="${T('پیام به ', 'Message to ')}${esc(roomName(id))}">${esc(C.drafts[id] || '')}</textarea>${btn(t('send'), 'csend', 'pri', 'id="chat-send"')}</div>`}`;
+}
+
+export function vChats(){
+  const all = rooms(), list = all.filter(r => finds(plain(S.pq || ''), plain(roomName(r.PeerID))));
+  const people = `<section class="list people"><div class="head"><h1>${t('chats')}</h1></div>
+    <input id="find-pq" class="srch" placeholder="${T('جستجوی آدم‌ها', 'Search people')}" aria-label="${T('جستجوی آدم‌ها', 'Search people')}" value="${esc(S.pq || '')}" data-chat="people" autocomplete="off" spellcheck="false">
+    <div class="rows" style="margin-top:8px">${list.map(r => `<button class="person ${r.PeerID === S.peer ? 'on' : ''}" data-a="chat|${r.PeerID}" ${r.PeerID === S.peer ? 'aria-current="true"' : ''}>${face(I.peer[r.PeerID], true)}
+      <span class="l"><b><bdi>${esc(roomName(r.PeerID))}</bdi></b><span class="cut mt" dir="auto">${r.Last ? esc((r.Last.Mine ? T('تو: ', 'You: ') : '') + snippet(r.Last)) : T('هنوز پیامی نیست', 'No messages yet')}</span></span>
+      <span class="pr"><span class="rwhen">${r.Last ? when(r.Last.CreatedAt) : ''}</span>${r.Unread ? `<span class="new">${fa(r.Unread)}</span>` : ''}</span></button>`).join('') || `<p class="quiet" style="padding:10px 0" role="status">${all.length ? T('کسی پیدا نشد', 'Nobody found') : ''}</p>`}</div></section>`;
+  const room = I.room[S.peer];
+  if(!room) return people + `<section class="detail"><div class="head"><h1>${T('هنوز کسی نیست', 'Nobody here yet')}</h1></div><p class="quiet">${T('با هر کسی که کانال باز داشته باشی، اینجا می‌توانی گفتگو کنی.', 'You can chat here with everybody you have an open channel with.')}</p><div class="row2" style="margin-top:14px">${btn(t('newChannel'), 'wiz', 'pri')}</div></section>`;
+  const c = line(S.peer), found = hits(), hit = found[C.at]?.ID, here = C.peer === S.peer ? C.all : [];
+  const n = found.length ? T(`${fa(C.at + 1)} از ${fa(found.length)}`, `${C.at + 1} of ${found.length}`) : (C.find || '').trim() ? t('noHit') : '';
+  return people + `<section class="chatp" aria-label="${T('گفتگو با ', 'Chat with ')}${esc(roomName(S.peer))}">
+    <div class="chead">${face(I.peer[S.peer], true)}<div class="l"><b><bdi>${esc(roomName(S.peer))}</bdi></b><div class="mt">${c ? esc(chState(c)) : T('کانال بازی نیست', 'No open channel')}</div></div>
+      ${ico(MAG.replace('width="12" height="12"', 'width="15" height="15"'), 'cfind', T('جستجو در گفتگو', 'Search in this chat'), C.find !== null)}${ico(CHECKS, 'cpickmode', T('انتخاب چند پیام', 'Select messages'), !!C.picked)}</div>
+    ${C.find !== null ? `<div class="cbar cfind"><input id="chat-find" class="srch" data-chat="find" placeholder="${T('در پیام‌ها بگرد', 'Search the messages')}" aria-label="${T('جستجو در گفتگو', 'Search in this chat')}" value="${esc(C.find)}" autocomplete="off" spellcheck="false"><span class="mt" role="status" style="min-width:52px;text-align:center">${n}</span>${ico(UP, 'chit|1', T('قدیمی‌تر', 'Older'))}${ico(DOWN, 'chit|-1', T('تازه‌تر', 'Newer'))}</div>` : ''}
+    <div class="talk" tabindex="0" role="log" aria-label="${T('پیام‌ها', 'Messages')}">${here.length > C.shown ? btn(T('پیام‌های قدیمی‌تر', 'Older messages'), 'colder', 'quiet', 'style="align-self:center"') : ''}
+      ${here.slice(-C.shown).map(m => bubble(m, hit)).join('') || (C.peer === S.peer ? `<p class="quiet" style="margin:auto">${T('هنوز پیامی نیست. اولی را تو بنویس.', 'No messages yet. Write the first one.')}</p>` : '')}</div>
+    ${composer(room)}</section>`;
+}
+
+/* ---------- behaviour ---------- */
+export function chatting({call, render, toast, open, close, pop}){
+  const $ = id => document.getElementById(id), talk = () => document.querySelector('.talk');
+  const reach = id => { const i = C.all.findIndex(m => m.ID === id); if(i >= 0) C.shown = Math.max(C.shown, C.all.length - i + 20); C.goto = id; };
+  const toHit = () => { const m = hits()[C.at]; if(m) reach(m.ID); };
+  const quiet = () => { C.audio?.el.pause(); C.audio = null; };
+
+  async function refresh(){
+    const id = S.peer;
+    if(pop || S.view !== 'chats' || !id) return;
+    const r = await call('chat.list', {ID:id}, true);
+    if(!r.ok || S.peer !== id) return;
+    if(C.peer !== id) C.end = true;
+    C.peer = id; C.all = r.value || [];
+    C.at = Math.min(C.at, Math.max(0, hits().length - 1));
+    if(C.picked) C.picked = new Set([...C.picked].filter(x => C.all.some(m => m.ID === x)));
+    render();
+  }
+  // look tells Go which conversation is really in front of the user.
+  function look(){
+    const id = !pop && S.view === 'chats' && document.hasFocus() && !document.hidden && I.room[S.peer] ? S.peer : '';
+    if(id === C.looking && !(id && I.room[id].Unread)) return;
+    C.looking = id;
+    call('chat.look', {ID:id}, true);
+  }
+  function enter(id){
+    if(S.peer !== id || C.peer !== id){
+      quiet(); drop();
+      Object.values(C.media).forEach(u => u.startsWith('blob:') && URL.revokeObjectURL(u));
+      Object.assign(C, {all:[], peer:'', shown:STEP, find:null, at:0, picked:null, flash:'', goto:'', media:{}, end:true});
+    }
+    S.peer = id;
+    return refresh();
+  }
+
+  async function media(id){
+    if(C.media[id]) return C.media[id];
+    const r = await call('chat.media', {ID:id}, true);
+    return C.media[id] = r.ok ? URL.createObjectURL(new Blob([Uint8Array.from(atob(r.value.Data), c => c.charCodeAt(0))], {type:r.value.Type})) : 'bad';
+  }
+  const seen = new IntersectionObserver(all => all.filter(x => x.isIntersecting).forEach(async x => {
+    seen.unobserve(x.target);
+    const id = x.target.dataset.need;
+    if(id in C.media) return;
+    C.media[id] = '';
+    await media(id); render();
+  }));
+
+  // settle puts the messages where they were, or where the user wants to go.
+  function settle(){
+    if(S.view === 'chats' && !I.room[S.peer] && D.Chats.length) enter(rooms()[0].PeerID);
+    if(C.rec && (S.view !== 'chats' || S.peer !== C.rec.peer)) drop();
+    if(S.view !== 'chats') quiet();
+    look();
+    const el = talk();
+    if(!el) return;
+    const to = C.goto && el.querySelector(`[data-msg="${CSS.escape(C.goto)}"]`);
+    if(to){ C.goto = ''; to.scrollIntoView({block:'center'}); }
+    else if(C.older) el.scrollTop = el.scrollHeight - C.below;
+    else el.scrollTop = C.end ? el.scrollHeight : C.top;
+    C.older = false;
+    scrolled(el);
+    el.querySelectorAll('[data-need]').forEach(x => seen.observe(x));
+    grow();
+  }
+  const scrolled = el => { C.top = el.scrollTop; C.below = el.scrollHeight - el.scrollTop; C.end = C.below - el.clientHeight < 40; };
+  function grow(){ const x = $('chat-in'); if(x){ x.style.height = 'auto'; x.style.height = Math.min(x.scrollHeight + 2, 150) + 'px'; } }
+
+  /* a recording */
+  function drop(){
+    const r = C.rec;
+    if(!r) return;
+    C.rec = null; clearInterval(r.tick);
+    if(r.mr.state !== 'inactive') r.mr.stop();
+    r.stream.getTracks().forEach(x => x.stop());
+  }
+  async function record(){
+    const peer = S.peer;
+    let stream;
+    quiet();
+    try { stream = await navigator.mediaDevices.getUserMedia({audio:true}); }
+    catch(e){
+      return toast(e?.name === 'NotFoundError' ? T('میکروفونی پیدا نشد', 'No microphone was found')
+        : T('کندو اجازهٔ میکروفون ندارد. در تنظیمات مک، بخش Privacy & Security، قسمت Microphone، کندو را روشن کن', 'Kandoo may not use the microphone. Turn it on in System Settings, Privacy & Security, Microphone'), true);
+    }
+    if(S.view !== 'chats' || S.peer !== peer || C.rec) return stream.getTracks().forEach(x => x.stop());
+    const type = ['audio/mp4', 'audio/webm'].find(x => MediaRecorder.isTypeSupported(x));
+    const r = {peer, stream, secs:0, parts:[], mr:new MediaRecorder(stream, {mimeType:type, audioBitsPerSecond:48000})};
+    r.mr.ondataavailable = e => r.parts.push(e.data);
+    r.done = new Promise(ok => r.mr.onstop = ok);
+    r.mr.start();
+    const from = Date.now();
+    r.tick = setInterval(() => {
+      r.secs = Math.min(LIMIT, (Date.now() - from) / 1000);
+      if($('rec-time')) $('rec-time').textContent = clock(r.secs);
+      if(r.secs >= LIMIT){ r.full = true; halt(r); render(); }
+    }, 250);
+    C.rec = r; render();
+  }
+  const halt = r => { clearInterval(r.tick); if(r.mr.state !== 'inactive') r.mr.stop(); r.stream.getTracks().forEach(x => x.stop()); return r.done; };
+  const base64 = blob => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result.split(',')[1]); f.onerror = no; f.readAsDataURL(blob); });
+
+  const failed = r => toast(r.code === 'too_big' ? T('هر فایل حداکثر ۵۰ مگابایت است', 'A file can have up to 50 MB') : r.text, true);
+  async function send(args){
+    const r = await call('chat.send', {PeerID:S.peer, ReplyTo:C.reply[S.peer] || '', ...args}, true);
+    if(!r.ok) failed(r);
+    else if(C.reply[r.value.PeerID]) delete C.reply[r.value.PeerID];
+    return r.ok;
+  }
+
+  const DO = {
+    chat:id => enter(id).then(() => { if(I.room[id]?.Open) S.focus = 'chat-in'; }),
+    colder:() => { C.shown += STEP; C.older = true; C.end = false; render(); },
+    creply:id => { if(id) C.reply[S.peer] = id; else delete C.reply[S.peer]; S.focus = 'chat-in'; render(); },
+    cgoto:id => { reach(id); C.flash = id; render(); setTimeout(() => { if(C.flash === id){ C.flash = ''; render(); } }, 1400); },
+    cfind:() => { C.find = C.find === null ? '' : null; C.at = 0; if(C.find !== null) S.focus = 'chat-find'; render(); },
+    chit:step => { const n = hits().length; if(n){ C.at = (C.at + Number(step) + n) % n; toHit(); render(); } },
+    cpickmode:() => { C.picked = C.picked ? null : new Set(); render(); },
+    cpick:id => { C.picked.has(id) ? C.picked.delete(id) : C.picked.add(id); render(); },
+    cshow:id => call('chat.show', {ID:id}),
+    cfiles:async () => { const id = S.peer, r = await call('pick.files'); if(r.ok && r.value){ C.files[id] = [...new Set([...(C.files[id] || []), ...r.value])]; render(); } },
+    cunfile:i => { C.files[S.peer].splice(i, 1); render(); },
+    csend:async () => {
+      const id = S.peer, x = $('chat-in'), files = C.files[id] || [];
+      let text = (C.drafts[id] || '').trim();
+      if(!text && !files.length) return x?.focus();
+      C.end = true;
+      do { // the text goes with the first file
+        if(!await send({Body:text, File:files[0] || ''})) return render();
+        text = C.drafts[id] = ''; files.shift();
+        if($('chat-in') && S.peer === id) $('chat-in').value = '';
+      } while(files.length && S.peer === id);
+      S.focus = 'chat-in';
+      await refresh();
+    },
+    crec:record, crecoff:() => { drop(); S.focus = 'chat-in'; render(); },
+    crecsend:async () => {
+      const r = C.rec, secs = Math.max(1, Math.round(r.secs));
+      await halt(r);
+      if(C.rec !== r) return;
+      C.end = true;
+      if(await send({Sound:await base64(new Blob(r.parts, {type:r.mr.mimeType})), Voice:secs})){ C.rec = null; S.focus = 'chat-in'; await refresh(); }
+      else { r.full = true; render(); } // it stays to be sent again
+    },
+    cplay:async (id, secs) => {
+      if(C.audio?.id === id){ const a = C.audio.el; if(a.paused) await a.play().catch(() => {}); else a.pause(); return render(); }
+      quiet();
+      const url = await media(id);
+      if(url === 'bad') return toast(T('این پیام صوتی خوانده نشد', 'This voice message could not be read'), true);
+      const a = C.audio = {id, el:new Audio(url), done:0};
+      a.el.ontimeupdate = () => { a.done = Math.min(100, a.el.currentTime / secs * 100); const x = document.querySelector(`[data-play="${CSS.escape(id)}"]`); if(x) x.style.width = a.done + '%'; };
+      a.el.onended = () => { if(C.audio === a) C.audio = null; render(); };
+      try { await a.el.play(); } catch { C.audio = null; toast(T('این پیام صوتی پخش نشد', 'This voice message could not be played'), true); }
+      render();
+    },
+    chand:id => { const ids = id ? [id] : C.all.filter(m => C.picked.has(m.ID)).map(m => m.ID); open('hand', {ids, role:'', q:''}); },
+    chandto:async () => {
+      const m = S.m;
+      if(!(await call('chat.hand', {RoleID:m.role, Note:$('h-note').value.trim(), IDs:m.ids})).ok) return;
+      C.picked = null; close(); toast(T('سپرده شد به ', 'Handed to ') + roleName(m.role));
+      await refresh();
+    },
+    cwipe:peer => { const m = {peer, age:'0', files:''}; open('chatwipe', m); return measure(m); },
+    cw:(k, v) => { S.m[k] = v; render(); return measure(S.m); },
+    cwipego:async () => {
+      const r = await call('chat.wipe', wipeOf(S.m));
+      if(!r.ok) return;
+      S.msg.chat = {text:T(`پاک شد. ${bytes(r.value.Size)} آزاد شد.`, `Cleared. ${bytes(r.value.Size)} are free now.`)};
+      C.peer = ''; close();
+    },
+  };
+  const wipeOf = m => ({PeerID:m.peer, FilesOnly:!!m.files, ...(m.age === '0' ? {} : {Before:new Date(Date.now() - m.age * 864e5).toISOString()})});
+  async function measure(m){
+    const args = wipeOf(m), r = await call('chat.wipe', {...args, Dry:true});
+    if(r.ok && S.m === m && args.FilesOnly === !!m.files && !args.Before === (m.age === '0')){ m.count = r.value; render(); }
+  }
+
+  if(!pop){
+    document.addEventListener('input', e => {
+      const k = e.target.dataset?.chat;
+      if(k === 'draft'){ C.drafts[S.peer] = e.target.value; grow(); }
+      if(k === 'people'){ S.pq = e.target.value; render(); }
+      if(k === 'find'){ C.find = e.target.value; C.at = 0; toHit(); render(); }
+    });
+    document.addEventListener('keydown', e => {
+      if(e.key !== 'Enter' || e.isComposing) return;
+      if(e.target.id === 'chat-in' && !e.shiftKey){ e.preventDefault(); $('chat-send')?.click(); }
+      if(e.target.id === 'chat-find'){ e.preventDefault(); DO.chit(e.shiftKey ? -1 : 1); }
+    });
+    document.addEventListener('scroll', e => { if(e.target === talk()) scrolled(e.target); }, true);
+    document.addEventListener('load', e => { const el = talk(); if(C.end && el?.contains(e.target)) el.scrollTop = el.scrollHeight; }, true); // a picture has its size now
+    window.addEventListener('focus', look); window.addEventListener('blur', look);
+  }
+  // back leaves what is open inside the page, and says whether there was something.
+  function back(){
+    if(S.view !== 'chats' || !C.picked && C.find === null && !C.reply[S.peer]) return false;
+    if(C.picked) C.picked = null; else if(C.find !== null) C.find = null; else delete C.reply[S.peer];
+    render();
+    return true;
+  }
+  return {DO, refresh, settle, back};
+}

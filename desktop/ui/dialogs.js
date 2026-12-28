@@ -3,6 +3,7 @@ import {D, I, S, T, t, fa, esc, txt, count, when, bytes, SEP, iso, names, KINDS,
   roleName, projOf, projRoles, chansOfRole, deviceName, chKind, otherEnd, endName, chTitle, chState, chBad,
   taken, sharesOf, sharedWith, remotesOf, remoteName, link, asking, threadOf, pending, needsMe, snoozed, sizeOf, inStore, canWipe, staying, HEX, CLIP, homesOf, homeName, finds} from './data.js';
 import {sw, seg, lrow, tog, btn, inp, face, diff, threadBody, tokenForm, remoteState, finder, homeSelect} from './views.js';
+import {C, roomName, quoted} from './chat.js';
 import {MARKS, markName, mark} from './marks.js';
 
 const close = () => btn(T('بستن', 'Close'), 'close', 'quiet');
@@ -216,6 +217,29 @@ function chanPrefs(m){
     ${row2(btn(t('newMsg'), 'compose|' + c.ID, 'pri') + btn(t('closeChan'), 'open|close|' + c.ID, 'del') + (peer ? btn(T('مسدود کردن ', 'Block ') + esc(peer.Name), 'open|block|' + peer.ID, 'quiet') : ''), 24)}`);
 }
 
+/* ---------- chats ---------- */
+function hand(m){
+  const ms = C.all.filter(x => m.ids.includes(x.ID)), mine = D.roles.filter(r => !r.DeviceID), list = mine.filter(r => finds(m.q, r.Name, projOf(r.ID)?.Name));
+  if(!ms.length) return '';
+  const state = r => D.Sessions.some(s => s.RoleID === r.ID) ? T('سشن باز است', 'A session is open') : r.OpenSession ? T('کندو برایش سشن باز می‌کند', 'Kandoo opens a session for it') : T('می‌ماند تا ایجنت را باز کنی', 'Waits until you open the agent');
+  return box(t('handTo'), `<div style="margin-top:12px">${ms.slice(0, 4).map(x => `<span class="quote">${quoted(x)}</span>`).join('')}${ms.length > 4 ? `<p class="hint">${T(`و ${fa(ms.length - 4)} پیام دیگر`, `and ${ms.length - 4} more`)}</p>` : ''}</div>
+    ${finder(mine.length > 6 ? mine.length : 0, m.q, 'mq', T('جستجو در نقش‌ها', 'Search the roles'))}
+    <div class="rows" style="margin:8px -10px 0;padding:0 10px;max-height:260px;overflow:auto">${list.map(r => pickRow(m.role === r.ID, 'm|role|' + r.ID, `<bdi>${esc(r.Name)}</bdi>`, `<bdi>${esc(projOf(r.ID)?.Name)}</bdi> · ` + state(r))).join('') || none(mine.length ? t('noHit') : T('هنوز نقشی روی این مک نداری.', 'You have no role on this Mac yet.'))}</div>
+    <input id="h-note" class="field" style="max-width:none;margin-top:12px" dir="auto" placeholder="${T('توضیح تو برای ایجنت، اگر لازم است', 'A word of yours for the agent, if it needs one')}" aria-label="${T('توضیح برای ایجنت', 'A word for the agent')}" autocomplete="off">
+    ${ms.some(x => x.Voice) ? `<p class="hint" style="margin-top:8px">${T('ایجنت معمولاً صدا را نمی‌شنود. در توضیح بنویس چه گفته شده.', 'An agent usually cannot listen. Write what was said in your note.')}</p>` : ''}
+    ${row2(btn(T('بسپار', 'Hand over'), 'chandto', 'pri', m.role ? '' : 'disabled') + cancel(), 16)}`, {w:480});
+}
+
+function chatWipe(m){
+  const n = m.count, what = n && [!m.files && T(`${fa(n.Messages)} پیام`, `${n.Messages} messages`), T(`${fa(n.Files)} عکس، فایل و صدا`, `${n.Files} pictures, files and recordings`)].filter(Boolean).join(T(' و ', ' and '));
+  return box(m.peer ? T('پاک کردن گفتگو با ', 'Clear the chat with ') + roomName(m.peer) : T('پاک کردن همهٔ گفتگوها', 'Clear all chats'), `
+    <div class="sect" style="padding-top:16px">${T('چه پیام‌هایی', 'Which messages')}</div>${seg([['0', T('همه', 'All')], ['30', T('قدیمی‌تر از ۳۰ روز', 'Older than 30 days')], ['90', T('قدیمی‌تر از ۹۰ روز', 'Older than 90 days')]], m.age, 'cw|age')}
+    <div class="sect" style="padding-top:16px">${T('چه چیزهایی', 'What of them')}</div>${seg([['', T('همه چیز', 'Everything')], ['1', T('فقط عکس، فایل و صدا', 'Only pictures, files and recordings')]], m.files, 'cw|files')}
+    <p role="status" style="margin-top:16px;font-size:var(--t2)">${!n ? '…' : n.Messages ? T(`${what} پاک می‌شود (${bytes(n.Size)}).`, `${what} will be cleared (${bytes(n.Size)}).`) : T('چیزی برای پاک کردن نیست.', 'There is nothing to clear.')}</p>
+    <p class="hint">${T('فقط از مک تو پاک می‌شود و برگشت ندارد. نسخهٔ همکارت سر جایش می‌ماند. پیامی که هنوز نرفته هم می‌ماند.', 'It is cleared from your Mac only, and cannot be undone. Your colleague keeps their copy. What has not left yet stays.')}</p>
+    ${row2(btn(T('پاک کن', 'Clear'), 'cwipego', 'del', n?.Messages ? '' : 'disabled') + cancel(), 16)}`, {w:480});
+}
+
 function compose(m){
   const c = I.chan[m.chan] || D.chans[0];
   if(!c) return box(t('composeTitle'), none(t('emptyChans')) + row2(btn(t('newChannel'), 'wiz', 'pri')));
@@ -319,7 +343,8 @@ const DIALOGS = {
   endshare:m => { const s = I.share[m.id]; return s ? ask(T('پایان اشتراک', 'Stop sharing'), T(`«${esc((I.ws[s.WorkspaceID] || I.proj[s.ProjectID])?.Name)}» دیگر با ${esc(I.peer[s.PeerID]?.Name)} مشترک نیست. هر دو نسخهٔ خودتان را نگه می‌دارید و کانال‌های بازتان باز می‌مانند.`, `“${esc((I.ws[s.WorkspaceID] || I.proj[s.ProjectID])?.Name)}” is no longer shared with ${esc(I.peer[s.PeerID]?.Name)}. Both of you keep your own copy, and open channels stay open.`), T('پایان اشتراک', 'Stop sharing'), 'endshare', {bad:true}) : ''; },
   pair:m => box(t('newChannel'), `<p class="quiet" style="margin-top:8px">${T('کدام نقش با کدام نقش حرف بزند؟', 'Which role should talk to which?')}</p>
     <div class="rows" style="margin-top:12px;max-height:380px;overflow:auto">${m.pairs.map(([a, b]) => `<button class="lrow" data-a="pair|${a}|${b}"><span class="l"><b>${esc(iso(roleName(a)) + ' ↔ ' + iso(roleName(b)))}</b><span class="path" style="direction:inherit">${esc(iso(projOf(a)?.Name) + ' ↔ ' + iso(projOf(b)?.Name))}</span></span><span class="v">${t('make')}</span></button>`).join('')}</div>`),
-  wiz:wizard, share, remote, askin, invite, chanprefs:chanPrefs, compose, store:storeForm, space, look,
+  wiz:wizard, share, remote, askin, invite, chanprefs:chanPrefs, compose, store:storeForm, space, look, hand, chatwipe:chatWipe,
+  pic:m => { const f = C.all.find(x => x.File?.ID === m.id)?.File; return f && C.media[m.id] ? box(f.Name, `<img class="large" src="${C.media[m.id]}" alt="${esc(f.Name)}">${row2(btn(T('نشان دادن در Finder', 'Show in Finder'), 'cshow|' + m.id), 14)}`, {cls:'wide'}) : ''; },
   newws:() => box(t('newSpace'), `<p class="quiet" style="margin-top:8px">${T('حالا فقط نامش را بگو. پروژه‌ها را بعد از ساختن، داخل خودش اضافه می‌کنی.', 'Only name it now. You add the projects inside it afterwards.')}</p><div class="rows" style="margin-top:14px">${lrow(t('nameLbl'), '', inp('nw-name', '', {label:t('wsName')}))}</div>${row2(btn(t('make'), 'mkws', 'pri') + cancel())}`),
   addroles:m => box(t('addRole'), `<p class="quiet" style="margin-top:8px">${T('هر پوشه یک نقش در پروژهٔ ' + iso(esc(I.proj[m.project]?.Name)) + ' می‌شود و MCP و hook و اسکیل کندو در آن نصب می‌شود.', 'Each folder becomes a role in ' + iso(esc(I.proj[m.project]?.Name)) + ', and Kandoo installs its MCP, hook and skill there.')}</p>${folders(m)}${row2(btn(T('افزودن', 'Add'), 'addroles', 'pri', m.folders?.some(f => f.on) ? '' : 'disabled') + cancel())}`, {cls:'wide'}),
   movech:m => box(T('کانال‌های بین‌پروژه‌ای', 'Cross project channels'), `<p class="quiet" style="margin-top:8px">${T('این جابه‌جایی ' + fa(m.lost.length) + ' کانال را از قاعدهٔ بدون دعوت بیرون می‌برد، چون دو سرشان دیگر در یک فضای کاری نیستند. نگهشان دارم یا ببندم؟', 'This move takes ' + m.lost.length + ' channels out of the no invite rule, because their two ends no longer share a workspace. Keep them or close them?')}</p>

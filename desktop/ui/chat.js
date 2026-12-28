@@ -390,6 +390,7 @@ export function chatting({call, render, toast, open, close, pop}){
     });
     document.addEventListener('keydown', e => {
       if(e.key !== 'Enter' || e.isComposing) return;
+      if(C.rec && !S.modal && !e.repeat && !e.target.closest('button, input, textarea, select')) document.querySelector('[data-a="crecsend"]')?.click();
       if(e.target.id === 'chat-in' && !e.shiftKey){ e.preventDefault(); $('chat-send')?.click(); }
       if(e.target.id === 'topic-name'){ e.preventDefault(); $('topic-go')?.click(); }
       if(e.target.id === 'chat-find'){ e.preventDefault(); DO.chit(e.shiftKey ? -1 : 1); }

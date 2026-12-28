@@ -63,7 +63,7 @@ const takes = el => !!el?.matches?.(FIELD) && !el.matches(NOT);
 export function dictation({call, toast}){
   if(!canHear) return;
   const box = document.body.appendChild(Object.assign(document.createElement('div'), {id:'dict'}));
-  let el = null, label = '', state = '', rec = null, turn = 0; // state: '', ask, on, busy
+  let el = null, label = '', state = '', rec = null, turn = 0, send = false; // state: '', ask, on, busy
 
   function draw(){
     const on = state === 'on', say = on ? T('تمام شد، بنویس', 'Done, write it') : T('با صدا بنویس', 'Write by voice');
@@ -91,7 +91,7 @@ export function dictation({call, toast}){
 
   async function begin(){
     const mine = ++turn;
-    state = 'ask'; label = el.getAttribute('aria-label'); draw();
+    state = 'ask'; send = false; label = el.getAttribute('aria-label'); draw();
     wake(); rest(); // the model loads while the user speaks
     const r = await tape(toast, {tick:r => { const s = box.querySelector('#dict-time'); if(s) s.textContent = clock(r.secs); }, full:() => mine === turn && write()});
     if(mine !== turn) return r?.stop();
@@ -113,6 +113,7 @@ export function dictation({call, toast}){
     state = '';
     if(text) insert(text); else if(document.activeElement !== el) el = null;
     draw();
+    if(text && send && el.id === 'chat-in') document.getElementById('chat-send')?.click();
   }
   // insert types the text, so the field takes it as if the user had written it: it can be undone and is saved.
   function insert(text){
@@ -135,6 +136,12 @@ export function dictation({call, toast}){
   });
   document.addEventListener('keydown', e => {
     if(e.metaKey && e.shiftKey && e.code === 'KeyD'){ e.preventDefault(); press(); }
+    // Enter ends the recording. In the chat the message goes too, once it is written; in other fields nothing else happens.
+    else if(e.key === 'Enter' && !e.shiftKey && !e.isComposing && state && (e.target === el || e.target === document.body)){
+      e.preventDefault(); e.stopPropagation();
+      if(state !== 'ask') send = true;
+      if(state === 'on') write();
+    }
     else if(e.key === 'Escape' && state && state !== 'busy'){ e.stopPropagation(); const was = el; leave(); if(was.isConnected){ el = was; el.focus(); draw(); } }
   }, true);
 }

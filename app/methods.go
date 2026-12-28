@@ -109,6 +109,8 @@ func init() {
 		"git.token":   {run: act((*App).setGitToken)},
 		"git.check":   {run: act((*App).checkGit)},
 		"net.token":   {run: act((*App).setNetToken)},
+		"net.guests":  {run: func(a *A, ctx C, _ json.RawMessage) (any, error) { return a.guests(ctx) }},
+		"net.revoke":  {run: act((*App).revoke)},
 		"net.login":   {run: act(func(a *A, ctx C, _ none) error { return a.openHTTPS(a.net.State().LoginURL) })},
 		"profile.set": {run: act((*App).setProfile)},
 		"setting":     {run: act((*App).setSetting)},
@@ -254,7 +256,7 @@ var codes = []struct {
 	{core.ErrElsewhere, "elsewhere"}, {core.ErrClosed, "closed"}, {core.ErrBlocked, "blocked"}, {core.ErrTooBig, "too_big"},
 	{core.ErrWrongStatus, "too_late"}, {core.ErrReminderCap, "reminders"}, {core.ErrPassword, "password"},
 	{link.ErrOffline, "offline"}, {link.ErrInvite, "invite"}, {link.ErrDeviceOff, "device_off"},
-	{ErrNeedToken, "need_token"}, {tailnet.ErrToken, "ts_token"}, {ErrNetwork, "no_answer"},
+	{ErrNeedToken, "need_token"}, {tailnet.ErrToken, "ts_token"}, {ErrNetwork, "no_answer"}, {ErrStillShared, "still_shared"},
 	{repo.ErrToken, "token"}, {repo.ErrAccess, "access"},
 	{core.ErrNotAllowed, "not_allowed"}, {core.ErrConflict, "exists"}, {core.ErrNotFound, "not_found"}, {core.ErrInvalid, "invalid"},
 }
@@ -500,17 +502,21 @@ func (a *App) checkGit(ctx context.Context, in struct{ Service string }) error {
 
 func (a *App) setNetToken(ctx context.Context, in struct{ Token string }) error {
 	in.Token = strings.TrimSpace(in.Token)
-	if in.Token != "" {
-		s := a.net.State()
-		if !s.Running {
-			return link.ErrOffline
-		}
-		if err := tailnet.NewAPI(in.Token).Check(ctx, s.DeviceID); err != nil {
-			return err
-		}
-	}
 	defer a.changed()
-	return a.setSecret(core.SecretTailscale, in.Token)
+	if in.Token == "" {
+		return errors.Join(a.setSecret(core.SecretTailscale, ""), a.core.SetSetting(ctx, settingTokenEnds, ""))
+	}
+	s, api := a.net.State(), a.api(in.Token)
+	if !s.Running {
+		return link.ErrOffline
+	}
+	if err := api.Check(ctx, s.DeviceID); err != nil {
+		return err
+	}
+	if err := a.setSecret(core.SecretTailscale, in.Token); err != nil {
+		return err
+	}
+	return a.saveTokenEnd(ctx, api)
 }
 
 func (a *App) setProfile(ctx context.Context, in struct{ Name string }) error {
@@ -577,15 +583,15 @@ func (a *App) shareNode(ctx context.Context, reachable bool) (string, error) {
 	if reachable {
 		return "", nil
 	}
-	token := a.secret(core.SecretTailscale)
-	if token == "" {
-		return "", ErrNeedToken
+	api, err := a.tailscale()
+	if err != nil {
+		return "", err
 	}
 	s := a.net.State()
 	if !s.Running {
 		return "", link.ErrOffline
 	}
-	return tailnet.NewAPI(token).Share(ctx, s.DeviceID)
+	return api.Share(ctx, s.DeviceID)
 }
 
 func (a *App) newShare(ctx context.Context, in struct {
@@ -660,8 +666,8 @@ func (a *App) acceptInvite(ctx context.Context, in struct {
 		return nil, err
 	}
 	if i.Share != "" && !reachable {
-		token := a.secret(core.SecretTailscale)
-		if token == "" || tailnet.NewAPI(token).AcceptShare(ctx, i.Share) != nil {
+		api, err := a.tailscale()
+		if err != nil || api.AcceptShare(ctx, i.Share) != nil {
 			if err := a.openHTTPS(i.Share); err != nil {
 				return nil, err
 			}
@@ -681,10 +687,11 @@ func (a *App) acceptInvite(ctx context.Context, in struct {
 	return out, err
 }
 
-// reaches says whether a device was shared with this one before.
+// reaches says whether a device is connected with this one. That it once was is
+// not enough, its owner may have taken the share back.
 func (a *App) reaches(ctx context.Context, node string) (bool, error) {
 	all, err := a.core.Devices(ctx)
-	return slices.ContainsFunc(all, func(d core.Device) bool { return d.Node == node }), err
+	return slices.ContainsFunc(all, func(d core.Device) bool { return d.Node == node && a.hub.Online(d.ID) }), err
 }
 
 func (a *App) join(ctx context.Context, in struct{ Link string }) error {
@@ -705,13 +712,13 @@ func (a *App) removeDevice(ctx context.Context, in byID) error {
 	if d.PeerID != "" {
 		return core.ErrNotAllowed
 	}
-	token := a.secret(core.SecretTailscale)
-	if token == "" {
-		return ErrNeedToken
+	api, err := a.tailscale()
+	if err != nil {
+		return err
 	}
 	// First out of the network: without that a stolen laptop could still call.
 	if d.Node != "" {
-		if err := tailnet.NewAPI(token).Remove(ctx, tailnet.DeviceOf(d.Node)); err != nil {
+		if err := api.Remove(ctx, tailnet.DeviceOf(d.Node)); err != nil {
 			return err
 		}
 	}

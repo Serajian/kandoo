@@ -67,6 +67,8 @@ type Config struct {
 	Changed func() // the state is not what it was
 	// SignedOut asks an agent whether the user has to sign in to it.
 	SignedOut func(ctx context.Context, a core.Agent, home string) bool
+	// API talks to Tailscale with a token, tailnet.NewAPI when nil.
+	API func(token string) tailnet.API
 }
 
 // App is one open data folder with everything that works on it.
@@ -83,6 +85,8 @@ type App struct {
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 	poke   chan struct{}
+
+	askedEnd bool // when the token ends, only follow uses it
 
 	mu        sync.Mutex
 	tokens    map[string]string // the keychain is slow to ask
@@ -215,7 +219,7 @@ func (a *App) follow(ctx context.Context) {
 	defer tick.Stop()
 	n := notifier{app: a}
 	for {
-		for _, step := range []func(context.Context) error{a.fillProfile, a.core.WipeClosedThreads, a.sweep, n.step} {
+		for _, step := range []func(context.Context) error{a.fillProfile, a.learnTokenEnd, a.remind, a.core.WipeClosedThreads, a.sweep, n.step} {
 			if err := step(ctx); err != nil && ctx.Err() == nil {
 				a.Log.ErrorContext(ctx, "after a change", "error", err)
 			}

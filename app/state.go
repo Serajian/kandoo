@@ -59,6 +59,7 @@ type NetView struct {
 	Node     string
 	Expiry   time.Time
 	Token    bool
+	TokenEnd time.Time // zero when Tailscale did not say
 }
 
 type RoleView struct {
@@ -128,6 +129,7 @@ func (a *App) State(ctx context.Context) (State, error) {
 	a.mu.Unlock()
 	s.Net = netView(a.net.State())
 	s.Net.Node, s.Net.Token = a.net.Node(), a.secret(core.SecretTailscale) != ""
+	s.Net.TokenEnd = endOf(settings)
 	for _, k := range publicSettings {
 		s.Settings[k] = settings[k]
 	}

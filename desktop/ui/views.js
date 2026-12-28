@@ -514,12 +514,14 @@ function netPart(){
       <div class="lrow"><span class="pdot ${n.Running ? 'live' : n.Error ? 'err' : ''}"></span><span class="l"><b><bdi>${esc(n.Name || 'Tailscale')}</bdi></b>
         <span class="path" style="direction:inherit">${n.Running ? t('tsOn') : n.Login ? T('باید وارد شوی', 'You have to sign in') : n.Approval ? T('مدیر شبکه باید این دستگاه را تأیید کند', 'The admin of the network has to approve this device') : n.Error ? esc(n.Error) : T('در حال وصل شدن', 'Connecting')}</span></span>
         ${n.Login ? btn(T('ورود', 'Sign in'), 'login', 'pri') : `<span class="v">${esc(names(D.DeviceName, n.Node.split('@')[1]))}</span>`}</div>
-      ${soon ? lrow(T('ورود به‌زودی تمام می‌شود', 'The sign in ends soon'), exact(n.Expiry), '') : ''}
-      ${lrow(t('tsShared'), people.length ? people.map(p => esc(p.Name)).join(SEP()) : t('tsSharedNote'), `<span class="v">${count(people.length, 'نفر', people.length === 1 ? 'person' : 'people')}</span>`)}
+      ${soon ? lrow(T('ورود به‌زودی تمام می‌شود', 'The sign in ends soon'), exact(n.Expiry) + '<br>' + T('بعد از آن کانال‌ها قطع می‌شوند تا دوباره وارد شوی. با Disable key expiry در منوی این دستگاه دیگر تمام نمی‌شود.', 'After that the channels are cut off until you sign in again. Disable key expiry in the menu of this device stops it from ending.'), btn(t('machines'), 'openurl|https://login.tailscale.com/admin/machines', 'quiet')) : ''}
+      ${lrow(t('tsShared'), people.length ? people.map(p => esc(p.Name)).join(SEP()) : t('tsSharedNote'), `<span class="v">${count(people.length, 'نفر', people.length === 1 ? 'person' : 'people')}</span>${n.Token && n.Running ? btn(T('چه کسی دسترسی دارد؟', 'Who has access?'), 'guests', 'quiet') : ''}`)}
       ${blocked.map(p => lrow(`<b>${esc(p.Name)}</b>`, T('مسدود', 'Blocked'), btn(T('رفع مسدودی', 'Unblock'), 'block|' + p.ID + '|', 'quiet'))).join('')}</div>
     <p class="hint" style="margin-top:10px">${t('tsRule')}</p>
     <div class="sect">${T('توکن برای دعوت کردن', 'Token for invites')}</div><p class="hint">${T('برای ساختن لینک دعوت و حذف دستگاه لازم است. در صفحهٔ Tailscale بخش Access tokens یکی بساز و اینجا بگذار. حداکثر ۹۰ روز کار می‌کند و در Keychain می‌ماند.', 'Needed to make invite links and to remove a device. Make one on the Tailscale page under Access tokens. It works for up to 90 days and stays in the Keychain.')}</p>
-    ${tokenForm()}`;
+    ${tokenForm()}${!n.Token || zero(n.TokenEnd) ? '' : `<p class="${new Date(n.TokenEnd) - new Date() < 14 * 864e5 ? 'errbox' : 'hint'}" style="margin-top:8px">${new Date(n.TokenEnd) < new Date()
+      ? T('این توکن تمام شده. یکی تازه بساز و همین‌جا بگذار. کانال‌های باز کار می‌کنند.', 'This token has ended. Make a new one and put it here. Open channels keep working.')
+      : T('این توکن تا این تاریخ کار می‌کند: ', 'This token works until ') + exact(n.TokenEnd)}</p>`}`;
 }
 export const tokenForm = () => `<div class="row2" style="margin-top:10px"><input id="ts-tok" type="password" class="field ltr" style="max-width:280px" autocomplete="off" placeholder="${D.Net.Token ? '••••••••' : 'tskey-api-...'}" aria-label="${T('توکن Tailscale', 'Tailscale token')}">
       ${btn(T('آزمایش و ذخیره', 'Test and save'), 'tstoken')}${D.Net.Token ? btn(t('remove'), 'tstoken|x', 'quiet') : ''}${btn(T('صفحهٔ توکن‌ها', 'Token page'), 'openurl|https://login.tailscale.com/admin/settings/keys', 'quiet')}</div>${said('ts')}`;

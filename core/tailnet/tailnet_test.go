@@ -133,3 +133,32 @@ func TestAPI_TellsABadTokenFromOtherTrouble(t *testing.T) {
 		t.Errorf("remove a device that is gone: want nil, got %v", err)
 	}
 }
+
+func TestGuests_AreOnlyThoseWhoTookAnInvite(t *testing.T) {
+	t.Parallel()
+	a := api(t, func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `[{"id":"1","accepted":false},{"id":"2","accepted":true,"acceptedBy":{"id":3,"loginName":"sara@example.org"}},{"id":"3","accepted":true}]`)
+	})
+	got, err := a.Guests(t.Context(), "n1")
+	if want := (tailnet.Guest{InviteID: "2", Login: "sara@example.org"}); err != nil || len(got) != 1 || got[0] != want {
+		t.Errorf("want only %+v, got %+v %v", want, got, err)
+	}
+}
+
+func TestEnds_AsksForTheIdAndNeverSendsTheSecretInTheAddress(t *testing.T) {
+	t.Parallel()
+	a := api(t, func(w http.ResponseWriter, r *http.Request) {
+		if got, want := r.URL.String(), "/api/v2/tailnet/-/keys/k1CNTRL"; got != want {
+			t.Errorf("want %s, got %s", want, got)
+		}
+		io.WriteString(w, `{"id":"k1CNTRL","expires":"2027-03-01T10:00:00Z"}`)
+	})
+	a.Token = "tskey-api-k1CNTRL-secret"
+	if got, err := a.Ends(t.Context()); err != nil || !got.Equal(time.Date(2027, 3, 1, 10, 0, 0, 0, time.UTC)) {
+		t.Errorf("want the end of the token, got %v %v", got, err)
+	}
+	a.Token = "something-else"
+	if got, err := a.Ends(t.Context()); err != nil || !got.IsZero() {
+		t.Errorf("a token without an id: want no answer and no question, got %v %v", got, err)
+	}
+}

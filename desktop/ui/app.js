@@ -16,6 +16,7 @@ const SAYS = {
   password:['رمز درست نیست، یا کمتر از ۸ حرف است', 'The password is wrong, or shorter than 8 characters'], offline:['کندو به Tailscale وصل نیست', 'Kandoo is not connected to Tailscale'],
   invite:['این لینک کار نمی‌کند: یا کامل نیست، یا وقتش تمام شده، یا قبلاً استفاده شده. یکی تازه بگیر', 'This link does not work: it is cut off, too old or used already. Ask for a new one'],
   device_off:['آن دستگاه روشن نیست. این کار را وقتی روشن بود انجام بده', 'That device is off. Do this once it is on'], need_token:['برای این کار توکن Tailscale لازم است', 'This needs a Tailscale token'],
+  still_shared:['Tailscale هنوز دسترسی را نگه داشته. از صفحهٔ دستگاه‌ها برش دار', 'Tailscale still keeps the access. Take it away on the machines page'],
   ts_token:['Tailscale این توکن را قبول نکرد', 'Tailscale did not accept the token'], no_answer:['از آن طرف جوابی نیامد. ببین کندوی آن طرف باز است و دوباره بزن', 'No answer from the other side. Check that Kandoo is open there and try again'],
   token:['سرویس این توکن را قبول نکرد', 'The service did not accept the token'], access:['این توکن به این ریپو راه ندارد', 'This token cannot reach the repository'],
   not_allowed:['این کار اجازه ندارد', 'This is not allowed'], exists:['چنین چیزی از قبل هست', 'This is there already'], not_found:['پیدا نشد', 'Not found'],
@@ -288,7 +289,10 @@ const DO = {
     const r = await call('share.new', {WorkspaceID:I.ws[m.id] ? m.id : '', ProjectID:I.ws[m.id] ? '' : m.id, Here:!!m.here});
     if(r.ok){ m.link = r.value; render(); }
   },
-  endshare:async () => { if((await call('share.end', {ID:S.m.id})).ok) close(); },
+  endshare:async () => { const who = I.share[S.m.id]?.PeerID; if((await call('share.end', {ID:S.m.id})).ok){ close(); await leftover(who); } },
+  guests:async () => { const r = await call('net.guests'); if(r.ok) open('guests', {list:r.value, q:''}); },
+  askrevoke:login => open('revoke', {...S.m.list.find(g => g.Login === login), back:true}),
+  revoke:async () => { const {Login, back} = S.m; if(!(await call('net.revoke', {Login})).ok) return; close(); toast(T('دسترسی برداشته شد', 'The access is gone')); if(back) await DO.guests(); },
   remote:id => { const a = asking(id).map(r => link(r.ID, id).ask).find(a => a && !a.Here); return a ? open('askin', OPEN.askin(a.ID)) : open('remote', {id}); },
   asknew:async (role, remote) => {
     if(!(await call('ask.new', {RoleID:role, RemoteID:remote})).ok) return;
@@ -331,8 +335,8 @@ const DO = {
 
   chanprefs:id => open('chanprefs', {id, role:ofProject(I.chan[id])}), chside:(k, v) => setSide({[k]:parse(v)}), autokind:k => setSide({AutoKinds:toggle(mySide().AutoKinds, k)}),
   access:yes => call('channel.accessAnswer', {ID:S.m.id, Yes:!!yes}), capanswer:yes => call('channel.capAnswer', {ID:S.m.id, Yes:!!yes}),
-  closechan:async () => { if((await call('channel.close', {ID:S.m.id, Drop:!!S.m.drop})).ok) close(); },
-  block:async (id, yes) => { if((await call('peer.block', {ID:id, Blocked:!!yes})).ok && S.modal) close(); },
+  closechan:async () => { const who = I.chan[S.m.id]?.PeerID; if((await call('channel.close', {ID:S.m.id, Drop:!!S.m.drop})).ok){ close(); await leftover(who); } },
+  block:async (id, yes) => { if((await call('peer.block', {ID:id, Blocked:!!yes})).ok){ if(S.modal) close(); if(yes) await leftover(id); } },
   chanstore:async (id, store) => { if((await call('channel.store', {ID:id, StoreID:store})).ok && S.modal) close(); },
   snz:async (k, scope) => { if((await call('snooze', {Scope:scope, Until:until(k)})).ok && S.modal === 'snooze') close(); },
   unsnooze:async scope => { if((await call('snooze', {Scope:scope, Until:NEVER})).ok && S.modal === 'snooze') close(); },
@@ -442,6 +446,12 @@ const DO = {
   obroles:async () => { if(await addFolders(S.ob)) DO.ob(5); else render(); },
   obdone:async next => { await call('setting', {Key:'welcomed', Value:'1'}); S.ob = null; await load(); show(D.Projects[0] && next ? 'project' : 'all', {project:D.Projects[0]?.ID || ''}); if(next === 'wiz') DO.wiz(); if(next === 'invite') open('invite', {}); },
 };
+// leftover offers to take the Tailscale access away once nothing with a person is open.
+async function leftover(id){
+  if(!id || !D.Net.Token) return;
+  const r = await call('net.guests', {}, true), g = r.value?.find(g => g.PeerID === id && !g.Open);
+  if(!S.modal && (g || r.code === 'ts_token')) open('revoke', g || {lost:true, Name:I.peer[id]?.Name});
+}
 const area = () => S.modal ? S.m : S.ob;
 const wipeField = id => { const x = $(id); if(x) x.value = ''; };
 

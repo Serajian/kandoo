@@ -157,6 +157,7 @@ export const L = {
  manageTitle:['مدیریت فضای ذخیره‌سازی','Storage'],
  manageNote:['بزرگ‌ترین‌ها بالا. تیک بزن و پاک کن.','Biggest first. Tick what you want gone.'],
  olderAll:['هر زمانی','Any age'],
+ machines:['صفحهٔ دستگاه‌ها','Machines page'],
  searchRoles:['جستجو در نقش‌ها','Search the roles'], searchSessions:['جستجو در سشن‌ها','Search the sessions'], noHit:['چیزی با این جستجو پیدا نشد.','Nothing matches this search.'], session:['سشن','Session'],
  whichHome:['با کدام حساب باز شود','Which account opens it'], whichHomeNote:['این مک چند حساب جدا از این ایجنت دارد','This Mac has several separate accounts of this agent'],
  searchHere:['جستجو در پروژه‌ها و کانال‌ها','Search projects and channels'],

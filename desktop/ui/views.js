@@ -23,8 +23,10 @@ export const homeSelect = (id, a, cur, attr) => `<select id="${id}" class="field
 const noHit = () => `<p class="quiet" style="padding:10px 0">${t('noHit')}</p>`;
 const roles = n => count(n, 'نقش', n === 1 ? 'role' : 'roles'), chans = n => count(n, 'کانال', n === 1 ? 'channel' : 'channels');
 const withWhom = id => { const who = sharedWith(id); return who.length ? SEP() + T('مشترک با ', 'shared with ') + who.map(n => iso(esc(n))).join(SEP()) : ''; };
+// lookBtn is the avatar of something, and opens the dialog that changes it.
+const lookBtn = x => `<button class="look" data-a="look|${x.ID}" title="${t('changeLook')}" aria-label="${t('changeLook')}">${mark(x, 'big')}</button>`;
 // head is the top of a workspace or a project. What sits on another device of the user is shared there.
-const spaceHead = (x, kind, sub) => `<div class="head"><div class="row2" style="justify-content:space-between"><h1 class="withmk">${mark(x, 'big')}<span>${esc(x.Name)}</span></h1>${x.DeviceID ? '' : btn(t('share'), `share|${kind}|${x.ID}`, 'quiet')}</div><p class="sub">${sub}${withWhom(x.ID)}</p></div>`;
+const spaceHead = (x, kind, sub) => `<div class="head"><div class="row2" style="justify-content:space-between"><h1 class="withmk">${lookBtn(x)}<span>${esc(x.Name)}</span></h1>${x.DeviceID ? '' : btn(t('share'), `share|${kind}|${x.ID}`, 'quiet')}</div><p class="sub">${sub}${withWhom(x.ID)}</p></div>`;
 const elsewhere = x => x?.DeviceID ? T('روی ', 'on ') + deviceName(x.DeviceID) : '';
 
 const roleMark = (r, size = '') => mark(r, size, r.InstallError ? 'err' : sessions(r.ID).length ? 'live' : '');
@@ -42,7 +44,7 @@ export function sidebar(){
   const theirs = p => { const all = theirRoles(p.ID); return all.map(cs => {
     const c = cs[0], who = peerName(c), at = S.view === 'project' && S.pTab === 'chan' && cs.some(x => x.ID === S.chan);
     const own = cs.map(x => roleName(sideOf(x, p.ID).RoleID)).join(T('، ', ', ')), tip = T(`نقش ${who}، کانال با ${own}`, `A role of ${who}, channel with ${own}`);
-    return `<button class="nav sub ${at ? 'on' : ''}" data-a="gochan|${c.ID}" title="${esc(tip)}"><span aria-hidden="true">${face(I.peer[c.PeerID])}</span><span class="l" dir="auto">${esc(c.Remote.Role)}</span>
+    return `<button class="nav sub ${at ? 'on' : ''}" data-a="gochan|${c.ID}" title="${esc(tip)}"><span aria-hidden="true" style="display:flex">${theirFace(c.PeerID, c.Remote)}</span><span class="l" dir="auto">${esc(c.Remote.Role)}</span>
       ${cs.some(chBad) ? '<span class="pdot err"></span>' : ''}<span class="who"><bdi>${esc(who)}</bdi></span></button>`; }).join(''); };
   const wsBlock = w => {
     const ps = wsProjects(w.ID), n = ps.reduce((sum, p) => sum + pendP(p.ID), 0);
@@ -77,6 +79,8 @@ export function avatar(m, big){
   return face(p, big);
 }
 export const face = (p, big) => `<span class="av ${big ? 'big' : ''}">${p?.Avatar?.startsWith('data:image/') ? `<img src="${esc(p.Avatar)}" alt="">` : esc([...(p?.Name || '?')][0])}</span>`;
+// theirFace is the avatar a colleague gave a role, or their own face until then.
+const theirFace = (peer, r) => r?.Avatar ? mark({ID:r.RoleID, Name:r.Role, Avatar:r.Avatar}) : face(I.peer[peer]);
 const flag = '<span class="flag">', urgentFlag = () => flag + t('urgent') + '</span>';
 
 function threadRow(th){
@@ -345,8 +349,8 @@ function projMap(p){
   mine.forEach((r, i) => y[r.ID] = 30 + i * 84);
   const put = (key, title, id, role) => { const g = groups[key] ||= {title, roles:{}}; return g.roles[id] ||= {...role, chans:[]}; };
   const who = id => T('نقش‌های ', 'Roles of ') + esc(iso(I.peer[id]?.Name || '?'));
-  cs.filter(c => c.PeerID).forEach(c => put(c.PeerID, who(c.PeerID), c.Remote.RoleID || c.ID, {peer:c.PeerID, name:c.Remote.Role, sub:c.Remote.Project}).chans.push(c));
-  remotesOf(p.ID).forEach(r => put(r.peer, who(r.peer), r.RoleID, {peer:r.peer, name:r.Role}).remote = r);
+  cs.filter(c => c.PeerID).forEach(c => put(c.PeerID, who(c.PeerID), c.Remote.RoleID || c.ID, {peer:c.PeerID, name:c.Remote.Role, sub:c.Remote.Project, look:c.Remote}).chans.push(c));
+  remotesOf(p.ID).forEach(r => put(r.peer, who(r.peer), r.RoleID, {peer:r.peer, name:r.Role, look:r}).remote = r);
   linkedTo(p.ID).forEach(o => projRoles(o).forEach(r => put(o, `<span class="badge">${T('پروژهٔ دیگر', 'Other project')}: ${esc(iso(I.proj[o].Name))}</span>`, r.ID, {role:r, name:r.Name}).chans = cs.filter(c => c.Sides.some(s => s.RoleID === r.ID))));
   let lines = '', tags = '', left = '', at = 0;
   for(const g of Object.values(groups)){
@@ -354,7 +358,7 @@ function projMap(p){
     for(const [id, r] of Object.entries(g.roles)){
       const go = r.chans.length ? 'chan|' + r.chans[0].ID : r.remote ? 'remote|' + id : 'connect|' + id;
       const sub = r.chans.length ? esc(r.sub || '') : r.remote ? remoteState(r.remote) : T('هنوز کانالی ندارد', 'No channel yet');
-      left += `<button class="node ${r.chans.some(chBad) ? 'bad' : ''} ${!r.chans.length ? 'far' : r.role ? 'other' : ''}" style="top:${at}px;left:0" ${r.role || r.remote ? `data-join="${id}"` : ''} data-a="${go}" title="${esc(r.chans.map(chState).join('\n'))}">${nodeBody(r.role ? mark(r.role) : face(I.peer[r.peer]), esc(r.name), sub)}</button>`;
+      left += `<button class="node ${r.chans.some(chBad) ? 'bad' : ''} ${!r.chans.length ? 'far' : r.role ? 'other' : ''}" style="top:${at}px;left:0" ${r.role || r.remote ? `data-join="${id}"` : ''} data-a="${go}" title="${esc(r.chans.map(chState).join('\n'))}">${nodeBody(r.role ? mark(r.role) : theirFace(r.peer, r.look), esc(r.name), sub)}</button>`;
       r.chans.forEach(c => ly[c.ID] = at + 26);
       at += 66;
     }
@@ -497,7 +501,7 @@ export function vRole(){
       <div class="sect">${t('remove')}</div>
       <div class="rows">${lrow(T('حذف صندوق این نقش', 'Remove the mailbox of this role'), T('پوشه دست نمی‌خورد. فقط کندو از آن بیرون می‌رود.', 'The folder stays as it is, only Kandoo leaves it.'), btn(t('remove'), 'rmrole', 'del'))}</div>
     </section>`;
-  return `<section class="list anim"><div class="head"><h1>${esc(r.Name)}</h1><p class="sub"><bdi>${esc(p?.Name)}</bdi> · ${agentsOf(r)}${far ? SEP() + esc(elsewhere(r)) : ''}</p></div>
+  return `<section class="list anim"><div class="head"><h1 class="withmk">${lookBtn(r)}<span>${esc(r.Name)}</span></h1><p class="sub"><bdi>${esc(p?.Name)}</bdi> · ${agentsOf(r)}${far ? SEP() + esc(elsewhere(r)) : ''}</p></div>
       <div class="rows" style="margin-top:4px">${rows}</div></section>${right}`;
 }
 

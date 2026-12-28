@@ -34,6 +34,7 @@ type Workspace struct {
 	Notify         bool
 	InviteOther    bool   // invites from my own other workspaces are welcome
 	DeviceID       string // the device of the user that owns it, "" for this one
+	Avatar, Photo  string
 }
 
 // Project defaults that are nil come from the workspace.
@@ -45,6 +46,8 @@ type Project struct {
 	AskOut      *bool
 	FileCapMB   *int
 	DeviceID    string
+	Avatar      string
+	Photo       string
 }
 
 // Role is one folder with a mailbox.
@@ -65,6 +68,8 @@ type Role struct {
 	InstallError string
 	Removed      bool
 	DeviceID     string // the device that has the folder, "" for this one
+	Avatar       string
+	Photo        string
 }
 
 type NewRole struct {
@@ -121,8 +126,8 @@ func (c *Core) RemoveWorkspace(ctx context.Context, id string) error {
 func (c *Core) Workspaces(ctx context.Context) ([]Workspace, error) {
 	return list(ctx, c.db, func(scan func(...any) error) (Workspace, error) {
 		var w Workspace
-		return w, scan(&w.ID, &w.Name, &w.Note, &w.AskIn, &w.FileCapMB, &w.Notify, &w.InviteOther, &w.DeviceID)
-	}, `SELECT id, name, note, ask_in, file_cap_mb, notify, invite_other, device_id FROM workspace ORDER BY id`)
+		return w, scan(&w.ID, &w.Name, &w.Note, &w.AskIn, &w.FileCapMB, &w.Notify, &w.InviteOther, &w.DeviceID, &w.Avatar, &w.Photo)
+	}, `SELECT id, name, note, ask_in, file_cap_mb, notify, invite_other, device_id, avatar, photo FROM workspace ORDER BY id`)
 }
 
 func (c *Core) AddProject(ctx context.Context, name, workspaceID string) (Project, error) {
@@ -146,8 +151,8 @@ func (c *Core) SetProject(ctx context.Context, p Project) error {
 func (c *Core) Projects(ctx context.Context) ([]Project, error) {
 	return list(ctx, c.db, func(scan func(...any) error) (Project, error) {
 		var p Project
-		return p, scan(&p.ID, &p.WorkspaceID, &p.Name, &p.AskIn, &p.AskOut, &p.FileCapMB, &p.DeviceID)
-	}, `SELECT id, COALESCE(workspace_id, ''), name, ask_in, ask_out, file_cap_mb, device_id FROM project WHERE NOT removed ORDER BY id`)
+		return p, scan(&p.ID, &p.WorkspaceID, &p.Name, &p.AskIn, &p.AskOut, &p.FileCapMB, &p.DeviceID, &p.Avatar, &p.Photo)
+	}, `SELECT id, COALESCE(workspace_id, ''), name, ask_in, ask_out, file_cap_mb, device_id, avatar, photo FROM project WHERE NOT removed ORDER BY id`)
 }
 
 // projectIDs answers with nothing on an error; the next statement of the same
@@ -283,13 +288,13 @@ func checkHome(dir string) error {
 }
 
 const roleColumns = `id, project_id, name, folder, claude, codex, default_agent, home, card, card_new, card_direct,
-	open_session, done_message, done_direct, install_error, removed, device_id`
+	open_session, done_message, done_direct, install_error, removed, device_id, avatar, photo`
 
 func scanRole(scan func(...any) error) (Role, error) {
 	var r Role
 	var claude, codex bool
 	err := scan(&r.ID, &r.ProjectID, &r.Name, &r.Folder, &claude, &codex, &r.DefaultAgent, &r.Home, &r.Card, &r.CardNew, &r.CardDirect,
-		&r.OpenSession, &r.DoneMessage, &r.DoneDirect, &r.InstallError, &r.Removed, &r.DeviceID)
+		&r.OpenSession, &r.DoneMessage, &r.DoneDirect, &r.InstallError, &r.Removed, &r.DeviceID, &r.Avatar, &r.Photo)
 	r.Agents = agentList(claude, codex)
 	return r, err
 }

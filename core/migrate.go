@@ -255,6 +255,14 @@ var migrations = []string{
 		JOIN side x ON x.channel_id = c.id JOIN role r ON r.id = x.role_id JOIN project p ON p.id = r.project_id
 		JOIN side y ON y.channel_id = c.id JOIN role s ON s.id = y.role_id JOIN project q ON q.id = s.project_id
 		WHERE c.status = 'open' AND p.id < q.id AND p.workspace_id = q.workspace_id AND NOT p.removed AND NOT q.removed;`,
+	`-- Avatars: photo is where the large picture lies, SPACE/ID.
+	ALTER TABLE workspace ADD COLUMN avatar TEXT NOT NULL DEFAULT '';
+	ALTER TABLE workspace ADD COLUMN photo TEXT NOT NULL DEFAULT '';
+	ALTER TABLE project ADD COLUMN avatar TEXT NOT NULL DEFAULT '';
+	ALTER TABLE project ADD COLUMN photo TEXT NOT NULL DEFAULT '';
+	ALTER TABLE role ADD COLUMN avatar TEXT NOT NULL DEFAULT '';
+	ALTER TABLE role ADD COLUMN photo TEXT NOT NULL DEFAULT '';
+	ALTER TABLE channel ADD COLUMN remote_avatar TEXT NOT NULL DEFAULT '';`,
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

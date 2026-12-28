@@ -146,7 +146,11 @@ func TestOpen_LinksProjectsThatHadChannelsBefore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(t.Context(), `DROP TABLE project_link; PRAGMA user_version = 3`); err != nil {
+	if _, err := db.ExecContext(t.Context(), `DROP TABLE project_link;
+		ALTER TABLE workspace DROP COLUMN avatar; ALTER TABLE workspace DROP COLUMN photo;
+		ALTER TABLE project DROP COLUMN avatar; ALTER TABLE project DROP COLUMN photo;
+		ALTER TABLE role DROP COLUMN avatar; ALTER TABLE role DROP COLUMN photo;
+		ALTER TABLE channel DROP COLUMN remote_avatar; PRAGMA user_version = 3`); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Close(); err != nil {

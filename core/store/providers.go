@@ -34,6 +34,8 @@ type provider interface {
 	grant(ctx context.Context) (core.Place, core.Access, error)
 	// revoke deletes the key, and the place when it was made for it alone.
 	revoke(ctx context.Context, p core.Place) error
+	// pictures is the bucket where the user keeps their own pictures.
+	pictures(ctx context.Context) (bucket string, err error)
 	// owner is the user's own access to all places.
 	owner(ctx context.Context) (*minio.Client, error)
 }

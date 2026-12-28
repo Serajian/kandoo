@@ -189,6 +189,10 @@ func init() {
 		"store.put":    {run: do((*App).putStore)},
 		"store.remove": {run: act(func(a *A, ctx C, in byID) error { return a.stores.Remove(ctx, in.ID) })},
 
+		"avatar.set":   {about: "ID", run: act((*App).setAvatar)},
+		"avatar.photo": {run: act((*App).setPhoto)}, // only for what this device owns: the space is known here
+		"avatar.large": {run: do(func(a *A, ctx C, in struct{ Photo string }) (any, error) { return a.stores.Picture(ctx, in.Photo) })},
+
 		"backup.make": {run: do((*App).backup)},
 		"report.make": {run: do((*App).report)},
 		"pick.folder": {run: do(func(a *A, _ C, _ none) (any, error) { return a.Shell.PickFolder() })},
@@ -853,6 +857,48 @@ func (a *App) putStore(ctx context.Context, in struct {
 		return nil, err
 	}
 	return a.core.PutStore(ctx, in.Store, in.Secret)
+}
+
+func (a *App) setAvatar(ctx context.Context, in struct{ ID, Avatar string }) error {
+	return a.changeAvatar(ctx, in.ID, in.Avatar, "")
+}
+
+const maxPhoto = 4 << 20
+
+// setPhoto keeps the large picture in a space of the user and the small one in
+// the data, where it is seen without a connection.
+func (a *App) setPhoto(ctx context.Context, in struct{ ID, StoreID, Small, Large string }) error {
+	if !strings.HasPrefix(in.Large, "data:image/") || len(in.Large) > maxPhoto {
+		return fmt.Errorf("the picture: %w", core.ErrInvalid)
+	}
+	at, err := a.stores.PutPicture(ctx, in.StoreID, in.Large)
+	if err != nil {
+		return err
+	}
+	if err := a.changeAvatar(ctx, in.ID, in.Small, at); err != nil {
+		return errors.Join(err, a.stores.DropPicture(ctx, at))
+	}
+	return nil
+}
+
+// changeAvatar deletes the picture that was there before, behind the scenes:
+// the space may be slow or off.
+//
+// shortcut: that one try is all, and the picture of something that is removed
+// stays in the space of the user; keep a list when that ever takes up room.
+func (a *App) changeAvatar(ctx context.Context, id, avatar, photo string) error {
+	old, err := a.core.SetAvatar(ctx, id, avatar, photo)
+	if err != nil || old == "" {
+		return err
+	}
+	a.wg.Go(func() {
+		ctx, done := a.within(context.WithoutCancel(ctx))
+		defer done()
+		if err := a.stores.DropPicture(ctx, old); err != nil {
+			a.Log.WarnContext(ctx, "delete an old picture", "error", err)
+		}
+	})
+	return nil
 }
 
 func (a *App) backup(ctx context.Context, in struct{ Password string }) (any, error) {

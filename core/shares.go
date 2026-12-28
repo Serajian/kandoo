@@ -156,8 +156,8 @@ func partOf(ctx context.Context, q querier, workspaceID, projectID string) (Part
 	for _, x := range projects {
 		roles, err := list(ctx, q, func(scan func(...any) error) (Remote, error) {
 			r := Remote{Project: x.Name}
-			return r, scan(&r.RoleID, &r.Role, &r.Card)
-		}, `SELECT id, name, card FROM role WHERE project_id = ? AND NOT removed AND device_id = '' ORDER BY id`, x.ID)
+			return r, scan(&r.RoleID, &r.Role, &r.Card, &r.Avatar)
+		}, `SELECT id, name, card, avatar FROM role WHERE project_id = ? AND NOT removed AND device_id = '' ORDER BY id`, x.ID)
 		if err != nil {
 			return p, err
 		}
@@ -264,6 +264,9 @@ func takePart(ctx context.Context, q querier, s Share, now Part, accepted bool) 
 		removed           bool
 	}
 	for _, p := range now.Projects {
+		for i := range p.Roles {
+			p.Roles[i].tidy()
+		}
 		name := strings.TrimSpace(p.Name)
 		if s.ProjectID != "" && p.ID != s.ProjectID {
 			continue

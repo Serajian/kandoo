@@ -3,6 +3,7 @@ import {D, I, S, T, t, fa, esc, txt, count, when, bytes, SEP, iso, names, KINDS,
   roleName, projOf, projRoles, chansOfRole, deviceName, chKind, otherEnd, endName, chTitle, chState, chBad,
   taken, sharesOf, sharedWith, remotesOf, remoteName, link, asking, threadOf, pending, needsMe, snoozed, sizeOf, inStore, canWipe, HEX, CLIP, homesOf, homeName, finds} from './data.js';
 import {sw, seg, lrow, tog, btn, inp, face, diff, threadBody, tokenForm, remoteState, finder, homeSelect} from './views.js';
+import {MARKS, markName, mark} from './marks.js';
 
 const close = () => btn(T('بستن', 'Close'), 'close', 'quiet');
 const cancel = () => btn(t('cancel'), 'close', 'quiet');
@@ -268,6 +269,24 @@ function space(m){
     <div class="row2" style="margin-top:18px;justify-content:space-between"><span class="hint">${ids.length ? t('purgeCount', fa(ids.length), fa(files)) + '. ' + T('برگشت ندارد.', 'This cannot be undone.') : ''}</span>${btn(t('purgeDo'), 'purge', 'del', ids.length ? '' : 'disabled')}</div><p class="hint" style="margin-top:10px">${t('purgeKeep')}</p>`, {cls:'wide'});
 }
 
+function look(m){
+  const x = I.ws[m.id] || I.proj[m.id] || I.role[m.id];
+  if(!x) return '';
+  const one = (a, name) => `<button class="${(x.Avatar || '') === a ? 'on' : ''}" aria-pressed="${(x.Avatar || '') === a}" data-a="setlook|${a}" title="${name}" aria-label="${name}">${mark({...x, Avatar:a}, 'big')}</button>`;
+  const at = I.store[x.Photo?.split('/')[0]], own = x.Avatar?.startsWith('data:'), pick = D.Stores.some(s => s.ID === m.store) ? m.store : at?.ID || D.Stores[0]?.ID;
+  const why = x.DeviceID ? T('عکس خودت را از همان دستگاهی بگذار که این روی آن است: ', 'Set a picture of your own on the device that has this: ') + esc(deviceName(x.DeviceID))
+    : D.Stores.length ? T('عکس رمزشده در فضای ذخیره‌سازی خودت می‌ماند و یک نسخهٔ کوچک روی این مک.', 'The picture stays encrypted in your own storage space, with a small copy on this Mac.')
+    : T('برای عکس خودت اول یک فضای ذخیره‌سازی اضافه کن. عکس آنجا می‌ماند.', 'For a picture of your own, first add a storage space. The picture stays there.');
+  return box(t('avatar'), `<div class="row2" style="gap:16px;margin-top:14px">${m.large ? `<img class="photo" src="${esc(m.large)}" alt="${esc(x.Name)}">` : mark(x, 'huge')}
+      <div><div style="font-weight:600" dir="auto">${esc(x.Name)}</div>${own && at ? `<div class="hint">${T('عکس تو، در ', 'Your picture, in ')}<bdi>${esc(at.Name || STORES[at.Kind])}</bdi></div>` : ''}${m.lost ? `<div class="hint" style="color:var(--bad)">${T('عکس اصلی از فضا خوانده نشد. نسخهٔ کوچک هست.', 'The original could not be read from the space. The small copy is here.')}</div>` : ''}</div></div>
+    <div class="sect">${T('آماده', 'Ready made')}</div><div class="looks">${one('', T('خودکار', 'Automatic'))}${Object.keys(MARKS).map(k => one('mark:' + k, markName(k))).join('')}</div>
+    <div class="sect">${T('عکس خودم', 'My own picture')}</div>
+    <div class="row2">${D.Stores.length > 1 && !x.DeviceID ? `<select class="field" data-change="lookStore" aria-label="${t('storeSpaces')}">${D.Stores.map(s => `<option value="${s.ID}" ${s.ID === pick ? 'selected' : ''}>${esc(s.Name || STORES[s.Kind])}</option>`).join('')}</select>` : ''}
+      ${btn(own ? T('عکس دیگر', 'Another picture') : T('انتخاب عکس', 'Choose a picture'), 'lookpick|' + (pick || ''), 'pri', D.Stores.length && !x.DeviceID ? '' : 'disabled')}
+      ${D.Stores.length || x.DeviceID ? '' : btn(t('newStore'), 'editstore|', 'quiet')}</div>
+    <p class="hint" style="margin-top:8px">${why}${I.role[m.id] ? ' ' + T('همکاری که این نقش را می‌بیند، آواتارش را هم می‌بیند.', 'A colleague who sees this role sees its avatar too.') : ''}</p>`);
+}
+
 export function paletteHits(){
   const q = (S.m.q || '').trim().toLowerCase(), hit = [];
   D.Projects.forEach(p => hit.push([t('project'), p.Name, 'project|' + p.ID]));
@@ -293,7 +312,7 @@ const DIALOGS = {
   endshare:m => { const s = I.share[m.id]; return s ? ask(T('پایان اشتراک', 'Stop sharing'), T(`«${esc((I.ws[s.WorkspaceID] || I.proj[s.ProjectID])?.Name)}» دیگر با ${esc(I.peer[s.PeerID]?.Name)} مشترک نیست. هر دو نسخهٔ خودتان را نگه می‌دارید و کانال‌های بازتان باز می‌مانند.`, `“${esc((I.ws[s.WorkspaceID] || I.proj[s.ProjectID])?.Name)}” is no longer shared with ${esc(I.peer[s.PeerID]?.Name)}. Both of you keep your own copy, and open channels stay open.`), T('پایان اشتراک', 'Stop sharing'), 'endshare', {bad:true}) : ''; },
   pair:m => box(t('newChannel'), `<p class="quiet" style="margin-top:8px">${T('کدام نقش با کدام نقش حرف بزند؟', 'Which role should talk to which?')}</p>
     <div class="rows" style="margin-top:12px;max-height:380px;overflow:auto">${m.pairs.map(([a, b]) => `<button class="lrow" data-a="pair|${a}|${b}"><span class="l"><b>${esc(iso(roleName(a)) + ' ↔ ' + iso(roleName(b)))}</b><span class="path" style="direction:inherit">${esc(iso(projOf(a)?.Name) + ' ↔ ' + iso(projOf(b)?.Name))}</span></span><span class="v">${t('make')}</span></button>`).join('')}</div>`),
-  wiz:wizard, share, remote, askin, invite, chanprefs:chanPrefs, compose, store:storeForm, space,
+  wiz:wizard, share, remote, askin, invite, chanprefs:chanPrefs, compose, store:storeForm, space, look,
   newws:() => box(t('newSpace'), `<p class="quiet" style="margin-top:8px">${T('حالا فقط نامش را بگو. پروژه‌ها را بعد از ساختن، داخل خودش اضافه می‌کنی.', 'Only name it now. You add the projects inside it afterwards.')}</p><div class="rows" style="margin-top:14px">${lrow(t('nameLbl'), '', inp('nw-name', '', {label:t('wsName')}))}</div>${row2(btn(t('make'), 'mkws', 'pri') + cancel())}`),
   addroles:m => box(t('addRole'), `<p class="quiet" style="margin-top:8px">${T('هر پوشه یک نقش در پروژهٔ ' + iso(esc(I.proj[m.project]?.Name)) + ' می‌شود و MCP و hook و اسکیل کندو در آن نصب می‌شود.', 'Each folder becomes a role in ' + iso(esc(I.proj[m.project]?.Name)) + ', and Kandoo installs its MCP, hook and skill there.')}</p>${folders(m)}${row2(btn(T('افزودن', 'Add'), 'addroles', 'pri', m.folders?.some(f => f.on) ? '' : 'disabled') + cancel())}`, {cls:'wide'}),
   movech:m => box(T('کانال‌های بین‌پروژه‌ای', 'Cross project channels'), `<p class="quiet" style="margin-top:8px">${T('این جابه‌جایی ' + fa(m.lost.length) + ' کانال را از قاعدهٔ بدون دعوت بیرون می‌برد، چون دو سرشان دیگر در یک فضای کاری نیستند. نگهشان دارم یا ببندم؟', 'This move takes ' + m.lost.length + ' channels out of the no invite rule, because their two ends no longer share a workspace. Keep them or close them?')}</p>

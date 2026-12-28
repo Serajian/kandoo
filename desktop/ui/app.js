@@ -232,6 +232,21 @@ const DO = {
   project:id => show('project', {project:id, pTab:!projRoles(id).length ? 'role' : S.view === 'project' ? S.pTab : 'msg', chan:chansOf(id)[0]?.ID || ''}),
   role:id => show('role', {role:id, project:I.role[id].ProjectID}),
   ws:id => { if(S.view === 'ws' && S.ws === id){ S.open[id] = !S.open[id]; render(); } else { S.open[id] = true; show('ws', {ws:id, wsTab:S.view === 'ws' ? S.wsTab : 'map'}); } },
+  look:async id => {
+    const x = thing(id);
+    open('look', {id});
+    if(!I.store[x?.Photo?.split('/')[0]]) return;
+    const m = S.m, r = await call('avatar.large', {Photo:x.Photo}, true);
+    if(S.m !== m || thing(id)?.Photo !== x.Photo) return;
+    if(r.ok) m.large = r.value; else m.lost = true;
+    render();
+  },
+  setlook:async a => { const m = S.m; if((await call('avatar.set', {ID:m.id, Avatar:a})).ok) m.large = m.lost = null; },
+  lookpick:store => {
+    picker = Object.assign(document.createElement('input'), {type:'file', accept:'image/*'});
+    picker.onchange = () => setPhoto(picker.files[0], store);
+    picker.click();
+  },
   projchans:id => show('project', {project:id, pTab:'chan', chan:chansOf(id)[0]?.ID || ''}),
   connect:id => { const pairs = joins(S.project, id); return pairs.length ? open('pair', {pairs}) : toast(FULL()); },
   link:async (a, b) => { if((await call('project.link', {A:a, B:b})).ok) toast(T('وصل شدند. حالا در تب کانال‌های هر کدام می‌توانی نقش‌هایشان را به هم کانال کنی', 'Linked. Now you can open channels between their roles, in the channels of either')); },
@@ -472,7 +487,7 @@ const SAVE = { // fields that save when the user leaves them
   cap:(_, v) => call('channel.cap', {ID:S.m.id, MB:whole(v)}), device:(_, v) => call('setting', {Key:'device_name', Value:v.trim()}),
 };
 const CHANGE = {roleHome:v => setRole({Home:v}), folderHome:(v, i) => { const f = area().folders[i]; (f.home ||= {})[first(f)] = v; render(); },
-  moveTo:v => move([S.project], v), chanStore:v => call('channel.store', {ID:S.m.id, StoreID:v})};
+  moveTo:v => move([S.project], v), chanStore:v => call('channel.store', {ID:S.m.id, StoreID:v}), lookStore:v => { S.m.store = v; render(); }};
 
 // What was started and is not done yet, so that a second click does not do it
 // twice. Not kept on the button: a new page brings a new one.
@@ -492,6 +507,31 @@ document.addEventListener('click', async e => {
   const slow = setTimeout(() => { running.set(key, true); showBusy(); }, 150); // only what takes a moment shows it
   try { await work; } finally { clearTimeout(slow); running.delete(key); showBusy(); if(S.focus) render(); }
 });
+const thing = id => I.ws[id] || I.proj[id] || I.role[id];
+// square cuts the middle out of a picture. What it draws has no place or date of the photo in it.
+function square(pic, side){
+  const c = document.createElement('canvas'), n = Math.min(pic.width, pic.height), to = Math.min(side, n);
+  c.width = c.height = to;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, to, to); g.imageSmoothingQuality = 'high';
+  g.drawImage(pic, (pic.width - n) / 2, (pic.height - n) / 2, n, n, 0, 0, to, to);
+  return c.toDataURL('image/jpeg', .88);
+}
+let picker; // not on the page, where a redraw would take it away while the user looks for the file
+async function setPhoto(file, store){
+  const m = S.m;
+  if(!file || m.sending) return;
+  let pic;
+  try { pic = await createImageBitmap(file); } catch { return toast(T('این فایل عکسی نیست که خوانده شود', 'This file is not a picture that can be read'), true); }
+  const large = square(pic, 1024);
+  m.sending = true; toast(T('در حال فرستادن عکس به فضای تو', 'Sending the picture to your space'));
+  const r = await call('avatar.photo', {ID:m.id, StoreID:store, Small:square(pic, 96), Large:large});
+  m.sending = false;
+  if(!r.ok) return;
+  m.large = large; m.lost = null;
+  toast(T('عکس گذاشته شد', 'The picture is set'));
+  render();
+}
 document.addEventListener('change', async e => {
   const d = e.target.dataset || {};
   if(d.change) await CHANGE[d.change](e.target.value, d.folder);

@@ -88,8 +88,8 @@ func (c *Core) tellCard(ctx context.Context, tx *sql.Tx, roleID string) error {
 
 func remoteOf(ctx context.Context, q querier, roleID string) (Remote, error) {
 	r := Remote{RoleID: roleID}
-	err := q.QueryRowContext(ctx, `SELECT r.name, p.name, r.card FROM role r JOIN project p ON p.id = r.project_id WHERE r.id = ? AND NOT r.removed`,
-		roleID).Scan(&r.Role, &r.Project, &r.Card)
+	err := q.QueryRowContext(ctx, `SELECT r.name, p.name, r.card, r.avatar FROM role r JOIN project p ON p.id = r.project_id WHERE r.id = ? AND NOT r.removed`,
+		roleID).Scan(&r.Role, &r.Project, &r.Card, &r.Avatar)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = fmt.Errorf("role: %w", ErrNotFound)
 	}
@@ -165,9 +165,10 @@ func (c *Core) openExternal(ctx context.Context, tx *sql.Tx, n NewExternal) erro
 	if err := c.savePeer(ctx, tx, n.Peer, n.Device); err != nil {
 		return err
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO channel (id, peer_id, remote_device, remote_role_id, remote_role, remote_project, remote_card, file_cap_mb, test, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
-		n.ID, n.Peer.ID, n.Device.ID, n.Remote.RoleID, n.Remote.Role, n.Remote.Project, n.Remote.Card, n.FileCapMB, n.Test, c.now().UnixMilli())
+	n.Remote.tidy()
+	res, err := tx.ExecContext(ctx, `INSERT INTO channel (id, peer_id, remote_device, remote_role_id, remote_role, remote_project, remote_card, remote_avatar, file_cap_mb, test, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
+		n.ID, n.Peer.ID, n.Device.ID, n.Remote.RoleID, n.Remote.Role, n.Remote.Project, n.Remote.Card, n.Remote.Avatar, n.FileCapMB, n.Test, c.now().UnixMilli())
 	if err != nil {
 		return err
 	}
@@ -369,9 +370,13 @@ func (c *Core) Receive(ctx context.Context, peerID string, e Envelope, file io.R
 			})
 		case cardChanged:
 			return receiveAs(e, func(w Remote) error {
-				if _, err := tx.ExecContext(ctx, `UPDATE channel SET remote_role = ?, remote_project = ?, remote_card = ? WHERE id = ?`,
-					w.Role, w.Project, w.Card, ch.ID); err != nil {
+				w.tidy()
+				if _, err := tx.ExecContext(ctx, `UPDATE channel SET remote_role = ?, remote_project = ?, remote_card = ?, remote_avatar = ? WHERE id = ?`,
+					w.Role, w.Project, w.Card, w.Avatar, ch.ID); err != nil {
 					return err
+				}
+				if w.Role == ch.Remote.Role && w.Project == ch.Remote.Project && w.Card == ch.Remote.Card {
+					return nil // a new picture is no news
 				}
 				return c.record(ctx, tx, ChannelTopic, "card.updated.peer", ch.Sides[0].RoleID, ch.ID)
 			})

@@ -39,6 +39,7 @@ type Channel struct {
 // Remote is what the other end tells about its role.
 type Remote struct {
 	RoleID, Role, Project, Card string
+	Avatar                      string `json:",omitempty"`
 }
 
 // Side holds what one end decided for itself.
@@ -184,7 +185,7 @@ func channels(ctx context.Context, q querier, where string, args ...any) ([]Chan
 		var s Side
 		var at int64
 		var kinds string
-		err := scan(&ch.ID, &ch.PeerID, &ch.Remote.RoleID, &ch.Remote.Role, &ch.Remote.Project, &ch.Remote.Card, &ch.RemoteDevice, &ch.StoreID, &ch.AccessKind, &ch.AccessNew, &ch.Open,
+		err := scan(&ch.ID, &ch.PeerID, &ch.Remote.RoleID, &ch.Remote.Role, &ch.Remote.Project, &ch.Remote.Card, &ch.Remote.Avatar, &ch.RemoteDevice, &ch.StoreID, &ch.AccessKind, &ch.AccessNew, &ch.Open,
 			&ch.FileCapMB, &ch.CapAskedMB, &ch.CapAskedHere, &ch.Legacy, &ch.Test, &ch.Error, &at,
 			&s.RoleID, &s.AskIn, &s.AskOut, &s.AcceptUrgent, &s.RemindIn, &s.RemindOut, &kinds, &s.Notify, &ch.DeviceID)
 		for k := range strings.FieldsSeq(kinds) {
@@ -192,7 +193,7 @@ func channels(ctx context.Context, q querier, where string, args ...any) ([]Chan
 		}
 		ch.CreatedAt, ch.Sides = time.UnixMilli(at), []Side{s}
 		return ch, err
-	}, `SELECT c.id, COALESCE(c.peer_id, ''), c.remote_role_id, c.remote_role, c.remote_project, c.remote_card, c.remote_device, c.store_id, c.access_kind, c.access_new, c.status = 'open',
+	}, `SELECT c.id, COALESCE(c.peer_id, ''), c.remote_role_id, c.remote_role, c.remote_project, c.remote_card, c.remote_avatar, c.remote_device, c.store_id, c.access_kind, c.access_new, c.status = 'open',
 			c.file_cap_mb, c.cap_asked_mb, c.cap_asked_here, c.legacy, c.test, c.error, c.created_at,
 			s.role_id, s.ask_in, s.ask_out, s.accept_urgent, s.remind_in, s.remind_out, s.auto_kinds, s.notify, r.device_id
 		FROM channel c JOIN side s ON s.channel_id = c.id JOIN role r ON r.id = s.role_id `+where+` ORDER BY c.id, s.rowid`, args...)

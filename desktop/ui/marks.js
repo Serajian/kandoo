@@ -28,6 +28,6 @@ const hue = id => [...String(id)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 
 
 // mark draws x, which has an ID, a Name and maybe an Avatar. state is a small dot on its corner: live or err.
 export function mark(x, size = '', state = ''){
-  const a = x?.Avatar || '', m = MARKS[a.replace(/^mark:/, '')], photo = a.startsWith('data:image/');
+  const a = x?.Avatar || '', k = a.replace(/^mark:/, ''), m = Object.hasOwn(MARKS, k) && MARKS[k], photo = a.startsWith('data:image/');
   return `<span class="mk ${size} h${m ? m[0] : hue(x?.ID)}" aria-hidden="true">${photo ? `<img src="${esc(a)}" alt="">` : m ? `<svg viewBox="0 0 24 24">${m[1]}</svg>` : esc([...(x?.Name || '?')][0].toUpperCase())}${state ? `<i class="${state}"></i>` : ''}</span>`;
 }

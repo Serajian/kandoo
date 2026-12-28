@@ -111,6 +111,9 @@ func (c *Core) RemoveStore(ctx context.Context, id string) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE message SET store_id = '' WHERE store_id = ?`, id); err != nil {
 			return err
 		}
+		if err := forgetPhotos(ctx, tx, id); err != nil {
+			return err
+		}
 		return mustAffect(tx.ExecContext(ctx, `DELETE FROM store WHERE id = ?`, id))
 	})
 	if err != nil {

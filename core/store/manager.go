@@ -402,6 +402,17 @@ func (m *Manager) Remove(ctx context.Context, storeID string) error {
 			return err
 		}
 	}
+	photos, err := m.core.Photos(ctx, storeID)
+	if err != nil {
+		return err
+	}
+	for _, at := range photos {
+		if err := m.DropPicture(ctx, at); err != nil {
+			// The small ones stay, and a space that is gone must not hold the user up.
+			m.log.WarnContext(ctx, "delete a picture", "error", err)
+			break
+		}
+	}
 	return m.core.RemoveStore(ctx, storeID)
 }
 

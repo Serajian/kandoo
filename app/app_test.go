@@ -477,6 +477,14 @@ func TestLook_CountsEverythingThatWaitsForTheUser(t *testing.T) {
 	}
 }
 
+func TestTellUpdated_NamesTheVersionThatRunsNow(t *testing.T) {
+	d := newDesk(t)
+	d.TellUpdated("en")
+	if n := d.shell.notes; len(n) != 1 || n[0].Page != "update" || !strings.Contains(n[0].Body, d.state().Version) {
+		t.Errorf("notes = %+v, want one with version %s", n, d.state().Version)
+	}
+}
+
 func TestLookForUpdate_TellsOnceAndFetchesOnlyWhenAllowed(t *testing.T) {
 	d := newDesk(t)
 	must[any](d, "setting", obj{"Key": "auto_update", "Value": "0"})
@@ -488,6 +496,9 @@ func TestLookForUpdate_TellsOnceAndFetchesOnlyWhenAllowed(t *testing.T) {
 	}
 	if u := d.state().Update; u != (Update{Version: "1.1.0"}) || len(d.shell.notes) != 1 || d.shell.fetched != 0 {
 		t.Errorf("after two looks: %+v, %d notes, fetched %d times", u, len(d.shell.notes), d.shell.fetched)
+	}
+	if n := d.shell.notes[0]; n.Page != "update" || !strings.Contains(n.Body, "1.1.0") {
+		t.Errorf("the note is %+v, want one with the version that leads to the updates", n)
 	}
 	must[any](d, "setting", obj{"Key": "auto_update", "Value": "1"})
 	if err := d.lookForUpdate(t.Context()); err != nil {

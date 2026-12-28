@@ -56,7 +56,14 @@ func (h *Host) setUpdate(apply func(*Update), err error) Update {
 	return u
 }
 
-const updateEvery = 6 * time.Hour
+const updateEvery = time.Hour
+
+// TellUpdated says that a newer version took over while no window was open.
+func (h *Host) TellUpdated(lang string) {
+	n := names{fa: lang == "fa"}
+	h.cfg.Shell.Notify(Note{ID: "update", Page: "update", Title: n.say("کندو به‌روز شد", "Kandoo was updated"),
+		Body: n.say("حالا نسخهٔ %s را داری", "You have version %s now", h.cfg.Version)})
+}
 
 // WatchUpdates looks for newer versions until ctx ends.
 func (h *Host) WatchUpdates(ctx context.Context) {
@@ -96,7 +103,8 @@ func (h *Host) lookForUpdate(ctx context.Context) error {
 	}
 	if !known {
 		n := names{fa: s.Lang == "fa"}
-		h.cfg.Shell.Notify(Note{ID: "update", Title: n.say("نسخهٔ تازهٔ کندو آماده است", "A newer Kandoo is out"), Body: n.say("نسخهٔ %s", "Version %s", version)})
+		h.cfg.Shell.Notify(Note{ID: "update", Page: "update", Title: n.say("نسخهٔ تازهٔ کندو آماده است", "A newer Kandoo is out"),
+			Body: n.say("نسخهٔ %s، برای نصب کلیک کن", "Version %s, click to install it", version)})
 	}
 	if on(s.Settings, "auto_update") {
 		return h.InstallUpdate(ctx)

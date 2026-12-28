@@ -30,7 +30,8 @@ type shell struct {
 	ui      *UI
 	log     *slog.Logger
 	exe     string // this program
-	quietly string // a file that says: start without a window
+	quietly string // a file that says: start without a window. It holds the version that wrote it
+	renewed bool   // a newer version took over by itself
 
 	main, popover *application.WebviewWindow
 	tray          *application.SystemTray
@@ -281,7 +282,7 @@ func (s *shell) InstallUpdate(ctx context.Context) error {
 
 func (s *shell) renew() {
 	if s.updates && s.wails.Updater.State() == updater.StateReady && !s.main.IsVisible() && !s.popover.IsVisible() {
-		if err := os.WriteFile(s.quietly, nil, 0o600); err != nil {
+		if err := os.WriteFile(s.quietly, []byte(Version), 0o600); err != nil {
 			s.log.Warn("mark a quiet restart", "error", err)
 		}
 		if err := s.Restart(context.Background()); err != nil {

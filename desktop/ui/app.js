@@ -692,7 +692,7 @@ if(window._wails) for(const [name, at] of [['handleDragOver', 0], ['handlePlatfo
   const was = _wails[name];
   _wails[name] = (...a) => { for(const i of [at, at + 1]) a[i] = Math.round(a[i] / (S.zoom || 1)); return was?.(...a); };
 }
-Events.On('page', e => { if(!POP && D && !S.ob){ const p = [].concat(e.data)[0]; if(I.msg[p]) DO.gomsg(p); else if(p?.startsWith('chat:')){ show('chats'); DO.chat(p.slice(5)); } else if(p) show(p); } });
+Events.On('page', e => { if(!POP && D && !S.ob){ const p = [].concat(e.data)[0]; if(I.msg[p]) DO.gomsg(p); else if(p?.startsWith('chat:')){ show('chats'); DO.chat(p.slice(5)); } else if(p === 'update') DO.prefs('gen'); else if(p) show(p); } });
 setInterval(() => document.hidden || render(), 60000); // “yesterday” and a snooze end by themselves
 document.addEventListener('visibilitychange', () => document.hidden || load());
 load();

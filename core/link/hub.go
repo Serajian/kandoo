@@ -3,6 +3,7 @@
 package link
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -463,15 +464,22 @@ func ping(ctx context.Context, c *conn) error {
 	}
 }
 
-// empty sends the outbox of a device, one envelope after the other.
+// empty sends the outbox of a device, one envelope after the other, and the news
+// about shares.
 func (h *Hub) empty(ctx context.Context, c *conn) error {
 	changed, stop := h.core.Watch()
 	defer stop()
 	var pause <-chan time.Time
+	var told []byte
 	for {
 		if pause == nil {
+			// Read before the shares and sent after them: a message on a channel that
+			// was just accepted must not arrive before the yes.
 			out, err := h.core.Outbox(ctx, c.device.ID)
 			if err != nil {
+				return err
+			}
+			if told, err = h.tellShares(ctx, c, told); err != nil {
 				return err
 			}
 			for _, o := range out {
@@ -506,6 +514,31 @@ func (h *Hub) empty(ctx context.Context, c *conn) error {
 	}
 }
 
+// tellShares sends the news about the shares with a peer when it differs from
+// what this connection has carried already.
+func (h *Hub) tellShares(ctx context.Context, c *conn, told []byte) ([]byte, error) {
+	news, err := h.core.ShareNews(ctx, c.device.ID)
+	if err != nil || len(news) == 0 {
+		return told, err
+	}
+	body, err := json.Marshal(news)
+	if err != nil || bytes.Equal(body, told) {
+		return told, err
+	}
+	return body, c.send(frame{Type: "shares", Body: body}, nil)
+}
+
+func (h *Hub) receiveShares(ctx context.Context, c *conn, f frame) {
+	var news []core.ShareNews
+	err := json.Unmarshal(f.Body, &news)
+	if err == nil {
+		err = h.core.ReceiveShares(ctx, c.person, news)
+	}
+	if err != nil { // the messages go on without it
+		h.log.WarnContext(ctx, "refused the news about shares", "device", c.device.ID, "error", err)
+	}
+}
+
 func (h *Hub) receive(ctx context.Context, c *conn, wg *sync.WaitGroup) error {
 	for {
 		f, err := c.read(maxFrame)
@@ -522,6 +555,8 @@ func (h *Hub) receive(ctx context.Context, c *conn, wg *sync.WaitGroup) error {
 			case c.acks <- f:
 			default: // nobody waits for it
 			}
+		case "shares":
+			h.receiveShares(ctx, c, f)
 		case "have", "rows", "call", "result":
 			if !c.own() {
 				return fmt.Errorf("%s from another person: %w", f.Type, core.ErrNotAllowed)

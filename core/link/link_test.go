@@ -368,3 +368,57 @@ func TestRemoveDevice_TakesOverItsProjectsAndLocksItOut(t *testing.T) {
 		t.Errorf("want the laptop unknown, got %v", err)
 	}
 }
+
+func TestShare_LeadsToAChannelWhoseFirstMessageArrives(t *testing.T) {
+	ali, sara := newKandoo(t, "Ali"), newKandoo(t, "Sara")
+	i, err := ali.hub.NewShare(t.Context(), "", ali.role.ProjectID, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i, err = link.ParseInvite(i.Link()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sara.hub.AcceptShare(t.Context(), i); err != nil {
+		t.Fatal(err)
+	}
+	mine, err := sara.core.AddRole(t.Context(), core.NewRole{ProjectID: ali.role.ProjectID, Name: "Frontend", Folder: t.TempDir(), Agents: []core.Agent{core.Claude}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sara.core.AskChannel(t.Context(), mine.ID, ali.role.ID); err != nil {
+		t.Fatal(err)
+	}
+	var ask core.Ask
+	eventually(t, "the request arrives", func() bool {
+		all, err := ali.core.Shares(t.Context())
+		if err != nil || len(all) != 1 || len(all[0].Asks) != 1 {
+			return false
+		}
+		ask = all[0].Asks[0]
+		return true
+	})
+	ch, err := ali.core.AcceptAsk(t.Context(), ask.ID, ali.side(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Right after the yes, before the other end can know of it.
+	m, err := ali.core.Send(t.Context(), core.NewMessage{ChannelID: ch.ID, FromRole: ali.role.ID, Kind: core.Notice, Title: "Hello", Body: "first"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the first message arrives", func() bool { _, err := sara.core.Message(t.Context(), m.ID); return err == nil })
+}
+
+func TestAcceptShare_RefusesAnInviteThatSomebodyElseUsed(t *testing.T) {
+	ali, sara, omid := newKandoo(t, "Ali"), newKandoo(t, "Sara"), newKandoo(t, "Omid")
+	i, err := ali.hub.NewShare(t.Context(), "", ali.role.ProjectID, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sara.hub.AcceptShare(t.Context(), i); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := omid.hub.AcceptShare(t.Context(), i); !errors.Is(err, link.ErrInvite) {
+		t.Errorf("want ErrInvite, got %v", err)
+	}
+}

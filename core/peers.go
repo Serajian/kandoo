@@ -115,7 +115,7 @@ func peers(ctx context.Context, q querier, where string, args ...any) ([]Peer, e
 	}, `SELECT id, box_key, name, email, avatar, blocked FROM peer `+where, args...)
 }
 
-// Block keeps a person from opening any new channel, and closes theirs.
+// Block keeps a person from opening any new channel, and ends what there is.
 func (c *Core) Block(ctx context.Context, peerID string, blocked bool) error {
 	return c.inTx(ctx, func(tx *sql.Tx) error {
 		if err := mustAffect(tx.ExecContext(ctx, `UPDATE peer SET blocked = ? WHERE id = ?`, blocked, peerID)); err != nil {
@@ -133,7 +133,8 @@ func (c *Core) Block(ctx context.Context, peerID string, blocked bool) error {
 				return err
 			}
 		}
-		return nil
+		_, err = endShares(ctx, tx, `peer_id = ?`, peerID)
+		return err
 	})
 }
 
@@ -151,50 +152,56 @@ type NewExternal struct {
 // OpenExternal stores a channel with a peer. Doing it twice changes nothing, so
 // a handshake that broke off can be repeated.
 func (c *Core) OpenExternal(ctx context.Context, n NewExternal) (Channel, error) {
-	if _, err := PublicKey(n.Peer.ID); err != nil {
-		return Channel{}, err
-	}
-	if n.Peer.ID == c.Identity().ID() {
-		return Channel{}, fmt.Errorf("this invite is your own: %w", ErrInvalid)
-	}
-	if n.ID == "" || n.Remote.RoleID == "" || n.Device.ID == "" || n.FileCapMB <= 0 {
-		return Channel{}, fmt.Errorf("the channel is incomplete: %w", ErrInvalid)
-	}
-	err := c.inTx(ctx, func(tx *sql.Tx) error {
-		known, err := peers(ctx, tx, `WHERE id = ?`, n.Peer.ID)
-		if err != nil {
-			return err
-		}
-		if len(known) > 0 && known[0].Blocked {
-			return ErrBlocked
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO peer (id, box_key, name, email, avatar) VALUES (?, ?, ?, ?, ?)
-			ON CONFLICT (id) DO UPDATE SET box_key = excluded.box_key, name = excluded.name, email = excluded.email, avatar = excluded.avatar`,
-			n.Peer.ID, n.Peer.BoxKey, n.Peer.Name, n.Peer.Email, n.Peer.Avatar); err != nil {
-			return err
-		}
-		n.Device.PeerID = n.Peer.ID
-		if err := saveDevice(ctx, tx, n.Device); err != nil {
-			return err
-		}
-		res, err := tx.ExecContext(ctx, `INSERT INTO channel (id, peer_id, remote_device, remote_role_id, remote_role, remote_project, remote_card, file_cap_mb, test, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
-			n.ID, n.Peer.ID, n.Device.ID, n.Remote.RoleID, n.Remote.Role, n.Remote.Project, n.Remote.Card, n.FileCapMB, n.Test, c.now().UnixMilli())
-		if err != nil {
-			return err
-		}
-		if added, err := res.RowsAffected(); err != nil || added == 0 {
-			return err
-		}
-		if err := insertSide(ctx, tx, n.ID, n.Side); err != nil {
-			return err
-		}
-		return c.record(ctx, tx, ChannelTopic, "channel.opened", n.Side.RoleID, n.ID)
-	})
-	if err != nil {
+	if err := c.inTx(ctx, func(tx *sql.Tx) error { return c.openExternal(ctx, tx, n) }); err != nil {
 		return Channel{}, err
 	}
 	return c.Channel(ctx, n.ID)
+}
+
+func (c *Core) openExternal(ctx context.Context, tx *sql.Tx, n NewExternal) error {
+	if n.ID == "" || n.Remote.RoleID == "" || n.Device.ID == "" || n.FileCapMB <= 0 {
+		return fmt.Errorf("the channel is incomplete: %w", ErrInvalid)
+	}
+	if err := c.savePeer(ctx, tx, n.Peer, n.Device); err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO channel (id, peer_id, remote_device, remote_role_id, remote_role, remote_project, remote_card, file_cap_mb, test, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
+		n.ID, n.Peer.ID, n.Device.ID, n.Remote.RoleID, n.Remote.Role, n.Remote.Project, n.Remote.Card, n.FileCapMB, n.Test, c.now().UnixMilli())
+	if err != nil {
+		return err
+	}
+	if added, err := res.RowsAffected(); err != nil || added == 0 {
+		return err
+	}
+	if err := insertSide(ctx, tx, n.ID, n.Side); err != nil {
+		return err
+	}
+	return c.record(ctx, tx, ChannelTopic, "channel.opened", n.Side.RoleID, n.ID)
+}
+
+// savePeer keeps a person this user has agreed to talk with, and their device.
+func (c *Core) savePeer(ctx context.Context, tx *sql.Tx, p Peer, d Device) error {
+	if _, err := PublicKey(p.ID); err != nil {
+		return err
+	}
+	if p.ID == c.Identity().ID() {
+		return fmt.Errorf("this invite is your own: %w", ErrInvalid)
+	}
+	known, err := peers(ctx, tx, `WHERE id = ?`, p.ID)
+	if err != nil {
+		return err
+	}
+	if len(known) > 0 && known[0].Blocked {
+		return ErrBlocked
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO peer (id, box_key, name, email, avatar) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (id) DO UPDATE SET box_key = excluded.box_key, name = excluded.name, email = excluded.email, avatar = excluded.avatar`,
+		p.ID, p.BoxKey, p.Name, p.Email, p.Avatar); err != nil {
+		return err
+	}
+	d.PeerID = p.ID
+	return saveDevice(ctx, tx, d)
 }
 
 // SetChannelError notes trouble with a channel, "" when it is over.

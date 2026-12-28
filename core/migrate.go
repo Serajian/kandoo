@@ -219,6 +219,29 @@ var migrations = []string{
 		role_id TEXT NOT NULL DEFAULT '',
 		args    TEXT NOT NULL DEFAULT '[]'
 	);`,
+	`-- A workspace or a project that a peer has too, under the same id. theirs is
+	-- what they told last. An ended one stays, so that the peer hears of the end.
+	CREATE TABLE share (
+		id           TEXT PRIMARY KEY,
+		peer_id      TEXT NOT NULL REFERENCES peer(id) ON UPDATE CASCADE,
+		device_id    TEXT NOT NULL REFERENCES device(id) ON DELETE CASCADE,
+		workspace_id TEXT NOT NULL DEFAULT '',
+		project_id   TEXT NOT NULL DEFAULT '',
+		own          INTEGER NOT NULL,
+		test         INTEGER NOT NULL DEFAULT 0,
+		ended        INTEGER NOT NULL DEFAULT 0,
+		theirs       TEXT NOT NULL
+	);
+	-- The wish for a channel in a share; the channel gets the same id.
+	CREATE TABLE ask (
+		id          TEXT PRIMARY KEY,
+		share_id    TEXT NOT NULL REFERENCES share(id) ON DELETE CASCADE,
+		here        INTEGER NOT NULL,
+		role_id     TEXT NOT NULL REFERENCES role(id),
+		remote_id   TEXT NOT NULL,
+		file_cap_mb INTEGER NOT NULL,
+		status      TEXT NOT NULL
+	);`,
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

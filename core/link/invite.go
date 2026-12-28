@@ -21,19 +21,29 @@ var (
 	ErrInvite  = errors.New("the invite is used up or too old")
 )
 
-// Invite is all somebody needs to open a channel with one role. It travels
-// inside the link, because there is no server that could keep it.
+// Invite is all somebody needs to open a channel with one role, or to join a
+// workspace or a project. It travels inside the link, because there is no server
+// that could keep it.
 type Invite struct {
 	Code      string      `json:"c"`
 	Node      string      `json:"n"`
 	Person    string      `json:"p"`
 	Name      string      `json:"w"`
 	Avatar    string      `json:"-"`
-	Role      core.Remote `json:"r"`
-	FileCapMB int         `json:"f"`
+	Role      core.Remote `json:"r,omitzero"`
+	Space     *Space      `json:"o,omitempty"` // instead of a role
+	FileCapMB int         `json:"f,omitempty"`
 	Share     string      `json:"s,omitempty"` // Tailscale link that makes the node reachable
 	Test      bool        `json:"t,omitempty"`
 	Expires   time.Time   `json:"e"`
+}
+
+// Space is a workspace, or one project, that somebody shares.
+type Space struct {
+	WorkspaceID string   `json:"w,omitempty"`
+	ProjectID   string   `json:"p,omitempty"`
+	Name        string   `json:"n,omitempty"` // of the workspace
+	Projects    []string `json:"l"`           // their names
 }
 
 const invitePrefix = "kandoo://invite/"
@@ -52,7 +62,7 @@ func ParseInvite(link string) (Invite, error) {
 	if i.Share != "" && !strings.HasPrefix(i.Share, "https://login.tailscale.com/") {
 		return i, fmt.Errorf("the invite carries a foreign link: %w", core.ErrInvalid)
 	}
-	if i.Code == "" || i.Node == "" || i.Role.RoleID == "" || i.FileCapMB <= 0 {
+	if i.Code == "" || i.Node == "" || i.Space == nil && (i.Role.RoleID == "" || i.FileCapMB <= 0) {
 		return i, fmt.Errorf("the invite is incomplete: %w", core.ErrInvalid)
 	}
 	return i, nil
@@ -84,7 +94,7 @@ func decodeLink(link, prefix string, v any) error {
 // offer is an invite this Kandoo gave out.
 type offer struct {
 	Invite
-	channel string
+	id      string // of the channel or share it leads to
 	side    core.Side
 	takenBy string // the person who used it; only they may repeat it
 }
@@ -92,19 +102,35 @@ type offer struct {
 // NewInvite lets one person open a channel with a role. side is what this end
 // decided for itself.
 func (h *Hub) NewInvite(ctx context.Context, side core.Side, fileCapMB int, share string, test bool) (Invite, error) {
-	me, err := h.core.Profile(ctx)
+	role, err := h.core.Introduce(ctx, side.RoleID)
 	if err != nil {
 		return Invite{}, err
 	}
-	role, err := h.core.Introduce(ctx, side.RoleID)
+	return h.offer(ctx, offer{side: side, Invite: Invite{Role: role, FileCapMB: fileCapMB, Share: share, Test: test}})
+}
+
+// NewShare lets one person join a workspace or a project.
+func (h *Hub) NewShare(ctx context.Context, workspaceID, projectID, share string, test bool) (Invite, error) {
+	part, err := h.core.PartOf(ctx, workspaceID, projectID)
+	if err != nil {
+		return Invite{}, err
+	}
+	s := &Space{WorkspaceID: workspaceID, ProjectID: projectID, Name: part.Name, Projects: []string{}}
+	for _, p := range part.Projects {
+		s.Projects = append(s.Projects, p.Name)
+	}
+	return h.offer(ctx, offer{Invite: Invite{Space: s, Share: share, Test: test}})
+}
+
+func (h *Hub) offer(ctx context.Context, o offer) (Invite, error) {
+	me, err := h.core.Profile(ctx)
 	if err != nil {
 		return Invite{}, err
 	}
 	if h.net.Node() == "" {
 		return Invite{}, ErrOffline
 	}
-	o := &offer{channel: uuid.NewV7().String(), side: side, Invite: Invite{Code: rand.Text(), Node: h.net.Node(), Person: me.ID, Name: me.Name,
-		Role: role, FileCapMB: fileCapMB, Share: share, Test: test, Expires: time.Now().Add(inviteFor)}}
+	o.id, o.Code, o.Node, o.Person, o.Name, o.Expires = uuid.NewV7().String(), rand.Text(), h.net.Node(), me.ID, me.Name, time.Now().Add(inviteFor)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for code, old := range h.offers {
@@ -112,7 +138,7 @@ func (h *Hub) NewInvite(ctx context.Context, side core.Side, fileCapMB int, shar
 			delete(h.offers, code)
 		}
 	}
-	h.offers[o.Code] = o
+	h.offers[o.Code] = &o
 	return o.Invite, nil
 }
 
@@ -128,12 +154,14 @@ func (h *Hub) take(code, person string) (offer, error) {
 	return *o, nil
 }
 
-// introduction is what each end tells about itself when a channel opens.
+// introduction is what each end tells about itself when a channel or a share
+// opens.
 type introduction struct {
 	Code    string       `json:"code,omitempty"`
-	Channel string       `json:"channel,omitempty"`
+	Channel string       `json:"channel,omitempty"` // or the share
 	Profile core.Profile `json:"profile"`
 	Role    core.Remote  `json:"role"`
+	Part    core.Part    `json:"part,omitzero"`
 	Test    bool         `json:"test,omitempty"`
 }
 
@@ -172,6 +200,31 @@ func (h *Hub) Accept(ctx context.Context, i Invite, side core.Side) (core.Channe
 		Side: side, FileCapMB: i.FileCapMB, Test: i.Test})
 }
 
+// AcceptShare joins what an invite shares, dialing as long as Accept does.
+func (h *Hub) AcceptShare(ctx context.Context, i Invite) (core.Share, error) {
+	if i.Space == nil || time.Now().After(i.Expires) {
+		return core.Share{}, ErrInvite
+	}
+	me, err := h.core.Profile(ctx)
+	if err != nil {
+		return core.Share{}, err
+	}
+	if i.Person == me.ID {
+		return core.Share{}, fmt.Errorf("this invite is your own: %w", core.ErrInvalid)
+	}
+	if p, err := h.core.Peer(ctx, i.Person); err == nil && p.Blocked {
+		return core.Share{}, core.ErrBlocked
+	}
+	var got introduction
+	device, err := h.ask(ctx, i.Node, i.Person, "redeem", introduction{Code: i.Code, Profile: me, Test: i.Test}, &got)
+	if err != nil {
+		return core.Share{}, err
+	}
+	device.Node = i.Node
+	return h.core.OpenShare(ctx, core.NewShare{ID: got.Channel, Peer: peerOf(i.Person, got.Profile), Device: device,
+		WorkspaceID: i.Space.WorkspaceID, ProjectID: i.Space.ProjectID, Theirs: got.Part, Test: i.Test})
+}
+
 // redeem answers somebody who accepted an invite of this Kandoo.
 func (h *Hub) redeem(ctx context.Context, person string, device core.Device, in introduction) (introduction, error) {
 	if p, err := h.core.Peer(ctx, person); err == nil && p.Blocked {
@@ -185,13 +238,22 @@ func (h *Hub) redeem(ctx context.Context, person string, device core.Device, in 
 	if err != nil {
 		return introduction{}, err
 	}
+	if o.Space != nil {
+		part, err := h.core.PartOf(ctx, o.Space.WorkspaceID, o.Space.ProjectID)
+		if err != nil {
+			return introduction{}, err
+		}
+		_, err = h.core.OpenShare(ctx, core.NewShare{ID: o.id, Peer: peerOf(person, in.Profile), Device: device,
+			WorkspaceID: o.Space.WorkspaceID, ProjectID: o.Space.ProjectID, Own: true, Test: o.Test || in.Test})
+		return introduction{Channel: o.id, Profile: me, Part: part}, err
+	}
 	role, err := h.core.Introduce(ctx, o.side.RoleID)
 	if err != nil {
 		return introduction{}, err
 	}
-	_, err = h.core.OpenExternal(ctx, core.NewExternal{ID: o.channel, Peer: peerOf(person, in.Profile), Device: device, Remote: in.Role,
+	_, err = h.core.OpenExternal(ctx, core.NewExternal{ID: o.id, Peer: peerOf(person, in.Profile), Device: device, Remote: in.Role,
 		Side: o.side, FileCapMB: o.FileCapMB, Test: o.Test || in.Test})
-	return introduction{Channel: o.channel, Profile: me, Role: role}, err
+	return introduction{Channel: o.id, Profile: me, Role: role}, err
 }
 
 // peerOf trusts the key the connection has proved, not the one in the profile.

@@ -97,6 +97,9 @@ func (c *Core) RemoveWorkspace(ctx context.Context, id string) error {
 		if err := setLegacy(ctx, tx, lost); err != nil {
 			return err
 		}
+		if _, err := endShares(ctx, tx, `workspace_id = ?`, id); err != nil {
+			return err
+		}
 		return mustAffect(tx.ExecContext(ctx, `DELETE FROM workspace WHERE id = ?`, id))
 	})
 }
@@ -395,6 +398,9 @@ func (c *Core) removeRole(ctx context.Context, tx *sql.Tx, id string) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM session WHERE role_id = ?`, id); err != nil {
 		return err
 	}
+	if err := dropAsks(ctx, tx, `role_id = ?`, id); err != nil {
+		return err
+	}
 	return mustAffect(tx.ExecContext(ctx, `UPDATE role SET removed = 1 WHERE id = ? AND NOT removed`, id))
 }
 
@@ -409,6 +415,9 @@ func (c *Core) RemoveProject(ctx context.Context, id string) error {
 			if err := c.removeRole(ctx, tx, r); err != nil {
 				return err
 			}
+		}
+		if _, err := endShares(ctx, tx, `project_id = ?`, id); err != nil {
+			return err
 		}
 		return mustAffect(tx.ExecContext(ctx, `UPDATE project SET removed = 1 WHERE id = ? AND NOT removed`, id))
 	})

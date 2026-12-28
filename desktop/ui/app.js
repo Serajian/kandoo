@@ -688,4 +688,4 @@ Events.On('page', e => { if(!POP && D && !S.ob){ const p = [].concat(e.data)[0];
 setInterval(() => document.hidden || render(), 60000); // “yesterday” and a snooze end by themselves
 document.addEventListener('visibilitychange', () => document.hidden || load());
 load();
-if(!POP) import('./splash.js').then(s => s.splash(t('brand')));
+if(!POP) import('./splash.js').then(s => s.splash());

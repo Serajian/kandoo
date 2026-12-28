@@ -186,20 +186,28 @@ func init() {
 		"message.wipe":   {any: true, run: do((*App).wipe)},
 		"file.show":      {run: act((*App).showFile)},
 
-		"chat.list":  {run: do(func(a *A, ctx C, in byID) (any, error) { return a.core.Chats(ctx, in.ID) })},
-		"chat.send":  {run: do(func(a *A, ctx C, in core.NewChat) (any, error) { return a.core.SendChat(ctx, in) })},
-		"chat.look":  {run: act((*App).lookAtChat)},
-		"chat.media": {run: do((*App).chatMedia)},
-		"chat.show":  {run: act((*App).showChatFile)},
-		"chat.heard": {run: act(func(a *A, ctx C, in struct{ ID, Text string }) error { return a.core.HearChat(ctx, in.ID, in.Text) })},
-		"chat.wipe":  {run: do(func(a *A, ctx C, in core.ChatWipe) (any, error) { return a.core.WipeChats(ctx, in) })},
+		"chat.list":    {run: do(func(a *A, ctx C, in byID) (any, error) { return a.chatTalk(ctx, in.ID) })},
+		"chat.topic":   {run: act(func(a *A, ctx C, in core.NewChatTopic) error { return a.core.StartTopic(ctx, in) })},
+		"chat.end":     {run: act(func(a *A, ctx C, in struct{ ID, At string }) error { return a.core.EndTopic(ctx, in.ID, in.At) })},
+		"chat.untopic": {run: act(func(a *A, ctx C, in byID) error { return a.core.DropTopic(ctx, in.ID) })},
+		"chat.send":    {run: do(func(a *A, ctx C, in core.NewChat) (any, error) { return a.core.SendChat(ctx, in) })},
+		"chat.look":    {run: act((*App).lookAtChat)},
+		"chat.media":   {run: do((*App).chatMedia)},
+		"chat.show":    {run: act((*App).showChatFile)},
+		"chat.heard":   {run: act(func(a *A, ctx C, in struct{ ID, Text string }) error { return a.core.HearChat(ctx, in.ID, in.Text) })},
+		"chat.wipe":    {run: do(func(a *A, ctx C, in core.ChatWipe) (any, error) { return a.core.WipeChats(ctx, in) })},
 		"chat.hand": {run: act(func(a *A, ctx C, in struct {
 			RoleID, Note string
 			IDs          []string
 			PeerID       string // the whole conversation instead of IDs
+			New          bool   // of that only what came since the last time
+			TopicID      string // or one topic
 		}) error {
-			if in.PeerID != "" {
-				return a.core.HandOverAll(ctx, in.RoleID, in.Note, in.PeerID)
+			switch {
+			case in.TopicID != "":
+				return a.core.HandOverTopic(ctx, in.RoleID, in.Note, in.TopicID)
+			case in.PeerID != "":
+				return a.core.HandOverAll(ctx, in.RoleID, in.Note, in.PeerID, in.New)
 			}
 			return a.core.HandOver(ctx, in.RoleID, in.Note, in.IDs)
 		})},

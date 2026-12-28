@@ -26,8 +26,11 @@ const (
 	ProblemUpdateThere = "update.there"
 )
 
-// ProtocolChat is the first protocol with a chat in it.
-const ProtocolChat = 2
+// The first protocol with a chat in it, and the first with topics in the chat.
+const (
+	ProtocolChat   = 2
+	ProtocolTopics = 3
+)
 
 const settingDeviceID = "device_id"
 

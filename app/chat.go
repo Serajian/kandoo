@@ -24,6 +24,20 @@ func (a *App) lookAtChat(ctx context.Context, in byID) error {
 	return a.core.SeeChat(ctx, in.ID)
 }
 
+// ChatTalk is a conversation as the page shows it.
+type ChatTalk struct {
+	Messages []core.Chat
+	Topics   []core.ChatTopic
+}
+
+func (a *App) chatTalk(ctx context.Context, peerID string) (t ChatTalk, err error) {
+	if t.Messages, err = a.core.Chats(ctx, peerID); err != nil {
+		return t, err
+	}
+	t.Topics, err = a.core.Topics(ctx, peerID)
+	return t, err
+}
+
 // Media is a picture or a recording for the page to show.
 type Media struct {
 	Type string

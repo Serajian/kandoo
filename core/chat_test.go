@@ -15,7 +15,7 @@ func chatting(t *testing.T) two {
 	t.Helper()
 	x := newTwo(t)
 	for at, other := range map[*core.Core]*core.Core{x.ali: x.sara, x.sara: x.ali} {
-		if err := at.SawDevice(t.Context(), other.DeviceID(), "test", core.ProtocolChat, ""); err != nil {
+		if err := at.SawDevice(t.Context(), other.DeviceID(), "test", core.ProtocolTopics, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -292,14 +292,14 @@ func TestHandOverAll_GivesTheWholeChatAndMarksOnlyItsLastMessage(t *testing.T) {
 	t.Parallel()
 	x := chatting(t)
 	peer := x.ali.Identity().ID()
-	if err := x.sara.HandOverAll(t.Context(), x.saraRole.ID, "", peer); !errors.Is(err, core.ErrInvalid) {
+	if err := x.sara.HandOverAll(t.Context(), x.saraRole.ID, "", peer, false); !errors.Is(err, core.ErrInvalid) {
 		t.Errorf("an empty chat: want ErrInvalid, got %v", err)
 	}
 	say(t, x.sara, x.ali, core.NewChat{Body: "one"})
 	say(t, x.ali, x.sara, core.NewChat{Body: "two"})
 	x.carry(t, x.sara, x.ali)
 	x.carry(t, x.ali, x.sara)
-	if err := x.sara.HandOverAll(t.Context(), x.saraRole.ID, "read it", peer); err != nil {
+	if err := x.sara.HandOverAll(t.Context(), x.saraRole.ID, "read it", peer, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := talk(t, x.sara, x.ali); len(got) != 2 || got[0].HandedTo != "" || got[1].HandedTo != x.saraRole.ID || !got[1].HandedAll {

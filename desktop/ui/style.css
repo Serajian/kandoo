@@ -344,6 +344,17 @@ button.tag:hover{background:var(--rail)}
 .talk:focus-visible{outline-offset:-2px}
 [dir="rtl"] [dir="auto"]:placeholder-shown{direction:rtl} /* an empty box has no text to take its side from */
 .talk>:first-child{margin-top:auto}
+.topic{display:flex;align-items:center;gap:10px;margin:6px 0;font-size:var(--t2);color:var(--sub)}
+[dir="rtl"] .topic{direction:rtl}
+.topic::before,.topic::after{content:"";flex:1;min-width:14px;border-top:1px solid var(--tint);opacity:.55}
+.topic>span{min-width:0;overflow-wrap:anywhere;text-align:center}
+.ctopic .l{flex:1;min-width:0;display:grid;gap:8px}
+.ctopic label{display:flex;gap:4px;min-width:0}
+.ctopic .field{flex:1 1 150px;min-width:0;max-width:none}
+.tlist{border-bottom:1px solid var(--line);padding:4px 18px;max-height:38%;overflow:auto}
+.tlist .lr{display:flex;align-items:center;gap:6px;padding:6px 0}
+.tlist .l{flex:1;min-width:0;text-align:start;display:grid;overflow-wrap:anywhere}
+.tlist .l:hover b{color:var(--accent-ink)}
 .say{display:flex;align-items:center;gap:4px;max-width:78%;align-self:flex-start}
 .say.mine{flex-direction:row-reverse;align-self:flex-end}
 .bub{min-width:0;padding:8px 12px;border-radius:var(--r2);background:var(--sel2);line-height:1.75;font-size:var(--t3)}
@@ -359,6 +370,7 @@ button.tag:hover{background:var(--rail)}
 .badtxt{color:var(--bad);font-weight:600}
 .picks{gap:10px;cursor:pointer}
 .say>div{min-width:0}
+.say>.btn{flex:none;white-space:nowrap}
 .pk .tickbox{background:var(--tint);border-color:var(--tint);color:var(--on-tint)}
 .acts{display:flex;color:var(--mut)}
 .quote{display:block;max-width:100%;border-inline-start:2px solid var(--tint);padding-inline-start:9px;margin-bottom:5px;font-size:var(--t2);color:var(--sub);line-height:1.6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

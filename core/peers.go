@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -139,7 +140,7 @@ func (c *Core) Block(ctx context.Context, peerID string, blocked bool) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE chat SET status = ? WHERE status = ? AND peer_id = ?`, ChatFailed, ChatSent, peerID); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `DELETE FROM outbox WHERE kind IN (?, ?) AND device_id IN (SELECT id FROM device WHERE peer_id = ?)`, chatSent, chatState, peerID)
+		_, err = tx.ExecContext(ctx, `DELETE FROM outbox WHERE kind IN (SELECT value FROM json_each(?)) AND device_id IN (SELECT id FROM device WHERE peer_id = ?)`, toJSON(chatKinds), peerID)
 		return err
 	})
 }
@@ -228,7 +229,9 @@ type Envelope struct {
 type envelopeKind string
 
 // IsChat tells the chat of two people from the messages of their roles.
-func (e Envelope) IsChat() bool { return e.Kind == chatSent || e.Kind == chatState }
+func (e Envelope) IsChat() bool { return slices.Contains(chatKinds, e.Kind) }
+
+var chatKinds = []envelopeKind{chatSent, chatState, chatTopic}
 
 const (
 	messageSent    envelopeKind = "message"
@@ -244,6 +247,7 @@ const (
 	accessGone     envelopeKind = "store.gone"
 	chatSent       envelopeKind = "chat"
 	chatState      envelopeKind = "chat.state"
+	chatTopic      envelopeKind = "chat.topic"
 )
 
 type wireMessage struct {
@@ -319,7 +323,8 @@ func (c *Core) Outbox(ctx context.Context, deviceID string) ([]Outgoing, error) 
 		}
 		return o, err
 	}, `SELECT id, channel_id, kind, body, attachment_id, tries FROM outbox o WHERE device_id = ?1
-		AND (kind NOT IN (?2, ?3) OR (SELECT protocol FROM device d WHERE d.id = ?1) >= ?4) ORDER BY rowid`, deviceID, chatSent, chatState, ProtocolChat)
+		AND CASE WHEN kind = ?2 THEN ?3 WHEN kind IN (?4, ?5) THEN ?6 ELSE 0 END <= COALESCE((SELECT protocol FROM device d WHERE d.id = ?1), 0)
+		ORDER BY rowid`, deviceID, chatTopic, ProtocolTopics, chatSent, chatState, ProtocolChat)
 }
 
 // Arrived drops an envelope the peer has confirmed.
@@ -417,6 +422,8 @@ func (c *Core) Receive(ctx context.Context, peerID string, e Envelope, file io.R
 			})
 		case chatState:
 			return receiveAs(e, func(w wireChatState) error { return receiveChatState(ctx, tx, ch, w) })
+		case chatTopic:
+			return receiveAs(e, func(w wireTopic) error { return c.receiveTopic(ctx, tx, ch, w) })
 		case accessGiven:
 			return receiveAs(e, func(w Access) error { return c.receiveAccess(ctx, tx, ch, w) })
 		case accessGone:

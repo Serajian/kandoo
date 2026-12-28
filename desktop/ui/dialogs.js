@@ -3,7 +3,7 @@ import {D, I, S, T, t, fa, esc, txt, count, when, bytes, SEP, iso, names, KINDS,
   roleName, projOf, projRoles, chansOfRole, deviceName, chKind, otherEnd, endName, chTitle, chState, chBad,
   sharesOf, sharedWith, reach, link, asking, threadOf, pending, needsMe, snoozed, sizeOf, inStore, canWipe, staying, HEX, CLIP, homesOf, homeName, finds} from './data.js';
 import {sw, seg, lrow, tog, btn, inp, face, diff, threadBody, tokenForm, theirFace, finder, homeSelect} from './views.js';
-import {C, roomName, quoted} from './chat.js';
+import {C, roomName, quoted, topicOf, ofTopic, fresh} from './chat.js';
 import {MARKS, markName, mark} from './marks.js';
 
 const close = () => btn(T('بستن', 'Close'), 'close', 'quiet');
@@ -216,18 +216,20 @@ function chanPrefs(m){
 
 /* ---------- chats ---------- */
 function hand(m){
-  const ms = m.all ? C.all : C.all.filter(x => m.ids.includes(x.ID)), mine = D.roles.filter(r => !r.DeviceID), list = mine.filter(r => finds(m.q, r.Name, projOf(r.ID)?.Name));
-  if(!ms.length) return '';
+  const topic = m.topic && topicOf(m.topic), since = m.all && m.role ? fresh(m.role) : [], again = m.all && since.length < C.all.length;
+  const ms = m.topic ? ofTopic(topic) : m.all ? again && m.fresh ? since : C.all : C.all.filter(x => m.ids.includes(x.ID)), mine = D.roles.filter(r => !r.DeviceID), list = mine.filter(r => finds(m.q, r.Name, projOf(r.ID)?.Name));
+  if(m.topic && !topic) return '';
   const state = r => D.Sessions.some(s => s.RoleID === r.ID) ? T('سشن باز است', 'A session is open') : r.OpenSession ? T('کندو برایش سشن باز می‌کند', 'Kandoo opens a session for it') : T('می‌ماند تا ایجنت را باز کنی', 'Waits until you open the agent');
   const files = ms.filter(x => x.File).length;
-  const what = m.all ? `<p class="hint">${T('گفتگو با ', 'The chat with ')}<bdi>${esc(roomName(m.all))}</bdi>: ${T(`${fa(ms.length)} پیام`, `${ms.length} messages`)}${files ? T(`، ${fa(files)} تا با عکس، فایل یا صدا`, `, ${files} with a picture, file or recording`) : ''}</p>`
+  const what = m.all || topic ? `<p class="hint">${topic ? `«<bdi>${esc(topic.Name)}</bdi>»: ` : `${T('گفتگو با ', 'The chat with ')}<bdi>${esc(roomName(m.all))}</bdi>: `}${T(`${fa(ms.length)} پیام`, `${ms.length} messages`)}${files ? T(`، ${fa(files)} تا با عکس، فایل یا صدا`, `, ${files} with a picture, file or recording`) : ''}</p>`
     : `<div style="margin-top:12px">${ms.slice(0, 4).map(x => `<span class="quote">${quoted(x)}</span>`).join('')}${ms.length > 4 ? `<p class="hint">${T(`و ${fa(ms.length - 4)} پیام دیگر`, `and ${ms.length - 4} more`)}</p>` : ''}</div>`;
-  return box(m.all ? T('سپردن کل گفتگو به ایجنت', 'Hand the whole chat to an agent') : t('handTo'), `${what}
+  return box(topic ? T('سپردن موضوع به ایجنت', 'Hand a topic to an agent') : m.all ? T('سپردن کل گفتگو به ایجنت', 'Hand the whole chat to an agent') : t('handTo'), `${what}
     ${finder(mine.length > 6 ? mine.length : 0, m.q, 'mq', T('جستجو در نقش‌ها', 'Search the roles'))}
     <div class="rows" style="margin:8px -10px 0;padding:0 10px;max-height:260px;overflow:auto">${list.map(r => pickRow(m.role === r.ID, 'm|role|' + r.ID, `<bdi>${esc(r.Name)}</bdi>`, `<bdi>${esc(projOf(r.ID)?.Name)}</bdi> · ` + state(r))).join('') || none(mine.length ? t('noHit') : T('هنوز نقشی روی این مک نداری.', 'You have no role on this Mac yet.'))}</div>
+    ${again ? `<div style="margin-top:12px">${seg([['', T('کل گفتگو', 'The whole chat')], ['1', T('فقط از دفعهٔ قبل تا حالا', 'Only since the last time')]], m.fresh || '', 'm|fresh')}</div>` : ''}
     <input id="h-note" class="field" style="max-width:none;margin-top:12px" dir="auto" placeholder="${T('توضیح تو برای ایجنت، اگر لازم است', 'A word of yours for the agent, if it needs one')}" aria-label="${T('توضیح برای ایجنت', 'A word for the agent')}" autocomplete="off">
-    ${ms.some(x => x.Voice) ? `<p class="hint" style="margin-top:8px">${T('ایجنت معمولاً صدا را نمی‌شنود. در توضیح بنویس چه گفته شده.', 'An agent usually cannot listen. Write what was said in your note.')}</p>` : ''}
-    ${row2(btn(T('بسپار', 'Hand over'), 'chandto', 'pri', m.role ? '' : 'disabled') + cancel(), 16)}`, {w:480});
+    ${ms.some(x => x.Voice && !x.Heard) ? `<p class="hint" style="margin-top:8px">${T('ایجنت معمولاً صدا را نمی‌شنود. اول متن پیام صوتی را با دکمهٔ کنارش بنویس، یا در توضیح بگو چه گفته شده.', 'An agent usually cannot listen. First write the voice message down with the button beside it, or say in your note what was said.')}</p>` : ''}
+    ${row2(btn(T('بسپار', 'Hand over'), 'chandto', 'pri', m.role && ms.length ? '' : 'disabled') + cancel(), 16)}`, {w:480});
 }
 
 function chatWipe(m){

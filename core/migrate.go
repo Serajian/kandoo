@@ -295,6 +295,19 @@ var migrations = []string{
 	);
 	CREATE INDEX chat_by_peer ON chat (peer_id, created_at);`,
 	`ALTER TABLE chat ADD COLUMN heard TEXT NOT NULL DEFAULT '';`,
+	`-- A named stretch of a chat: from behind one message to behind another.
+	CREATE TABLE topic (
+		id         TEXT PRIMARY KEY,
+		peer_id    TEXT NOT NULL REFERENCES peer(id) ON UPDATE CASCADE ON DELETE CASCADE,
+		name       TEXT NOT NULL,
+		channel_id TEXT NOT NULL,
+		after_id   TEXT NOT NULL,
+		after_at   INTEGER NOT NULL,
+		until_id   TEXT NOT NULL DEFAULT '',
+		until_at   INTEGER NOT NULL DEFAULT 0,
+		created_at INTEGER NOT NULL
+	);
+	CREATE INDEX topic_by_peer ON topic (peer_id);`,
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

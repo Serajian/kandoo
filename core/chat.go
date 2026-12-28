@@ -56,6 +56,7 @@ type ChatRoom struct {
 	PeerID string
 	Open   bool // there is a channel, so messages can go out
 	Old    bool // the Kandoo of the peer does not know the chat yet
+	Topics bool // it knows topics too
 	Unread int
 	Count  int
 	Files  int
@@ -348,17 +349,17 @@ func (c *Core) ChatFile(ctx context.Context, id string) (File, error) {
 func (c *Core) ChatRooms(ctx context.Context) ([]ChatRoom, error) {
 	rooms, err := list(ctx, c.db, func(scan func(...any) error) (ChatRoom, error) {
 		var r ChatRoom
-		return r, scan(&r.PeerID, &r.Open, &r.Old, &r.Unread, &r.Count, &r.Files, &r.Size)
-	}, `SELECT p.id, o.devices > 0, o.devices > 0 AND NOT o.knows,
+		return r, scan(&r.PeerID, &r.Open, &r.Old, &r.Topics, &r.Unread, &r.Count, &r.Files, &r.Size)
+	}, `SELECT p.id, o.devices > 0, o.devices > 0 AND o.knows < ?2, o.knows >= ?3,
 			(SELECT count(*) FROM chat c WHERE c.peer_id = p.id AND NOT c.mine AND c.status = ?1),
 			(SELECT count(*) FROM chat c WHERE c.peer_id = p.id),
 			(SELECT count(*) FROM chat c WHERE c.peer_id = p.id AND c.file_here),
 			(SELECT COALESCE(sum(c.file_size), 0) FROM chat c WHERE c.peer_id = p.id AND c.file_here)
-		FROM peer p JOIN (SELECT p.id, count(d.id) AS devices, COALESCE(max(d.protocol >= ?2), 0) AS knows FROM peer p
+		FROM peer p JOIN (SELECT p.id, count(d.id) AS devices, COALESCE(max(d.protocol), 0) AS knows FROM peer p
 			LEFT JOIN channel c ON c.peer_id = p.id AND c.status = 'open'
 				AND EXISTS (SELECT 1 FROM side s JOIN role r ON r.id = s.role_id WHERE s.channel_id = c.id AND r.device_id = '')
 			LEFT JOIN device d ON d.id = c.remote_device GROUP BY p.id) o ON o.id = p.id
-		WHERE o.devices > 0 OR EXISTS (SELECT 1 FROM chat c WHERE c.peer_id = p.id) ORDER BY p.name, p.id`, ChatArrived, ProtocolChat)
+		WHERE o.devices > 0 OR EXISTS (SELECT 1 FROM chat c WHERE c.peer_id = p.id) ORDER BY p.name, p.id`, ChatArrived, ProtocolChat, ProtocolTopics)
 	if err != nil {
 		return nil, err
 	}
@@ -425,6 +426,9 @@ func (c *Core) WipeChats(ctx context.Context, w ChatWipe) (n ChatWiped, err erro
 				gone = append(gone, *m.File)
 			}
 		}
+		if err := clearTopics(ctx, tx); err != nil {
+			return err
+		}
 		texts, err = list(ctx, tx, scanString, `DELETE FROM handover WHERE taken AND id NOT IN (SELECT handover FROM chat) RETURNING id`)
 		return err
 	})
@@ -448,6 +452,8 @@ type Handover struct {
 	PeerID string
 	Note   string // what the user adds
 	All    bool   // the whole conversation up to then
+	New    bool   // of that only what the role did not have yet
+	Topic  string // the name of the topic it is
 	Lines  []HandoverLine
 }
 
@@ -462,15 +468,30 @@ type HandoverLine struct {
 
 // HandOver gives chat messages of one conversation to the agent of a role.
 func (c *Core) HandOver(ctx context.Context, roleID, note string, ids []string) error {
-	return c.handOver(ctx, roleID, Handover{Note: note}, ids)
+	return c.handOver(ctx, roleID, Handover{Note: note}, func(q querier, _ *Handover) ([]Chat, error) {
+		all, err := chats(ctx, q, `WHERE c.id IN (SELECT value FROM json_each(?))`, toJSON(ids))
+		if err == nil && len(all) != len(ids) {
+			err = fmt.Errorf("chat message: %w", ErrNotFound)
+		}
+		return all, err
+	})
 }
 
-// HandOverAll gives the whole conversation with a peer to the agent of a role.
-func (c *Core) HandOverAll(ctx context.Context, roleID, note, peerID string) error {
-	return c.handOver(ctx, roleID, Handover{Note: note, PeerID: peerID, All: true}, nil)
+// HandOverAll gives the whole conversation with a peer to the agent of a role, or
+// only what came after the last time that role got it.
+func (c *Core) HandOverAll(ctx context.Context, roleID, note, peerID string, onlyNew bool) error {
+	return c.handOver(ctx, roleID, Handover{Note: note, All: true, New: onlyNew}, func(q querier, _ *Handover) ([]Chat, error) {
+		all, err := chats(ctx, q, `WHERE c.peer_id = ?`, peerID)
+		for i := len(all) - 1; onlyNew && i >= 0; i-- {
+			if all[i].HandedAll && all[i].HandedTo == roleID {
+				return all[i+1:], err
+			}
+		}
+		return all, err
+	})
 }
 
-func (c *Core) handOver(ctx context.Context, roleID string, h Handover, ids []string) error {
+func (c *Core) handOver(ctx context.Context, roleID string, h Handover, pick func(querier, *Handover) ([]Chat, error)) error {
 	return c.inTx(ctx, func(tx *sql.Tx) error {
 		r, err := role(ctx, tx, roleID)
 		if err != nil {
@@ -479,30 +500,24 @@ func (c *Core) handOver(ctx context.Context, roleID string, h Handover, ids []st
 		if r.DeviceID != "" {
 			return ErrElsewhere
 		}
-		var all []Chat
-		if h.All {
-			all, err = chats(ctx, tx, `WHERE c.peer_id = ?`, h.PeerID)
-		} else {
-			all, err = chats(ctx, tx, `WHERE c.id IN (SELECT value FROM json_each(?))`, toJSON(ids))
-		}
+		all, err := pick(tx, &h)
 		if err != nil {
 			return err
 		}
 		if r.Removed || len(all) == 0 {
 			return fmt.Errorf("hand over: %w", ErrInvalid)
 		}
-		if h.All {
-			ids = []string{all[len(all)-1].ID} // the last one carries the mark for all
-		}
-		if !h.All && len(all) != len(ids) {
-			return fmt.Errorf("chat message: %w", ErrNotFound)
-		}
 		h.PeerID, h.Note = all[0].PeerID, strings.TrimSpace(h.Note)
+		var ids []string
 		for _, m := range all {
 			if m.PeerID != h.PeerID {
 				return fmt.Errorf("messages of two conversations: %w", ErrInvalid)
 			}
 			h.Lines = append(h.Lines, HandoverLine{Mine: m.Mine, At: m.CreatedAt, Body: m.Body, Voice: m.Voice, Heard: m.Heard, File: m.File})
+			ids = append(ids, m.ID)
+		}
+		if h.All {
+			ids = ids[len(ids)-1:] // the last one carries the mark for all
 		}
 		id := newID()
 		if _, err := tx.ExecContext(ctx, `INSERT INTO handover (id, role_id, body, created_at) VALUES (?, ?, ?, ?)`, id, roleID, toJSON(h), c.now().UnixMilli()); err != nil {

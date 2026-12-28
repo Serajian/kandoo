@@ -120,6 +120,7 @@ export const L = {
  rmStoreBody:['هر پیامی که هنوز در این فضا منتظر است به این دستگاه برمی‌گردد و بعد فضا حذف می‌شود. کانال‌هایی که از آن استفاده می‌کردند روی همین دستگاه می‌مانند.',
    'Every message still waiting there comes back to this device, then the space is removed. The channels that used it fall back to this device.'],
  newStore:['فضای تازه','New space'],
+ updBroke:['اتصال به GitHub قطع شد. اینترنت را بررسی کن و دوباره امتحان کن','The connection to GitHub broke off. Check your internet and try again'],
  checkUpd:['بررسی آپدیت','Check for updates'], checkNow:['بررسی کن','Check now'],
  updLatest:['همین نسخه آخرین نسخه است','You are on the latest version'],
  exceptions:['استثناها','Exceptions'],

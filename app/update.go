@@ -2,15 +2,20 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 )
+
+// ErrDownload means that the line to the newer version broke off.
+var ErrDownload = errors.New("the download broke off")
 
 // Update is what is known about a newer version.
 type Update struct {
 	Version string // the newer version, "" for none
 	Ready   bool   // it is on the disk and waits for a restart
 	Error   string
+	Code    string // of the error, when the interface has a sentence for it
 }
 
 // CheckUpdate looks for a newer version, and remembers what it found.
@@ -31,6 +36,7 @@ func (h *Host) CheckUpdate(ctx context.Context) (Update, error) {
 
 // InstallUpdate fetches the newer version. It runs after a restart.
 func (h *Host) InstallUpdate(ctx context.Context) error {
+	h.setUpdate(func(*Update) {}, nil) // the error of the last try is over
 	err := h.cfg.Shell.InstallUpdate(ctx)
 	h.setUpdate(func(u *Update) { u.Ready = true }, err)
 	return err
@@ -38,9 +44,9 @@ func (h *Host) InstallUpdate(ctx context.Context) error {
 
 func (h *Host) setUpdate(apply func(*Update), err error) Update {
 	h.small.Lock()
-	h.update.Error = ""
+	h.update.Error, h.update.Code = "", ""
 	if err != nil {
-		h.update.Error = fmt.Sprint(err)
+		h.update.Error, h.update.Code = fmt.Sprint(err), codeOf(err)
 	} else {
 		apply(&h.update)
 	}

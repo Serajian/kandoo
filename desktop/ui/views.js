@@ -484,8 +484,8 @@ const setTog = (label, key, note) => tog(label, on(key), `setting|${key}|${on(ke
 
 function prefsGen(){
   const u = D.Update, set = D.Settings;
-  const upd = u.Error ? `<span class="path" style="direction:inherit;color:var(--bad)">${T('نشد: ', 'Did not work: ')}<bdi>${esc(u.Error)}</bdi></span>`
-    : u.Version ? `<span class="path" style="direction:inherit;color:var(--accent-ink)">${T('نسخهٔ ', 'Version ')}<bdi>${esc(u.Version)}</bdi>${u.Ready ? T(' آماده است. وقتی پنجره بسته باشد خودش جایگزین می‌شود، یا همین حالا اجرای دوباره را بزن', ' is ready. It takes over while the window is closed, or restart now') : T(' آمده است', ' is out')}</span>` : said('update');
+  const upd = u.Error ? `<span class="path" style="direction:inherit;color:var(--bad)">${u.Code === 'download' ? t('updBroke') : T('نشد: ', 'Did not work: ') + `<bdi>${esc(u.Error)}</bdi>`}</span>`
+    : u.Version ? `<span class="path" style="direction:inherit;color:var(--accent-ink)">${T('نسخهٔ ', 'Version ')}<bdi>${esc(u.Version)}</bdi>${u.Ready ? T(' آماده است. وقتی پنجره بسته باشد خودش جایگزین می‌شود، یا همین حالا اجرای دوباره را بزن', ' is ready. It takes over while the window is closed, or restart now') : T(' آمده است. با اینترنت کند، دانلودش چند دقیقه طول می‌کشد', ' is out. On a slow line the download takes some minutes')}</span>` : said('update');
   return `<div class="sect">${t('profile')}</div>
     <div class="rows"><div class="lrow">${face(D.Me, true)}${S.editName
       ? `<span class="l">${inp('pname', D.Me.Name, {w:'220px', label:t('nameLbl')})}</span>${btn(t('save'), 'savename', 'pri')}${btn(t('cancel'), 'set|editName|', 'quiet')}`

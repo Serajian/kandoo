@@ -238,7 +238,7 @@ func (s *shell) CheckUpdate(ctx context.Context) (string, error) {
 	}
 	r, err := s.wails.Updater.Check(ctx)
 	if err != nil || r == nil {
-		return "", err
+		return "", plain(err)
 	}
 	return r.Version, nil
 }
@@ -250,7 +250,7 @@ func (s *shell) InstallUpdate(ctx context.Context) error {
 		return nil
 	}
 	if err := s.wails.Updater.DownloadAndInstall(ctx); err != nil {
-		return err
+		return plain(err)
 	}
 	s.renew()
 	return nil

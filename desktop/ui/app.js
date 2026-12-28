@@ -1,6 +1,7 @@
 // The window: asks Go for the state, draws it, and turns clicks into calls.
 import {Call, Events} from '/wails/runtime.js';
 import {D, I, S, POP, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, projRoles, projOf, chTitle, sideOf, canWipe, joins, asking, link} from './data.js';
+import {L} from './texts.js';
 import {sidebar, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn} from './views.js';
 import {modal, onboarding, paletteHits, spacePicked, first, homeOf} from './dialogs.js';
 
@@ -16,7 +17,7 @@ const SAYS = {
   password:['رمز درست نیست، یا کمتر از ۸ حرف است', 'The password is wrong, or shorter than 8 characters'], offline:['کندو به Tailscale وصل نیست', 'Kandoo is not connected to Tailscale'],
   invite:['این لینک کار نمی‌کند: یا کامل نیست، یا وقتش تمام شده، یا قبلاً استفاده شده. یکی تازه بگیر', 'This link does not work: it is cut off, too old or used already. Ask for a new one'],
   device_off:['آن دستگاه روشن نیست. این کار را وقتی روشن بود انجام بده', 'That device is off. Do this once it is on'], need_token:['برای این کار توکن Tailscale لازم است', 'This needs a Tailscale token'],
-  still_shared:['Tailscale هنوز دسترسی را نگه داشته. از صفحهٔ دستگاه‌ها برش دار', 'Tailscale still keeps the access. Take it away on the machines page'],
+  download:L.updBroke, still_shared:['Tailscale هنوز دسترسی را نگه داشته. از صفحهٔ دستگاه‌ها برش دار', 'Tailscale still keeps the access. Take it away on the machines page'],
   ts_token:['Tailscale این توکن را قبول نکرد', 'Tailscale did not accept the token'], no_answer:['از آن طرف جوابی نیامد. ببین کندوی آن طرف باز است و دوباره بزن', 'No answer from the other side. Check that Kandoo is open there and try again'],
   token:['سرویس این توکن را قبول نکرد', 'The service did not accept the token'], access:['این توکن به این ریپو راه ندارد', 'This token cannot reach the repository'],
   not_allowed:['این کار اجازه ندارد', 'This is not allowed'], exists:['چنین چیزی از قبل هست', 'This is there already'], not_found:['پیدا نشد', 'Not found'],

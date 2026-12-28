@@ -256,7 +256,7 @@ var codes = []struct {
 	{core.ErrElsewhere, "elsewhere"}, {core.ErrClosed, "closed"}, {core.ErrBlocked, "blocked"}, {core.ErrTooBig, "too_big"},
 	{core.ErrWrongStatus, "too_late"}, {core.ErrReminderCap, "reminders"}, {core.ErrPassword, "password"},
 	{link.ErrOffline, "offline"}, {link.ErrInvite, "invite"}, {link.ErrDeviceOff, "device_off"},
-	{ErrNeedToken, "need_token"}, {tailnet.ErrToken, "ts_token"}, {ErrNetwork, "no_answer"}, {ErrStillShared, "still_shared"},
+	{ErrNeedToken, "need_token"}, {tailnet.ErrToken, "ts_token"}, {ErrNetwork, "no_answer"}, {ErrStillShared, "still_shared"}, {ErrDownload, "download"},
 	{repo.ErrToken, "token"}, {repo.ErrAccess, "access"},
 	{core.ErrNotAllowed, "not_allowed"}, {core.ErrConflict, "exists"}, {core.ErrNotFound, "not_found"}, {core.ErrInvalid, "invalid"},
 }

@@ -9,11 +9,13 @@ import (
 	"encoding/base64"
 	"errors"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -176,7 +178,8 @@ func (s *shell) setUpdater() error {
 	if !s.inBundle() || Version == "0.0.0" {
 		return nil // a build for trying things out
 	}
-	from, err := endpoint.New(endpoint.Config{URL: updateURL})
+	from, err := endpoint.New(endpoint.Config{URL: updateURL, HTTPClient: &http.Client{
+		Transport: patient{next: http.DefaultTransport, stall: 30 * time.Second, pause: 2 * time.Second, tries: 5}}})
 	if err != nil {
 		return err
 	}

@@ -31,11 +31,11 @@ KANDOO_DIR=/tmp/kandoo-dev bin/kandoo-app
 ## انتشار نسخهٔ تازه
 
 ```bash
-packaging/build.sh 1.0.2
+packaging/build.sh 1.0.3
 ```
 
 ```bash
-packaging/release.sh 1.0.2
+packaging/release.sh 1.0.3
 ```
 
 دستور اول `dist/Kandoo.app` و فایل‌های zip و dmg را برای هر دو نوع مک می‌سازد. دستور دوم آن‌ها را امضا و در ریپوی عمومی `Serajian/homebrew-tap` منتشر می‌کند. نصب با brew و کندوهای نصب‌شده نسخهٔ تازه را از همان‌جا می‌گیرند.

@@ -17,7 +17,7 @@ const PICTURE = /\.(png|jpe?g|gif|webp|heic)$/i, LARGE = 10 << 20;
 // What the page holds beside the state from Go. It lasts through a redraw.
 export const C = {
   peer:'', all:[], shown:STEP, drafts:{}, files:{}, reply:{}, // of the open conversation, and what is not sent yet by person
-  find:null, at:0, picked:null, flash:'', goto:'', media:{}, rec:null, audio:null,
+  find:null, at:0, picked:null, flash:'', goto:'', media:{}, img:{}, rec:null, audio:null,
   end:true, top:0, below:0, older:false, looking:'',
 };
 
@@ -53,9 +53,8 @@ function content(m){
     const on = C.audio?.id === f.ID && !C.audio.el.paused;
     return `<div class="voice" dir="ltr">${ico(on ? PAUSE : PLAY, 'cplay|' + f.ID + '|' + m.Voice, on ? T('توقف', 'Pause') : T('پخش پیام صوتی', 'Play the voice message'))}<span class="prog"><i data-play="${f.ID}" style="width:${C.audio?.id === f.ID ? C.audio.done : 0}%"></i></span><span class="mt">${clock(m.Voice)}</span></div>`;
   }
-  const url = C.media[f.ID];
-  if(PICTURE.test(f.Name) && f.Size <= LARGE && url !== 'bad') return url
-    ? `<button class="pic" data-a="open|pic|${f.ID}" aria-label="${T('بزرگ دیدن ', 'Enlarge ')}${esc(f.Name)}"><img src="${url}" alt="${esc(f.Name)}"></button>`
+  if(PICTURE.test(f.Name) && f.Size <= LARGE && C.media[f.ID] !== 'bad') return C.img[f.ID]
+    ? `<button class="pic" data-a="open|pic|${f.ID}" aria-label="${T('بزرگ دیدن ', 'Enlarge ')}${esc(f.Name)}"><img data-pic="${f.ID}" alt="${esc(f.Name)}"></button>`
     : `<div class="pic wait0" data-need="${f.ID}">${esc(f.Name)}</div>`;
   return `<div class="att"><span class="mt">${CLIP}</span><span class="n"><bdi>${marked(f.Name)}</bdi></span><span class="s">${bytes(f.Size)}</span>${btn(T('نشان دادن در Finder', 'Show in Finder'), 'cshow|' + f.ID, 'quiet', 'style="padding:3px 8px"')}</div>`;
 }
@@ -131,7 +130,7 @@ export function chatting({call, render, toast, open, close, pop}){
     if(S.peer !== id || C.peer !== id){
       quiet(); drop();
       Object.values(C.media).forEach(u => u.startsWith('blob:') && URL.revokeObjectURL(u));
-      Object.assign(C, {all:[], peer:'', shown:STEP, find:null, at:0, picked:null, flash:'', goto:'', media:{}, end:true});
+      Object.assign(C, {all:[], peer:'', shown:STEP, find:null, at:0, picked:null, flash:'', goto:'', media:{}, img:{}, end:true});
     }
     S.peer = id;
     return refresh();
@@ -147,7 +146,10 @@ export function chatting({call, render, toast, open, close, pop}){
     const id = x.target.dataset.need;
     if(id in C.media) return;
     C.media[id] = '';
-    await media(id); render();
+    const img = new Image();
+    img.alt = x.target.textContent; img.src = await media(id);
+    try { await img.decode(); C.img[id] = img; } catch { C.media[id] = 'bad'; }
+    render();
   }));
 
   // settle puts the messages where they were, or where the user wants to go.
@@ -158,6 +160,8 @@ export function chatting({call, render, toast, open, close, pop}){
     look();
     const el = talk();
     if(!el) return;
+    // The picture that is loaded already goes back in, so a redraw shows no gap.
+    el.querySelectorAll('[data-pic]').forEach(x => x.replaceWith(C.img[x.dataset.pic]));
     const to = C.goto && el.querySelector(`[data-msg="${CSS.escape(C.goto)}"]`);
     if(to){ C.goto = ''; to.scrollIntoView({block:'center'}); }
     else if(C.older) el.scrollTop = el.scrollHeight - C.below;
@@ -292,7 +296,6 @@ export function chatting({call, render, toast, open, close, pop}){
       if(e.target.id === 'chat-find'){ e.preventDefault(); DO.chit(e.shiftKey ? -1 : 1); }
     });
     document.addEventListener('scroll', e => { if(e.target === talk()) scrolled(e.target); }, true);
-    document.addEventListener('load', e => { const el = talk(); if(C.end && el?.contains(e.target)) el.scrollTop = el.scrollHeight; }, true); // a picture has its size now
     window.addEventListener('focus', look); window.addEventListener('blur', look);
   }
   // back leaves what is open inside the page, and says whether there was something.

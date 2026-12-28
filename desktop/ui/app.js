@@ -133,6 +133,7 @@ function render(){
   if(!dialog) S.modal = null;
   const opened = dialog && last.modal?.sig.split('|')[0] !== String(S.serial);
   paint('modal', $('modal'), dialog, S.modal ? S.serial + '|' + (S.m.step || '') + '|' + !!S.m.info + '|' + LANG : '');
+  if(running.size) showBusy();
   $('shell').inert = !!S.modal;
   if(opened && !S.focus) ($('modal').querySelector('input:not([type=password]),textarea') || $('modal').querySelector('.modal button'))?.focus();
   if(S.focus){ const x = $(S.focus); S.focus = null; if(x){ x.focus(); x.select?.(); } }
@@ -464,15 +465,23 @@ const SAVE = { // fields that save when the user leaves them
 const CHANGE = {roleHome:v => setRole({Home:v}), folderHome:(v, i) => { const f = area().folders[i]; (f.home ||= {})[first(f)] = v; render(); },
   moveTo:v => move([S.project], v), chanStore:v => call('channel.store', {ID:S.m.id, StoreID:v})};
 
+// What was started and is not done yet, so that a second click does not do it
+// twice. Not kept on the button: a new page brings a new one.
+const running = new Map();
+const workOf = el => [el.dataset.a, S.serial, S.project, S.role].join(' ');
+const showBusy = () => document.querySelectorAll('[data-a]').forEach(x => x.classList.toggle('busy', !!running.get(workOf(x))));
+
 document.addEventListener('click', async e => {
   if(e.target.dataset?.close) return close();
   const el = e.target.closest('[data-a]');
   if(!el){ if(S.nodeMenu){ S.nodeMenu = null; render(); } return; }
-  if(el.classList.contains('busy')) return;
+  const key = workOf(el);
+  if(running.has(key)) return;
   const [name, ...args] = el.dataset.a.split('|'), work = DO[name]?.(...args);
   if(!(work instanceof Promise)) return;
-  const slow = setTimeout(() => el.classList.add('busy'), 150); // only what takes a moment shows it
-  try { await work; } finally { clearTimeout(slow); el.classList.remove('busy'); if(S.focus) render(); }
+  running.set(key, false);
+  const slow = setTimeout(() => { running.set(key, true); showBusy(); }, 150); // only what takes a moment shows it
+  try { await work; } finally { clearTimeout(slow); running.delete(key); showBusy(); if(S.focus) render(); }
 });
 document.addEventListener('change', async e => {
   const d = e.target.dataset || {};

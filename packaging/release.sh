@@ -1,6 +1,6 @@
 #!/bin/sh
-# Signs what build.sh made and publishes it in the Homebrew tap, which is public
-# while this repository is not: only the app goes there, never the code.
+# Signs what build.sh made and publishes it in the Homebrew tap. Only the app
+# goes there, never the code.
 # Usage: packaging/release.sh 1.2.0
 set -eu
 cd "$(dirname "$0")/.."

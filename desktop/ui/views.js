@@ -3,6 +3,7 @@ import {D, I, S, T, t, fa, esc, txt, count, kind, zero, when, exact, bytes, SEP,
   roleName, projOf, projRoles, wsProjects, chansOf, chansOfRole, sessions, deviceName, chKind, sideOf, otherEnd, endName, chTitle, chState, chBad,
   sharesOf, sharedWith, remotesOf, remoteName, theirRoles, peerName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, manualBy, statusText, statusClass, threads, threadOf, pending, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
   snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, MOON, HEX, homesOf, homeName, agentName, agentsOf, finds} from './data.js';
+import {mark} from './marks.js';
 
 export const sw = (on, action, label, off) => `<button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" data-a="${action}" ${off ? 'disabled' : ''}><i></i></button>`;
 export const seg = (options, cur, action) => `<div class="seg">${options.map(([v, l]) =>
@@ -23,28 +24,30 @@ const noHit = () => `<p class="quiet" style="padding:10px 0">${t('noHit')}</p>`;
 const roles = n => count(n, 'نقش', n === 1 ? 'role' : 'roles'), chans = n => count(n, 'کانال', n === 1 ? 'channel' : 'channels');
 const withWhom = id => { const who = sharedWith(id); return who.length ? SEP() + T('مشترک با ', 'shared with ') + who.map(n => iso(esc(n))).join(SEP()) : ''; };
 // head is the top of a workspace or a project. What sits on another device of the user is shared there.
-const spaceHead = (x, kind, sub) => `<div class="head"><div class="row2" style="justify-content:space-between"><h1>${esc(x.Name)}</h1>${x.DeviceID ? '' : btn(t('share'), `share|${kind}|${x.ID}`, 'quiet')}</div><p class="sub">${sub}${withWhom(x.ID)}</p></div>`;
+const spaceHead = (x, kind, sub) => `<div class="head"><div class="row2" style="justify-content:space-between"><h1 class="withmk">${mark(x, 'big')}<span>${esc(x.Name)}</span></h1>${x.DeviceID ? '' : btn(t('share'), `share|${kind}|${x.ID}`, 'quiet')}</div><p class="sub">${sub}${withWhom(x.ID)}</p></div>`;
 const elsewhere = x => x?.DeviceID ? T('روی ', 'on ') + deviceName(x.DeviceID) : '';
+
+const roleMark = (r, size = '') => mark(r, size, r.InstallError ? 'err' : sessions(r.ID).length ? 'live' : '');
 
 /* ---------- sidebar ---------- */
 export function sidebar(){
   const projRow = p => {
     const on = (S.view === 'project' || S.view === 'role') && S.project === p.ID, n = pendP(p.ID), live = projRoles(p.ID).some(r => sessions(r.ID).length);
     return `<button class="nav sub ${on ? 'on' : ''}" draggable="${!p.DeviceID}" data-drag="${p.ID}" data-a="project|${p.ID}" title="${esc(elsewhere(p))}">
-      <span class="pdot ${errP(p.ID) ? 'err' : live ? 'live' : ''}"></span><span class="l">${esc(p.Name)}</span>
-      ${n ? `<span class="cnt">${fa(n)}</span>` : ''}</button>` + (on ? `<div class="tree2">${projRoles(p.ID).map(r => `
-      <button class="nav sub2 ${S.view === 'role' && S.role === r.ID ? 'on' : ''}" data-a="role|${r.ID}"><span class="l" dir="auto">${esc(r.Name)}</span>
-        ${r.InstallError ? '<span class="pdot err"></span>' : r.CardNew || r.Skill ? '<span class="bell"></span>' : ''}</button>`).join('')}</div>${theirs(p)}` : '');
+      ${mark(p, '', errP(p.ID) ? 'err' : live ? 'live' : '')}<span class="l">${esc(p.Name)}</span>
+      ${n ? `<span class="cnt">${fa(n)}</span>` : ''}</button>` + (on ? `<div class="tree">${projRoles(p.ID).map(r => `
+      <button class="nav sub ${S.view === 'role' && S.role === r.ID ? 'on' : ''}" data-a="role|${r.ID}">${roleMark(r)}<span class="l" dir="auto">${esc(r.Name)}</span>
+        ${r.CardNew || r.Skill ? '<span class="bell"></span>' : ''}</button>`).join('')}${theirs(p)}</div>` : '');
   };
-  const theirs = p => { const all = theirRoles(p.ID); return all.length ? `<div class="tree2 far">${all.map(cs => {
+  const theirs = p => { const all = theirRoles(p.ID); return all.map(cs => {
     const c = cs[0], who = peerName(c), at = S.view === 'project' && S.pTab === 'chan' && cs.some(x => x.ID === S.chan);
     const own = cs.map(x => roleName(sideOf(x, p.ID).RoleID)).join(T('، ', ', ')), tip = T(`نقش ${who}، کانال با ${own}`, `A role of ${who}, channel with ${own}`);
-    return `<button class="nav sub2 ${at ? 'on' : ''}" data-a="gochan|${c.ID}" title="${esc(tip)}"><span aria-hidden="true">${face(I.peer[c.PeerID])}</span><span class="l" dir="auto">${esc(c.Remote.Role)}</span>
-      ${cs.some(chBad) ? '<span class="pdot err"></span>' : ''}<span class="who"><bdi>${esc(who)}</bdi></span></button>`; }).join('')}</div>` : ''; };
+    return `<button class="nav sub ${at ? 'on' : ''}" data-a="gochan|${c.ID}" title="${esc(tip)}"><span aria-hidden="true">${face(I.peer[c.PeerID])}</span><span class="l" dir="auto">${esc(c.Remote.Role)}</span>
+      ${cs.some(chBad) ? '<span class="pdot err"></span>' : ''}<span class="who"><bdi>${esc(who)}</bdi></span></button>`; }).join(''); };
   const wsBlock = w => {
     const ps = wsProjects(w.ID), n = ps.reduce((sum, p) => sum + pendP(p.ID), 0);
     return `<button class="nav ws ${S.view === 'ws' && S.ws === w.ID ? 'on' : ''}" data-a="ws|${w.ID}" data-drop="${w.ID}" aria-expanded="${!!S.open[w.ID]}">
-        <span class="sq"></span><span class="l">${esc(w.Name)}</span>${n ? `<span class="cnt">${fa(n)}</span>` : ''}
+        ${mark(w)}<span class="l">${esc(w.Name)}</span>${n ? `<span class="cnt">${fa(n)}</span>` : ''}
         <span style="font-size:9px;color:var(--mut)" aria-hidden="true">${S.open[w.ID] ? '▾' : T('◂', '▸')}</span>
       </button>${S.open[w.ID] ? `<div class="tree">${ps.map(projRow).join('')}</div>` : ''}`;
   };
@@ -57,7 +60,7 @@ export function sidebar(){
     ${D.Workspaces.map(wsBlock).join('')}
     <button class="nav" data-a="open|newws" style="margin-top:6px"><span class="l" style="color:var(--tint)">${t('newSpace')}</span></button>
     <div class="gl" data-drop="">${t('noSpace')}</div>
-    ${loose.length ? `<div class="tree">${loose.map(projRow).join('')}</div>` : D.Projects.length ? `<p class="hint" style="padding:0 9px">${t('dragHint')}</p>` : ''}
+    ${loose.length ? loose.map(projRow).join('') : D.Projects.length ? `<p class="hint" style="padding:0 9px">${t('dragHint')}</p>` : ''}
     <button class="nav" data-a="open|newproj" style="margin-top:6px"><span class="l" style="color:var(--tint)">${t('newProject')}</span></button>
     <div class="foot">
       <button class="ico ${S.view === 'prefs' ? 'on' : ''}" data-a="go|prefs" title="${t('prefs')}" aria-label="${t('prefs')}">${GEAR}</button>
@@ -70,7 +73,7 @@ export function sidebar(){
 /* ---------- messages ---------- */
 export function avatar(m, big){
   const c = I.chan[m.ChannelID], p = !I.role[m.FromRole] && c && I.peer[c.PeerID];
-  if(I.role[m.FromRole]) return `<span class="av me ${big ? 'big' : ''}">${HEX}</span>`;
+  if(I.role[m.FromRole]) return mark(I.role[m.FromRole], big ? 'big' : '');
   return face(p, big);
 }
 export const face = (p, big) => `<span class="av ${big ? 'big' : ''}">${p?.Avatar?.startsWith('data:image/') ? `<img src="${esc(p.Avatar)}" alt="">` : esc([...(p?.Name || '?')][0])}</span>`;
@@ -396,7 +399,7 @@ export function vProject(){
   let inner;
   const far = remotesOf(p.ID), hits = rs.filter(r => finds(S.rq, r.Name, r.Folder, ...r.Agents.map(a => AGENTS[a]), r.Home && homeName(r.DefaultAgent, r.Home), ...sessions(r.ID).map(s => s.Topic)));
   if(S.pTab === 'role') inner = `${finder(rs.length + far.length, S.rq, 'rq', t('searchRoles'))}<div class="rows" style="margin-top:12px">
-      ${hits.map(r => `<button class="lrow" data-a="role|${r.ID}"><span class="pdot ${r.InstallError ? 'err' : sessions(r.ID).length ? 'live' : ''}"></span>
+      ${hits.map(r => `<button class="lrow" data-a="role|${r.ID}">${roleMark(r)}
         <span class="l"><b>${esc(r.Name)}</b><span class="path">${esc(r.Folder)}</span>${r.InstallError ? `<span class="path" style="direction:inherit;color:var(--bad)">${t('errInstall')}</span>` : ''}</span>
         <span class="v">${agentsOf(r)}</span></button>`).join('')}
       ${rs.length + far.length && !hits.length && !far.some(x => remoteHit(x)) ? noHit() : ''}

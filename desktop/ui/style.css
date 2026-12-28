@@ -78,24 +78,31 @@ h1,h2,p{margin:0}
 .nav.on{background:var(--sel2);font-weight:600}
 .nav .l{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nav .n{font-size:var(--t2);color:var(--mut);font-variant-numeric:tabular-nums}
-.nav.sub{padding-inline-start:26px;font-size:var(--t2)}
-.nav.sub2{padding-inline-start:44px;font-size:var(--t2);color:var(--sub)}
+.nav.sub{font-size:var(--t2)}
 /* a name is cut at its end, whatever its language, and stays on the side of the list */
-.nav.sub2 .l{text-align:right}
-[dir="ltr"] .nav.sub2 .l{text-align:left}
-.tree,.tree2{position:relative}
-.tree::before,.tree2::before{content:"";position:absolute;top:1px;bottom:3px;width:1px;background:var(--line2)}
-.tree::before{inset-inline-start:13px}
-.tree2::before{inset-inline-start:31px}
-.tree2.far{margin-top:3px}
-.tree2.far::before{width:0;background:none;border-inline-start:1px dashed var(--mut)}
-.far .av{width:18px;height:18px;flex:0 0 18px;font-size:10px}
+.nav.sub .l{text-align:right}
+[dir="ltr"] .nav.sub .l{text-align:left}
+/* each level is one step further in, with a line from the middle of its parent's picture */
+.tree{position:relative;padding-inline-start:20px}
+.tree::before{content:"";position:absolute;top:1px;bottom:3px;width:1px;inset-inline-start:19px;background:var(--line2)}
+.nav .av{width:20px;height:20px;flex-basis:20px}
+.nav>.pdot:first-child{margin-inline:7px}
+.nav>.bell:first-child{margin-inline:6.5px}
+.mk{position:relative;width:20px;height:20px;flex:0 0 20px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:600;line-height:1;background:color-mix(in srgb,var(--h) 20%,transparent);color:color-mix(in srgb,var(--h) 60%,var(--ink))}
+.mk svg{width:66%;height:66%;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.mk img{width:100%;height:100%;border-radius:inherit;object-fit:cover}
+.mk.big{width:34px;height:34px;flex-basis:34px;border-radius:10px;font-size:16px}
+.mk>i{position:absolute;bottom:-2px;inset-inline-end:-2px;width:8px;height:8px;border-radius:50%;border:1.5px solid var(--panel)}
+.mk>.live{background:var(--good)}
+.mk>.err{background:var(--bad)}
+.h0{--h:#3B82F6}.h1{--h:#E09B2D}.h2{--h:#8B5CF6}.h3{--h:#EC4899}.h4{--h:#34A853}.h5{--h:#14A3B8}
+.withmk{display:flex;align-items:center;gap:12px;min-width:0}
 .nav .who{flex:0 1 auto;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--t1);color:var(--mut)}
 .nav.ws{margin-top:14px;font-weight:600}
 .nav.drop,.gl.drop{outline:2px dashed var(--tint);outline-offset:-2px;border-radius:var(--r1)}
 .nav[draggable="true"]{cursor:grab}
 .gl{font-size:var(--t1);color:var(--mut);padding:18px 9px 5px}
-.sq{width:9px;height:9px;border-radius:2.5px;border:1.5px solid var(--mut);flex:0 0 9px}
 .pdot{width:6px;height:6px;border-radius:50%;background:var(--mut);flex:0 0 6px;margin:0 1.5px}
 .pdot.live{background:var(--good)}
 .pdot.err{background:var(--bad)}
@@ -141,7 +148,6 @@ h1,h2,p{margin:0}
 .rtop{display:flex;align-items:center;gap:8px}
 .av{width:22px;height:22px;flex:0 0 22px;border-radius:50%;background:var(--sel2);color:var(--sub);
   display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:600}
-.av.me{border-radius:5px;background:var(--accent-soft);color:var(--accent-ink)}
 .av.big{width:34px;height:34px;flex:0 0 34px;font-size:14px}
 .rwho{font-size:var(--t2);color:var(--sub);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rwhen{font-size:var(--t1);color:var(--mut);font-variant-numeric:tabular-nums}
@@ -292,7 +298,6 @@ button.tag:hover{background:var(--rail)}
 ::view-transition-old(root),::view-transition-new(root){animation-duration:.16s}
 .p,.quiet.body{white-space:pre-wrap;overflow-wrap:anywhere}
 .av img{width:100%;height:100%;border-radius:inherit;object-fit:cover}
-.av.me svg{width:60%;height:60%}
 .btn:disabled,.sw:disabled,.seg button:disabled{opacity:.5;cursor:default}
 .btn.busy::before{content:"";width:11px;height:11px;border-radius:50%;border:2px solid currentColor;border-inline-end-color:transparent;animation:spin .7s linear infinite}
 @keyframes spin{to{transform:rotate(1turn)}}

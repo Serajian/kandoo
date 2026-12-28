@@ -173,6 +173,32 @@ func TestInvite_OpensAChannelThatCarriesMessagesBothWays(t *testing.T) {
 	}
 }
 
+func TestHub_CarriesAChatWithItsFile(t *testing.T) {
+	t.Parallel()
+	ali, sara := newKandoo(t, "Ali"), newKandoo(t, "Sara")
+	join(t, ali, sara)
+	path := filepath.Join(t.TempDir(), "note.txt")
+	if err := os.WriteFile(path, []byte("hello"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	me := sara.core.Identity().ID()
+	if _, err := sara.core.SendChat(t.Context(), core.NewChat{PeerID: ali.core.Identity().ID(), Body: "look", File: path}); err != nil {
+		t.Fatal(err)
+	}
+	var got []core.Chat
+	eventually(t, "the chat arrives", func() bool {
+		got, _ = ali.core.Chats(t.Context(), me)
+		return len(got) == 1
+	})
+	if b, err := os.ReadFile(ali.core.FilePath(got[0].File.ID)); err != nil || string(b) != "hello" {
+		t.Errorf("want the file, got %q, %v", b, err)
+	}
+	eventually(t, "the sender learns of it", func() bool {
+		all, _ := sara.core.Chats(t.Context(), ali.core.Identity().ID())
+		return len(all) == 1 && all[0].Status == core.ChatArrived
+	})
+}
+
 func TestHub_KeepsMessagesForAKandooThatIsClosed(t *testing.T) {
 	t.Parallel()
 	ali, sara := newKandoo(t, "Ali"), newKandoo(t, "Sara")

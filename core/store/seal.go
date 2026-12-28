@@ -42,7 +42,7 @@ func seal(w io.Writer, from core.Identity, to core.Peer, o core.Outgoing) error 
 	if _, err := enc.Write(head); err != nil {
 		return err
 	}
-	if o.IsFile() {
+	if o.FilePath != "" {
 		f, err := os.Open(o.FilePath)
 		if err != nil {
 			return err

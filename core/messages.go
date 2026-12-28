@@ -70,6 +70,7 @@ type Message struct {
 	UpdatedAt   time.Time
 	Reminders   []time.Time
 	Files       []File
+	Chat        *Handover `json:",omitempty"` // for the kind FromChat
 }
 
 type NewMessage struct {

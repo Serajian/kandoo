@@ -96,7 +96,7 @@ func (c *conn) deliver(ctx context.Context, o core.Outgoing) (ack frame, err err
 	}
 	f := frame{Type: "envelope", ID: o.ID, Body: body}
 	var file io.Reader
-	if o.IsFile() {
+	if o.FilePath != "" {
 		open, err := os.Open(o.FilePath)
 		if errors.Is(err, os.ErrNotExist) {
 			return frame{Error: "the file was deleted before it could be sent", Final: true}, nil

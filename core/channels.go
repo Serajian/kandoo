@@ -301,7 +301,7 @@ func (c *Core) closeChannel(ctx context.Context, tx *sql.Tx, id string, drop boo
 }
 
 func (c *Core) dropPending(ctx context.Context, tx *sql.Tx, channelID string) error {
-	if _, err := tx.ExecContext(ctx, `DELETE FROM outbox WHERE channel_id = ?`, channelID); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM outbox WHERE channel_id = ? AND kind NOT IN (?, ?)`, channelID, chatSent, chatState); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, `DELETE FROM message WHERE channel_id = ? AND status IN (?, ?, ?, ?)`,

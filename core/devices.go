@@ -26,6 +26,9 @@ const (
 	ProblemUpdateThere = "update.there"
 )
 
+// ProtocolChat is the first protocol with a chat in it.
+const ProtocolChat = 2
+
 const settingDeviceID = "device_id"
 
 // DeviceID names this computer for all others.
@@ -83,9 +86,10 @@ func saveDevice(ctx context.Context, q querier, d Device) error {
 	return err
 }
 
-// SawDevice notes the last contact with a device, and what stood in the way.
-func (c *Core) SawDevice(ctx context.Context, id, version, problem string) error {
-	return c.update(ctx, `UPDATE device SET last_seen = ?, version = ?, problem = ? WHERE id = ?`, c.now().UnixMilli(), version, problem, id)
+// SawDevice notes the last contact with a device, what it speaks and what stood
+// in the way.
+func (c *Core) SawDevice(ctx context.Context, id, version string, protocol int, problem string) error {
+	return c.update(ctx, `UPDATE device SET last_seen = ?, version = ?, protocol = ?, problem = ? WHERE id = ?`, c.now().UnixMilli(), version, protocol, problem, id)
 }
 
 // Knows finds a device that may talk to this one. Somebody who is blocked still

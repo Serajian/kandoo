@@ -133,7 +133,13 @@ func (c *Core) Block(ctx context.Context, peerID string, blocked bool) error {
 				return err
 			}
 		}
-		_, err = endShares(ctx, tx, `peer_id = ?`, peerID)
+		if _, err = endShares(ctx, tx, `peer_id = ?`, peerID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE chat SET status = ? WHERE status = ? AND peer_id = ?`, ChatFailed, ChatSent, peerID); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `DELETE FROM outbox WHERE kind IN (?, ?) AND device_id IN (SELECT id FROM device WHERE peer_id = ?)`, chatSent, chatState, peerID)
 		return err
 	})
 }
@@ -221,6 +227,9 @@ type Envelope struct {
 
 type envelopeKind string
 
+// IsChat tells the chat of two people from the messages of their roles.
+func (e Envelope) IsChat() bool { return e.Kind == chatSent || e.Kind == chatState }
+
 const (
 	messageSent    envelopeKind = "message"
 	fileSent       envelopeKind = "file"
@@ -233,10 +242,9 @@ const (
 	closed         envelopeKind = "close"
 	accessGiven    envelopeKind = "store"
 	accessGone     envelopeKind = "store.gone"
+	chatSent       envelopeKind = "chat"
+	chatState      envelopeKind = "chat.state"
 )
-
-// IsFile says that the bytes of a file follow the envelope.
-func (e Envelope) IsFile() bool { return e.Kind == fileSent }
 
 type wireMessage struct {
 	Kind      Kind       `json:"kind"`
@@ -295,7 +303,7 @@ func (c *Core) enqueue(ctx context.Context, tx *sql.Tx, ch Channel, id string, k
 // Outgoing is an envelope that waits for its device.
 type Outgoing struct {
 	Envelope
-	FilePath string // the bytes that go with a file envelope
+	FilePath string // the bytes that follow the envelope, if any
 	Tries    int
 }
 
@@ -310,7 +318,8 @@ func (c *Core) Outbox(ctx context.Context, deviceID string) ([]Outgoing, error) 
 			o.FilePath = c.filePath(file)
 		}
 		return o, err
-	}, `SELECT id, channel_id, kind, body, attachment_id, tries FROM outbox WHERE device_id = ? ORDER BY rowid`, deviceID)
+	}, `SELECT id, channel_id, kind, body, attachment_id, tries FROM outbox o WHERE device_id = ?1
+		AND (kind NOT IN (?2, ?3) OR (SELECT protocol FROM device d WHERE d.id = ?1) >= ?4) ORDER BY rowid`, deviceID, chatSent, chatState, ProtocolChat)
 }
 
 // Arrived drops an envelope the peer has confirmed.
@@ -331,6 +340,10 @@ func (c *Core) SendFailed(ctx context.Context, deviceID, reason string) error {
 // message it was about.
 func (c *Core) Refused(ctx context.Context, envelopeID, reason string) error {
 	return c.inTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE chat SET status = ? WHERE status = ? AND id = (SELECT chat_id FROM outbox WHERE id = ?)`,
+			ChatFailed, ChatSent, envelopeID); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM outbox WHERE id = ?`, envelopeID); err != nil {
 			return err
 		}
@@ -350,8 +363,11 @@ func (c *Core) Receive(ctx context.Context, peerID string, e Envelope, file io.R
 	if ch.PeerID != peerID {
 		return fmt.Errorf("channel of somebody else: %w", ErrNotAllowed)
 	}
-	if e.Kind == fileSent {
+	switch e.Kind {
+	case fileSent:
 		return c.receiveFile(ctx, ch, e, file)
+	case chatSent:
+		return c.receiveChat(ctx, ch, e, file)
 	}
 	return c.inTx(ctx, func(tx *sql.Tx) error {
 		switch e.Kind {
@@ -399,6 +415,8 @@ func (c *Core) Receive(ctx context.Context, peerID string, e Envelope, file io.R
 				_, err := tx.ExecContext(ctx, `UPDATE channel SET file_cap_mb = ?, cap_asked_mb = 0 WHERE id = ?`, w.MB, ch.ID)
 				return err
 			})
+		case chatState:
+			return receiveAs(e, func(w wireChatState) error { return receiveChatState(ctx, tx, ch, w) })
 		case accessGiven:
 			return receiveAs(e, func(w Access) error { return c.receiveAccess(ctx, tx, ch, w) })
 		case accessGone:

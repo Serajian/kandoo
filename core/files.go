@@ -141,7 +141,7 @@ func (c *Core) tidyFiles(ctx context.Context) error {
 	if _, err := c.db.ExecContext(ctx, `DELETE FROM attachment WHERE message_id <> '' AND message_id NOT IN (SELECT id FROM message)`); err != nil {
 		return err
 	}
-	keep, err := list(ctx, c.db, scanString, `SELECT id FROM attachment WHERE here`)
+	keep, err := list(ctx, c.db, scanString, `SELECT id FROM attachment WHERE here UNION SELECT file_id FROM chat WHERE file_here`)
 	if err != nil {
 		return err
 	}

@@ -21,7 +21,7 @@ import (
 // What this version speaks. A newer one keeps minProtocol low enough to talk to
 // the versions before it.
 const (
-	protocol    = 1
+	protocol    = core.ProtocolChat
 	minProtocol = 1
 )
 
@@ -268,9 +268,9 @@ func (h *Hub) dial(ctx context.Context, d core.Device) error {
 func (h *Hub) note(ctx context.Context, deviceID string, it hello, err error) error {
 	switch {
 	case errors.Is(err, errUpdateHere):
-		return errors.Join(err, h.core.SawDevice(ctx, deviceID, it.Version, core.ProblemUpdateHere))
+		return errors.Join(err, h.core.SawDevice(ctx, deviceID, it.Version, it.Protocol, core.ProblemUpdateHere))
 	case errors.Is(err, errUpdateThere):
-		return errors.Join(err, h.core.SawDevice(ctx, deviceID, it.Version, core.ProblemUpdateThere))
+		return errors.Join(err, h.core.SawDevice(ctx, deviceID, it.Version, it.Protocol, core.ProblemUpdateThere))
 	}
 	return err
 }
@@ -427,7 +427,7 @@ func (h *Hub) run(ctx context.Context, c *conn, it hello) error {
 	}
 	closed := context.AfterFunc(ctx, func() { c.tls.NetConn().Close() })
 	defer closed()
-	if err := h.core.SawDevice(ctx, c.device.ID, it.Version, ""); err != nil {
+	if err := h.core.SawDevice(ctx, c.device.ID, it.Version, it.Protocol, ""); err != nil {
 		h.leave(c)
 		return err
 	}
@@ -444,7 +444,7 @@ func (h *Hub) run(ctx context.Context, c *conn, it hello) error {
 	err := context.Cause(ctx)
 	// The device is offline from now on, and the user wants to see that.
 	if outer.Err() == nil {
-		err = errors.Join(err, h.core.SawDevice(outer, c.device.ID, it.Version, ""))
+		err = errors.Join(err, h.core.SawDevice(outer, c.device.ID, it.Version, it.Protocol, ""))
 	}
 	return err
 }

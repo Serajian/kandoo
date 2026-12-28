@@ -258,10 +258,11 @@ func (m *Manager) pull(ctx context.Context, c *minio.Client, s core.Store, ch co
 		if slices.ContainsFunc(kept, func(k core.Kept) bool { return k.StoreID == s.ID && k.ID == id }) {
 			continue
 		}
-		if err := m.pick(ctx, c, s, ch, place.Bucket, o.Key); err != nil {
+		chat, err := m.pick(ctx, c, s, ch, place.Bucket, o.Key)
+		if err != nil {
 			return err
 		}
-		if s.Keep {
+		if s.Keep && !chat { // clearing a chat clears all there is of it
 			err = m.core.Keep(ctx, core.Kept{StoreID: s.ID, ID: id, ChannelID: ch.ID, Size: o.Size})
 		} else {
 			err = c.RemoveObject(ctx, place.Bucket, o.Key, minio.RemoveObjectOptions{})
@@ -274,25 +275,25 @@ func (m *Manager) pull(ctx context.Context, c *minio.Client, s core.Store, ch co
 }
 
 // pick reads one object. Garbage, or what the core will never take, counts as
-// read: it would block the rest for ever.
-func (m *Manager) pick(ctx context.Context, c *minio.Client, s core.Store, ch core.Channel, bucket, name string) error {
+// read: it would block the rest for ever. chat says that it was part of one.
+func (m *Manager) pick(ctx context.Context, c *minio.Client, s core.Store, ch core.Channel, bucket, name string) (chat bool, err error) {
 	obj, err := c.GetObject(ctx, bucket, name, minio.GetObjectOptions{})
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer obj.Close()
 	// On disk first, so that a broken connection cannot look like garbage.
 	tmp, err := os.CreateTemp("", "kandoo-*")
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer os.Remove(tmp.Name())
 	defer tmp.Close()
 	if _, err := io.Copy(tmp, obj); err != nil {
-		return err
+		return false, err
 	}
 	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
-		return err
+		return false, err
 	}
 	e, file, err := unseal(tmp, m.core.Identity(), ch.PeerID)
 	if err == nil && e.ChannelID != ch.ID {
@@ -306,18 +307,18 @@ func (m *Manager) pick(ctx context.Context, c *minio.Client, s core.Store, ch co
 		err = m.core.Receive(ctx, ch.PeerID, e, file, from)
 	}
 	if err == nil {
-		return nil
+		return e.IsChat(), nil
 	}
 	if ctx.Err() != nil {
-		return ctx.Err()
+		return false, ctx.Err()
 	}
 	for _, final := range []error{errSeal, core.ErrInvalid, core.ErrNotAllowed, core.ErrTooBig, core.ErrNotFound} {
 		if errors.Is(err, final) {
 			m.log.WarnContext(ctx, "dropped an object of a space", "channel", ch.ID, "error", err)
-			return nil
+			return e.IsChat(), nil
 		}
 	}
-	return err
+	return false, err
 }
 
 // leave gives up the place of a channel.

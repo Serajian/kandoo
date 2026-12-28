@@ -263,6 +263,37 @@ var migrations = []string{
 	ALTER TABLE role ADD COLUMN avatar TEXT NOT NULL DEFAULT '';
 	ALTER TABLE role ADD COLUMN photo TEXT NOT NULL DEFAULT '';
 	ALTER TABLE channel ADD COLUMN remote_avatar TEXT NOT NULL DEFAULT '';`,
+	`-- protocol is what the Kandoo over there spoke last. Without the chat in it
+	-- chat envelopes wait: an older one would drop them and say that they arrived.
+	ALTER TABLE device ADD COLUMN protocol INTEGER NOT NULL DEFAULT 1;
+	ALTER TABLE outbox ADD COLUMN chat_id TEXT NOT NULL DEFAULT '';
+	-- A part of a chat that the user gave to the agent of a role.
+	CREATE TABLE handover (
+		id         TEXT PRIMARY KEY,
+		role_id    TEXT NOT NULL REFERENCES role(id) ON DELETE CASCADE,
+		body       TEXT NOT NULL,
+		taken      INTEGER NOT NULL DEFAULT 0,
+		session    TEXT NOT NULL DEFAULT '',
+		created_at INTEGER NOT NULL
+	);
+	-- What the user and a peer write to each other. No agent reads it.
+	CREATE TABLE chat (
+		id          TEXT PRIMARY KEY,
+		peer_id     TEXT NOT NULL REFERENCES peer(id) ON UPDATE CASCADE ON DELETE CASCADE,
+		mine        INTEGER NOT NULL,
+		body        TEXT NOT NULL,
+		reply_to    TEXT NOT NULL,
+		voice       INTEGER NOT NULL,
+		status      TEXT NOT NULL,
+		file_id     TEXT NOT NULL,
+		file_name   TEXT NOT NULL,
+		file_size   INTEGER NOT NULL,
+		file_sha256 TEXT NOT NULL,
+		file_here   INTEGER NOT NULL,
+		handover    TEXT NOT NULL DEFAULT '',
+		created_at  INTEGER NOT NULL
+	);
+	CREATE INDEX chat_by_peer ON chat (peer_id, created_at);`,
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

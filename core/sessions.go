@@ -183,12 +183,16 @@ func (c *Core) claim(ctx context.Context, roleID, sessionID string, kinds []Kind
 			if pickSession(asked, open) != sessionID {
 				continue
 			}
-			ch, err := channel(ctx, tx, m.ChannelID)
-			if err != nil {
-				return err
-			}
 			m.Status, m.ToSession = Delivered, sessionID
-			if err := c.saveStatus(ctx, tx, ch, m); err != nil {
+			if m.Chat != nil {
+				_, err = tx.ExecContext(ctx, `UPDATE handover SET taken = 1, session = ? WHERE id = ?`, sessionID, m.ID)
+			} else {
+				var ch Channel
+				if ch, err = channel(ctx, tx, m.ChannelID); err == nil {
+					err = c.saveStatus(ctx, tx, ch, m)
+				}
+			}
+			if err != nil {
 				return err
 			}
 			got = m
@@ -204,7 +208,11 @@ func (c *Core) claim(ctx context.Context, roleID, sessionID string, kinds []Kind
 // oldest, without what the user holds back.
 func (c *Core) ready(ctx context.Context, q querier, roleID string) ([]Message, error) {
 	all, err := messages(ctx, q, `WHERE m.to_role = ? AND m.status = ? AND NOT m.wiped`, roleID, Approved)
-	if err != nil || len(all) == 0 {
+	if err != nil {
+		return nil, err
+	}
+	fromChat, err := handovers(ctx, q, roleID)
+	if all = append(all, fromChat...); err != nil || len(all) == 0 {
 		return nil, err
 	}
 	held, err := c.snoozes(ctx, q)
@@ -255,6 +263,9 @@ func askedBy(ctx context.Context, q querier, m Message, roleID string) (string, 
 // Unclaim puts a message back that could not be handed over after all.
 func (c *Core) Unclaim(ctx context.Context, id string) error {
 	return c.inTx(ctx, func(tx *sql.Tx) error {
+		if done, err := unclaimChat(ctx, tx, id); err != nil || done {
+			return err
+		}
 		m, err := message(ctx, tx, id)
 		if err != nil {
 			return err

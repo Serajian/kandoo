@@ -69,7 +69,7 @@ export function onboarding(){
     folders(m) + row2(btn(t('continueWith', fa(picked)), 'obroles', 'pri', picked ? '' : 'disabled') + btn(t('skip'), 'ob|5', 'quiet'), 22);
   else main = head(t('firstChannel'), T('کانال یک لولهٔ دوطرفه بین یکی از نقش‌های تو و یک نقش دیگر است، مال خودت یا همکارت.', 'A channel is a pipe between one of your roles and another role, your own or a colleague’s.')) + delivers() +
     row2((D.roles.length ? btn(t('newChannel'), 'obdone|wiz', 'pri') + btn(T('لینک دعوت دارم', 'I have an invite'), 'obdone|invite') : '') + btn(T('تمام', 'Finish'), 'obdone', D.roles.length ? 'quiet' : 'pri'), 22);
-  return `<div class="ob anim"><div class="obin"><div class="obside"><div class="row2" style="gap:7px;color:var(--accent)">${HEX}<b style="font-size:19px;color:var(--ink)">${t('brand')}</b></div>
+  return `<div class="ob"><div class="obin"><div class="obside"><div class="row2" style="gap:7px;color:var(--accent)">${HEX}<b style="font-size:19px;color:var(--ink)">${t('brand')}</b></div>
       ${step(1, '<bdi>Tailscale</bdi>', now(1))}${step(2, t('profile'), esc(D.Me.Name) || now(2))}${step(3, T('فضای کاری و پروژه', 'Workspace and project'), now(3))}${step(4, T('نقش‌ها', 'Roles'), now(4))}${step(5, t('firstChannel'), now(5))}</div>
     <div class="obmain">${main}</div></div></div>`;
 }
@@ -151,7 +151,7 @@ function newChannel(m){
   const rows = m.q?.trim() ? found.map(x => row(x, true)).join('') || none(t('noHit'))
     : (here ? cap(T('همین پروژه، ', 'This project, ') + iso(esc(here[0].project))) + here.map(x => row(x)).join('') : '')
       + (others.length ? cap(T('پروژه‌های دیگر', 'Other projects')) + others.map(xs => { const {place, project} = xs[0], on = m.open === place;
-        return `<button class="lrow" data-a="wizopen|${place}" aria-expanded="${on}">${I.proj[place] ? mark(I.proj[place]) : face({Name:project})}<span class="l"><b><bdi>${esc(project)}</bdi></b></span><span class="v">${count(xs.length, 'نقش', xs.length === 1 ? 'role' : 'roles')} ${caret(on)}</span></button>${on ? `<div class="inner">${xs.map(x => row(x)).join('')}</div>` : ''}`; }).join('') : '')
+        return `<button class="lrow" data-a="wizopen|${place}" aria-expanded="${on}">${I.proj[place] ? mark(I.proj[place]) : face({Name:project})}<span class="l"><b><bdi>${esc(project)}</bdi></b></span><span class="v">${count(xs.length, 'نقش', xs.length === 1 ? 'role' : 'roles')} ${caret(on)}</span></button>${on ? `<div class="inner" data-key="in ${place}">${xs.map(x => row(x)).join('')}</div>` : ''}`; }).join('') : '')
       || none(T('هنوز نقش دیگری نیست که بشود به آن وصل شد.', 'There is no other role to connect to yet.'));
   const x = all.find(x => x.id === m.to), link = m.to === 'link', name = n => `<b><bdi>${esc(n)}</bdi></b>`;
   const says = link ? T('لینک را می‌فرستی و او نقش خودش را انتخاب می‌کند.', 'You send the link and they pick their role.')

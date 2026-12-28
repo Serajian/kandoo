@@ -37,7 +37,7 @@ export function sidebar(){
     const on = (S.view === 'project' || S.view === 'role') && S.project === p.ID, n = pendP(p.ID), live = projRoles(p.ID).some(r => sessions(r.ID).length);
     return `<button class="nav sub ${on ? 'on' : ''}" draggable="${!p.DeviceID}" data-drag="${p.ID}" data-a="project|${p.ID}" title="${esc(elsewhere(p))}">
       ${mark(p, '', errP(p.ID) ? 'err' : live ? 'live' : '')}<span class="l">${esc(p.Name)}</span>
-      ${n ? `<span class="cnt">${fa(n)}</span>` : ''}</button>` + (on ? `<div class="tree">${projRoles(p.ID).map(r => `
+      ${n ? `<span class="cnt">${fa(n)}</span>` : ''}</button>` + (on ? `<div class="tree" data-key="in ${p.ID}">${projRoles(p.ID).map(r => `
       <button class="nav sub ${S.view === 'role' && S.role === r.ID ? 'on' : ''}" data-a="role|${r.ID}">${roleMark(r)}<span class="l" dir="auto">${esc(r.Name)}</span>
         ${r.CardNew || r.Skill ? '<span class="bell"></span>' : ''}</button>`).join('')}${theirs(p)}</div>` : '');
   };
@@ -51,7 +51,7 @@ export function sidebar(){
     return `<button class="nav ws ${S.view === 'ws' && S.ws === w.ID ? 'on' : ''}" data-a="ws|${w.ID}" data-drop="${w.ID}" aria-expanded="${!!S.open[w.ID]}">
         ${mark(w)}<span class="l">${esc(w.Name)}</span>${n ? `<span class="cnt">${fa(n)}</span>` : ''}
         <span style="font-size:9px;color:var(--mut)" aria-hidden="true">${S.open[w.ID] ? '▾' : T('◂', '▸')}</span>
-      </button>${S.open[w.ID] ? `<div class="tree">${ps.map(projRow).join('')}</div>` : ''}`;
+      </button>${S.open[w.ID] ? `<div class="tree" data-key="in ${w.ID}">${ps.map(projRow).join('')}</div>` : ''}`;
   };
   const np = pending().length + incoming().length, loose = D.Projects.filter(p => !I.ws[p.WorkspaceID]), until = snoozed('all'), unread = D.Chats.reduce((n, r) => n + r.Unread, 0);
   const hold = until ? t('snoozeOn', when(until)) : t('snooze');
@@ -85,9 +85,9 @@ export const theirFace = (peer, r) => r?.Avatar ? mark({ID:r.RoleID, Name:r.Role
 const flag = '<span class="flag">', urgentFlag = () => flag + t('urgent') + '</span>';
 
 function threadRow(th){
-  const m = th.root, x = th.err || th.ask || th.last, fresh = S.known && !S.known.has(th.last.ID);
+  const m = th.root, x = th.err || th.ask || th.last;
   const rem = th.all.reduce((n, y) => n + y.Reminders.length, 0), files = th.all.reduce((n, y) => n + y.Files.length, 0);
-  return `<button class="row ${S.sel === th.id ? 'on' : ''} ${fresh ? 'new' : ''}" data-a="sel|${th.id}">
+  return `<button class="row ${S.sel === th.id ? 'on' : ''}" data-a="sel|${th.id}">
     <span class="rtop">${avatar(m)}<span class="rwho"><bdi>${esc(whoWrote(m))}</bdi>${m.Manual ? ' · ' + manualBy(m) : ''}</span>
       ${th.urgent ? urgentFlag() : ''}<span class="rwhen">${when(th.last.CreatedAt)}</span></span>
     <span class="rttl">${txt(m.Title)}</span>
@@ -170,7 +170,7 @@ export function threadBody(th, title = 'h1'){
     <div class="steps">${steps.map((o, i) => `<span class="${i === at ? 'now' : ''}">${focus.Status === 'rejected' && i === 2 ? t('stRej') : t(o)}</span>`).join('')}</div>
     ${storeLine(th.all)}`;
 }
-const detail = th => `<section class="detail anim" aria-label="${T('جزئیات پیام', 'Message')}">${th ? threadBody(th) : `<div class="head"><h1>${t('noneHere')}</h1></div>`}</section>`;
+const detail = th => `<section class="detail" data-key="${th?.id || 'none'}" aria-label="${T('جزئیات پیام', 'Message')}">${th ? threadBody(th) : `<div class="head"><h1>${t('noneHere')}</h1></div>`}</section>`;
 
 function eventRow(e){
   const r = I.role[e.RoleID];
@@ -181,7 +181,7 @@ function eventRow(e){
 function eventDetail(e){
   if(!e) return detail(null);
   const r = I.role[e.RoleID];
-  return `<section class="detail anim"><div class="head"><h1>${txt(e.Text)}</h1><p class="sub">${exact(e.At)}${r ? ' · ' + esc(names(projOf(r.ID)?.Name, r.Name)) : ''}</p></div>
+  return `<section class="detail" data-key="${e.ID}"><div class="head"><h1>${txt(e.Text)}</h1><p class="sub">${exact(e.At)}${r ? ' · ' + esc(names(projOf(r.ID)?.Name, r.Name)) : ''}</p></div>
     <div class="row2">${e.URL ? btn(T('باز کردن در مرورگر', 'Open in the browser'), 'url|' + e.ID, 'pri') : ''}${r && !r.Removed ? btn(T('صفحهٔ نقش', 'Open the role'), 'role|' + r.ID, 'quiet') : ''}</div></section>`;
 }
 
@@ -231,7 +231,7 @@ export function vAll(){
     if(sel) S.sel = sel.ID;
     rows = es.length ? es.map(eventRow).join('') : empty(t('emptySearch')); side = eventDetail(sel);
   } else [rows, side] = listOf(D.Messages.filter(match), D.Messages.length ? empty(t('emptySearch'), btn(T('پاک کردن فیلترها', 'Clear the filters'), 'fclear')) : start());
-  return `<section class="list anim"><div class="head"><div class="row2" style="justify-content:space-between"><h1>${t('all')}</h1>
+  return `<section class="list"><div class="head"><div class="row2" style="justify-content:space-between"><h1>${t('all')}</h1>
         <span class="row2" style="gap:2px"><button class="chip ${S.qOpen || S.q ? 'on' : ''}" data-a="qopen" aria-label="${t('search')}">${MAG}</button>
           <button class="chip ${nf || S.fOpen ? 'on' : ''}" data-a="fopen" aria-expanded="${S.fOpen}">${t('filterBtn')}${nf ? ' ' + fa(nf) : ''} ▾</button></span></div>
       <p class="sub">${t('allSub', fa(D.Messages.length), fa(D.Projects.length))}</p></div>
@@ -241,13 +241,13 @@ export function vAll(){
 export function vPending(){
   const ms = pending(); S.list = ms.map(m => m.ID);
   if(!ms.some(m => m.ID === S.sel)) S.sel = ms[0]?.ID || '';
-  const card = m => `<div class="lrow prow ${S.sel === m.ID ? 'on' : ''} ${S.known && !S.known.has(m.ID) ? 'new' : ''}">
+  const card = m => `<div class="lrow prow ${S.sel === m.ID ? 'on' : ''}" data-key="${m.ID}">
       <button class="pbody" data-a="open|msg|${m.ID}"><span class="rtop">${avatar(m)}<span class="rwho"><bdi>${esc(whoWrote(m))}</bdi>${m.Manual ? ' · ' + manualBy(m) : ''}</span>
           ${m.Urgent ? urgentFlag() : ''}<span class="rwhen">${when(m.CreatedAt)}</span></span>
         <span class="rttl">${txt(m.Title)}</span>
         <span class="rroute">${m.Status === 'held' ? T('می‌خواهد بفرستد · ', 'Wants to send · ') : ''}${kind(m.Kind)} · ${route(m)}${m.Reminders.length ? SEP() + count(m.Reminders.length, 'یادآوری', 'reminders') : ''}${m.Files.length ? SEP() + count(m.Files.length, 'پیوست', 'files') : ''}</span></button>
       <div class="row2" style="flex-direction:column;align-items:stretch;width:150px;flex:0 0 150px">${decide(m, true)}</div></div>`;
-  return `<section class="pane anim"><div class="head"><h1>${t('pending')}</h1><p class="sub">${t('pendingSub')}</p></div>
+  return `<section class="pane"><div class="head"><h1>${t('pending')}</h1><p class="sub">${t('pendingSub')}</p></div>
     ${asks()}${ms.length ? `<div class="row2" style="margin-bottom:6px">${btn(t('approveAll'), 'open|okall')}</div>${ms.map(card).join('')}`
       : asks() ? '' : empty(t('emptyPending'), btn(t('all'), 'go|all'))}</section>`;
 }
@@ -296,7 +296,7 @@ function wsMap(w){
     tags += `<button class="tag mid ${cs.length ? 'on' : ''}" style="top:${y - 11}px;left:${x}px" data-a="node|${id}" aria-haspopup="menu" aria-expanded="${S.nodeMenu === id}" aria-label="${esc(iso(p.Name) + ' ↔ ' + iso(I.proj[o].Name))}">${cs.length ? chans(cs.length) : T('وصل', 'Linked')}</button>`;
     if(S.nodeMenu !== id) return;
     H = Math.max(H, y + 240 + 34 * Math.min(cs.length, 5));
-    menu = `<div class="nmenu" style="top:${y + 16}px;left:${Math.min(Math.max(x - 116, 0), 488)}px"><div class="mh">${esc(iso(p.Name) + ' ↔ ' + iso(I.proj[o].Name))}</div>
+    menu = `<div class="nmenu" data-key="${id}" style="top:${y + 16}px;left:${Math.min(Math.max(x - 116, 0), 488)}px"><div class="mh">${esc(iso(p.Name) + ' ↔ ' + iso(I.proj[o].Name))}</div>
       <div class="chs">${cs.map(c => `<button class="mi" data-a="compose|${c.ID}" title="${esc(chTitle(c))}"><span class="l">${esc(iso(roleName(c.Sides[0].RoleID)) + ' ↔ ' + iso(otherEnd(c, c.Sides[0].RoleID).role))}</span><span class="v">${t('newMsg')}</span></button>`).join('') || `<p class="mh">${T('هنوز هیچ نقشی از این دو به هم وصل نیست.', 'No roles of these two are connected yet.')}</p>`}</div>
       <button class="mi" data-a="wiz||${p.ID}|${o}"><span class="l">${t('newChannel')}</span></button>
       ${[p, I.proj[o]].map(q => `<button class="mi" data-a="projchans|${q.ID}"><span class="l">${T('کانال‌های ', 'Channels of ') + esc(iso(q.Name))}</span></button>`).join('')}
@@ -320,7 +320,7 @@ export function vWs(){
   const head = spaceHead(w, 'ws', sub) + tabs;
   if(S.wsTab === 'in'){
     const [rows, side] = listOf(msgsOfWs(w.ID), ps.length ? start() : empty(t('emptyWs'), btn(t('addProject'), 'open|newproj', 'pri')));
-    return `<section class="list anim">${head}<div class="rows" style="margin-top:8px">${rows}</div></section>${side}`;
+    return `<section class="list">${head}<div class="rows" style="margin-top:8px">${rows}</div></section>${side}`;
   }
   const kept = D.chans.filter(c => c.Legacy && c.Sides.some(s => projOf(s.RoleID)?.WorkspaceID === w.ID));
   const inner = S.wsTab === 'map' ? wsMap(w) : `
@@ -341,7 +341,7 @@ export function vWs(){
     <div class="rows" style="margin-top:6px">${kept.map(c => lrow(`<b>${esc(chTitle(c))}</b>`, t('legacy'), btn(t('closeChan'), 'open|close|' + c.ID, 'quiet'))).join('') || `<p class="quiet" style="padding:10px 0">${t('noExceptions')}</p>`}</div>
     <div class="sect">${t('remove')}</div>
     <div class="rows">${lrow(T('حذف این فضای کاری', 'Remove this workspace'), T('پروژه‌ها و کانال‌هایش می‌مانند و به «بدون فضای کاری» می‌روند.', 'Its projects and channels stay, without a workspace.'), btn(t('remove'), 'open|rmws', 'del'))}</div>`;
-  return `<section class="pane anim">${head}${inner}</section>`;
+  return `<section class="pane">${head}${inner}</section>`;
 }
 
 /* ---------- project ---------- */
@@ -415,7 +415,7 @@ export function vProject(){
   const head = spaceHead(p, 'project', (w ? iso(esc(w.Name)) : t('noSpace')) + SEP() + rolesIn(p.ID) + SEP() + chans(cs.length) + (p.DeviceID ? SEP() + esc(elsewhere(p)) : '')) + tabs;
   if(S.pTab === 'msg'){
     const [rows, side] = listOf(msgsOf(p.ID), !rs.length ? noRoles(p) : empty(t('emptyInbox'), cs.length ? btn(t('newMsg'), 'compose|' + cs[0].ID, 'pri') : btn(t('newChannel'), 'wiz', 'pri')));
-    return `<section class="list anim">${head}<div class="rows" style="margin-top:8px">${rows}</div></section>${side}`;
+    return `<section class="list">${head}<div class="rows" style="margin-top:8px">${rows}</div></section>${side}`;
   }
   let inner;
   const far = remotesOf(p.ID), hits = rs.filter(r => finds(S.rq, r.Name, r.Folder, ...r.Agents.map(a => AGENTS[a]), r.Home && homeName(r.DefaultAgent, r.Home), ...sessions(r.ID).map(s => s.Topic)));
@@ -445,7 +445,7 @@ export function vProject(){
     <div class="rows" style="margin-top:6px">${near.map(q => { const on = linkedTo(p.ID).includes(q.ID), n = between(p.ID, q.ID).length; return tog(esc(q.Name), on, `${on ? 'unlink' : 'link'}|${p.ID}|${q.ID}`, n ? chans(n) : ''); }).join('')}</div>` : ''}
     <div class="sect">${t('remove')}</div>
     <div class="rows">${lrow(T('حذف این پروژه', 'Remove this project'), T('نقش‌ها و کانال‌هایش هم حذف می‌شوند و MCP و hook و اسکیل کندو از پوشه‌ها پاک می‌شود. خود پوشه‌ها دست نمی‌خورند.', 'Its roles and channels go too, and Kandoo MCP, hook and skill leave the folders. The folders themselves stay.'), btn(t('remove'), 'open|rmproj', 'del'))}</div>`;
-  return `<section class="pane anim">${head}${inner}</section>`;
+  return `<section class="pane">${head}${inner}</section>`;
 }
 
 /* ---------- role ---------- */
@@ -475,7 +475,7 @@ export function vRole(){
   const [rows, ] = listOf(msgsOfRole(r.ID), empty(t('emptyInbox'), btn(t('newChannel'), 'wiz|' + r.ID, 'pri')));
   const done = D.Events.filter(e => e.RoleID === r.ID && e.Code === 'session.done').slice(0, 5);
   const agents = `<span class="row2">${Object.keys(AGENTS).map(a => `<button class="chip ${r.Agents.includes(a) ? 'on' : ''}" aria-pressed="${r.Agents.includes(a)}" data-a="roleagent|${a}" ${far ? 'disabled' : ''}><bdi>${AGENTS[a]}</bdi></button>`).join('')}</span>`;
-  const right = S.roleMsg && I.thread[S.sel] ? `<section class="detail anim"><div style="padding-top:16px">${btn(T('صفحهٔ نقش', 'Role page') + ' ' + T('←', '→'), 'roleback', 'quiet')}</div>${threadBody(threadOf(I.thread[S.sel][0]))}</section>` : `<section class="detail anim">
+  const right = S.roleMsg && I.thread[S.sel] ? `<section class="detail" data-key="${S.sel}"><div style="padding-top:16px">${btn(T('صفحهٔ نقش', 'Role page') + ' ' + T('←', '→'), 'roleback', 'quiet')}</div>${threadBody(threadOf(I.thread[S.sel][0]))}</section>` : `<section class="detail">
       <div class="head" style="padding-bottom:8px"><h1 style="font-size:20px">${t('roleCard')}</h1><p class="sub">${t('cardNote')}</p></div>
       ${r.InstallError ? `<p class="errbox">${t('errInstall')}<br><bdi>${esc(r.InstallError)}</bdi><br>${btn(t('tryAgain'), 'reinstall', 'quiet', 'style="margin-top:8px"')}</p>` : ''}
       ${signedOut(r, r.Agents)}
@@ -507,7 +507,7 @@ export function vRole(){
       <div class="sect">${t('remove')}</div>
       <div class="rows">${lrow(T('حذف صندوق این نقش', 'Remove the mailbox of this role'), T('پوشه دست نمی‌خورد. فقط کندو از آن بیرون می‌رود.', 'The folder stays as it is, only Kandoo leaves it.'), btn(t('remove'), 'rmrole', 'del'))}</div>
     </section>`;
-  return `<section class="list anim"><div class="head"><div class="row2" style="justify-content:space-between"><h1 class="withmk">${lookBtn(r)}<span>${esc(r.Name)}</span></h1>${msgsOfRole(r.ID).length ? btn(t('newChannel'), 'wiz|' + r.ID, 'quiet') : ''}</div><p class="sub"><bdi>${esc(p?.Name)}</bdi> · ${agentsOf(r)}${far ? SEP() + esc(elsewhere(r)) : ''}</p></div>
+  return `<section class="list"><div class="head"><div class="row2" style="justify-content:space-between"><h1 class="withmk">${lookBtn(r)}<span>${esc(r.Name)}</span></h1>${msgsOfRole(r.ID).length ? btn(t('newChannel'), 'wiz|' + r.ID, 'quiet') : ''}</div><p class="sub"><bdi>${esc(p?.Name)}</bdi> · ${agentsOf(r)}${far ? SEP() + esc(elsewhere(r)) : ''}</p></div>
       <div class="rows" style="margin-top:4px">${rows}</div></section>${right}`;
 }
 
@@ -517,7 +517,10 @@ const setTog = (label, key, note) => tog(label, on(key), `setting|${key}|${on(ke
 
 function prefsGen(){
   const u = D.Update, set = D.Settings;
-  const upd = u.Error ? `<span class="path" style="direction:inherit;color:var(--bad)">${u.Code === 'download' ? t('updBroke') : T('نشد: ', 'Did not work: ') + `<bdi>${esc(u.Error)}</bdi>`}</span>`
+  const d = S.dl, part = d?.size ? Math.min(100, Math.floor(d.got / d.size * 100)) : 0;
+  const upd = d ? `<span class="dl" data-calm><span class="prog ${d.size ? '' : 'any'}" role="progressbar" aria-label="${T('دانلود نسخهٔ تازه', 'Downloading the new version')}" aria-valuemin="0" aria-valuemax="100" ${d.size ? `aria-valuenow="${part}"` : ''}><i style="width:${d.size ? part : 30}%"></i></span>
+      <span class="path" style="direction:inherit">${!d.size ? T('در حال وصل شدن', 'Connecting') : d.got >= d.size ? T('دانلود شد. در حال آماده کردن', 'Downloaded. Getting it ready') : `${fa(part)}${T('٪', '%')} · ${bytes(d.got)} ${T('از', 'of')} ${bytes(d.size)}`}</span></span>`
+    : u.Error ? `<span class="path" style="direction:inherit;color:var(--bad)">${u.Code === 'download' ? t('updBroke') : T('نشد: ', 'Did not work: ') + `<bdi>${esc(u.Error)}</bdi>`}</span>`
     : u.Version ? `<span class="path" style="direction:inherit;color:var(--accent-ink)">${T('نسخهٔ ', 'Version ')}<bdi>${esc(u.Version)}</bdi>${u.Ready ? T(' آماده است. وقتی پنجره بسته باشد خودش جایگزین می‌شود، یا همین حالا اجرای دوباره را بزن', ' is ready. It takes over while the window is closed, or restart now') : T(' آمده است. با اینترنت کند، دانلودش چند دقیقه طول می‌کشد', ' is out. On a slow line the download takes some minutes')}</span>` : said('update');
   return `<div class="sect">${t('profile')}</div>
     <div class="rows"><div class="lrow">${face(D.Me, true)}${S.editName
@@ -529,7 +532,7 @@ function prefsGen(){
     <div class="sect">${T('شروع و به‌روزرسانی', 'Start and updates')}</div>
     <div class="rows">${setTog(T('باز شدن کندو با روشن شدن مک', 'Open Kandoo when the Mac starts'), 'open_at_login', T('بی‌صدا در منوبار', 'Quietly, in the menu bar'))}
       ${setTog(t('autoUpd'), 'auto_update')}
-      ${lrow(t('checkUpd'), T('نسخهٔ ', 'Version ') + `<bdi>${esc(D.Version)}</bdi>`, u.Version && !u.Ready ? btn(T('نصب کن', 'Install'), 'updinstall', 'pri') : u.Ready ? btn(T('اجرای دوباره', 'Restart'), 'updrestart', 'pri') : btn(t('checkNow'), 'updcheck', 'quiet'), upd)}</div>
+      ${lrow(t('checkUpd'), T('نسخهٔ ', 'Version ') + `<bdi>${esc(D.Version)}</bdi>`, d ? '' : u.Version && !u.Ready ? btn(T('نصب کن', 'Install'), 'updinstall', 'pri') : u.Ready ? btn(T('اجرای دوباره', 'Restart'), 'updrestart', 'pri') : btn(t('checkNow'), 'updcheck', 'quiet'), upd)}</div>
     <div class="sect">${t('shortcuts')}</div><div class="rows"><button class="lrow" data-a="open|keys"><span class="l">${t('shortcuts')}</span><span class="v"><kbd>?</kbd></span></button></div>
     <div class="sect">${t('logout')}</div><div class="row2">${btn(t('logout'), 'open|logout', 'del')}</div>`;
 }
@@ -619,7 +622,7 @@ export function vPrefs(){
     <div class="sect">${t('backup')}</div>
     <div class="rows">${lrow(t('backup'), T('پیام‌ها، کانال‌ها و کلیدها. پیوست‌ها داخلش نیستند.', 'Messages, channels and keys. Attachments are not in it.'), btn(t('backupMake'), 'open|backup', 'quiet') + btn(t('backupRestore'), 'open|restore', 'quiet'), said('backup'))}
       ${lrow(t('techReport'), t('techNote'), btn(t('make'), 'report', 'quiet'), said('report'))}</div>`;
-  return `<section class="pane anim"><div class="head"><h1>${t('prefs')}</h1><p class="sub">${T('چیزهایی که به همهٔ فضاهای کاری مربوط‌اند', 'Everything that applies across workspaces')}</p></div>
+  return `<section class="pane"><div class="head"><h1>${t('prefs')}</h1><p class="sub">${T('چیزهایی که به همهٔ فضاهای کاری مربوط‌اند', 'Everything that applies across workspaces')}</p></div>
     <div class="tabs">${tb('gen', 'tabGen')}${tb('dev', 'tabDevices')}${tb('conn', 'tabConn')}${tb('chat', 'tabChat')}${tb('notif', 'tabNotifs')}<button class="${S.prefTab === 'logs' ? 'on' : ''}" data-a="logs|">${t('tabLogs')}</button>${tb('adv', 'tabAdv')}</div>${inner}</section>`;
 }
 
@@ -628,12 +631,12 @@ export function popover(){
   const ms = pending(), until = snoozed('all'), late = threads(D.Messages).filter(th => !th.ask).slice(0, 3);
   return `<div class="mb"><div class="h" style="color:var(--accent)">${HEX}<b style="flex:1;font-size:var(--t3);color:var(--ink)">${t('brand')}</b><span class="hint">${fa(ms.length)} ${T('منتظر تأیید', 'waiting')}</span></div>
     ${D.Test ? testBar() : ''}
-    <div class="c"><div class="chips" style="padding:8px 0 4px"><button class="chip ${S.mbAll ? '' : 'on'}" data-a="set|mbAll|">${t('pending')}</button><button class="chip ${S.mbAll ? 'on' : ''}" data-a="set|mbAll|1">${t('all')}</button>
+    <div class="c" data-key="${S.mbAll ? 'all' : 'pending'}"><div class="chips" style="padding:8px 0 4px"><button class="chip ${S.mbAll ? '' : 'on'}" data-a="set|mbAll|">${t('pending')}</button><button class="chip ${S.mbAll ? 'on' : ''}" data-a="set|mbAll|1">${t('all')}</button>
         <button class="chip" data-a="${until ? 'unsnooze|all' : 'snooze1'}" style="margin-inline-start:auto">${until ? t('snoozeOff') : t('snooze') + ' · ' + t('snoozeHour')}</button></div>
       ${until ? `<p class="hint" style="color:var(--accent-ink);padding-bottom:6px">${t('snoozeOn', when(until))}</p>` : ''}
       ${D.Problem || anyErr() ? `<p class="errbox" style="margin:6px 0">${D.Problem ? T('ایجنت‌ها به کندو وصل نمی‌شوند', 'Agents cannot reach Kandoo') : T('جایی مشکلی هست. پنجرهٔ کندو نشانش می‌دهد.', 'Something has a problem. The Kandoo window shows where.')}</p>` : ''}
       ${S.mbAll ? threads(D.Messages).slice(0, 20).map(th => `<div class="lrow" style="padding:9px 0"><span class="l" style="font-size:var(--t2)">${txt(th.root.Title)}<span class="path" style="direction:inherit">${route(th.root)}</span></span><span class="v" style="font-size:var(--t1)">${statusText(th.ask || th.last)}</span></div>`).join('') || empty(t('emptyInbox'))
-      : (ms.map(m => `<div class="lrow ${S.sel === m.ID ? 'on' : ''}" style="display:block;padding:12px 0">
+      : (ms.map(m => `<div class="lrow ${S.sel === m.ID ? 'on' : ''}" data-key="${m.ID}" style="display:block;padding:12px 0">
         <div class="rtop">${avatar(m)}<span class="rwho"><bdi>${esc(whoWrote(m))}</bdi></span>${m.Urgent ? urgentFlag() : ''}<span class="rwhen">${when(m.CreatedAt)}</span></div>
         <div class="rttl">${txt(m.Title)}</div><div class="rroute">${m.Status === 'held' ? T('می‌خواهد بفرستد · ', 'Wants to send · ') : ''}${route(m)}</div><div class="row2" style="margin-top:9px">${decide(m, true)}</div></div>`).join('') || `<p class="quiet" style="padding:14px 0">${t('emptyPending')}</p>`)
         + (late.length ? `<div class="sect" style="padding:14px 0 2px">${T('تازه رسیده', 'Just arrived')}</div>${late.map(th => `<div class="lrow" style="padding:8px 0"><span class="l" style="font-size:var(--t2)">${txt(th.root.Title)}</span><span class="v" style="font-size:var(--t1)">${statusText(th.last)}</span></div>`).join('')}` : '')}

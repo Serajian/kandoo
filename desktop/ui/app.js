@@ -4,6 +4,7 @@ import {D, I, S, POP, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, n
 import {L} from './texts.js';
 import {sidebar, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn} from './views.js';
 import {vChats, chatting} from './chat.js';
+import {morph, play, canMove} from './motion.js';
 import {modal, onboarding, paletteHits, spacePicked, first, homeOf} from './dialogs.js';
 
 const $ = id => document.getElementById(id);
@@ -51,6 +52,7 @@ async function load(){
     do {
       again = false;
       take(await go('State'));
+      if(D.Update.Ready || D.Update.Error || !D.Update.Version) S.dl = null;
       if(!POP && !S.zoom){ S.zoom = Number(D.Settings.zoom) || 1; if(S.zoom !== 1) go('Zoom', S.zoom); }
       arrived();
       render();
@@ -98,33 +100,33 @@ function page(){
 }
 
 const last = {};
-// paint replaces a part of the page and keeps what the user typed, where the
-// focus is and how far things are scrolled, as long as it is the same page.
+// paint changes a part of the page. As long as it is the same page, it keeps what the user typed.
 function paint(part, el, html, sig){
   const same = last[part]?.sig === sig;
   if(same && last[part].html === html) return;
-  const act = el.contains(document.activeElement) ? document.activeElement : null;
-  const typed = {}, scroll = [];
-  if(same){
-    el.querySelectorAll('input[id],textarea[id]').forEach(x => { if(x.value !== x.defaultValue) typed[x.id] = x.value; });
-    el.querySelectorAll('.pane,.list,.detail,.side,.rows,.c,.modal,.ob,.map').forEach(x => scroll.push([x.scrollTop, x.scrollLeft]));
-  }
+  const act = el.contains(document.activeElement) ? document.activeElement : null, typed = {};
+  if(same) el.querySelectorAll('input[id],textarea[id]').forEach(x => { if(x.value !== x.defaultValue) typed[x.id] = x.value; });
   const focus = act && {id:act.id, a:act.dataset.a, from:act.selectionStart, to:act.selectionEnd, dir:act.selectionDirection};
-  el.classList.toggle('still', same);
-  el.innerHTML = html;
+  morph(el, html, !!last[part] && !same);
   last[part] = {html, sig};
-  if(same){
-    for(const id in typed){ const x = $(id); if(x) x.value = typed[id]; }
-    el.querySelectorAll('.pane,.list,.detail,.side,.rows,.c,.modal,.ob,.map').forEach((x, i) => { if(scroll[i]){ [x.scrollTop, x.scrollLeft] = scroll[i]; } });
-  }
-  if(focus && !S.focus){
+  el.querySelectorAll('input,textarea').forEach(x => { const v = typed[x.id] ?? x.defaultValue; if(x.value !== v) x.value = v; });
+  el.querySelectorAll('select').forEach(x => { const i = [...x.options].findIndex(o => o.defaultSelected); x.selectedIndex = Math.max(0, i); });
+  if(focus && !S.focus && !el.contains(document.activeElement)){
     const x = focus.id ? $(focus.id) : focus.a ? el.querySelector(`[data-a="${CSS.escape(focus.a)}"]`) : null;
     if(x && el.contains(x)){ x.focus({preventScroll:true}); if(focus.from != null) try { x.setSelectionRange(focus.from, focus.to, focus.dir); } catch {} }
   }
 }
 
+let drawn = '';
 function render(){
   if(!D || pull?.line) return; // a new page would take the node out of the hand
+  const now = LANG + '|' + (D.Settings.theme || ''), other = drawn && now !== drawn;
+  drawn = now;
+  // Other colours or another language change everything, so the window as a whole fades into its new look.
+  if(other && canMove() && document.startViewTransition) document.startViewTransition(() => draw(false)).ready.catch(() => {});
+  else draw();
+}
+function draw(moving){
   const root = document.documentElement;
   root.lang = LANG; root.dir = LANG === 'en' ? 'ltr' : 'rtl';
   if(D.Settings.theme) root.dataset.theme = D.Settings.theme; else delete root.dataset.theme;
@@ -141,9 +143,7 @@ function render(){
   if(opened && !S.focus) ($('modal').querySelector('input:not([type=password]),textarea') || $('modal').querySelector('.modal button'))?.focus();
   if(S.focus){ const x = $(S.focus); S.focus = null; if(x){ x.focus(); x.select?.(); } }
   if(S.scroll){ S.scroll = false; document.querySelector('.row.on,.prow.on')?.scrollIntoView({block:'nearest'}); }
-  clearTimeout(render.known);
-  const ids = new Set(D.Messages.map(m => m.ID));
-  render.known = setTimeout(() => S.known = ids, S.known ? 400 : 0);
+  play(moving);
 }
 
 /* ---------- moving around ---------- */
@@ -192,10 +192,8 @@ async function move(ids, ws){
   if((await call('project.move', args)).ok) S.modal && close();
 }
 async function decide(yes, id){
-  document.querySelector(`[data-a="ok|${CSS.escape(id)}"]`)?.closest('.prow,.mb .lrow')?.classList.add('leaving');
   const r = await call(yes ? 'message.approve' : 'message.reject', yes ? {ID:id} : {ID:id, Reason:val('why-' + id)});
-  if(!r.ok) document.querySelectorAll('.leaving').forEach(x => x.classList.remove('leaving'));
-  else if(S.modal === 'msg') close();
+  if(r.ok && S.modal === 'msg') close();
 }
 async function loadFolders(m){
   const r = await call('folders');
@@ -229,7 +227,7 @@ const OPEN = { // what a dialog starts with
 };
 
 // reveal brings the project that was just opened, and so its roles, into sight.
-const reveal = () => document.querySelector('.picklist [aria-expanded="true"]')?.scrollIntoView({block:'start'});
+const reveal = () => setTimeout(() => document.querySelector('.picklist [aria-expanded="true"]')?.scrollIntoView({block:'start', behavior:canMove() ? 'smooth' : 'auto'}), 230); // once it is open
 
 const DO = {
   reload:() => load(), quit:() => go('Quit'), window:page => go('ShowWindow', page || ''),
@@ -452,7 +450,7 @@ const DO = {
   },
   restore:async () => { const r = await call('backup.restore', {Password:$('b-pw').value}); if(r.ok && r.value){ show('all'); toast(T('پشتیبان برگشت', 'The backup is back')); } },
   logout:async wipe => { if((await call('logout', {Wipe:!!wipe})).ok){ S.ob = null; show('all'); } },
-  updcheck:() => afterChange('update', call('update.check', {}, true), t('updLatest')), updinstall:() => call('update.install'), updrestart:() => call('update.restart'),
+  updcheck:() => afterChange('update', call('update.check', {}, true), t('updLatest')), updinstall:async () => { fetching(0, 0); await call('update.install'); S.dl = null; await load(); }, updrestart:() => call('update.restart'),
 
   folder:i => { const f = area().folders[i]; f.on = !f.on; render(); }, folderagent:(i, a) => { const f = area().folders[i]; f.use = toggle(f.use, a); render(); },
   pickfolder:async () => {
@@ -682,6 +680,10 @@ document.addEventListener('click', e => { if(pulled){ pulled = false; e.stopProp
 /* ---------- start ---------- */
 if(POP) document.documentElement.classList.add('popover');
 Events.On('changed', load);
+// The updater says by itself how far the download is, also when Kandoo started it on its own.
+const fetching = (got, size) => { S.dl = {got, size}; if(!POP && S.view === 'prefs') render(); };
+Events.On('wails:updater:download-started', () => fetching(0, 0));
+Events.On('wails:updater:download-progress', e => { const p = [].concat(e.data)[0]; fetching(p.written, p.total); });
 Events.On('page', e => { if(!POP && D && !S.ob){ const p = [].concat(e.data)[0]; if(I.msg[p]) DO.gomsg(p); else if(p?.startsWith('chat:')){ show('chats'); DO.chat(p.slice(5)); } else if(p) show(p); } });
 setInterval(() => document.hidden || render(), 60000); // “yesterday” and a snooze end by themselves
 document.addEventListener('visibilitychange', () => document.hidden || load());

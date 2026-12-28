@@ -2,6 +2,7 @@
 // recording and playing voice messages.
 import {D, I, S, T, t, fa, esc, zero, when, exact, bytes, finds, roleName, chState, MAG, CLIP, TRASH} from './data.js';
 import {btn, face} from './views.js';
+import {canMove} from './motion.js';
 
 const svg = d => `<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ROBOT = svg('<rect x="4" y="7" width="12" height="9" rx="2.2"/><path d="M10 7V4M8 11v1.4M12 11v1.4M2.2 10.6v2.6M17.8 10.6v2.6"/><circle cx="10" cy="3.4" r=".8"/>');
@@ -54,10 +55,13 @@ function content(m){
     return `<div class="voice" dir="ltr">${ico(on ? PAUSE : PLAY, 'cplay|' + f.ID + '|' + m.Voice, on ? T('توقف', 'Pause') : T('پخش پیام صوتی', 'Play the voice message'))}<span class="prog"><i data-play="${f.ID}" style="width:${C.audio?.id === f.ID ? C.audio.done : 0}%"></i></span><span class="mt">${clock(m.Voice)}</span></div>`;
   }
   if(PICTURE.test(f.Name) && f.Size <= LARGE && C.media[f.ID] !== 'bad') return C.img[f.ID]
-    ? `<button class="pic" data-a="open|pic|${f.ID}" aria-label="${T('بزرگ دیدن ', 'Enlarge ')}${esc(f.Name)}"><img data-pic="${f.ID}" alt="${esc(f.Name)}"></button>`
+    ? `<button class="pic" data-a="open|pic|${f.ID}" aria-label="${T('بزرگ دیدن ', 'Enlarge ')}${esc(f.Name)}"><img src="${C.img[f.ID].src}" ${fit(C.img[f.ID])} alt="${esc(f.Name)}"></button>`
     : `<div class="pic wait0" data-need="${f.ID}">${esc(f.Name)}</div>`;
   return `<div class="att"><span class="mt">${CLIP}</span><span class="n"><bdi>${marked(f.Name)}</bdi></span><span class="s">${bytes(f.Size)}</span>${btn(T('نشان دادن در Finder', 'Show in Finder'), 'cshow|' + f.ID, 'quiet', 'style="padding:3px 8px"')}</div>`;
 }
+
+// fit gives a picture its size before it is drawn, so that the messages around it lie where they stay.
+const fit = ({naturalWidth:w, naturalHeight:h}) => { const k = Math.min(1, 260 / h); return `width="${Math.round(w * k)}" height="${Math.round(h * k)}"`; };
 
 function bubble(m, hit){
   const on = C.picked?.has(m.ID), to = m.ReplyTo && C.all.find(x => x.ID === m.ReplyTo), handed = m.HandedTo && I.role[m.HandedTo];
@@ -66,24 +70,24 @@ function bubble(m, hit){
     <div class="mt"><time datetime="${m.CreatedAt}" title="${exact(m.CreatedAt)}">${when(m.CreatedAt)}</time>${m.Mine ? ` · <span class="${m.Status === 'failed' ? 'badtxt' : ''}">${status(m)}</span>` : ''}${handed ? ' · ' + T('سپرده شد به ', 'Handed to ') + `<bdi>${esc(handed.Name)}</bdi>` + (m.Taken ? '' : T('، هنوز نگرفته', ', not taken yet')) : ''}</div></div>`;
   const cls = `say ${m.Mine ? 'mine' : ''} ${on ? 'pk' : ''} ${hit === m.ID || C.flash === m.ID ? 'fl' : ''}`;
   if(C.picked) return `<div class="${cls} picks" data-msg="${m.ID}" data-a="cpick|${m.ID}"><button class="tickbox" id="pick-${m.ID}" role="checkbox" aria-checked="${!!on}" aria-label="${esc(said(m))}">${on ? '✓' : ''}</button><div inert>${inner}</div></div>`;
-  return `<div class="${cls}" data-msg="${m.ID}">${inner}<span class="acts">${I.room[m.PeerID]?.Open ? ico(REPLY, 'creply|' + m.ID, t('reply')) : ''}${ico(ROBOT, 'chand|' + m.ID, t('handTo'))}</span></div>`;
+  return `<div class="${cls}" data-msg="${m.ID}"><div>${inner}</div><span class="acts">${I.room[m.PeerID]?.Open ? ico(REPLY, 'creply|' + m.ID, t('reply')) : ''}${ico(ROBOT, 'chand|' + m.ID, t('handTo'))}</span></div>`;
 }
 
 function composer(room){
   const id = room.PeerID, to = C.reply[id] && C.all.find(m => m.ID === C.reply[id]), files = C.files[id] || [];
   if(!room.Open) return `<p class="hint cbar">${T('با این شخص کانال بازی نداری، پس نمی‌شود پیام فرستاد. گفتگو می‌ماند.', 'You have no open channel with this person, so nothing can be sent. The chat stays.')}</p>`;
-  if(C.picked) return `<div class="cbar"><span aria-live="polite" style="flex:1">${C.picked.size ? T(`${fa(C.picked.size)} پیام انتخاب شده`, `${C.picked.size} selected`) : T('پیام‌ها را انتخاب کن', 'Pick the messages')}</span>${btn(t('cancel'), 'cpickmode', 'quiet')}${btn(t('handTo'), 'chand', 'pri', C.picked.size ? '' : 'disabled')}</div>`;
+  if(C.picked) return `<div class="cbar" data-key="picks"><span aria-live="polite" style="flex:1">${C.picked.size ? T(`${fa(C.picked.size)} پیام انتخاب شده`, `${C.picked.size} selected`) : T('پیام‌ها را انتخاب کن', 'Pick the messages')}</span>${btn(t('cancel'), 'cpickmode', 'quiet')}${btn(t('handTo'), 'chand', 'pri', C.picked.size ? '' : 'disabled')}</div>`;
   return `${room.Old ? `<p class="note cnote">${T('کندوی این شخص هنوز گفتگو را نمی‌شناسد، یا از وقتی به‌روز شده به تو وصل نشده. پیام‌هایت در صف می‌مانند تا آن موقع.', 'Their Kandoo does not know the chat yet, or has not connected since its update. Your messages wait until then.')}</p>` : ''}
-    ${to ? `<div class="cbar"><span style="color:var(--tint)">${REPLY}</span><span class="cut">${quoted(to)}</span>${ico(CROSS, 'creply|', T('جواب نده', 'No reply'))}</div>` : ''}
-    ${files.map((f, i) => `<div class="cbar"><span class="mt">${CLIP}</span><span class="cut"><bdi>${esc(f.split('/').pop())}</bdi></span>${ico(CROSS, 'cunfile|' + i, T('برداشتن فایل', 'Take the file off'))}</div>`).join('')}
-    ${C.rec ? `<div class="cbar crec"><span class="bell red"></span><span style="flex:1"><span role="status">${C.rec.full ? T('به سقف ۵ دقیقه رسید', 'This is the limit of 5 minutes') : T('در حال ضبط', 'Recording')}</span> <b id="rec-time">${clock(C.rec.secs)}</b></span>${btn(TRASH + ' ' + T('دور بریز', 'Discard'), 'crecoff', 'quiet')}${btn(t('send'), 'crecsend', 'pri')}</div>`
-    : `<div class="cbar">${ico(MIC, 'crec', T('ضبط پیام صوتی', 'Record a voice message'))}${ico(CLIP.replace('width="12" height="12"', 'width="16" height="16"'), 'cfiles', T('پیوست عکس یا فایل', 'Attach pictures or files'))}
+    ${to ? `<div class="cbar" data-key="reply"><span style="color:var(--tint)">${REPLY}</span><span class="cut">${quoted(to)}</span>${ico(CROSS, 'creply|', T('جواب نده', 'No reply'))}</div>` : ''}
+    ${files.map((f, i) => `<div class="cbar" data-key="${esc(f)}"><span class="mt">${CLIP}</span><span class="cut"><bdi>${esc(f.split('/').pop())}</bdi></span>${ico(CROSS, 'cunfile|' + i, T('برداشتن فایل', 'Take the file off'))}</div>`).join('')}
+    ${C.rec ? `<div class="cbar crec" data-key="rec"><span class="bell red"></span><span style="flex:1"><span role="status">${C.rec.full ? T('به سقف ۵ دقیقه رسید', 'This is the limit of 5 minutes') : T('در حال ضبط', 'Recording')}</span> <b id="rec-time">${clock(C.rec.secs)}</b></span>${btn(TRASH + ' ' + T('دور بریز', 'Discard'), 'crecoff', 'quiet')}${btn(t('send'), 'crecsend', 'pri')}</div>`
+    : `<div class="cbar" data-key="write">${ico(MIC, 'crec', T('ضبط پیام صوتی', 'Record a voice message'))}${ico(CLIP.replace('width="12" height="12"', 'width="16" height="16"'), 'cfiles', T('پیوست عکس یا فایل', 'Attach pictures or files'))}
       <textarea id="chat-in" class="field" rows="1" dir="auto" data-chat="draft" placeholder="${T('پیام بنویس', 'Write a message')}" aria-label="${T('پیام به ', 'Message to ')}${esc(roomName(id))}">${esc(C.drafts[id] || '')}</textarea>${btn(t('send'), 'csend', 'pri', 'id="chat-send"')}</div>`}`;
 }
 
 export function vChats(){
   const all = rooms(), list = all.filter(r => finds(plain(S.pq || ''), plain(roomName(r.PeerID))));
-  const people = `<section class="list people"><div class="head"><h1>${t('chats')}</h1></div>
+  const people = `<section class="list people" data-key="people"><div class="head"><h1>${t('chats')}</h1></div>
     <input id="find-pq" class="srch" placeholder="${T('جستجوی آدم‌ها', 'Search people')}" aria-label="${T('جستجوی آدم‌ها', 'Search people')}" value="${esc(S.pq || '')}" data-chat="people" autocomplete="off" spellcheck="false">
     <div class="rows" style="margin-top:8px">${list.map(r => `<button class="person ${r.PeerID === S.peer ? 'on' : ''}" data-a="chat|${r.PeerID}" ${r.PeerID === S.peer ? 'aria-current="true"' : ''}>${face(I.peer[r.PeerID], true)}
       <span class="l"><b><bdi>${esc(roomName(r.PeerID))}</bdi></b><span class="cut mt" dir="auto">${r.Last ? esc((r.Last.Mine ? T('تو: ', 'You: ') : '') + snippet(r.Last)) : T('هنوز پیامی نیست', 'No messages yet')}</span></span>
@@ -95,8 +99,8 @@ export function vChats(){
   return people + `<section class="chatp" aria-label="${T('گفتگو با ', 'Chat with ')}${esc(roomName(S.peer))}">
     <div class="chead">${face(I.peer[S.peer], true)}<div class="l"><b><bdi>${esc(roomName(S.peer))}</bdi></b><div class="mt">${c ? esc(chState(c)) : T('کانال بازی نیست', 'No open channel')}</div></div>
       ${ico(MAG.replace('width="12" height="12"', 'width="15" height="15"'), 'cfind', T('جستجو در گفتگو', 'Search in this chat'), C.find !== null)}${ico(CHECKS, 'cpickmode', T('انتخاب چند پیام', 'Select messages'), !!C.picked)}</div>
-    ${C.find !== null ? `<div class="cbar cfind"><input id="chat-find" class="srch" data-chat="find" placeholder="${T('در پیام‌ها بگرد', 'Search the messages')}" aria-label="${T('جستجو در گفتگو', 'Search in this chat')}" value="${esc(C.find)}" autocomplete="off" spellcheck="false"><span class="mt" role="status" style="min-width:52px;text-align:center">${n}</span>${ico(UP, 'chit|1', T('قدیمی‌تر', 'Older'))}${ico(DOWN, 'chit|-1', T('تازه‌تر', 'Newer'))}</div>` : ''}
-    <div class="talk" tabindex="0" role="log" aria-label="${T('پیام‌ها', 'Messages')}">${here.length > C.shown ? btn(T('پیام‌های قدیمی‌تر', 'Older messages'), 'colder', 'quiet', 'style="align-self:center"') : ''}
+    ${C.find !== null ? `<div class="cbar cfind" data-key="find"><input id="chat-find" class="srch" data-chat="find" placeholder="${T('در پیام‌ها بگرد', 'Search the messages')}" aria-label="${T('جستجو در گفتگو', 'Search in this chat')}" value="${esc(C.find)}" autocomplete="off" spellcheck="false"><span class="mt" role="status" style="min-width:52px;text-align:center">${n}</span>${ico(UP, 'chit|1', T('قدیمی‌تر', 'Older'))}${ico(DOWN, 'chit|-1', T('تازه‌تر', 'Newer'))}</div>` : ''}
+    <div class="talk" ${C.older ? 'data-calm' : ''} tabindex="0" role="log" aria-label="${T('پیام‌ها', 'Messages')}">${here.length > C.shown ? btn(T('پیام‌های قدیمی‌تر', 'Older messages'), 'colder', 'quiet', 'style="align-self:center"') : ''}
       ${here.slice(-C.shown).map(m => bubble(m, hit)).join('') || (C.peer === S.peer ? `<p class="quiet" style="margin:auto">${T('هنوز پیامی نیست. اولی را تو بنویس.', 'No messages yet. Write the first one.')}</p>` : '')}</div>
     ${composer(room)}</section>`;
 }
@@ -160,16 +164,25 @@ export function chatting({call, render, toast, open, close, pop}){
     look();
     const el = talk();
     if(!el) return;
-    // The picture that is loaded already goes back in, so a redraw shows no gap.
-    el.querySelectorAll('[data-pic]').forEach(x => x.replaceWith(C.img[x.dataset.pic]));
     const to = C.goto && el.querySelector(`[data-msg="${CSS.escape(C.goto)}"]`);
-    if(to){ C.goto = ''; to.scrollIntoView({block:'center'}); }
-    else if(C.older) el.scrollTop = el.scrollHeight - C.below;
-    else el.scrollTop = C.end ? el.scrollHeight : C.top;
+    if(to){ C.goto = ''; C.end = false; to.scrollIntoView({block:'center', behavior:canMove() ? 'smooth' : 'auto'}); }
+    else {
+      if(C.older){ // they come in above what is in sight, and nothing there moves
+        el.querySelectorAll(':scope>[data-gone]').forEach(x => x.remove());
+        el.scrollTop = el.scrollHeight - C.below;
+      }
+      else if(C.end) stay(el);
+      scrolled(el);
+    }
     C.older = false;
-    scrolled(el);
     el.querySelectorAll('[data-need]').forEach(x => seen.observe(x));
     grow();
+  }
+  // stay keeps the last message in sight while it grows into its place.
+  function stay(el, until = performance.now() + 300){
+    if(!C.end || !el.isConnected) return;
+    el.scrollTop = el.scrollHeight;
+    if(performance.now() < until) requestAnimationFrame(() => stay(el, until));
   }
   const scrolled = el => { C.top = el.scrollTop; C.below = el.scrollHeight - el.scrollTop; C.end = C.below - el.clientHeight < 40; };
   function grow(){ const x = $('chat-in'); if(x){ x.style.height = 'auto'; x.style.height = Math.min(x.scrollHeight + 2, 150) + 'px'; } }

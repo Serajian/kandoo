@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 
 	"github.com/Serajian/kandoo/core"
 )
@@ -37,14 +38,16 @@ type news struct {
 	events   []core.Event // newest first
 	held     map[string]bool
 	chats    []core.ChatRoom
-	reading  string // the person whose chat is in front of the user
+	shares   []core.Share
+	skills   map[string]bool // the roles whose newer skill waits for a yes
+	reading  string          // the person whose chat is in front of the user
 }
 
 func (n *notifier) step(ctx context.Context) error {
 	c := n.app.core
 	l := loader{ctx: ctx}
 	roles, channels, peers := load(&l, c.Roles), load(&l, c.Channels), load(&l, c.Peers)
-	in := news{settings: load(&l, c.Settings), messages: load(&l, c.Messages), projects: map[string]core.Project{}, spaces: map[string]core.Workspace{}, held: map[string]bool{}}
+	in := news{settings: load(&l, c.Settings), messages: load(&l, c.Messages), projects: map[string]core.Project{}, spaces: map[string]core.Workspace{}, held: map[string]bool{}, skills: map[string]bool{}}
 	in.events = load(&l, func(ctx context.Context) ([]core.Event, error) { return c.Events(ctx, 200) })
 	for _, p := range load(&l, c.Projects) {
 		in.projects[p.ID] = p
@@ -55,9 +58,15 @@ func (n *notifier) step(ctx context.Context) error {
 	for scope := range load(&l, c.Snoozes) {
 		in.held[scope] = true
 	}
-	in.chats = load(&l, c.ChatRooms)
+	in.chats, in.shares = load(&l, c.ChatRooms), load(&l, c.Shares)
 	if l.err != nil {
 		return l.err
+	}
+	for _, r := range roles {
+		if !r.Removed && r.DeviceID == "" {
+			_, _, changed, err := n.app.agents.SkillChange(r)
+			in.skills[r.ID] = err == nil && changed
+		}
 	}
 	n.app.mu.Lock()
 	in.reading = n.app.reading
@@ -166,6 +175,22 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 	}
 	n.status = status
 
+	// wait counts what else the page of what waits shows, like asks in views.js.
+	wait := func(channelID, roleID string) {
+		if _, held := place(channelID, roleID); !held {
+			waiting++
+		}
+	}
+	for _, s := range in.shares {
+		for _, a := range s.Asks {
+			there := slices.ContainsFunc(s.Theirs.Projects, func(p core.SharedProject) bool {
+				return slices.ContainsFunc(p.Roles, func(r core.Remote) bool { return r.RoleID == a.RemoteID })
+			})
+			if a.Status == core.Asked && !a.Here && there {
+				wait("", a.RoleID)
+			}
+		}
+	}
 	asks := map[string]bool{}
 	ask := func(key string, r core.Role, title string) {
 		asks[key] = true
@@ -178,7 +203,11 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 			continue
 		}
 		trouble = trouble || r.InstallError != ""
+		if in.skills[r.ID] {
+			wait("", r.ID)
+		}
 		if r.CardNew != "" {
+			wait("", r.ID)
 			ask("card:"+r.ID+":"+r.CardNew, r, words.say("ایجنت می‌خواهد کارت نقش را عوض کند", "The agent wants to change the role card"))
 		}
 	}
@@ -187,7 +216,11 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 			continue
 		}
 		trouble = trouble || c.Error != ""
+		if c.AccessNew != "" && len(c.Sides) > 0 {
+			wait(c.ID, c.Sides[0].RoleID)
+		}
 		if c.CapAskedMB != 0 && !c.CapAskedHere && len(c.Sides) > 0 {
+			wait(c.ID, c.Sides[0].RoleID)
 			ask("cap:"+c.ID, words.roles[c.Sides[0].RoleID], words.say("%s سقف فایل %d مگابایت می‌خواهد", "%s asks for a file cap of %d MB", words.channel(c.ID), c.CapAskedMB))
 		}
 	}

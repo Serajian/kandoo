@@ -425,6 +425,58 @@ func TestLook_HoldsBackWhileSnoozedAndTellsAfterwards(t *testing.T) {
 	}
 }
 
+func TestLook_CountsEverythingThatWaitsForTheUser(t *testing.T) {
+	t.Parallel()
+	mine := core.Role{ID: "r", ProjectID: "p", Name: "backend"}
+	open := core.Channel{ID: "c", PeerID: "x", Open: true, Sides: []core.Side{{RoleID: "r"}}}
+	card, full, closed, space, removed, second := mine, open, open, open, mine, mine
+	card.CardNew, removed.CardNew, second.CardNew = "new", "new", "new"
+	removed.Removed, second.DeviceID = true, "other"
+	full.CapAskedMB, space.AccessNew = 100, "s3"
+	closed.CapAskedMB, closed.Open = 100, false
+	own := full
+	own.CapAskedHere = true
+	both := full
+	both.AccessNew = "s3"
+	asked := func(a core.Ask) news {
+		return news{shares: []core.Share{{Theirs: core.Part{Projects: []core.SharedProject{{Roles: []core.Remote{{RoleID: "far"}}}}}, Asks: []core.Ask{a}}}}
+	}
+	for name, c := range map[string]struct {
+		role    core.Role
+		channel core.Channel
+		in      news
+		want    int
+	}{
+		"nothing":                    {mine, open, news{}, 0},
+		"a message":                  {mine, open, news{messages: []core.Message{{ID: "m", ChannelID: "c", ToRole: "r", Status: core.Waiting}}}, 1},
+		"a role card":                {card, open, news{}, 1},
+		"a card of a removed role":   {removed, open, news{}, 0},
+		"a card on another device":   {second, open, news{}, 0},
+		"a newer skill":              {mine, open, news{skills: map[string]bool{"r": true}}, 1},
+		"a file cap":                 {mine, full, news{}, 1},
+		"a file cap asked here":      {mine, own, news{}, 0},
+		"a file cap, channel closed": {mine, closed, news{}, 0},
+		"another storage space":      {mine, space, news{}, 1},
+		"a file cap and a space":     {mine, both, news{}, 2},
+		"an ask for a channel":       {mine, open, asked(core.Ask{RoleID: "r", RemoteID: "far", Status: core.Asked}), 1},
+		"an ask made here":           {mine, open, asked(core.Ask{RoleID: "r", RemoteID: "far", Status: core.Asked, Here: true}), 0},
+		"an ask that was answered":   {mine, open, asked(core.Ask{RoleID: "r", RemoteID: "far", Status: core.Declined}), 0},
+		"an ask of a role that left": {mine, open, asked(core.Ask{RoleID: "r", RemoteID: "gone", Status: core.Asked}), 0},
+		"a card, a skill and a cap":  {card, full, news{skills: map[string]bool{"r": true}}, 3},
+	} {
+		c.in.names = namesOf("en", []core.Role{c.role}, []core.Channel{c.channel}, nil)
+		c.in.projects = map[string]core.Project{"p": {ID: "p"}}
+		var n notifier
+		if _, _, got, _ := n.look(c.in); got != c.want {
+			t.Errorf("%s: %d waiting, want %d", name, got, c.want)
+		}
+		c.in.held = map[string]bool{core.SnoozeProject("p"): true}
+		if _, _, got, _ := n.look(c.in); got != 0 {
+			t.Errorf("%s, held: %d waiting, want none", name, got)
+		}
+	}
+}
+
 func TestLookForUpdate_TellsOnceAndFetchesOnlyWhenAllowed(t *testing.T) {
 	d := newDesk(t)
 	must[any](d, "setting", obj{"Key": "auto_update", "Value": "0"})

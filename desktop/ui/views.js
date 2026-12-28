@@ -53,7 +53,7 @@ export function sidebar(){
         <span style="font-size:9px;color:var(--mut)" aria-hidden="true">${S.open[w.ID] ? '▾' : T('◂', '▸')}</span>
       </button>${S.open[w.ID] ? `<div class="tree" data-key="in ${w.ID}">${ps.map(projRow).join('')}</div>` : ''}`;
   };
-  const np = pending().length + incoming().length, nAll = Object.keys(I.thread).length, loose = D.Projects.filter(p => !I.ws[p.WorkspaceID]), until = snoozed('all'), unread = D.Chats.reduce((n, r) => n + r.Unread, 0);
+  const np = pending().length + asks().length, nAll = Object.keys(I.thread).length, loose = D.Projects.filter(p => !I.ws[p.WorkspaceID]), until = snoozed('all'), unread = D.Chats.reduce((n, r) => n + r.Unread, 0);
   const hold = until ? t('snoozeOn', when(until)) : t('snooze');
   return `<aside class="side">
     <button class="nav ${S.view === 'pending' ? 'on' : ''}" data-a="go|pending"><span class="bell ${np ? '' : 'off'}"></span><span class="l">${t('pending')}</span>${np ? `<span class="cnt">${fa(np)}</span>` : ''}</button>
@@ -239,7 +239,7 @@ export function vAll(){
 }
 
 export function vPending(){
-  const ms = pending(); S.list = ms.map(m => m.ID);
+  const ms = pending(), more = asks(); S.list = ms.map(m => m.ID);
   if(!ms.some(m => m.ID === S.sel)) S.sel = ms[0]?.ID || '';
   const card = m => `<div class="lrow prow ${S.sel === m.ID ? 'on' : ''}" data-key="${m.ID}">
       <button class="pbody" data-a="open|msg|${m.ID}"><span class="rtop">${avatar(m)}<span class="rwho"><bdi>${esc(whoWrote(m))}</bdi>${m.Manual ? ' · ' + manualBy(m) : ''}</span>
@@ -248,10 +248,10 @@ export function vPending(){
         <span class="rroute">${m.Status === 'held' ? T('می‌خواهد بفرستد · ', 'Wants to send · ') : ''}${kind(m.Kind)} · ${route(m)}${m.Reminders.length ? SEP() + count(m.Reminders.length, 'یادآوری', 'reminders') : ''}${m.Files.length ? SEP() + count(m.Files.length, 'پیوست', 'files') : ''}</span></button>
       <div class="row2" style="flex-direction:column;align-items:stretch;width:150px;flex:0 0 150px">${decide(m, true)}</div></div>`;
   return `<section class="pane"><div class="head"><h1>${t('pending')}</h1><p class="sub">${t('pendingSub')}</p></div>
-    ${asks()}${ms.length ? `<div class="row2" style="margin-bottom:6px">${btn(t('approveAll'), 'open|okall')}</div>${ms.map(card).join('')}`
-      : asks() ? '' : empty(t('emptyPending'), btn(t('all'), 'go|all'))}</section>`;
+    ${more.length ? `<div class="rows" style="margin-bottom:14px">${more.map(([l, n, a]) => `<button class="lrow" data-a="${a}"><span class="bell"></span><span class="l"><b>${l}</b><span class="path" style="direction:inherit">${txt(n)}</span></span><span class="v">${T('دیدن', 'Look')}</span></button>`).join('')}</div>` : ''}${ms.length ? `<div class="row2" style="margin-bottom:6px">${btn(t('approveAll'), 'open|okall')}</div>${ms.map(card).join('')}`
+      : more.length ? '' : empty(t('emptyPending'), btn(t('all'), 'go|all'))}</section>`;
 }
-// What waits for a yes without being a message.
+// What waits for a yes without being a message: what, whose, where. The badge of the Mac counts the same in notify.go.
 function asks(){
   const out = incoming().map(a => [T('می‌خواهد کانال بزند', 'Asks for a channel'), remoteName(I.remote[a.RemoteID]) + ' ↔ ' + iso(roleName(a.RoleID)), 'open|askin|' + a.ID]);
   D.roles.forEach(r => {
@@ -262,7 +262,7 @@ function asks(){
     if(c.CapAskedMB && !c.CapAskedHere) out.push([T('سقف فایل ' + fa(c.CapAskedMB) + ' مگابایت می‌خواهد', 'Asks for a file cap of ' + c.CapAskedMB + ' MB'), chTitle(c), 'chanprefs|' + c.ID]);
     if(c.AccessNew) out.push([T('فضای ذخیره‌سازی‌اش را عوض کرده', 'Moved to another storage space'), chTitle(c), 'chanprefs|' + c.ID]);
   });
-  return out.length ? `<div class="rows" style="margin-bottom:14px">${out.map(([l, n, a]) => `<button class="lrow" data-a="${a}"><span class="bell"></span><span class="l"><b>${l}</b><span class="path" style="direction:inherit">${txt(n)}</span></span><span class="v">${T('دیدن', 'Look')}</span></button>`).join('')}</div>` : '';
+  return out;
 }
 
 /* ---------- workspace ---------- */

@@ -80,10 +80,17 @@ h1,h2,p{margin:0}
 .nav .n{font-size:var(--t2);color:var(--mut);font-variant-numeric:tabular-nums}
 .nav.sub{padding-inline-start:26px;font-size:var(--t2)}
 .nav.sub2{padding-inline-start:44px;font-size:var(--t2);color:var(--sub)}
+/* a name is cut at its end, whatever its language, and stays on the side of the list */
+.nav.sub2 .l{text-align:right}
+[dir="ltr"] .nav.sub2 .l{text-align:left}
 .tree,.tree2{position:relative}
 .tree::before,.tree2::before{content:"";position:absolute;top:1px;bottom:3px;width:1px;background:var(--line2)}
 .tree::before{inset-inline-start:13px}
 .tree2::before{inset-inline-start:31px}
+.tree2.far{margin-top:3px}
+.tree2.far::before{width:0;background:none;border-inline-start:1px dashed var(--mut)}
+.far .av{width:18px;height:18px;flex:0 0 18px;font-size:10px}
+.nav .who{flex:0 1 auto;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--t1);color:var(--mut)}
 .nav.ws{margin-top:14px;font-weight:600}
 .nav.drop,.gl.drop{outline:2px dashed var(--tint);outline-offset:-2px;border-radius:var(--r1)}
 .nav[draggable="true"]{cursor:grab}

@@ -1,7 +1,7 @@
 // The pages of the window. Each returns HTML, and data-a names what a click does.
 import {D, I, S, T, t, fa, esc, txt, count, kind, zero, when, exact, bytes, SEP, iso, names, KINDS, AGENTS, GITS, STORES, LANG,
   roleName, projOf, projRoles, wsProjects, chansOf, chansOfRole, sessions, deviceName, chKind, sideOf, otherEnd, endName, chTitle, chState, chBad,
-  sharesOf, sharedWith, remotesOf, remoteName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, manualBy, statusText, statusClass, threads, threadOf, pending, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
+  sharesOf, sharedWith, remotesOf, remoteName, theirRoles, peerName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, manualBy, statusText, statusClass, threads, threadOf, pending, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
   snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, MOON, HEX, homesOf, homeName, agentName, agentsOf, finds} from './data.js';
 
 export const sw = (on, action, label, off) => `<button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" data-a="${action}" ${off ? 'disabled' : ''}><i></i></button>`;
@@ -33,9 +33,14 @@ export function sidebar(){
     return `<button class="nav sub ${on ? 'on' : ''}" draggable="${!p.DeviceID}" data-drag="${p.ID}" data-a="project|${p.ID}" title="${esc(elsewhere(p))}">
       <span class="pdot ${errP(p.ID) ? 'err' : live ? 'live' : ''}"></span><span class="l">${esc(p.Name)}</span>
       ${n ? `<span class="cnt">${fa(n)}</span>` : ''}</button>` + (on ? `<div class="tree2">${projRoles(p.ID).map(r => `
-      <button class="nav sub2 ${S.view === 'role' && S.role === r.ID ? 'on' : ''}" data-a="role|${r.ID}"><span class="l">${esc(r.Name)}</span>
-        ${r.InstallError ? '<span class="pdot err"></span>' : r.CardNew || r.Skill ? '<span class="bell"></span>' : ''}</button>`).join('')}</div>` : '');
+      <button class="nav sub2 ${S.view === 'role' && S.role === r.ID ? 'on' : ''}" data-a="role|${r.ID}"><span class="l" dir="auto">${esc(r.Name)}</span>
+        ${r.InstallError ? '<span class="pdot err"></span>' : r.CardNew || r.Skill ? '<span class="bell"></span>' : ''}</button>`).join('')}</div>${theirs(p)}` : '');
   };
+  const theirs = p => { const all = theirRoles(p.ID); return all.length ? `<div class="tree2 far">${all.map(cs => {
+    const c = cs[0], who = peerName(c), at = S.view === 'project' && S.pTab === 'chan' && cs.some(x => x.ID === S.chan);
+    const own = cs.map(x => roleName(sideOf(x, p.ID).RoleID)).join(T('، ', ', ')), tip = T(`نقش ${who}، کانال با ${own}`, `A role of ${who}, channel with ${own}`);
+    return `<button class="nav sub2 ${at ? 'on' : ''}" data-a="gochan|${c.ID}" title="${esc(tip)}"><span aria-hidden="true">${face(I.peer[c.PeerID])}</span><span class="l" dir="auto">${esc(c.Remote.Role)}</span>
+      ${cs.some(chBad) ? '<span class="pdot err"></span>' : ''}<span class="who"><bdi>${esc(who)}</bdi></span></button>`; }).join('')}</div>` : ''; };
   const wsBlock = w => {
     const ps = wsProjects(w.ID), n = ps.reduce((sum, p) => sum + pendP(p.ID), 0);
     return `<button class="nav ws ${S.view === 'ws' && S.ws === w.ID ? 'on' : ''}" data-a="ws|${w.ID}" data-drop="${w.ID}" aria-expanded="${!!S.open[w.ID]}">

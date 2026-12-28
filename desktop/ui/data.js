@@ -91,6 +91,11 @@ export const projRoles = id => D.roles.filter(r => r.ProjectID === id);
 export const wsProjects = id => D.Projects.filter(p => p.WorkspaceID === id);
 export const chansOfRole = id => D.chans.filter(c => c.Sides.some(s => s.RoleID === id));
 export const chansOf = id => D.chans.filter(c => c.Sides.some(s => I.role[s.RoleID]?.ProjectID === id));
+// theirRoles are the roles of others that this project has a channel with, each as the list of its channels.
+export const theirRoles = id => Object.values(chansOf(id).filter(c => c.PeerID).reduce((all, c) => {
+  (all[c.PeerID + ' ' + (c.Remote.RoleID || c.Remote.Role)] ||= []).push(c);
+  return all;
+}, {}));
 export const taken = (a, b) => chansOfRole(a).some(c => c.Sides.some(s => s.RoleID === b));
 // A workspace is shared with all its projects, or a project alone.
 export const sharesOf = id => D.Shares.filter(s => s.ProjectID === id || s.WorkspaceID && s.WorkspaceID === (I.ws[id]?.ID || I.proj[id]?.WorkspaceID));

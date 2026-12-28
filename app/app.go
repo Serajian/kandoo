@@ -155,7 +155,9 @@ func (a *App) changed() {
 }
 
 func (a *App) serveAgents(ctx context.Context) {
-	if err := agent.NewServer(a.core).Serve(ctx); err != nil && ctx.Err() == nil {
+	s := agent.NewServer(a.core)
+	s.SetAvatar = func(ctx context.Context, roleID, avatar string) error { return a.changeAvatar(ctx, roleID, avatar, "") }
+	if err := s.Serve(ctx); err != nil && ctx.Err() == nil {
 		a.Log.ErrorContext(ctx, "listen for agents", "error", err)
 		a.mu.Lock()
 		a.problem = err.Error()

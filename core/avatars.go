@@ -29,6 +29,10 @@ var (
 	avatarTables  = []string{"workspace", "project", "role"}
 )
 
+// Marks are the drawings to choose from. ui/marks.js draws them.
+var Marks = []string{"globe", "store", "code", "palette", "phone", "database", "server", "flask", "rocket", "robot",
+	"book", "shield", "chart", "chat", "cloud", "bolt", "cart", "star"}
+
 func validAvatar(s string) bool {
 	if s == "" || avatarMark.MatchString(s) {
 		return true

@@ -3,8 +3,12 @@ package desktop
 import (
 	"encoding/xml"
 	"io/fs"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Serajian/kandoo/core"
 )
 
 func TestFirstLanguage_IsPersianOnlyWhenPersianIsFirst(t *testing.T) {
@@ -41,5 +45,19 @@ func TestAssets_CallTheServiceByItsRealName(t *testing.T) {
 	}
 	if !strings.Contains(string(js), "'github.com/Serajian/kandoo/desktop.UI.'") {
 		t.Error("app.js calls the service by another name")
+	}
+}
+
+func TestMarks_AreTheOnesTheInterfaceDraws(t *testing.T) {
+	js, err := fs.ReadFile(files, "ui/marks.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var drawn []string
+	for _, m := range regexp.MustCompile(`(?m)^  ([a-z]+):\[`).FindAllStringSubmatch(string(js), -1) {
+		drawn = append(drawn, m[1])
+	}
+	if !slices.Equal(drawn, core.Marks) {
+		t.Errorf("marks.js draws %q, core.Marks has %q", drawn, core.Marks)
 	}
 }

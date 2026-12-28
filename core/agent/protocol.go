@@ -35,6 +35,8 @@ type Request struct {
 	Body    string   `json:"body,omitempty"`
 	Files   []string `json:"files,omitempty"`
 	Card    string   `json:"card,omitempty"`
+	Name    string   `json:"name,omitempty"`
+	Avatar  string   `json:"avatar,omitempty"`
 }
 
 // Reply carries text the agent reads as it is.

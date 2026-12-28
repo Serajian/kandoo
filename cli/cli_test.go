@@ -191,6 +191,49 @@ func TestCheck_NeverShowsAMessageTheUserHasNotApproved(t *testing.T) {
 	}
 }
 
+func TestCheck_AsksTheAgentToTellTheUserWhoWroteToWhichRole(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.direct(t, w.api)
+	for kind, want := range map[string]string{"task": "what you would do", "notice": "in one line"} {
+		w.run(t, w.web, "", "send", "-kind", kind, "-channel", w.ch, "-title", "New field")
+		_, out, _ := w.run(t, w.api, "", "check")
+		for _, part := range []string{`from="Store, Frontend"`, `to="Store, Backend"`, "ell your user about it", want} {
+			if !strings.Contains(out, part) {
+				t.Errorf("%s: want %q in %q", kind, part, out)
+			}
+		}
+	}
+}
+
+func TestRole_ChangesTheNameAndTheAvatarOrNothingAtAll(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	look := func() [2]string {
+		r, err := w.core.Role(t.Context(), w.web.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return [2]string{r.Name, r.Avatar}
+	}
+	if status, _, errOut := w.run(t, w.web, "", "role", "-name", "Shop", "-avatar", "dragon"); status == 0 || !strings.Contains(errOut, "rocket") {
+		t.Errorf("unknown avatar: want an error that names the choices, got %d %q", status, errOut)
+	}
+	if got := look(); got != [2]string{"Frontend", ""} {
+		t.Errorf("after the error: want the role as it was, got %q", got)
+	}
+	if status, _, errOut := w.run(t, w.web, "", "role", "-name", "Shop", "-avatar", "cart"); status != 0 {
+		t.Errorf("want no error, got %q", errOut)
+	}
+	if got := look(); got != [2]string{"Shop", "mark:cart"} {
+		t.Errorf("want Shop with a cart, got %q", got)
+	}
+	w.run(t, w.web, "", "role", "-avatar", "auto")
+	if got := look(); got != [2]string{"Shop", ""} {
+		t.Errorf("auto: want the name kept and no avatar, got %q", got)
+	}
+}
+
 func TestRun_SaysWhyItFails(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)

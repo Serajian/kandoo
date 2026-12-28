@@ -72,6 +72,14 @@ var replyWith = map[core.Kind]string{
 	core.Cancel:   `The sender takes back message %q. Kandoo stops nothing: bring the work to a safe point and tell your user.`,
 }
 
+// The user sees the terminal of the agent and not the message, so the agent has
+// to say what came in. News that asks for nothing needs one line.
+const (
+	tellAll = "First tell your user about it, in their language and in the form the kandoo skill shows: the kind, who it is from, which project and role it is for, what it says, what it asks for, and what you would do. " +
+		"Then go on as you and your user have agreed, and ask them when in doubt. At the end tell them what you did and what you replied. "
+	tellShort = "Tell your user about it in one line, in their language: who it is from, which role it is for, and what it says. "
+)
+
 // render is the text of a message as an agent gets it.
 func (n names) render(c *core.Core, m core.Message) string {
 	var b strings.Builder
@@ -79,7 +87,8 @@ func (n names) render(c *core.Core, m core.Message) string {
 	if m.Manual {
 		by = "person"
 	}
-	fmt.Fprintf(&b, "%s id=%q kind=%q channel=%q from=%q written_by=%q", messageTag, m.ID, m.Kind, m.ChannelID, n.role(n.channels[m.ChannelID], m.FromRole), by)
+	fmt.Fprintf(&b, "%s id=%q kind=%q channel=%q from=%q to=%q written_by=%q", messageTag, m.ID, m.Kind, m.ChannelID,
+		n.role(n.channels[m.ChannelID], m.FromRole), n.role(n.channels[m.ChannelID], m.ToRole), by)
 	if m.Urgent {
 		b.WriteString(` urgent="yes"`)
 	}
@@ -109,7 +118,11 @@ func (n names) deliver(c *core.Core, m core.Message) string {
 	if m.Kind == core.Cancel {
 		about = m.ReplyTo
 	}
-	text := "A message came in through Kandoo.\n\n" + n.render(c, m) + "\n\n"
+	tell := tellAll
+	if m.Kind == core.Notice || m.Kind == core.Progress {
+		tell = tellShort
+	}
+	text := "A message came in through Kandoo.\n\n" + n.render(c, m) + "\n\n" + tell
 	if how, ok := replyWith[m.Kind]; ok {
 		text += fmt.Sprintf(how, about) + " "
 	}

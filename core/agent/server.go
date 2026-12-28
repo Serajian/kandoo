@@ -20,13 +20,21 @@ import (
 type Server struct {
 	core *core.Core
 
+	// SetAvatar lets the app also clean up the photo that was there before.
+	SetAvatar func(ctx context.Context, roleID, avatar string) error
+
 	mu      sync.Mutex
 	waiting map[string]*waiter // by session
 }
 
 type waiter struct{ stop context.CancelFunc }
 
-func NewServer(c *core.Core) *Server { return &Server{core: c, waiting: map[string]*waiter{}} }
+func NewServer(c *core.Core) *Server {
+	return &Server{core: c, waiting: map[string]*waiter{}, SetAvatar: func(ctx context.Context, roleID, avatar string) error {
+		_, err := c.SetAvatar(ctx, roleID, avatar, "")
+		return err
+	}}
+}
 
 // Serve listens until ctx ends.
 func (s *Server) Serve(ctx context.Context) error {
@@ -55,7 +63,7 @@ func (s *Server) Serve(ctx context.Context) error {
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ops := map[string]func(context.Context, core.Role, Request) (string, error){
 		"/hook": s.hook, "/wait": s.wait, "/channels": s.channels, "/send": s.send, "/check": s.check,
-		"/read": s.read, "/remind": s.remind, "/card": s.card,
+		"/read": s.read, "/remind": s.remind, "/card": s.card, "/role": s.look,
 	}
 	op, ok := ops[r.URL.Path]
 	if !ok {
@@ -385,6 +393,36 @@ func (s *Server) remind(ctx context.Context, role core.Role, r Request) (string,
 		return "", err
 	}
 	return "The other side is reminded.", nil
+}
+
+// look renames the role or changes its avatar. "auto" is the one Kandoo gives
+// by itself.
+func (s *Server) look(ctx context.Context, role core.Role, r Request) (string, error) {
+	if r.Name == "" && r.Avatar == "" {
+		return "", fmt.Errorf("give a name or an avatar: %w", core.ErrInvalid)
+	}
+	if r.Avatar != "" && r.Avatar != "auto" && !slices.Contains(core.Marks, r.Avatar) {
+		return "", fmt.Errorf("no avatar %q, choose auto, %s: %w", r.Avatar, strings.Join(core.Marks, ", "), core.ErrInvalid)
+	}
+	var done []string
+	if r.Name != "" {
+		role.Name = r.Name
+		if err := s.core.SetRole(ctx, role); err != nil {
+			return "", err
+		}
+		done = append(done, fmt.Sprintf("This role is now called %q.", strings.TrimSpace(r.Name)))
+	}
+	if r.Avatar != "" {
+		avatar := ""
+		if r.Avatar != "auto" {
+			avatar = "mark:" + r.Avatar
+		}
+		if err := s.SetAvatar(ctx, role.ID, avatar); err != nil {
+			return "", err
+		}
+		done = append(done, fmt.Sprintf("Its avatar is now %s.", r.Avatar))
+	}
+	return strings.Join(done, " "), nil
 }
 
 func (s *Server) card(ctx context.Context, role core.Role, r Request) (string, error) {

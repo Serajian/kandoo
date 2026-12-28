@@ -22,7 +22,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const usage = `kandoo lets the agent of this folder talk to other projects.
+var usage = `kandoo lets the agent of this folder talk to other projects.
 
   kandoo channels                 who this folder can write to, with their role cards
   kandoo check                    take new messages and see what is still open
@@ -31,8 +31,10 @@ const usage = `kandoo lets the agent of this folder talk to other projects.
   kandoo read MESSAGE             the whole thread of a message
   kandoo remind MESSAGE           remind the other side of a message that waits
   kandoo card [TEXT]              show the role card of this folder, or propose a new one
+  kandoo role [-name NAME] [-avatar AVATAR]   rename this role or change its avatar
 
 Kinds: question, answer, task, result, status, notice, cancel.
+Avatars: ` + strings.Join(core.Marks, ", ") + `, or auto.
 With "-body -" the text is read from standard input. The Kandoo app must be open.
 `
 
@@ -116,6 +118,18 @@ func parse(name string, args []string, e Env) (op string, r agent.Request, err e
 		return name, r, nil
 	case "card":
 		r.Card = strings.Join(args, " ")
+		return name, r, nil
+	case "role":
+		fs := flag.NewFlagSet("role", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		fs.StringVar(&r.Name, "name", "", "")
+		fs.StringVar(&r.Avatar, "avatar", "", "")
+		if err := fs.Parse(args); err != nil {
+			return "", r, err
+		}
+		if fs.NArg() > 0 {
+			return "", r, fmt.Errorf("unexpected argument %q", fs.Arg(0))
+		}
 		return name, r, nil
 	case "send":
 		fs := flag.NewFlagSet("send", flag.ContinueOnError)

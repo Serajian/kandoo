@@ -1,8 +1,8 @@
 // The dialogs and the first run. S.m holds what the user chose inside the open one.
 import {D, I, S, T, t, fa, esc, txt, count, when, bytes, SEP, iso, names, KINDS, AGENTS, STORES, ARROW, kind,
   roleName, projOf, projRoles, chansOfRole, deviceName, chKind, otherEnd, endName, chTitle, chState, chBad,
-  taken, sharesOf, sharedWith, remotesOf, remoteName, link, asking, threadOf, pending, needsMe, snoozed, sizeOf, inStore, canWipe, HEX, CLIP} from './data.js';
-import {sw, seg, lrow, tog, btn, inp, face, diff, threadBody, tokenForm, remoteState} from './views.js';
+  taken, sharesOf, sharedWith, remotesOf, remoteName, link, asking, threadOf, pending, needsMe, snoozed, sizeOf, inStore, canWipe, HEX, CLIP, homesOf, homeName, finds} from './data.js';
+import {sw, seg, lrow, tog, btn, inp, face, diff, threadBody, tokenForm, remoteState, finder, homeSelect} from './views.js';
 
 const close = () => btn(T('بستن', 'Close'), 'close', 'quiet');
 const cancel = () => btn(t('cancel'), 'close', 'quiet');
@@ -25,18 +25,23 @@ export const linkBox = l => `${l.QR ? `<div style="display:flex;justify-content:
   <p class="hint" style="margin-top:7px">${T('یک‌بارمصرف · تا ۱۰ دقیقه معتبر · تا آن موقع کندو را باز نگه دار', 'One time · expires in 10 minutes · keep Kandoo open until then')}</p>`;
 
 /* ---------- picking folders ---------- */
+// The agent a new role starts with, and the config folder it was used with.
+export const first = f => Object.keys(AGENTS).find(a => f.use.includes(a));
+export const homeOf = f => f.home?.[first(f)] ?? f.Homes?.[first(f)]?.[0] ?? '';
 export function folders(m){
   if(!m.folders) return `<p class="wait" style="margin-top:14px">${T('در حال پیدا کردن پوشه‌هایی که ایجنت‌ها در آن‌ها کار کرده‌اند', 'Looking for folders your agents worked in')}</p>`;
-  const list = m.folders.filter(f => f.added || f.Agents.includes(m.agent));
+  const all = m.folders.filter(f => f.added || f.Agents.includes(m.agent)), homes = f => f.Homes?.[m.agent] || [];
+  const list = all.filter(f => finds(m.q, f.name, f.Path, ...homes(f).map(h => homeName(m.agent, h))));
   return `<div class="row2" style="margin-top:12px">${seg(Object.keys(AGENTS).map(a => [a, `<bdi>${AGENTS[a]}</bdi>`]), m.agent, 'm|agent')}
       <span style="margin-inline-start:auto">${btn(T('افزودن پوشهٔ دستی', 'Add a folder by hand'), 'pickfolder', 'quiet')}</span></div>
+    ${finder(all.length, m.q, 'mq', homesOf(m.agent).length ? T('جستجو در نام، مسیر یا نام Claude', 'Search by name, path or Claude') : T('جستجو در نام یا مسیر پوشه', 'Search by name or path'))}
     <div class="rows" style="margin-top:10px;max-height:380px;overflow:auto">${list.map(f => {
       const i = m.folders.indexOf(f), name = f.Path.split('/').pop();
-      return pickRow(f.on, 'folder|' + i, `<bdi>${esc(name)}</bdi>`, `<bdi>${esc(f.Path)}</bdi>`, f.Agents.map(a => AGENTS[a]).join(SEP())) + (f.on ? `<div class="pick2">
-        <label>${t('role')}<input id="f-role-${i}" class="field" value="${esc(name)}" autocomplete="off"></label>
-        <span></span>
+      return pickRow(f.on, 'folder|' + i, `<bdi>${esc(name)}</bdi>`, `<bdi>${esc(f.Path)}</bdi>`, f.Agents.map(a => f.Homes?.[a] && homesOf(a).length ? `<bdi>${AGENTS[a]}</bdi> · ` + f.Homes[a].map(h => `<bdi>${esc(homeName(a, h))}</bdi>`).join(SEP()) : `<bdi>${AGENTS[a]}</bdi>`).join(SEP())) + (f.on ? `<div class="pick2">
+        <label>${t('role')}<input id="f-role-${i}" class="field" value="${esc(f.name ?? name)}" data-folder="${i}" autocomplete="off"></label>
+        ${homesOf(first(f)).length ? `<label>${t('whichHome')}${homeSelect('f-home-' + i, first(f), homeOf(f), `data-change="folderHome" data-folder="${i}"`)}</label>` : '<span></span>'}
         <span class="row2"><span class="hint">${t('agents')}</span>${Object.keys(AGENTS).map(a => `<button class="chip ${f.use.includes(a) ? 'on' : ''}" aria-pressed="${f.use.includes(a)}" data-a="folderagent|${i}|${a}"><bdi>${AGENTS[a]}</bdi></button>`).join('')}</span></div>` : '');
-    }).join('') || none(T('چیزی پیدا نشد. یک پوشه را دستی اضافه کن.', 'Nothing found. Add a folder by hand.'))}</div>`;
+    }).join('') || none(all.length ? t('noHit') : T('چیزی پیدا نشد. یک پوشه را دستی اضافه کن.', 'Nothing found. Add a folder by hand.'))}</div>`;
 }
 
 /* ---------- first run ---------- */
@@ -112,6 +117,8 @@ function askin(m){
 }
 
 /* ---------- a new channel ---------- */
+const roleHit = (m, r) => finds(m.q, r.Name, r.Folder, projOf(r.ID)?.Name);
+const find = (m, list) => finder(list.length, m.q, 'mq', t('searchRoles'));
 const roleRow = (r, on, action, note) => pickRow(on, action, esc(r.Name), note ?? `<bdi>${esc(r.Folder)}</bdi>`, esc(projOf(r.ID)?.Name));
 
 function wizard(m){
@@ -130,15 +137,17 @@ function wizard(m){
     const mine = D.roles.filter(x => (!m.project || x.ProjectID === m.project) && (m.kind === 'far' ? !x.DeviceID && remotesOf(x.ProjectID).length : m.kind !== 'out' || !x.DeviceID));
     body = title(m.project ? T('این کانال به کدام نقش تو در پروژهٔ ' + esc(I.proj[m.project].Name) + ' وصل شود؟', 'Which of your roles in ' + esc(I.proj[m.project].Name) + ' should this channel reach?') : T('این کانال به کدام نقش تو وصل شود؟', 'Which of your roles should this channel reach?'),
       T('هر پیامی که از این کانال بیاید به ایجنت همان نقش، در پوشهٔ همان نقش، تحویل می‌شود. به نقش‌های دیگرت نمی‌رسد.', 'Every message that arrives on this channel is handed to that role agent, in that role folder. Nothing reaches your other roles.')) +
-      `<div class="rows" style="margin-top:14px">${mine.map(x => roleRow(x, m.role === x.ID, 'm|role|' + x.ID)).join('') || none(T('نقشی برای این کار نیست.', 'No role fits here.'))}</div>`;
+      `${find(m, mine)}<div class="rows" style="margin-top:14px">${mine.filter(x => roleHit(m, x)).map(x => roleRow(x, m.role === x.ID, 'm|role|' + x.ID)).join('') || none(mine.length ? t('noHit') : T('نقشی برای این کار نیست.', 'No role fits here.'))}</div>`;
     if(m.role) foot = btn(T('قدم بعد', 'Next'), 'wiznext', 'pri');
-  } else if(m.kind === 'far') body = title(T(esc(r?.Name) + ' با کدام نقش حرف بزند؟', 'Which role should ' + esc(r?.Name) + ' talk to?'), T('درخواست به کندوی همکارت می‌رود و او قبول یا رد می‌کند.', 'The request goes to the Kandoo of your colleague, who accepts or declines it.')) +
-      `<div class="rows" style="margin-top:12px">${remotesOf(p?.ID).filter(x => { const l = link(m.role, x.RoleID); return !l.chan && !l.ask; }).map(x => pickRow(false, `asknew|${m.role}|${x.RoleID}`, esc(remoteName(x)), txt(x.Card.split('\n')[0]))).join('') || none(T('نقش دیگری که کانال یا درخواستی نداشته باشد نیست.', 'There is no other role without a channel or a request.'))}</div>`;
-  else if(m.kind !== 'out'){
+  } else if(m.kind === 'far'){
+    const list = remotesOf(p?.ID).filter(x => { const l = link(m.role, x.RoleID); return !l.chan && !l.ask; });
+    body = title(T(esc(r?.Name) + ' با کدام نقش حرف بزند؟', 'Which role should ' + esc(r?.Name) + ' talk to?'), T('درخواست به کندوی همکارت می‌رود و او قبول یا رد می‌کند.', 'The request goes to the Kandoo of your colleague, who accepts or declines it.')) +
+      `${find(m, list)}<div class="rows" style="margin-top:12px">${list.filter(x => finds(m.q, x.Role, x.Card, remoteName(x))).map(x => pickRow(false, `asknew|${m.role}|${x.RoleID}`, esc(remoteName(x)), txt(x.Card.split('\n')[0]))).join('') || none(list.length ? t('noHit') : T('نقش دیگری که کانال یا درخواستی نداشته باشد نیست.', 'There is no other role without a channel or a request.'))}</div>`;
+  } else if(m.kind !== 'out'){
     const list = others.filter(x => { const q = projOf(x.ID); return m.kind === 'own' ? q?.WorkspaceID && q.WorkspaceID !== p?.WorkspaceID && I.ws[q.WorkspaceID]?.InviteOther : q?.ID === p?.ID || q?.WorkspaceID && q.WorkspaceID === p?.WorkspaceID; });
     body = title(T(esc(r?.Name) + ' با کدام نقش حرف بزند؟', 'Which role should ' + esc(r?.Name) + ' talk to?'), m.kind === 'own' ? T('هر دو سر مال خودت‌اند، پس با انتخابت هر دو طرف قبول کرده‌اند.', 'Both ends are yours, so your choice accepts for both.')
       : w ? T('نقش‌های همین پروژه و پروژه‌های دیگر ' + esc(w.Name) + ' اینجا می‌آیند.', 'Roles of this project and of the other projects in ' + esc(w.Name) + ' are listed.') : T('این پروژه در هیچ فضای کاری نیست، پس فقط نقش‌های خودش اینجا می‌آیند.', 'This project sits in no workspace, so only its own roles are listed.')) +
-      `<div class="rows" style="margin-top:12px">${list.map(x => roleRow(x, false, 'mkchan|' + x.ID, x.ProjectID === r?.ProjectID ? t('insideProj') : T('پروژهٔ دیگر: ', 'Other project: ') + esc(projOf(x.ID)?.Name))).join('') || none(T('نقش دیگری که کانال نداشته باشد نیست.', 'There is no other role without a channel.'))}</div>`;
+      `${find(m, list)}<div class="rows" style="margin-top:12px">${list.filter(x => roleHit(m, x)).map(x => roleRow(x, false, 'mkchan|' + x.ID, x.ProjectID === r?.ProjectID ? t('insideProj') : T('پروژهٔ دیگر: ', 'Other project: ') + esc(projOf(x.ID)?.Name))).join('') || none(list.length ? t('noHit') : T('نقش دیگری که کانال نداشته باشد نیست.', 'There is no other role without a channel.'))}</div>`;
   } else if(m.done){
     const c = I.chan[m.done];
     body = title(T('کانال ساخته شد', 'The channel is open'), esc(c ? chTitle(c) : ''));
@@ -175,7 +184,7 @@ function invite(m){
     <div class="sect">${t('theirSide')}</div><div class="rows">${lrow(t('project'), '', `<span class="v">${esc(v.Role.Project)}</span>`)}${lrow(t('role'), '', `<span class="v">${esc(v.Role.Role)}</span>`)}${lrow(t('fileCap'), '', `<span class="v">${fa(v.FileCapMB)}</span>${mbUnit()}`)}</div>
     <div class="sect">${t('theirCard')}</div><p class="quiet body" dir="auto">${esc(v.Role.Card) || T('هنوز ننوشته', 'Not written yet')}</p>
     ${bad ? `<p class="errbox" style="margin-top:16px">${bad}</p>` : `<div class="sect">${t('pickMyRole')}</div><p class="hint">${t('pickMyRoleNote')}</p>
-    <div class="rows">${D.roles.filter(r => !r.DeviceID).map(r => roleRow(r, m.role === r.ID, 'inviterole|' + r.ID)).join('') || none(T('اول یک پروژه بساز و نقش خودت را در آن اضافه کن.', 'Create a project and a role in it first.'))}</div>${m.side ? sideForm(m.side) : ''}`}`}
+    ${find(m, D.roles.filter(r => !r.DeviceID))}<div class="rows">${D.roles.filter(r => !r.DeviceID && roleHit(m, r)).map(r => roleRow(r, m.role === r.ID, 'inviterole|' + r.ID)).join('') || none(m.q ? t('noHit') : T('اول یک پروژه بساز و نقش خودت را در آن اضافه کن.', 'Create a project and a role in it first.'))}</div>${m.side ? sideForm(m.side) : ''}`}`}
     ${m.waiting ? `<p class="wait" style="margin-top:18px">${T('در حال وصل شدن به کندوی او. اگر صفحهٔ Tailscale در مرورگر باز شد، آن‌جا هم اشتراک را قبول کن.', 'Connecting to their Kandoo. If a Tailscale page opened in the browser, accept the share there too.')}</p>` : ''}
     ${row2(btn(v.Space ? T('قبول', 'Accept') : t('accept'), 'acceptinvite', 'pri', bad || !v.Space && !m.role || m.waiting ? 'disabled' : '') + btn(t('decline'), 'close', 'quiet'), 22)}`, {bare:true});
 }
@@ -262,6 +271,7 @@ export function paletteHits(){
   const q = (S.m.q || '').trim().toLowerCase(), hit = [];
   D.Projects.forEach(p => hit.push([t('project'), p.Name, 'project|' + p.ID]));
   D.roles.forEach(r => hit.push([t('role'), names(r.Name, projOf(r.ID)?.Name), 'role|' + r.ID]));
+  D.Sessions.forEach(s => I.role[s.RoleID] && hit.push([t('session'), names(s.Topic || AGENTS[s.Agent], roleName(s.RoleID)), 'role|' + s.RoleID]));
   D.Workspaces.forEach(w => hit.push([t('spaces'), w.Name, 'ws|' + w.ID]));
   D.chans.forEach(c => hit.push([t('tabChans'), chTitle(c), 'gochan|' + c.ID]));
   pending().forEach(m => hit.push([t('approveShort'), m.Title, 'open|msg|' + m.ID]));

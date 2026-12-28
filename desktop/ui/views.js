@@ -2,7 +2,7 @@
 import {D, I, S, T, t, fa, esc, txt, count, kind, zero, when, exact, bytes, SEP, iso, names, KINDS, AGENTS, GITS, STORES, LANG,
   roleName, projOf, projRoles, wsProjects, chansOf, chansOfRole, sessions, deviceName, chKind, sideOf, otherEnd, endName, chTitle, chState, chBad,
   sharesOf, sharedWith, remotesOf, remoteName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, manualBy, statusText, statusClass, threads, threadOf, pending, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
-  snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, MOON, HEX} from './data.js';
+  snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, MOON, HEX, homesOf, homeName, agentName, agentsOf, finds} from './data.js';
 
 export const sw = (on, action, label, off) => `<button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" data-a="${action}" ${off ? 'disabled' : ''}><i></i></button>`;
 export const seg = (options, cur, action) => `<div class="seg">${options.map(([v, l]) =>
@@ -16,6 +16,10 @@ const empty = (text, button = '') => `<p class="quiet" style="padding:14px 0">${
 const inp = (id, value, o = {}) => `<input id="${id}" class="field ${o.ltr ? 'ltr' : ''} ${o.cls || ''}" value="${esc(value)}" type="${o.type || 'text'}" style="max-width:${o.w || '260px'}"
   placeholder="${esc(o.ph || '')}" aria-label="${esc(o.label || '')}" autocomplete="off" spellcheck="false" ${o.save ? `data-save="${o.save}"` : ''}>`;
 export {inp};
+// finder is the search field above a list, once there is something to search.
+export const finder = (n, q, live, label) => n > 1 ? `<input id="find-${live}" class="srch" style="margin-top:12px" placeholder="${label}" aria-label="${label}" value="${esc(q || '')}" data-live="${live}" autocomplete="off" spellcheck="false">` : '';
+export const homeSelect = (id, a, cur, attr) => `<select id="${id}" class="field" ${attr} aria-label="${t('whichHome')}">${['', ...new Set([...homesOf(a).map(h => h.Dir), cur].filter(Boolean))].map(d => `<option value="${esc(d)}" ${d === cur ? 'selected' : ''}>${esc(homeName(a, d))}</option>`).join('')}</select>`;
+const noHit = () => `<p class="quiet" style="padding:10px 0">${t('noHit')}</p>`;
 const roles = n => count(n, 'نقش', n === 1 ? 'role' : 'roles'), chans = n => count(n, 'کانال', n === 1 ? 'channel' : 'channels');
 const withWhom = id => { const who = sharedWith(id); return who.length ? SEP() + T('مشترک با ', 'shared with ') + who.map(n => iso(esc(n))).join(SEP()) : ''; };
 // head is the top of a workspace or a project. What sits on another device of the user is shared there.
@@ -96,8 +100,8 @@ function fileList(m){
 }
 
 // signedOut warns about the agents of a role on this device that nobody is signed in to.
-const signedOut = (r, agents) => r?.DeviceID || !r ? '' : agents.filter(a => D.SignedOut[a]).map(a => `<p class="errbox" style="margin:14px 0">${T(`به <bdi>${AGENTS[a]}</bdi> وارد نشده‌ای. تا وارد نشوی به پیام‌ها جواب نمی‌دهد.`, `You are not signed in to ${AGENTS[a]}. It cannot answer messages until you are.`)}<br>
-  ${btn(T('ورود در ترمینال', 'Sign in, in Terminal'), 'signin|' + a, '', 'style="margin-top:8px"')}</p>`).join('');
+const signedOut = (r, agents) => r?.DeviceID || !r ? '' : agents.map(a => [a, a === r.DefaultAgent ? r.Home : '']).filter(([a, h]) => D.SignedOut[(a + ' ' + h).trim()]).map(([a, h]) => `<p class="errbox" style="margin:14px 0">${T(`به ${agentName(a, h)} وارد نشده‌ای. تا وارد نشوی به پیام‌ها جواب نمی‌دهد.`, `You are not signed in to ${agentName(a, h)}. It cannot answer messages until you are.`)}<br>
+  ${btn(T('ورود در ترمینال', 'Sign in, in Terminal'), 'signin|' + a + '|' + esc(h), '', 'style="margin-top:8px"')}</p>`).join('');
 const openAgent = r => r.DeviceID ? '' : btn(T('باز کردن ایجنت', 'Open the agent'), 'openrole|' + r.ID);
 
 export function trail(m){
@@ -357,9 +361,10 @@ export function remoteState(r){
   const at = asking(r.RoleID).map(x => link(x.ID, r.RoleID));
   return at.some(l => l.ask && !l.ask.Here) ? `<span style="color:var(--accent-ink)">${T('از تو کانال خواسته', 'Asks you for a channel')}</span>` : at.some(l => l.chan) ? t('chanOpen') : at.some(l => l.ask) ? t('askWait') : t('askChan');
 }
+const remoteHit = r => finds(S.rq, r.Role, r.Card, I.peer[r.peer]?.Name);
 const remoteRows = p => sharesOf(p.ID).map(s => {
-  const rs = remotesOf(p.ID).filter(r => r.share === s.ID), who = esc(I.peer[s.PeerID]?.Name || '?');
-  return `<div class="sect">${T('نقش‌های ' + who, 'Roles of ' + who)}</div><div class="rows">${rs.map(r => `<button class="lrow" data-a="remote|${r.RoleID}"><span class="pdot ${s.Online ? 'live' : ''}"></span>
+  const all = remotesOf(p.ID).filter(r => r.share === s.ID), rs = all.filter(remoteHit), who = esc(I.peer[s.PeerID]?.Name || '?');
+  return all.length && !rs.length ? '' : `<div class="sect">${T('نقش‌های ' + who, 'Roles of ' + who)}</div><div class="rows">${rs.map(r => `<button class="lrow" data-a="remote|${r.RoleID}"><span class="pdot ${s.Online ? 'live' : ''}"></span>
       <span class="l"><b>${esc(r.Role)}</b><span class="path" dir="auto" style="direction:inherit">${txt(r.Card.split('\n')[0]) || T('کارتی ندارد', 'No card')}</span></span><span class="v">${remoteState(r)}</span></button>`).join('')
     || `<p class="quiet" style="padding:10px 0">${T('هنوز نقشی در این پروژه ندارد. وقتی اضافه کند همین‌جا می‌آید.', 'No role in this project yet. It shows up here once they add one.')}</p>`}</div>`;
 }).join('');
@@ -384,10 +389,12 @@ export function vProject(){
     return `<section class="list anim">${head}<div class="rows" style="margin-top:8px">${rows}</div></section>${side}`;
   }
   let inner;
-  if(S.pTab === 'role') inner = `<div class="rows" style="margin-top:12px">
-      ${rs.map(r => `<button class="lrow" data-a="role|${r.ID}"><span class="pdot ${r.InstallError ? 'err' : sessions(r.ID).length ? 'live' : ''}"></span>
+  const far = remotesOf(p.ID), hits = rs.filter(r => finds(S.rq, r.Name, r.Folder, ...r.Agents.map(a => AGENTS[a]), r.Home && homeName(r.DefaultAgent, r.Home), ...sessions(r.ID).map(s => s.Topic)));
+  if(S.pTab === 'role') inner = `${finder(rs.length + far.length, S.rq, 'rq', t('searchRoles'))}<div class="rows" style="margin-top:12px">
+      ${hits.map(r => `<button class="lrow" data-a="role|${r.ID}"><span class="pdot ${r.InstallError ? 'err' : sessions(r.ID).length ? 'live' : ''}"></span>
         <span class="l"><b>${esc(r.Name)}</b><span class="path">${esc(r.Folder)}</span>${r.InstallError ? `<span class="path" style="direction:inherit;color:var(--bad)">${t('errInstall')}</span>` : ''}</span>
-        <span class="v">${r.Agents.map(a => `<bdi>${AGENTS[a]}</bdi>`).join(SEP())}</span></button>`).join('')}
+        <span class="v">${agentsOf(r)}</span></button>`).join('')}
+      ${rs.length + far.length && !hits.length && !far.some(x => remoteHit(x)) ? noHit() : ''}
       ${rs.length ? addRow(t('addRole'), 'open|addroles|' + p.ID, `<bdi>Claude Code</bdi>${SEP()}<bdi>Codex</bdi>`) : noRoles(p)}</div>${remoteRows(p)}`;
   else if(S.pTab === 'chan' && !rs.length) inner = noRoles(p);
   else if(S.pTab === 'chan'){
@@ -449,10 +456,12 @@ export function vRole(){
            <div class="row2" style="margin-top:14px">${btn(t('edit'), 'set|cardEdit|1')}</div>`}
       <div class="rows" style="margin-top:10px">${tog(T('ایجنت کارت را بدون پرسیدن عوض کند', 'The agent may change the card without asking'), r.CardDirect, 'roleset|CardDirect|' + !r.CardDirect)}</div>
       <div class="sect">${t('sessions')}</div>
-      <div class="rows">${ses.map(s => `<div class="lrow"><span class="pdot live"></span><span class="l"><b>${txt(s.Topic || AGENTS[s.Agent])}</b><span class="path" style="direction:inherit"><bdi>${AGENTS[s.Agent]}</bdi> · ${s.Busy ? T('مشغول کار', 'working') : T('بیکار', 'idle')}</span></span><span class="v">${when(s.LastActive)}</span></div>`).join('')
-        || `<p class="quiet">${T('هیچ سشنی باز نیست. پیام‌ها در صندوق می‌مانند تا ایجنت را در این پوشه باز کنی.', 'No session is open. Messages stay in the mailbox until you open the agent in this folder.')}</p><div class="row2" style="margin:10px 0">${openAgent(r)}</div>`}
+      ${finder(ses.length, S.rq, 'rq', t('searchSessions'))}
+      <div class="rows">${ses.length ? ses.filter(s => finds(S.rq, s.Topic, AGENTS[s.Agent], homeName(s.Agent, s.Home))).map(s => `<div class="lrow"><span class="pdot live"></span><span class="l"><b>${txt(s.Topic || AGENTS[s.Agent])}</b><span class="path" style="direction:inherit">${agentName(s.Agent, s.Home)} · ${s.Busy ? T('مشغول کار', 'working') : T('بیکار', 'idle')}</span></span><span class="v">${when(s.LastActive)}</span></div>`).join('') || noHit()
+        : `<p class="quiet">${T('هیچ سشنی باز نیست. پیام‌ها در صندوق می‌مانند تا ایجنت را در این پوشه باز کنی.', 'No session is open. Messages stay in the mailbox until you open the agent in this folder.')}</p><div class="row2" style="margin:10px 0">${openAgent(r)}</div>`}
         ${tog(T('اگر سشنی باز نبود، خودش باز کند', 'Open a session when none is open'), r.OpenSession, 'roleset|OpenSession|' + !r.OpenSession, T('در یک پنجرهٔ ترمینال، وقتی پیامی تأیید شد', 'In a Terminal window, once a message was approved'))}
-        ${r.Agents.length > 1 ? lrow(t('defAgent'), T('ایجنتی که آن پنجره با آن باز می‌شود', 'The agent that window starts'), seg(r.Agents.map(a => [a, `<bdi>${AGENTS[a]}</bdi>`]), r.DefaultAgent, 'roleset|DefaultAgent')) : ''}</div>
+        ${r.Agents.length > 1 ? lrow(t('defAgent'), T('ایجنتی که آن پنجره با آن باز می‌شود', 'The agent that window starts'), seg(r.Agents.map(a => [a, `<bdi>${AGENTS[a]}</bdi>`]), r.DefaultAgent, 'roleset|DefaultAgent')) : ''}
+        ${!far && (homesOf(r.DefaultAgent).length || r.Home) ? lrow(t('whichHome'), t('whichHomeNote'), homeSelect('r-home', r.DefaultAgent, r.Home, 'data-change="roleHome"')) : ''}</div>
       ${done.length ? `<div class="sect">${T('کارهایی که تازه تمام شده', 'Finished lately')}</div><div class="rows">${done.map(e => `<div class="lrow"><span class="l">${txt(e.Text)}</span><span class="v">${when(e.At)}</span></div>`).join('')}</div>` : ''}
       <div class="sect">${T('پوشه و ایجنت', 'Folder and agent')}</div>
       <div class="rows">${lrow(T('نام نقش', 'Role name'), '', inp('r-name', r.Name, {save:'role|Name', label:T('نام نقش', 'Role name')}))}
@@ -465,7 +474,7 @@ export function vRole(){
       <div class="sect">${t('remove')}</div>
       <div class="rows">${lrow(T('حذف صندوق این نقش', 'Remove the mailbox of this role'), T('پوشه دست نمی‌خورد. فقط کندو از آن بیرون می‌رود.', 'The folder stays as it is, only Kandoo leaves it.'), btn(t('remove'), 'rmrole', 'del'))}</div>
     </section>`;
-  return `<section class="list anim"><div class="head"><h1>${esc(r.Name)}</h1><p class="sub"><bdi>${esc(p?.Name)}</bdi> · ${r.Agents.map(a => `<bdi>${AGENTS[a]}</bdi>`).join(SEP())}${far ? SEP() + esc(elsewhere(r)) : ''}</p></div>
+  return `<section class="list anim"><div class="head"><h1>${esc(r.Name)}</h1><p class="sub"><bdi>${esc(p?.Name)}</bdi> · ${agentsOf(r)}${far ? SEP() + esc(elsewhere(r)) : ''}</p></div>
       <div class="rows" style="margin-top:4px">${rows}</div></section>${right}`;
 }
 

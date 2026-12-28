@@ -2,7 +2,7 @@
 import {Call, Events} from '/wails/runtime.js';
 import {D, I, S, POP, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, projRoles, projOf, chTitle, sideOf, canWipe, joins, asking, link} from './data.js';
 import {sidebar, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn} from './views.js';
-import {modal, onboarding, paletteHits, spacePicked} from './dialogs.js';
+import {modal, onboarding, paletteHits, spacePicked, first, homeOf} from './dialogs.js';
 
 const $ = id => document.getElementById(id);
 const val = id => $(id)?.value.trim() ?? '';
@@ -153,7 +153,7 @@ function close(){
   if(back){ document.querySelector(`#shell [data-a="${CSS.escape(back)}"]`)?.focus({preventScroll:true}); back = null; }
 }
 function show(view, more = {}){
-  Object.assign(S, {view, modal:null, nodeMenu:null, cardEdit:false, editName:false, roleMsg:false, sel:'', msg:{}}, more);
+  Object.assign(S, {view, modal:null, nodeMenu:null, cardEdit:false, editName:false, roleMsg:false, sel:'', rq:'', msg:{}}, more);
   const p = view === 'project' || view === 'role' ? I.proj[S.project] : null;
   if(p?.WorkspaceID){ S.ws = p.WorkspaceID; S.open[S.ws] = true; }
   render();
@@ -197,9 +197,9 @@ async function loadFolders(m){
   render();
 }
 async function addFolders(m){
-  const picked = m.folders.map((f, i) => ({f, i})).filter(x => x.f.on);
-  if(picked.some(({f}) => !f.use.length)) return toast(T('برای هر پوشه دست‌کم یک ایجنت انتخاب کن', 'Pick at least one agent for every folder'), true);
-  const r = await call('roles.add', {ProjectID:m.project, Folders:picked.map(({f, i}) => ({Path:f.Path, Agents:f.use, Name:val('f-role-' + i)}))});
+  const picked = m.folders.filter(f => f.on);
+  if(picked.some(f => !f.use.length)) return toast(T('برای هر پوشه دست‌کم یک ایجنت انتخاب کن', 'Pick at least one agent for every folder'), true);
+  const r = await call('roles.add', {ProjectID:m.project, Folders:picked.map(f => ({Path:f.Path, Agents:f.use, Home:homeOf(f), Name:f.name ?? ''}))});
   if(!r.ok) await loadFolders(m); // some of them may be in
   return r.ok;
 }
@@ -223,7 +223,7 @@ const OPEN = { // what a dialog starts with
 
 const DO = {
   reload:() => load(), quit:() => go('Quit'), window:page => go('ShowWindow', page || ''),
-  close, open:(name, id) => open(name, OPEN[name]?.(id) || {id}), set:(k, v) => { S[k] = v; if(k === 'editName' && v) S.focus = 'pname'; if(k === 'cardEdit' && v) S.focus = 'card'; if(k.endsWith('Tab')){ S.msg = {}; S.sel = ''; } render(); },
+  close, open:(name, id) => open(name, OPEN[name]?.(id) || {id}), set:(k, v) => { S[k] = v; if(k === 'editName' && v) S.focus = 'pname'; if(k === 'cardEdit' && v) S.focus = 'card'; if(k.endsWith('Tab')){ S.msg = {}; S.sel = ''; S.rq = ''; } render(); },
   m:(k, v) => { S.m[k] = v; if(k === 'chan') S.m.from = ''; if(S.ob && !S.modal) S.ob[k] = v; render(); },
   go:view => show(view), prefs:(a, b) => show('prefs', {prefTab:a, connTab:b}), sysview:() => show('all', {fDir:'sys'}),
   project:id => show('project', {project:id, pTab:!projRoles(id).length ? 'role' : S.view === 'project' ? S.pTab : 'msg', chan:chansOf(id)[0]?.ID || ''}),
@@ -261,15 +261,15 @@ const DO = {
   },
   wizkind:async k => {
     const m = S.m, own = k === 'out' || k === 'far', mine = projRoles(m.project).filter(r => !own || !r.DeviceID);
-    m.kind = k;
+    m.kind = k; m.q = '';
     if(own && I.role[m.role]?.DeviceID){ m.role = ''; m.fixed = false; }
     if(!m.role && mine.length === 1) m.role = mine[0].ID;
     m.step = m.role && m.fixed ? 3 : 2;
     if(m.step === 3 && k === 'out') await sideFor(m, m.role);
     render();
   },
-  wiznext:async () => { S.m.step = 3; if(S.m.kind === 'out') await sideFor(S.m, S.m.role); render(); },
-  wizback:() => { const m = S.m; m.step = m.step === 3 && m.fixed ? 1 : m.step - 1; m.side = null; render(); },
+  wiznext:async () => { S.m.step = 3; S.m.q = ''; if(S.m.kind === 'out') await sideFor(S.m, S.m.role); render(); },
+  wizback:() => { const m = S.m; m.step = m.step === 3 && m.fixed ? 1 : m.step - 1; m.side = null; m.q = ''; render(); },
   mkchan:async id => {
     const r = await call(S.m.kind === 'own' ? 'channel.openOwn' : 'channel.open', {A:S.m.role, B:id});
     if(!r.ok) return;
@@ -361,7 +361,7 @@ const DO = {
   },
   savecard:async () => { if((await call('role.card', {ID:S.role, Card:$('card').value.trim()})).ok){ S.cardEdit = false; await load(); } },
   cardok:() => call('role.card', {ID:S.role, Card:I.role[S.role].CardNew}), cardno:() => call('role.cardReject', {ID:S.role}), reinstall:() => call('role.install', {ID:S.role}),
-  openrole:id => call('role.open', {ID:id}), signin:a => call('agent.signIn', {Agent:a}),
+  openrole:id => call('role.open', {ID:id}), signin:(a, home) => call('agent.signIn', {Agent:a, Home:home}),
   skill:async () => { const r = await call('role.skill', {ID:S.role}); if(r.ok) open('skill', r.value); }, skillinstall:async () => { if((await call('role.skillInstall', {ID:S.role})).ok) close(); },
   rmrole:async () => { const r = await call('role.undelivered', {ID:S.role}); if(r.ok) open('rmrole', {left:r.value}); },
   rmrolego:async () => { const p = I.role[S.role].ProjectID; if((await call('role.remove', {ID:S.role})).ok) show('project', {project:p, pTab:'role'}); },
@@ -450,7 +450,8 @@ const SAVE = { // fields that save when the user leaves them
   role:(k, v) => setRole({[k]:v.trim()}), repo:(k, v) => setRepo({[k]:v.trim()}), side:(k, v) => setSide({[k]:whole(v)}),
   cap:(_, v) => call('channel.cap', {ID:S.m.id, MB:whole(v)}), device:(_, v) => call('setting', {Key:'device_name', Value:v.trim()}),
 };
-const CHANGE = {moveTo:v => move([S.project], v), chanStore:v => call('channel.store', {ID:S.m.id, StoreID:v})};
+const CHANGE = {roleHome:v => setRole({Home:v}), folderHome:(v, i) => { const f = area().folders[i]; (f.home ||= {})[first(f)] = v; render(); },
+  moveTo:v => move([S.project], v), chanStore:v => call('channel.store', {ID:S.m.id, StoreID:v})};
 
 document.addEventListener('click', async e => {
   if(e.target.dataset?.close) return close();
@@ -464,7 +465,7 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('change', async e => {
   const d = e.target.dataset || {};
-  if(d.change) await CHANGE[d.change](e.target.value);
+  if(d.change) await CHANGE[d.change](e.target.value, d.folder);
   else if(d.save){
     const el = e.target, old = el.defaultValue, [name, k] = d.save.split('|');
     el.defaultValue = el.value;
@@ -477,7 +478,9 @@ document.addEventListener('change', async e => {
 document.addEventListener('input', e => {
   const live = e.target.dataset?.live;
   if(live === 'q'){ S.q = e.target.value; render(); }
-  if(live === 'mq'){ S.m.q = e.target.value; S.m.at = 0; render(); }
+  if(live === 'rq'){ S.rq = e.target.value; render(); }
+  if(live === 'mq'){ const m = area(); m.q = e.target.value; m.at = 0; render(); }
+  if(e.target.dataset?.folder && !e.target.dataset.change) area().folders[e.target.dataset.folder].name = e.target.value;
 });
 
 // By the place of the key, because on a Persian keyboard it types something else.

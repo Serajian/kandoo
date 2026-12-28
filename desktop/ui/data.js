@@ -8,7 +8,7 @@ export const POP = location.hash === '#popover';
 
 export const S = {
   view:'all', ws:'', project:'', role:'', chan:'', sel:'', wsTab:'map', pTab:'msg', prefTab:'gen', connTab:'ts', open:{},
-  fDir:'all', fSt:'all', fKind:'', fRole:'', q:'', fOpen:false, qOpen:false,
+  fDir:'all', fSt:'all', fKind:'', fRole:'', q:'', rq:'', fOpen:false, qOpen:false,
   modal:null, m:{}, nodeMenu:null, cardEdit:false, editName:false, msg:{}, list:[], focus:null,
 };
 
@@ -22,7 +22,7 @@ const by = (list, key = 'ID') => Object.fromEntries(list.map(x => [x[key], x]));
 
 export function take(state){
   D = state; LANG = D.Lang === 'en' ? 'en' : 'fa';
-  for(const k of ['Workspaces','Projects','Roles','Channels','Messages','Sessions','Events','Devices','Peers','Stores','Kept','Commands','Shares']) D[k] ||= [];
+  for(const k of ['Workspaces','Projects','Roles','Channels','Messages','Sessions','Events','Devices','Peers','Stores','Kept','Commands','Shares','Homes']) D[k] ||= [];
   D.Snoozes ||= {}; D.SignedOut ||= {};
   D.Channels.forEach(c => { c.Sides ||= []; c.Sides.forEach(s => s.AutoKinds ||= []); });
   D.Messages.forEach(m => { m.Files ||= []; m.Reminders ||= []; });
@@ -110,6 +110,12 @@ export function joins(from, to){
   const roles = id => I.role[id] ? [I.role[id]] : projRoles(id);
   return from === to ? [] : roles(from).flatMap(a => roles(to).filter(b => a.DeviceID === b.DeviceID && !taken(a.ID, b.ID)).map(b => [a.ID, b.ID]));
 }
+// Several Claudes on one Mac: each has a config folder, '' is the usual one.
+export const homesOf = a => D.Homes.filter(h => h.Agent === a);
+export const homeName = (a, dir) => dir ? homesOf(a).find(h => h.Dir === dir)?.Name || dir.split('/').pop() : T('اصلی', 'main');
+export const agentName = (a, dir) => `<bdi>${AGENTS[a]}</bdi>` + (dir || homesOf(a).length ? ` · <bdi>${esc(homeName(a, dir))}</bdi>` : '');
+export const agentsOf = r => r.Agents.map(a => a === r.DefaultAgent && r.Home ? agentName(a, r.Home) : `<bdi>${AGENTS[a]}</bdi>`).join(SEP());
+export const finds = (q, ...texts) => texts.join(' ').toLowerCase().includes((q || '').trim().toLowerCase());
 export const sessions = roleID => D.Sessions.filter(s => s.RoleID === roleID);
 export const deviceName = id => id ? I.dev[id]?.Name || T('دستگاه دیگر', 'another device') : D.DeviceName;
 // ext: with another person, int: inside one project, xp: between two own projects

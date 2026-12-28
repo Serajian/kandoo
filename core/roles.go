@@ -52,24 +52,25 @@ type Project struct {
 
 // Role is one folder with a mailbox.
 type Role struct {
-	ID           string
-	ProjectID    string
-	Name         string
-	Folder       string
-	Agents       []Agent
-	DefaultAgent Agent
-	Home         string // the config folder DefaultAgent starts with, "" for its usual one
-	Card         string
-	CardNew      string // what the agent wants the card to say, until the user decides
-	CardDirect   bool   // the agent may publish the card by itself
-	OpenSession  bool   // start a session when a message lands and none is open
-	DoneMessage  bool   // notify when work from a message ends
-	DoneDirect   bool   // notify when the user's own work ends
-	InstallError string
-	Removed      bool
-	DeviceID     string // the device that has the folder, "" for this one
-	Avatar       string
-	Photo        string
+	ID             string
+	ProjectID      string
+	Name           string
+	Folder         string
+	Agents         []Agent
+	DefaultAgent   Agent
+	Home           string // the config folder DefaultAgent starts with, "" for its usual one
+	Card           string
+	CardNew        string // what the agent wants the card to say, until the user decides
+	CardDirect     bool   // the agent may publish the card by itself
+	OpenSession    bool   // start a session when a message lands and none is open
+	DefaultSession string // gets the messages while it is open, "" for the last active one
+	DoneMessage    bool   // notify when work from a message ends
+	DoneDirect     bool   // notify when the user's own work ends
+	InstallError   string
+	Removed        bool
+	DeviceID       string // the device that has the folder, "" for this one
+	Avatar         string
+	Photo          string
 }
 
 type NewRole struct {
@@ -288,13 +289,13 @@ func checkHome(dir string) error {
 }
 
 const roleColumns = `id, project_id, name, folder, claude, codex, default_agent, home, card, card_new, card_direct,
-	open_session, done_message, done_direct, install_error, removed, device_id, avatar, photo`
+	open_session, default_session, done_message, done_direct, install_error, removed, device_id, avatar, photo`
 
 func scanRole(scan func(...any) error) (Role, error) {
 	var r Role
 	var claude, codex bool
 	err := scan(&r.ID, &r.ProjectID, &r.Name, &r.Folder, &claude, &codex, &r.DefaultAgent, &r.Home, &r.Card, &r.CardNew, &r.CardDirect,
-		&r.OpenSession, &r.DoneMessage, &r.DoneDirect, &r.InstallError, &r.Removed, &r.DeviceID, &r.Avatar, &r.Photo)
+		&r.OpenSession, &r.DefaultSession, &r.DoneMessage, &r.DoneDirect, &r.InstallError, &r.Removed, &r.DeviceID, &r.Avatar, &r.Photo)
 	r.Agents = agentList(claude, codex)
 	return r, err
 }
@@ -352,9 +353,9 @@ func (c *Core) SetRole(ctx context.Context, r Role) error {
 		return err
 	}
 	return c.inTx(ctx, func(tx *sql.Tx) error {
-		if err := mustAffect(tx.ExecContext(ctx, `UPDATE role SET name = ?, default_agent = ?, home = ?, card_direct = ?, open_session = ?,
+		if err := mustAffect(tx.ExecContext(ctx, `UPDATE role SET name = ?, default_agent = ?, home = ?, card_direct = ?, open_session = ?, default_session = ?,
 				done_message = ?, done_direct = ? WHERE id = ?`,
-			r.Name, r.DefaultAgent, r.Home, r.CardDirect, r.OpenSession, r.DoneMessage, r.DoneDirect, r.ID)); err != nil {
+			r.Name, r.DefaultAgent, r.Home, r.CardDirect, r.OpenSession, r.DefaultSession, r.DoneMessage, r.DoneDirect, r.ID)); err != nil {
 			return err
 		}
 		if r.Name == old.Name {

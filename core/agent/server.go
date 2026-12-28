@@ -104,7 +104,7 @@ func (s *Server) hook(ctx context.Context, role core.Role, r Request) (string, e
 		return "", fmt.Errorf("the hook names no session: %w", core.ErrInvalid)
 	}
 	start := func() error {
-		return s.core.StartSession(ctx, core.Session{ID: r.Session, RoleID: role.ID, Agent: core.Agent(r.Agent), Home: r.Home, PID: r.PID})
+		return s.core.StartSession(ctx, core.Session{ID: r.Session, RoleID: role.ID, Agent: core.Agent(r.Agent), Home: r.Home, Name: firstLine(r.Title), PID: r.PID})
 	}
 	switch r.Event {
 	case "SessionStart":

@@ -176,6 +176,7 @@ type hookInput struct {
 	Event     string `json:"hook_event_name"`
 	Prompt    string `json:"prompt"`
 	Source    string `json:"source"`
+	Title     string `json:"session_title"` // only a name somebody gave it
 }
 
 // hook runs inside every turn of an agent, so nothing it meets may disturb the
@@ -193,7 +194,7 @@ func hook(ctx context.Context, client *agent.Client, e Env, args []string) int {
 	if p := os.Getenv("CLAUDE_PROJECT_DIR"); p != "" {
 		folder = p
 	}
-	r := agent.Request{Folder: folder, Session: in.SessionID, Agent: args[0], Home: agentHome(core.Agent(args[0])), Event: in.Event, Prompt: in.Prompt, Source: in.Source}
+	r := agent.Request{Folder: folder, Session: in.SessionID, Agent: args[0], Home: agentHome(core.Agent(args[0])), Event: in.Event, Prompt: in.Prompt, Source: in.Source, Title: in.Title}
 	if slices.Contains(args[1:], "wait") {
 		return wait(ctx, client, e, r)
 	}

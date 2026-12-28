@@ -147,6 +147,31 @@ func TestWaitHook_WakesAnIdleSessionOnceTheUserApproves(t *testing.T) {
 	}
 }
 
+func TestHook_KeepsTheNameOfTheSessionNextToItsWork(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	hook := func(event, title, prompt string) {
+		t.Helper()
+		in, err := json.Marshal(map[string]string{"session_id": "s1", "cwd": w.api.Folder, "hook_event_name": event, "session_title": title, "prompt": prompt})
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.run(t, w.api, string(in), "hook", "claude")
+	}
+	want := func(name, topic string) {
+		t.Helper()
+		if s, err := w.core.Session(t.Context(), "s1"); err != nil || s.Name != name || s.Topic != topic {
+			t.Errorf("want %q with %q, got %q with %q, %v", name, topic, s.Name, s.Topic, err)
+		}
+	}
+	hook("SessionStart", "orders", "")
+	want("orders", "")
+	hook("UserPromptSubmit", "", "fix the header") // not every hook names it
+	want("orders", "fix the header")
+	hook("UserPromptSubmit", "payments", "go on")
+	want("payments", "go on")
+}
+
 func TestWaitHook_LetsGoWhenTheUserGivesTheSessionWork(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)

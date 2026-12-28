@@ -325,6 +325,10 @@ var migrations = []string{
 		created_at INTEGER NOT NULL,
 		UNIQUE (channel_id, role_id)
 	);`,
+	`ALTER TABLE session ADD COLUMN name TEXT NOT NULL DEFAULT '';
+	ALTER TABLE role ADD COLUMN default_session TEXT NOT NULL DEFAULT '';
+	-- The process of the default session when it ended, to know it again after /clear.
+	ALTER TABLE role ADD COLUMN default_pid INTEGER NOT NULL DEFAULT 0;`,
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

@@ -161,6 +161,7 @@ export const L = {
  manageNote:['بزرگ‌ترین‌ها بالا. تیک بزن و پاک کن.','Biggest first. Tick what you want gone.'],
  olderAll:['هر زمانی','Any age'],
  machines:['صفحهٔ دستگاه‌ها','Machines page'],
+ defSession:['پیش‌فرض','Default'], makeDef:['پیش‌فرض کن','Make default'], defSessionNote:['پیام تازه به سشن پیش‌فرض می‌رسد. اگر انتخاب نکنی یا باز نباشد، به آخرین سشن فعال می‌رسد. جواب همیشه به همان سشنی می‌رود که پرسیده.','New messages go to the default session. With none chosen, or when it is closed, they go to the last active one. A reply always goes to the session that asked.'], noName:['بدون نام','Unnamed'],
  searchRoles:['جستجو در نقش‌ها','Search the roles'], searchSessions:['جستجو در سشن‌ها','Search the sessions'], noHit:['چیزی با این جستجو پیدا نشد.','Nothing matches this search.'], session:['سشن','Session'],
  whichHome:['با کدام حساب باز شود','Which account opens it'], whichHomeNote:['این مک چند حساب جدا از این ایجنت دارد','This Mac has several separate accounts of this agent'],
  searchHere:['جستجو در پروژه‌ها و کانال‌ها','Search projects and channels'],

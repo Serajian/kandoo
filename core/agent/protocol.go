@@ -25,13 +25,13 @@ type Request struct {
 	Home    string   `json:"home,omitempty"` // the config folder of the agent, when it is not the usual one
 	Event   string   `json:"event,omitempty"`
 	Prompt  string   `json:"prompt,omitempty"`
+	Title   string   `json:"title,omitempty"` // of a message, or the name of the session in a hook
 	Source  string   `json:"source,omitempty"`
 	PID     int      `json:"pid,omitempty"`
 	Channel string   `json:"channel,omitempty"`
 	Message string   `json:"message,omitempty"`
 	Kind    string   `json:"kind,omitempty"`
 	Urgent  bool     `json:"urgent,omitempty"`
-	Title   string   `json:"title,omitempty"`
 	Body    string   `json:"body,omitempty"`
 	Files   []string `json:"files,omitempty"`
 	Card    string   `json:"card,omitempty"`

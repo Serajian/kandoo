@@ -15,6 +15,7 @@ type Session struct {
 	RoleID     string
 	Agent      Agent
 	Home       string // the config folder it runs with, "" for the usual one
+	Name       string // what the user called it, "" when they did not
 	Topic      string // what it works on, for the user to read
 	PID        int    // the agent's process, 0 when unknown
 	Busy       bool
@@ -25,13 +26,20 @@ type Session struct {
 // its state.
 func (c *Core) StartSession(ctx context.Context, s Session) error {
 	return c.inTx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `INSERT INTO session (id, role_id, agent, home, pid, last_active) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
-			s.ID, s.RoleID, s.Agent, s.Home, s.PID, c.now().UnixMilli())
+		res, err := tx.ExecContext(ctx, `INSERT INTO session (id, role_id, agent, home, name, pid, last_active) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
+			s.ID, s.RoleID, s.Agent, s.Home, s.Name, s.PID, c.now().UnixMilli())
 		if err != nil {
 			return err
 		}
 		if n, err := res.RowsAffected(); err != nil || n == 0 {
-			_, err := tx.ExecContext(ctx, `UPDATE session SET pid = ?, last_active = ? WHERE id = ?`, s.PID, c.now().UnixMilli(), s.ID)
+			// Not every sign of life knows the process and the name.
+			_, err := tx.ExecContext(ctx, `UPDATE session SET pid = CASE ?1 WHEN 0 THEN pid ELSE ?1 END, name = CASE ?2 WHEN '' THEN name ELSE ?2 END, last_active = ?3 WHERE id = ?4`,
+				s.PID, s.Name, c.now().UnixMilli(), s.ID)
+			return err
+		}
+		// After /clear the same window goes on as another session.
+		if _, err := tx.ExecContext(ctx, `UPDATE role SET default_session = ?1 WHERE id = ?2 AND default_session <> '' AND default_pid = ?3 AND ?3 > 0
+				AND default_session NOT IN (SELECT id FROM session)`, s.ID, s.RoleID, s.PID); err != nil {
 			return err
 		}
 		return c.record(ctx, tx, AgentTopic, "session.started", s.RoleID, string(s.Agent))
@@ -82,6 +90,9 @@ func (c *Core) EndSession(ctx context.Context, id string) error {
 		if err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, `UPDATE role SET default_pid = ? WHERE default_session = ?`, s.PID, id); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM session WHERE id = ?`, id); err != nil {
 			return err
 		}
@@ -92,7 +103,7 @@ func (c *Core) EndSession(ctx context.Context, id string) error {
 	})
 }
 
-const sessionColumns = `id, role_id, agent, home, topic, pid, busy, last_active, from_message`
+const sessionColumns = `id, role_id, agent, home, name, topic, pid, busy, last_active, from_message`
 
 type sessionRow struct {
 	Session
@@ -102,7 +113,7 @@ type sessionRow struct {
 func scanSession(scan func(...any) error) (sessionRow, error) {
 	var s sessionRow
 	var at int64
-	err := scan(&s.ID, &s.RoleID, &s.Agent, &s.Home, &s.Topic, &s.PID, &s.Busy, &at, &s.fromMessage)
+	err := scan(&s.ID, &s.RoleID, &s.Agent, &s.Home, &s.Name, &s.Topic, &s.PID, &s.Busy, &at, &s.fromMessage)
 	s.LastActive = time.UnixMilli(at)
 	return s, err
 }
@@ -136,11 +147,14 @@ func sessions(ctx context.Context, q querier, where string, args ...any) ([]Sess
 }
 
 // pickSession decides which session a message belongs to: the one that asked,
-// when the message answers it, or else the last active one. It returns "" when
-// no session is open, and the message stays in the mailbox. No model is asked.
-func pickSession(asked string, open []Session) string {
-	if asked != "" && slices.ContainsFunc(open, func(s Session) bool { return s.ID == asked }) {
-		return asked
+// when the message answers it, or else the one the user chose for the role, or
+// else the last active one. It returns "" when no session is open, and the
+// message stays in the mailbox. No model is asked.
+func pickSession(asked, chosen string, open []Session) string {
+	for _, id := range []string{asked, chosen} {
+		if id != "" && slices.ContainsFunc(open, func(s Session) bool { return s.ID == id }) {
+			return id
+		}
 	}
 	if len(open) == 0 {
 		return ""
@@ -175,6 +189,10 @@ func (c *Core) claim(ctx context.Context, roleID, sessionID string, kinds []Kind
 		if err != nil {
 			return err
 		}
+		r, err := role(ctx, tx, roleID)
+		if err != nil {
+			return err
+		}
 		for _, m := range ready {
 			if len(kinds) > 0 && !slices.Contains(kinds, m.Kind) {
 				continue
@@ -183,7 +201,7 @@ func (c *Core) claim(ctx context.Context, roleID, sessionID string, kinds []Kind
 			if err != nil {
 				return err
 			}
-			if pickSession(asked, open) != sessionID {
+			if pickSession(asked, r.DefaultSession, open) != sessionID {
 				continue
 			}
 			m.Status, m.ToSession = Delivered, sessionID

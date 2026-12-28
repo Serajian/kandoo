@@ -2,7 +2,7 @@
 import {D, I, S, T, t, fa, esc, txt, count, kind, zero, when, exact, bytes, SEP, iso, names, KINDS, AGENTS, GITS, STORES, LANG,
   roleName, projOf, projRoles, wsProjects, chansOf, chansOfRole, sessions, deviceName, chKind, sideOf, otherEnd, endName, chTitle, chState, chBad,
   sharesOf, sharedWith, remotesOf, remoteName, theirRoles, between, linkedTo, peerName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, manualBy, statusText, statusClass, threads, threadOf, pending, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
-  snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, MOON, HEX, TALK, homesOf, homeName, agentName, agentsOf, finds} from './data.js';
+  snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, MOON, HEX, TALK, homesOf, homeName, agentName, agentsOf, sessName, finds} from './data.js';
 import {mark} from './marks.js';
 
 export const sw = (on, action, label, off) => `<button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" data-a="${action}" ${off ? 'disabled' : ''}><i></i></button>`;
@@ -418,7 +418,7 @@ export function vProject(){
     return `<section class="list">${head}<div class="rows" style="margin-top:8px">${rows}</div></section>${side}`;
   }
   let inner;
-  const far = remotesOf(p.ID), hits = rs.filter(r => finds(S.rq, r.Name, r.Folder, ...r.Agents.map(a => AGENTS[a]), r.Home && homeName(r.DefaultAgent, r.Home), ...sessions(r.ID).map(s => s.Topic)));
+  const far = remotesOf(p.ID), hits = rs.filter(r => finds(S.rq, r.Name, r.Folder, ...r.Agents.map(a => AGENTS[a]), r.Home && homeName(r.DefaultAgent, r.Home), ...sessions(r.ID).flatMap(s => [s.Name, s.Topic])));
   if(S.pTab === 'role') inner = `${finder(rs.length + far.length, S.rq, 'rq', t('searchRoles'))}<div class="rows" style="margin-top:12px">
       ${hits.map(r => `<button class="lrow" data-a="role|${r.ID}">${roleMark(r)}
         <span class="l"><b>${esc(r.Name)}</b><span class="path">${esc(r.Folder)}</span>${r.InstallError ? `<span class="path" style="direction:inherit;color:var(--bad)">${t('errInstall')}</span>` : ''}</span>
@@ -489,8 +489,9 @@ export function vRole(){
            <div class="row2" style="margin-top:14px">${ai && !r.Card && !r.CardNew && !r.Writing ? btn(r.CardError ? t('tryAgain') : T('Claude بنویسد', 'Let Claude write it'), 'cardwrite', '', `title="${t('cardWriteNote')}"`) : ''}${btn(t('edit'), 'set|cardEdit|1')}</div>`}
       <div class="rows" style="margin-top:10px">${tog(T('ایجنت کارت را بدون پرسیدن عوض کند', 'The agent may change the card without asking'), r.CardDirect, 'roleset|CardDirect|' + !r.CardDirect)}</div>
       <div class="sect">${t('sessions')}</div>
+      ${ses.length ? `<p class="hint">${t('defSessionNote')}</p>` : ''}
       ${finder(ses.length, S.rq, 'rq', t('searchSessions'))}
-      <div class="rows">${ses.length ? ses.filter(s => finds(S.rq, s.Topic, AGENTS[s.Agent], homeName(s.Agent, s.Home))).map(s => `<div class="lrow"><span class="pdot live"></span><span class="l"><b>${txt(s.Topic || AGENTS[s.Agent])}</b><span class="path" style="direction:inherit">${agentName(s.Agent, s.Home)} · ${s.Busy ? T('مشغول کار', 'working') : T('بیکار', 'idle')}</span></span><span class="v">${when(s.LastActive)}</span></div>`).join('') || noHit()
+      <div class="rows">${ses.length ? ses.filter(s => finds(S.rq, s.Name, s.Topic, AGENTS[s.Agent], homeName(s.Agent, s.Home))).map(s => { const def = s.ID === r.DefaultSession; return `<div class="lrow" data-key="s-${s.ID}"><span class="pdot live"></span><span class="l"><b>${txt(sessName(s))}</b><span class="path" style="direction:inherit">${agentName(s.Agent, s.Home)} · ${s.Busy ? T('مشغول کار', 'working') : T('بیکار', 'idle')}${s.Name && s.Topic ? ' · ' + txt(s.Topic) : ''}</span></span><button class="btn ${def ? '' : 'quiet'}" style="padding:3px 10px;font-size:var(--t1)" aria-pressed="${def}" data-a="roleset|DefaultSession|${def ? '' : s.ID}">${def ? '✓ ' + t('defSession') : t('makeDef')}</button><span class="v">${when(s.LastActive)}</span></div>`; }).join('') || noHit()
         : `<p class="quiet">${T('هیچ سشنی باز نیست. پیام‌ها در صندوق می‌مانند تا ایجنت را در این پوشه باز کنی.', 'No session is open. Messages stay in the mailbox until you open the agent in this folder.')}</p><div class="row2" style="margin:10px 0">${openAgent(r)}</div>`}
         ${tog(T('اگر سشنی باز نبود، خودش باز کند', 'Open a session when none is open'), r.OpenSession, 'roleset|OpenSession|' + !r.OpenSession, T('در یک پنجرهٔ ترمینال، وقتی پیامی تأیید شد', 'In a Terminal window, once a message was approved'))}
         ${r.Agents.length > 1 ? lrow(t('defAgent'), T('ایجنتی که آن پنجره با آن باز می‌شود', 'The agent that window starts'), seg(r.Agents.map(a => [a, `<bdi>${AGENTS[a]}</bdi>`]), r.DefaultAgent, 'roleset|DefaultAgent')) : ''}

@@ -1,7 +1,7 @@
 // The dialogs and the first run. S.m holds what the user chose inside the open one.
 import {D, I, S, T, t, fa, esc, txt, count, when, bytes, SEP, iso, names, KINDS, AGENTS, STORES, ARROW, kind,
   roleName, projOf, projRoles, chansOfRole, deviceName, chKind, otherEnd, endName, chTitle, chState, chBad,
-  sharesOf, sharedWith, reach, link, asking, threadOf, pending, needsMe, snoozed, sizeOf, inStore, canWipe, staying, HEX, CLIP, homesOf, homeName, finds} from './data.js';
+  sharesOf, sharedWith, reach, link, asking, threadOf, pending, needsMe, snoozed, sizeOf, inStore, canWipe, staying, HEX, CLIP, homesOf, homeName, sessName, finds} from './data.js';
 import {sw, seg, lrow, tog, btn, inp, face, diff, threadBody, tokenForm, theirFace, finder, homeSelect} from './views.js';
 import {C, roomName, quoted, topicOf, ofTopic, fresh} from './chat.js';
 import {MARKS, markName, mark} from './marks.js';
@@ -318,7 +318,7 @@ export function paletteHits(){
   const q = (S.m.q || '').trim().toLowerCase(), hit = [];
   D.Projects.forEach(p => hit.push([t('project'), p.Name, 'project|' + p.ID]));
   D.roles.forEach(r => hit.push([t('role'), names(r.Name, projOf(r.ID)?.Name), 'role|' + r.ID]));
-  D.Sessions.forEach(s => I.role[s.RoleID] && hit.push([t('session'), names(s.Topic || AGENTS[s.Agent], roleName(s.RoleID)), 'role|' + s.RoleID]));
+  D.Sessions.forEach(s => I.role[s.RoleID] && hit.push([t('session'), names(sessName(s), roleName(s.RoleID)), 'role|' + s.RoleID]));
   D.Workspaces.forEach(w => hit.push([t('spaces'), w.Name, 'ws|' + w.ID]));
   D.chans.forEach(c => hit.push([t('tabChans'), chTitle(c), 'gochan|' + c.ID]));
   pending().forEach(m => hit.push([t('approveShort'), m.Title, 'open|msg|' + m.ID]));

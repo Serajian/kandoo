@@ -176,7 +176,7 @@ const whole = v => { const n = Number(digits(v.trim())); return v.trim() && Numb
 const NEVER = '0001-01-01T00:00:00Z';
 const until = k => { const d = new Date(); if(k === '1') d.setHours(d.getHours() + 1); else { d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); } return d.toISOString(); };
 
-const role = () => { const {Skill, Repo, ...r} = I.role[S.role]; return r; };
+const role = () => { const {Skill, Repo, Writing, CardError, ...r} = I.role[S.role]; return r; };
 const setRole = change => call('role.set', {...role(), ...change});
 const setProject = change => call('project.set', {...I.proj[S.project], ...change});
 const setSpace = change => call('workspace.set', {...I.ws[S.ws], ...change});

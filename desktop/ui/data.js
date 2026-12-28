@@ -143,6 +143,7 @@ export function joins(from, to){
 export const homesOf = a => D.Homes.filter(h => h.Agent === a);
 export const homeName = (a, dir) => dir ? homesOf(a).find(h => h.Dir === dir)?.Name || dir.split('/').pop() : T('اصلی', 'main');
 export const agentName = (a, dir) => `<bdi>${AGENTS[a]}</bdi>` + (dir || homesOf(a).length ? ` · <bdi>${esc(homeName(a, dir))}</bdi>` : '');
+export const sessName = s => s.Name || s.Topic || t('noName');
 export const agentsOf = r => r.Agents.map(a => a === r.DefaultAgent && r.Home ? agentName(a, r.Home) : `<bdi>${AGENTS[a]}</bdi>`).join(SEP());
 export const finds = (q, ...texts) => texts.join(' ').toLowerCase().includes((q || '').trim().toLowerCase());
 export const sessions = roleID => D.Sessions.filter(s => s.RoleID === roleID);

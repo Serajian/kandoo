@@ -148,7 +148,7 @@ export function vChats(){
   const n = found.length ? T(`${fa(C.at + 1)} از ${fa(found.length)}`, `${C.at + 1} of ${found.length}`) : (C.find || '').trim() ? t('noHit') : '';
   return people + `<section class="chatp" ${room.Open && !C.picked ? `data-file-drop-target="${T('فایل را اینجا رها کن', 'Let go of the file here')}"` : ''} aria-label="${T('گفتگو با ', 'Chat with ')}${esc(roomName(S.peer))}">
     <div class="chead">${face(I.peer[S.peer], true)}<div class="l"><b><bdi>${esc(roomName(S.peer))}</bdi></b><div class="mt">${c ? esc(chState(c)) : T('کانال بازی نیست', 'No open channel')}</div></div>
-      ${ico(MAG.replace('width="12" height="12"', 'width="15" height="15"'), 'cfind', T('جستجو در گفتگو', 'Search in this chat'), C.find !== null)}${ico(SELECT, 'cpickmode', T('انتخاب چند پیام', 'Select messages'), !!C.picked)}${C.topics.length && here.length ? ico(LIST, 'ctopics', T('فهرست موضوع‌ها', 'Topics'), C.list) : ''}${room.Open && !C.picked ? ico(BOOK, 'ctopic', T('شروع موضوع تازه', 'Start a topic'), !!C.topic) : ''}${here.length ? ico(ROBOT, 'chandall', T('سپردن کل گفتگو به ایجنت', 'Hand the whole chat to an agent')) : ''}</div>
+      ${ico(MAG.replace('width="12" height="12"', 'width="15" height="15"'), 'cfind', T('جستجو در گفتگو', 'Search in this chat'), C.find !== null)}${ico(SELECT, 'cpickmode', T('انتخاب چند پیام', 'Select messages'), !!C.picked)}${C.topics.length && here.length ? ico(LIST, 'ctopics', T('فهرست موضوع‌ها', 'Topics'), C.list) : ''}${room.Open && !C.picked ? ico(BOOK, 'ctopic', T('شروع موضوع تازه', 'Start a topic'), !!C.topic) : ''}${here.length ? ico(ROBOT, 'chandall', T('سپردن کل گفتگو به ایجنت', 'Hand the whole chat to an agent')) + ico(TRASH.replace('width="12" height="12"', 'width="16" height="16"'), 'cwipe|' + S.peer, T('پاک کردن این گفتگو', 'Clear this chat')) : ''}</div>
     ${C.find !== null ? `<div class="cbar cfind" data-key="find"><input id="chat-find" class="srch" data-chat="find" placeholder="${T('در پیام‌ها بگرد', 'Search the messages')}" aria-label="${T('جستجو در گفتگو', 'Search in this chat')}" value="${esc(C.find)}" autocomplete="off" spellcheck="false"><span class="mt" role="status" style="min-width:52px;text-align:center">${n}</span>${ico(UP, 'chit|1', T('قدیمی‌تر', 'Older'))}${ico(DOWN, 'chit|-1', T('تازه‌تر', 'Newer'))}</div>` : ''}
     ${C.list && C.topics.length && here.length ? topicList() : ''}
     <div class="talk" ${C.older ? 'data-calm' : ''} tabindex="0" role="log" aria-label="${T('پیام‌ها', 'Messages')}">${here.length > C.shown ? btn(T('پیام‌های قدیمی‌تر', 'Older messages'), 'colder', 'quiet', 'style="align-self:center"') : ''}
@@ -171,6 +171,7 @@ export function chatting({call, render, toast, open, close, pop}){
     if(C.peer !== id) C.end = true;
     C.peer = id; C.all = r.value.Messages || []; C.topics = r.value.Topics || [];
     if(C.topic?.from && at(C.topic.from) < 0) C.topic = null;
+    if(C.reply[id] && at(C.reply[id]) < 0) delete C.reply[id];
     if(!C.topics.length) C.list = false;
     C.at = Math.min(C.at, Math.max(0, hits().length - 1));
     if(C.picked) C.picked = new Set([...C.picked].filter(x => C.all.some(m => m.ID === x)));
@@ -366,7 +367,9 @@ export function chatting({call, render, toast, open, close, pop}){
     cwipego:async () => {
       const r = await call('chat.wipe', wipeOf(S.m));
       if(!r.ok) return;
-      S.msg.chat = {text:T(`پاک شد. ${bytes(r.value.Size)} آزاد شد.`, `Cleared. ${bytes(r.value.Size)} are free now.`)};
+      const text = T(`پاک شد. ${bytes(r.value.Size)} آزاد شد.`, `Cleared. ${bytes(r.value.Size)} are free now.`);
+      if(S.view === 'chats'){ quiet(); close(); toast(text); return refresh(); }
+      S.msg.chat = {text};
       C.peer = ''; close();
     },
   };

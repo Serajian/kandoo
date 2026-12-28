@@ -22,7 +22,7 @@ const by = (list, key = 'ID') => Object.fromEntries(list.map(x => [x[key], x]));
 
 export function take(state){
   D = state; LANG = D.Lang === 'en' ? 'en' : 'fa';
-  for(const k of ['Workspaces','Projects','Roles','Channels','Messages','Sessions','Events','Devices','Peers','Stores','Kept','Commands']) D[k] ||= [];
+  for(const k of ['Workspaces','Projects','Roles','Channels','Messages','Sessions','Events','Devices','Peers','Stores','Kept','Commands','Shares']) D[k] ||= [];
   D.Snoozes ||= {}; D.SignedOut ||= {};
   D.Channels.forEach(c => { c.Sides ||= []; c.Sides.forEach(s => s.AutoKinds ||= []); });
   D.Messages.forEach(m => { m.Files ||= []; m.Reminders ||= []; });
@@ -37,6 +37,14 @@ export function take(state){
   I.thread = {};
   D.Messages.forEach(m => (I.thread[m.ThreadID] ||= []).push(m));
   Object.values(I.thread).forEach(ms => ms.sort((a, b) => a.CreatedAt < b.CreatedAt ? -1 : 1));
+  I.share = by(D.Shares);
+  // What colleagues have in the shared projects, and who asked for a channel.
+  I.remote = {}; D.asks = [];
+  D.Shares.forEach(s => {
+    (s.Theirs.projects || []).forEach(p => (p.roles || []).forEach(r => I.remote[r.RoleID] = {...r, project:p.id, peer:s.PeerID, share:s.ID}));
+    D.asks.push(...(s.Asks || []).filter(a => a.Status === 'asked').map(a => ({...a, share:s.ID})));
+  });
+  D.asks = D.asks.filter(a => I.remote[a.RemoteID]);
   D.roles = D.Roles.filter(r => !r.Removed);
   D.chans = D.Channels.filter(c => c.Open);
 }
@@ -84,9 +92,21 @@ export const wsProjects = id => D.Projects.filter(p => p.WorkspaceID === id);
 export const chansOfRole = id => D.chans.filter(c => c.Sides.some(s => s.RoleID === id));
 export const chansOf = id => D.chans.filter(c => c.Sides.some(s => I.role[s.RoleID]?.ProjectID === id));
 export const taken = (a, b) => chansOfRole(a).some(c => c.Sides.some(s => s.RoleID === b));
+// A workspace is shared with all its projects, or a project alone.
+export const sharesOf = id => D.Shares.filter(s => s.ProjectID === id || s.WorkspaceID && s.WorkspaceID === (I.ws[id]?.ID || I.proj[id]?.WorkspaceID));
+export const sharedWith = id => [...new Set(sharesOf(id).map(s => I.peer[s.PeerID]?.Name || '?'))];
+export const remotesOf = id => Object.values(I.remote).filter(r => r.project === id && sharesOf(id).some(s => s.PeerID === r.peer));
+export const remoteName = r => names(I.peer[r.peer]?.Name || '?', r.Role);
+export const incoming = () => D.asks.filter(a => !a.Here);
+// link says how an own role and one of a colleague stand: a channel, an open request or nothing.
+export const link = (roleID, remoteID) => ({chan:chansOfRole(roleID).find(c => c.Remote.RoleID === remoteID), ask:D.asks.find(a => a.RoleID === roleID && a.RemoteID === remoteID)});
+// asking are the own roles in the project of a remote one.
+export const asking = remoteID => projRoles(I.remote[remoteID]?.project).filter(r => !r.DeviceID);
 // joins are the pairs of roles that may still get a channel when one node of a
-// map is dropped on the other. A node is a project or a role.
+// map is dropped on the other. A node is a project, a role or one of a colleague.
 export function joins(from, to){
+  if(I.remote[from]) [from, to] = [to, from];
+  if(I.remote[to]){ const l = link(from, to); return asking(to).some(r => r.ID === from) && !l.chan && !l.ask ? [[from, to]] : []; }
   const roles = id => I.role[id] ? [I.role[id]] : projRoles(id);
   return from === to ? [] : roles(from).flatMap(a => roles(to).filter(b => a.DeviceID === b.DeviceID && !taken(a.ID, b.ID)).map(b => [a.ID, b.ID]));
 }

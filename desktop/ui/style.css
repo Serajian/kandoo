@@ -156,8 +156,8 @@ button.lrow:hover{background:var(--sel)}
 .lrow.on{background:var(--sel)}
 .lrow .l{flex:1;min-width:0;font-size:var(--t3);line-height:1.7}
 .lrow .l b{font-weight:600}
-.lrow .v{font-size:var(--t2);color:var(--sub)}
-.path{display:block;font-size:var(--t2);color:var(--sub);margin-top:3px;direction:ltr;line-height:1.7}
+.lrow .v{flex:none;max-width:60%;font-size:var(--t2);color:var(--sub)}
+.path{display:block;font-size:var(--t2);color:var(--sub);margin-top:3px;direction:ltr;line-height:1.7;overflow-wrap:anywhere}
 [dir="rtl"] .path{text-align:right}
 .sect{font-size:var(--t1);color:var(--sub);font-weight:600;letter-spacing:.02em;padding:26px 0 4px}
 .sect:first-child{padding-top:0}
@@ -213,6 +213,7 @@ textarea.field{min-height:110px;resize:vertical;line-height:1.8}
 .node .t{display:block;font-size:var(--t2);font-weight:600}
 .node .s{display:block;font-size:var(--t1);color:var(--mut);margin-top:2px}
 .node.mine{background:var(--sel)}
+.node.far{background:none;border-style:dashed}
 .node.live{box-shadow:inset 2px 0 0 var(--good)}
 .node.wait{box-shadow:inset 2px 0 0 var(--accent)}
 .node.bad{box-shadow:inset 2px 0 0 var(--bad);border-color:var(--bad)}

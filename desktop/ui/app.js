@@ -1,6 +1,6 @@
 // The window: asks Go for the state, draws it, and turns clicks into calls.
 import {Call, Events} from '/wails/runtime.js';
-import {D, I, S, POP, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, projRoles, projOf, chTitle, sideOf, canWipe, joins} from './data.js';
+import {D, I, S, POP, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, projRoles, projOf, chTitle, sideOf, canWipe, joins, asking, link} from './data.js';
 import {sidebar, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn} from './views.js';
 import {modal, onboarding, paletteHits, spacePicked} from './dialogs.js';
 
@@ -48,6 +48,7 @@ async function load(){
     do {
       again = false;
       take(await go('State'));
+      if(!POP && !S.zoom){ S.zoom = Number(D.Settings.zoom) || 1; if(S.zoom !== 1) go('Zoom', S.zoom); }
       arrived();
       render();
     } while(again);
@@ -62,11 +63,12 @@ function arrived(){
   if(POP) return;
   if(S.test !== undefined && S.test !== D.Test){ S.ob = null; if(S.view !== 'prefs') show('all'); } // other data, other pages
   S.test = D.Test;
-  if(D.Settings.welcomed !== '1' && !D.Roles.length && !D.Peers.length) S.ob ||= {step:1, folders:null, agent:'claude', ws:'+'};
+  if(D.Settings.welcomed !== '1' && !D.Roles.length && !D.Peers.length) S.ob ||= {step:1, folders:null, agent:'claude'};
   if(S.modal === 'wiz' && S.m.link && !S.m.done){
     const c = D.chans.find(c => c.PeerID && !S.m.before.has(c.ID) && c.Sides.some(s => s.RoleID === S.m.role));
     if(c) S.m.done = c.ID;
   }
+  if(S.modal === 'share' && S.m.link && D.Shares.some(s => !S.m.before.has(s.ID))){ S.m.link = null; toast(T('قبول کرد. از حالا مشترک است', 'Accepted. It is shared now')); }
   if(D.Link && D.Link !== S.link){
     S.link = D.Link;
     call('link.done');
@@ -195,20 +197,9 @@ async function loadFolders(m){
   render();
 }
 async function addFolders(m){
-  let ws = m.ws || '';
   const picked = m.folders.map((f, i) => ({f, i})).filter(x => x.f.on);
   if(picked.some(({f}) => !f.use.length)) return toast(T('برای هر پوشه دست‌کم یک ایجنت انتخاب کن', 'Pick at least one agent for every folder'), true);
-  if(!m.project && ws === '+'){
-    const r = await call('workspace.add', {Name:val('ws-new'), Note:''});
-    if(!r.ok) return S.focus = 'ws-new';
-    m.ws = ws = r.value.ID;
-  }
-  const mine = D.Projects.filter(p => !p.DeviceID);
-  const r = await call('roles.add', {WorkspaceID:m.project ? '' : ws, Folders:picked.map(({f, i}) => {
-    const name = val('f-proj-' + i), id = m.project || mine.find(p => p.Name === name)?.ID || '';
-    return {Path:f.Path, Agents:f.use, ProjectID:id, Project:id ? '' : name, Name:val('f-role-' + i)};
-  })});
-  if(ws) S.open[ws] = true;
+  const r = await call('roles.add', {ProjectID:m.project, Folders:picked.map(({f, i}) => ({Path:f.Path, Agents:f.use, Name:val('f-role-' + i)}))});
   if(!r.ok) await loadFolders(m); // some of them may be in
   return r.ok;
 }
@@ -224,8 +215,10 @@ async function sideFor(m, id){
 const afterChange = async (key, promise, good) => { const r = await promise; note(key, r, good); render(); return r.ok; };
 
 const OPEN = { // what a dialog starts with
-  addroles:id => { const m = {folders:null, agent:'claude', project:id, ws:S.view === 'ws' || S.view === 'project' ? S.ws : ''}; if(I.ws[m.ws]?.DeviceID) m.ws = ''; loadFolders(m); return m; },
-  newws:() => ({sel:{}}), space:() => ({sel:{}, age:'all', q:''}), snooze:() => ({scope:'all'}), palette:() => ({q:'', at:0}),
+  addroles:id => { const m = {folders:null, agent:'claude', project:id}; loadFolders(m); return m; },
+  newproj:() => { const ws = S.view === 'ws' ? S.ws : S.view === 'project' || S.view === 'role' ? I.proj[S.project]?.WorkspaceID : ''; return {ws:I.ws[ws] && !I.ws[ws].DeviceID ? ws : ''}; },
+  askin:id => { const m = {id}; sideFor(m, D.asks.find(a => a.ID === id)?.RoleID).then(render); return m; },
+  space:() => ({sel:{}, age:'all', q:''}), snooze:() => ({scope:'all'}), palette:() => ({q:'', at:0}),
 };
 
 const DO = {
@@ -233,7 +226,7 @@ const DO = {
   close, open:(name, id) => open(name, OPEN[name]?.(id) || {id}), set:(k, v) => { S[k] = v; if(k === 'editName' && v) S.focus = 'pname'; if(k === 'cardEdit' && v) S.focus = 'card'; if(k.endsWith('Tab')){ S.msg = {}; S.sel = ''; } render(); },
   m:(k, v) => { S.m[k] = v; if(k === 'chan') S.m.from = ''; if(S.ob && !S.modal) S.ob[k] = v; render(); },
   go:view => show(view), prefs:(a, b) => show('prefs', {prefTab:a, connTab:b}), sysview:() => show('all', {fDir:'sys'}),
-  project:id => show('project', {project:id, pTab:S.view === 'project' ? S.pTab : 'msg', chan:chansOf(id)[0]?.ID || ''}),
+  project:id => show('project', {project:id, pTab:!projRoles(id).length ? 'role' : S.view === 'project' ? S.pTab : 'msg', chan:chansOf(id)[0]?.ID || ''}),
   role:id => show('role', {role:id, project:I.role[id].ProjectID}),
   ws:id => { if(S.view === 'ws' && S.ws === id){ S.open[id] = !S.open[id]; render(); } else { S.open[id] = true; show('ws', {ws:id, wsTab:S.view === 'ws' ? S.wsTab : 'map'}); } },
   gochan:showChannel, gomsg:id => show('all', {sel:I.msg[id].ThreadID, fDir:'all', fSt:'all', fKind:'', fRole:'', q:'', scroll:true}),
@@ -267,9 +260,9 @@ const DO = {
     open('wiz', {step:1, project:id ? projOf(id).ID : here, role:id || (S.view === 'role' ? S.role : ''), fixed:!!id || S.view === 'role'});
   },
   wizkind:async k => {
-    const m = S.m, mine = projRoles(m.project).filter(r => k !== 'out' || !r.DeviceID);
+    const m = S.m, own = k === 'out' || k === 'far', mine = projRoles(m.project).filter(r => !own || !r.DeviceID);
     m.kind = k;
-    if(k === 'out' && I.role[m.role]?.DeviceID){ m.role = ''; m.fixed = false; }
+    if(own && I.role[m.role]?.DeviceID){ m.role = ''; m.fixed = false; }
     if(!m.role && mine.length === 1) m.role = mine[0].ID;
     m.step = m.role && m.fixed ? 3 : 2;
     if(m.step === 3 && k === 'out') await sideFor(m, m.role);
@@ -288,6 +281,27 @@ const DO = {
     if(S.modal) close();
     await load(); toast(T('کانال ساخته شد', 'The channel is open'));
   },
+  share:(k, id) => open('share', {id, link:null, here:''}),
+  mkshare:async () => {
+    const m = S.m;
+    m.before = new Set(D.Shares.map(s => s.ID));
+    const r = await call('share.new', {WorkspaceID:I.ws[m.id] ? m.id : '', ProjectID:I.ws[m.id] ? '' : m.id, Here:!!m.here});
+    if(r.ok){ m.link = r.value; render(); }
+  },
+  endshare:async () => { if((await call('share.end', {ID:S.m.id})).ok) close(); },
+  remote:id => { const a = asking(id).map(r => link(r.ID, id).ask).find(a => a && !a.Here); return a ? open('askin', OPEN.askin(a.ID)) : open('remote', {id}); },
+  asknew:async (role, remote) => {
+    if(!(await call('ask.new', {RoleID:role, RemoteID:remote})).ok) return;
+    if(S.modal) close();
+    toast(T('درخواست رفت. با قبول او کانال باز می‌شود', 'The request is out. The channel opens on their yes'));
+  },
+  askcancel:id => call('ask.cancel', {ID:id}),
+  askno:async () => { if((await call('ask.decline', {ID:S.m.id})).ok) close(); },
+  askyes:async () => {
+    const r = await call('ask.accept', {ID:S.m.id, Side:S.m.side});
+    if(!r.ok) return;
+    await load(); showChannel(r.value.ID); toast(T('کانال ساخته شد', 'The channel is open'));
+  },
   side:(k, v) => { S.m.side[k] = parse(v); render(); },
   mkinvite:async () => {
     const m = S.m, cap = whole(val('w-cap'));
@@ -303,9 +317,16 @@ const DO = {
     const r = await call('invite.accept', {Link:m.link, Side:m.side});
     m.waiting = false;
     if(!r.ok) return render();
+    if(S.ob){ await call('setting', {Key:'welcomed', Value:'1'}); S.ob = null; }
     await load();
-    if(S.m === m) showChannel(r.value.ID);
-    toast(T('کانال ساخته شد', 'The channel is open'));
+    if(!m.info.Space){
+      if(S.m === m) showChannel(r.value.ID);
+      return toast(T('کانال ساخته شد', 'The channel is open'));
+    }
+    if(S.m === m && r.value.WorkspaceID) show('ws', {ws:r.value.WorkspaceID, wsTab:'map'}); else if(S.m === m) DO.project(r.value.ProjectID);
+    if(r.value.WorkspaceID) S.open[r.value.WorkspaceID] = true;
+    render();
+    toast(T('اضافه شد. پروژه را باز کن و نقش خودت را بساز', 'Added. Open the project and add your role'));
   },
 
   chanprefs:id => open('chanprefs', {id, role:ofProject(I.chan[id])}), chside:(k, v) => setSide({[k]:parse(v)}), autokind:k => setSide({AutoKinds:toggle(mySide().AutoKinds, k)}),
@@ -318,12 +339,16 @@ const DO = {
   snooze1:() => call('snooze', {Scope:'all', Until:until('1')}),
 
   mkws:async () => {
-    const m = S.m, ids = Object.keys(m.sel).filter(k => m.sel[k]), r = await call('workspace.add', {Name:val('nw-name'), Note:val('nw-note')});
-    if(!r.ok) return;
+    const r = await call('workspace.add', {Name:val('nw-name'), Note:''});
+    if(!r.ok) return S.focus = 'nw-name';
     await load(); show('ws', {ws:r.value.ID, wsTab:'map'}); S.open[r.value.ID] = true;
-    if(ids.length) await move(ids, r.value.ID);
   },
-  msel:id => { S.m.sel[id] = !S.m.sel[id]; render(); }, move:(id, ws) => move([id], ws),
+  mkproj:async () => {
+    const r = await call('project.add', {Name:val('np-name'), WorkspaceID:S.m.ws});
+    if(!r.ok) return S.focus = 'np-name';
+    await load(); DO.project(r.value.ID);
+  },
+  move:(id, ws) => move([id], ws),
   moved:async keep => { if((await call('project.move', {...S.m.args, Keep:!!keep})).ok) close(); },
   wsset:(k, v) => setSpace({[k]:parse(v)}), projset:(k, v) => setProject({[k]:parse(v)}),
   rmws:async () => { if((await call('workspace.remove', {ID:S.ws})).ok) show('all'); }, rmproj:async () => { if((await call('project.remove', {ID:S.project})).ok) show('all'); },
@@ -396,9 +421,25 @@ const DO = {
     f.on = f.added = true; render();
   },
   addroles:async () => { if(await addFolders(S.m)) close(); },
-  ob:n => { S.ob.step = Number(n); if(S.ob.step === 3) loadFolders(S.ob); render(); },
+  ob:n => {
+    const m = S.ob, mine = D.Projects.find(p => !p.DeviceID);
+    m.step = Number(n);
+    if(m.step === 3 && mine){ m.step = 4; m.project ||= mine.ID; } // the first run broke off after the project
+    if(m.step === 4) loadFolders(m);
+    render();
+  },
+  obproj:async () => {
+    const m = S.ob, ws = val('ob-ws'), name = val('ob-proj');
+    if(!ws || !name){ S.focus = ws ? 'ob-proj' : 'ob-ws'; return toast(sentence({Code:'invalid'}), true); }
+    const w = await call('workspace.add', {Name:ws, Note:''});
+    if(!w.ok) return;
+    const p = await call('project.add', {Name:name, WorkspaceID:w.value.ID});
+    if(!p.ok) return;
+    m.project = p.value.ID; S.open[w.value.ID] = true;
+    DO.ob(4);
+  },
   obname:async () => { if((await call('profile.set', {Name:val('ob-name')})).ok) DO.ob(3); },
-  obroles:async () => { if(await addFolders(S.ob)) DO.ob(4); else render(); },
+  obroles:async () => { if(await addFolders(S.ob)) DO.ob(5); else render(); },
   obdone:async next => { await call('setting', {Key:'welcomed', Value:'1'}); S.ob = null; await load(); show(D.Projects[0] && next ? 'project' : 'all', {project:D.Projects[0]?.ID || ''}); if(next === 'wiz') DO.wiz(); if(next === 'invite') open('invite', {}); },
 };
 const area = () => S.modal ? S.m : S.ob;
@@ -439,6 +480,13 @@ document.addEventListener('input', e => {
   if(live === 'mq'){ S.m.q = e.target.value; S.m.at = 0; render(); }
 });
 
+// By the place of the key, because on a Persian keyboard it types something else.
+const ZOOM = {Equal:.1, NumpadAdd:.1, Minus:-.1, NumpadSubtract:-.1, Digit0:0, Numpad0:0};
+function zoom(to){
+  S.zoom = to ? Math.min(2, Math.max(.5, Math.round(to * 10) / 10)) : 1;
+  go('Zoom', S.zoom);
+  call('setting', {Key:'zoom', Value:String(S.zoom)});
+}
 document.addEventListener('keydown', e => {
   if(!D) return;
   const cmd = e.metaKey || e.ctrlKey, key = e.key.toLowerCase(), typing = e.target.matches?.('input,textarea,select');
@@ -446,6 +494,8 @@ document.addEventListener('keydown', e => {
     if(pull?.line) letGo(); else if(S.modal) close(); else if(S.nodeMenu){ S.nodeMenu = null; render(); } else if(S.q || S.qOpen){ S.q = ''; S.qOpen = false; render(); } else if(POP) go('HidePopover');
     return;
   }
+  const step = cmd && !POP && ZOOM[e.code];
+  if(step !== undefined && step !== false){ e.preventDefault(); return zoom(step && S.zoom + step); }
   if(cmd && !POP && !S.ob && ['k', 'n', ','].includes(key)){
     e.preventDefault();
     if(key === 'k') open('palette', OPEN.palette()); else if(key === 'n') DO.compose(); else show('prefs');
@@ -532,7 +582,7 @@ document.addEventListener('pointerup', e => {
   const from = pull.from.dataset.join, to = nodeAt(e)?.dataset.join, pairs = to ? joins(from, to) : [];
   pulled = true; // the click that follows is none
   letGo();
-  if(pairs.length === 1) DO.pair(...pairs[0]);
+  if(pairs.length === 1) (I.remote[pairs[0][1]] ? DO.asknew : DO.pair)(...pairs[0]);
   else if(pairs.length) open('pair', {pairs});
   else if(to && to !== from) toast(T('بین این دو دیگر جایی برای کانال تازه نیست', 'There is no room for another channel between these two'));
 });

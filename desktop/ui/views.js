@@ -1,7 +1,7 @@
 // The pages of the window. Each returns HTML, and data-a names what a click does.
 import {D, I, S, T, t, fa, esc, txt, count, kind, zero, when, exact, bytes, SEP, iso, names, KINDS, AGENTS, GITS, STORES, LANG,
   roleName, projOf, projRoles, wsProjects, chansOf, chansOfRole, sessions, deviceName, chKind, sideOf, otherEnd, endName, chTitle, chState, chBad,
-  isIn, isOut, needsMe, endOf, whoWrote, route, manualBy, statusText, statusClass, threads, threadOf, pending, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
+  sharesOf, sharedWith, remotesOf, remoteName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, manualBy, statusText, statusClass, threads, threadOf, pending, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
   snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, MOON, HEX} from './data.js';
 
 export const sw = (on, action, label, off) => `<button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" data-a="${action}" ${off ? 'disabled' : ''}><i></i></button>`;
@@ -17,6 +17,9 @@ const inp = (id, value, o = {}) => `<input id="${id}" class="field ${o.ltr ? 'lt
   placeholder="${esc(o.ph || '')}" aria-label="${esc(o.label || '')}" autocomplete="off" spellcheck="false" ${o.save ? `data-save="${o.save}"` : ''}>`;
 export {inp};
 const roles = n => count(n, 'نقش', n === 1 ? 'role' : 'roles'), chans = n => count(n, 'کانال', n === 1 ? 'channel' : 'channels');
+const withWhom = id => { const who = sharedWith(id); return who.length ? SEP() + T('مشترک با ', 'shared with ') + who.map(n => iso(esc(n))).join(SEP()) : ''; };
+// head is the top of a workspace or a project. What sits on another device of the user is shared there.
+const spaceHead = (x, kind, sub) => `<div class="head"><div class="row2" style="justify-content:space-between"><h1>${esc(x.Name)}</h1>${x.DeviceID ? '' : btn(t('share'), `share|${kind}|${x.ID}`, 'quiet')}</div><p class="sub">${sub}${withWhom(x.ID)}</p></div>`;
 const elsewhere = x => x?.DeviceID ? T('روی ', 'on ') + deviceName(x.DeviceID) : '';
 
 /* ---------- sidebar ---------- */
@@ -36,7 +39,7 @@ export function sidebar(){
         <span style="font-size:9px;color:var(--mut)" aria-hidden="true">${S.open[w.ID] ? '▾' : T('◂', '▸')}</span>
       </button>${S.open[w.ID] ? `<div class="tree">${ps.map(projRow).join('')}</div>` : ''}`;
   };
-  const np = pending().length, loose = D.Projects.filter(p => !I.ws[p.WorkspaceID]), until = snoozed('all');
+  const np = pending().length + incoming().length, loose = D.Projects.filter(p => !I.ws[p.WorkspaceID]), until = snoozed('all');
   const hold = until ? t('snoozeOn', when(until)) : t('snooze');
   return `<aside class="side">
     <button class="nav ${S.view === 'pending' ? 'on' : ''}" data-a="go|pending"><span class="bell ${np ? '' : 'off'}"></span><span class="l">${t('pending')}</span>${np ? `<span class="cnt">${fa(np)}</span>` : ''}</button>
@@ -46,7 +49,7 @@ export function sidebar(){
     <button class="nav" data-a="open|newws" style="margin-top:6px"><span class="l" style="color:var(--tint)">${t('newSpace')}</span></button>
     <div class="gl" data-drop="">${t('noSpace')}</div>
     ${loose.length ? `<div class="tree">${loose.map(projRow).join('')}</div>` : D.Projects.length ? `<p class="hint" style="padding:0 9px">${t('dragHint')}</p>` : ''}
-    <button class="nav" data-a="open|addroles" style="margin-top:6px"><span class="l" style="color:var(--tint)">${T('افزودن پوشه', 'Add a folder')}</span></button>
+    <button class="nav" data-a="open|newproj" style="margin-top:6px"><span class="l" style="color:var(--tint)">${t('newProject')}</span></button>
     <div class="foot">
       <button class="ico ${S.view === 'prefs' ? 'on' : ''}" data-a="go|prefs" title="${t('prefs')}" aria-label="${t('prefs')}">${GEAR}</button>
       <button class="ico ${until ? 'on' : ''}" data-a="open|snooze" title="${hold}" aria-label="${hold}">${MOON}</button>
@@ -196,8 +199,10 @@ function listOf(ms, none){
   if(sel) S.sel = sel.id;
   return [list.length ? list.map(threadRow).join('') : none, detail(sel)];
 }
+const noRoles = p => empty(txt(t('noRoles')), p.DeviceID ? '' : btn(t('addRole'), 'open|addroles|' + p.ID, 'pri'));
 const start = () => D.roles.length ? empty(t('emptyInbox'), btn(t('newChannel'), 'wiz', 'pri'))
-  : empty(T('هنوز هیچ پوشه‌ای صندوق ندارد. اول یک پوشه اضافه کن.', 'No folder has a mailbox yet. Add one first.'), btn(T('افزودن پوشه', 'Add a folder'), 'open|addroles', 'pri'));
+  : D.Projects.length ? empty(T('هنوز نقشی نداری. پروژه را باز کن و نقش خودت را در آن بساز.', 'You have no role yet. Open the project and add yours.'), btn(t('openProject'), 'project|' + D.Projects[0].ID, 'pri'))
+  : empty(T('هنوز پروژه‌ای نداری. اول یک پروژه بساز، بعد نقش‌هایت را در آن اضافه کن.', 'You have no project yet. Create one, then add your roles to it.'), btn(t('newProject'), 'open|newproj', 'pri'));
 
 export function vAll(){
   const sys = S.fDir === 'sys', nf = filtered();
@@ -227,11 +232,11 @@ export function vPending(){
       <div class="row2" style="flex-direction:column;align-items:stretch;width:150px;flex:0 0 150px">${decide(m, true)}</div></div>`;
   return `<section class="pane anim"><div class="head"><h1>${t('pending')}</h1><p class="sub">${t('pendingSub')}</p></div>
     ${asks()}${ms.length ? `<div class="row2" style="margin-bottom:6px">${btn(t('approveAll'), 'open|okall')}</div>${ms.map(card).join('')}`
-      : empty(t('emptyPending'), btn(t('all'), 'go|all'))}</section>`;
+      : asks() ? '' : empty(t('emptyPending'), btn(t('all'), 'go|all'))}</section>`;
 }
 // What waits for a yes without being a message.
 function asks(){
-  const out = [];
+  const out = incoming().map(a => [T('می‌خواهد کانال بزند', 'Asks for a channel'), remoteName(I.remote[a.RemoteID]) + ' ↔ ' + iso(roleName(a.RoleID)), 'open|askin|' + a.ID]);
   D.roles.forEach(r => {
     if(r.CardNew) out.push([T('ایجنت کارت نقش را عوض کرده', 'The agent changed the role card'), r.Name, 'role|' + r.ID]);
     if(r.Skill) out.push([T('نسخهٔ تازهٔ اسکیل کندو آماده است', 'A newer Kandoo skill is ready'), r.Name, 'role|' + r.ID]);
@@ -254,7 +259,7 @@ const legend = nodes => `${nodes > 1 ? `<p class="hint" style="margin-top:10px">
 
 function wsMap(w){
   const ps = wsProjects(w.ID);
-  if(!ps.length) return empty(t('emptyWs'), btn(t('addProject'), 'open|addproj', 'pri'));
+  if(!ps.length) return empty(t('emptyWs'), btn(t('addProject'), 'open|newproj', 'pri'));
   const y = {}; let H = 24;
   const ext = p => chansOf(p.ID).filter(c => c.PeerID);
   ps.forEach(p => { y[p.ID] = H; H += Math.max(104, ext(p).length * 34 + 24); });
@@ -279,7 +284,7 @@ function wsMap(w){
     });
     const n = pendP(p.ID);
     nodes += `<button class="node mine ${errP(p.ID) ? 'bad' : n ? 'wait' : 'live'}" style="top:${y[p.ID]}px;left:324px" data-join="${p.ID}" data-a="node|${p.ID}" aria-haspopup="menu"><span class="t">${esc(p.Name)}</span>
-      <span class="s">${roles(projRoles(p.ID).length)}${SEP()}${chans(chansOf(p.ID).length)}${n ? SEP() + count(n, 'منتظر', 'waiting') : ''}</span></button>`;
+      <span class="s">${roles(projRoles(p.ID).length)}${remotesOf(p.ID).length ? SEP() + count(remotesOf(p.ID).length, 'نقش همکار', 'of theirs') : ''}${SEP()}${chans(chansOf(p.ID).length)}${n ? SEP() + count(n, 'منتظر', 'waiting') : ''}</span></button>`;
     if(S.nodeMenu === p.ID) menus += `<div class="nmenu" style="top:${y[p.ID] + 56}px;left:324px"><div class="mh">${esc(p.Name)}</div>
       ${projRoles(p.ID).map(r => { const c = chansOfRole(r.ID).find(x => !x.PeerID); return `<button class="mi" data-a="${c ? 'compose|' + c.ID : 'wiz|' + r.ID}"><span class="l">${esc(r.Name)}</span><span class="v">${c ? t('newMsg') : t('makeChannel')}</span></button>`; }).join('')}
       <button class="mi" data-a="project|${p.ID}" style="border-top:1px solid var(--line);margin-top:4px;padding-top:9px"><span class="l" style="color:var(--sub)">${t('openProject')}</span></button></div>`;
@@ -296,9 +301,9 @@ export function vWs(){
   if(!w) return vAll();
   const ps = wsProjects(w.ID), sub = (w.Note ? iso(esc(w.Note)) + SEP() : '') + count(ps.length, 'پروژه', ps.length === 1 ? 'project' : 'projects') + (w.DeviceID ? SEP() + esc(elsewhere(w)) : '');
   const tabs = `<div class="tabs">${[['map', 'wsMap'], ['in', 'wsIn'], ['prefs', 'wsPrefs']].map(([k, l]) => `<button class="${S.wsTab === k ? 'on' : ''}" data-a="set|wsTab|${k}">${t(l)}</button>`).join('')}</div>`;
-  const head = `<div class="head"><h1>${esc(w.Name)}</h1><p class="sub">${sub}</p></div>${tabs}`;
+  const head = spaceHead(w, 'ws', sub) + tabs;
   if(S.wsTab === 'in'){
-    const [rows, side] = listOf(msgsOfWs(w.ID), ps.length ? start() : empty(t('emptyWs'), btn(t('addProject'), 'open|addproj', 'pri')));
+    const [rows, side] = listOf(msgsOfWs(w.ID), ps.length ? start() : empty(t('emptyWs'), btn(t('addProject'), 'open|newproj', 'pri')));
     return `<section class="list anim">${head}<div class="rows" style="margin-top:8px">${rows}</div></section>${side}`;
   }
   const kept = D.chans.filter(c => c.Legacy && c.Sides.some(s => projOf(s.RoleID)?.WorkspaceID === w.ID));
@@ -315,7 +320,7 @@ export function vWs(){
       ${tog(t('inviteOther'), w.InviteOther, 'wsset|InviteOther|' + !w.InviteOther)}</div>
     <div class="sect">${t('wsProjects')}</div>
     <div class="rows">${ps.map(p => lrow(`<b>${esc(p.Name)}</b>`, roles(projRoles(p.ID).length) + SEP() + chans(chansOf(p.ID).length), btn(t('open'), 'project|' + p.ID, 'quiet') + btn(t('takeOut'), 'move|' + p.ID + '|', 'quiet'))).join('') || `<p class="quiet">${t('emptyWs')}</p>`}
-      ${addRow(t('addProject'), 'open|addproj', t('addProjectNote'))}</div>
+      ${addRow(t('addProject'), 'open|newproj', t('addProjectNote'))}</div>
     <div class="sect">${t('exceptions')}</div><p class="hint">${t('exceptionsNote')}</p>
     <div class="rows" style="margin-top:6px">${kept.map(c => lrow(`<b>${esc(chTitle(c))}</b>`, t('legacy'), btn(t('closeChan'), 'open|close|' + c.ID, 'quiet'))).join('') || `<p class="quiet" style="padding:10px 0">${t('noExceptions')}</p>`}</div>
     <div class="sect">${t('remove')}</div>
@@ -327,9 +332,9 @@ export function vWs(){
 function projMap(p){
   const mine = projRoles(p.ID), cs = chansOf(p.ID), y = {}, ly = {};
   mine.forEach((r, i) => y[r.ID] = 26 + i * 98);
-  const left = cs.filter(c => chKind(c) !== 'int');
+  const left = cs.filter(c => chKind(c) !== 'int'), far = remotesOf(p.ID).filter(r => !cs.some(c => c.Remote.RoleID === r.RoleID));
   left.forEach((c, i) => ly[c.ID] = 20 + i * 98);
-  const H = Math.max(mine.length * 98 + 30, left.length * 98 + 30, 170);
+  const H = Math.max(mine.length * 98 + 30, (left.length + far.length) * 98 + 30, 170);
   let lines = '', tags = '';
   cs.forEach(c => {
     const k = chKind(c), me = sideOf(c, p.ID), to = y[me.RoleID] + 22, from = k === 'int' ? y[otherEnd(c, me.RoleID).id] + 22 : ly[c.ID] + 26;
@@ -340,12 +345,24 @@ function projMap(p){
   const leftNodes = left.map(c => { const o = otherEnd(c, sideOf(c, p.ID).RoleID), xp = chKind(c) === 'xp';
     return `<button class="node ${chBad(c) ? 'bad' : ''} ${xp ? 'other' : ''}" style="top:${ly[c.ID]}px;left:0" data-a="chan|${c.ID}" title="${esc(chState(c))}">
       ${xp ? `<span class="badge">${T('پروژهٔ دیگر', 'Other project')}: ${iso(esc(o.project))}</span>` : ''}<span class="t">${esc(xp ? o.role : names(o.who, o.role))}</span>
-      <span class="s">${xp ? (c.Legacy ? t('legacy') : t('sameSpace')) : esc(o.project) + SEP() + t('outside')}</span></button>`; }).join('');
+      <span class="s">${xp ? (c.Legacy ? t('legacy') : t('sameSpace')) : esc(o.project) + SEP() + t('outside')}</span></button>`; }).join('')
+    + far.map((r, i) => `<button class="node far" style="top:${20 + (left.length + i) * 98}px;left:0" data-join="${r.RoleID}" data-a="remote|${r.RoleID}"><span class="t">${esc(remoteName(r))}</span><span class="s">${remoteState(r)}</span></button>`).join('');
   const right = mine.map(r => { const live = sessions(r.ID).length;
     return `<button class="node mine ${r.InstallError ? 'bad' : live ? 'live' : ''}" style="top:${y[r.ID]}px;left:450px" data-join="${r.ID}" data-a="role|${r.ID}"><span class="t">${esc(r.Name)}</span>
       <span class="s">${r.InstallError ? T('نصب نشد', 'Not installed') : live ? T('ایجنت باز', 'Agent open') : T('سشنی باز نیست', 'No session')}</span></button>`; }).join('');
-  return `<div class="map"><div class="mapin" style="height:${H}px"><svg width="720" height="${H}" style="position:absolute;inset:0" role="img" aria-label="${esc(p.Name)}">${lines}</svg>${leftNodes}${right}${tags}</div></div>${legend(mine.length)}`;
+  return `<div class="map"><div class="mapin" style="height:${H}px"><svg width="720" height="${H}" style="position:absolute;inset:0" role="img" aria-label="${esc(p.Name)}">${lines}</svg>${leftNodes}${right}${tags}</div></div>${legend(mine.length + far.length)}`;
 }
+// remoteState says in a word where the user stands with a role of a colleague.
+export function remoteState(r){
+  const at = asking(r.RoleID).map(x => link(x.ID, r.RoleID));
+  return at.some(l => l.ask && !l.ask.Here) ? `<span style="color:var(--accent-ink)">${T('از تو کانال خواسته', 'Asks you for a channel')}</span>` : at.some(l => l.chan) ? t('chanOpen') : at.some(l => l.ask) ? t('askWait') : t('askChan');
+}
+const remoteRows = p => sharesOf(p.ID).map(s => {
+  const rs = remotesOf(p.ID).filter(r => r.share === s.ID), who = esc(I.peer[s.PeerID]?.Name || '?');
+  return `<div class="sect">${T('نقش‌های ' + who, 'Roles of ' + who)}</div><div class="rows">${rs.map(r => `<button class="lrow" data-a="remote|${r.RoleID}"><span class="pdot ${s.Online ? 'live' : ''}"></span>
+      <span class="l"><b>${esc(r.Role)}</b><span class="path" dir="auto" style="direction:inherit">${txt(r.Card.split('\n')[0]) || T('کارتی ندارد', 'No card')}</span></span><span class="v">${remoteState(r)}</span></button>`).join('')
+    || `<p class="quiet" style="padding:10px 0">${T('هنوز نقشی در این پروژه ندارد. وقتی اضافه کند همین‌جا می‌آید.', 'No role in this project yet. It shows up here once they add one.')}</p>`}</div>`;
+}).join('');
 function chanRow(c, p){
   const me = sideOf(c, p.ID), k = chKind(c), store = I.store[c.StoreID];
   const sum = [k === 'int' ? t('insideProj') : k === 'xp' ? T('پروژهٔ دیگر: ', 'Other project: ') + otherEnd(c, me.RoleID).project : t('outside'),
@@ -361,9 +378,9 @@ export function vProject(){
   if(!p) return vAll();
   const w = I.ws[p.WorkspaceID], cs = chansOf(p.ID), rs = projRoles(p.ID);
   const tabs = `<div class="tabs">${[['msg', 'tabMsgs'], ['role', 'tabRoles'], ['chan', 'tabChans'], ['prefs', 'tabPrefs']].map(([k, l]) => `<button class="${S.pTab === k ? 'on' : ''}" data-a="set|pTab|${k}">${t(l)}</button>`).join('')}</div>`;
-  const head = `<div class="head"><h1>${esc(p.Name)}</h1><p class="sub">${(w ? iso(esc(w.Name)) : t('noSpace')) + SEP() + roles(rs.length) + SEP() + chans(cs.length)}${p.DeviceID ? SEP() + esc(elsewhere(p)) : ''}</p></div>${tabs}`;
+  const head = spaceHead(p, 'project', (w ? iso(esc(w.Name)) : t('noSpace')) + SEP() + roles(rs.length) + SEP() + chans(cs.length) + (p.DeviceID ? SEP() + esc(elsewhere(p)) : '')) + tabs;
   if(S.pTab === 'msg'){
-    const [rows, side] = listOf(msgsOf(p.ID), empty(t('emptyInbox'), cs.length ? btn(t('newMsg'), 'compose|' + cs[0].ID, 'pri') : btn(t('newChannel'), 'wiz', 'pri')));
+    const [rows, side] = listOf(msgsOf(p.ID), !rs.length ? noRoles(p) : empty(t('emptyInbox'), cs.length ? btn(t('newMsg'), 'compose|' + cs[0].ID, 'pri') : btn(t('newChannel'), 'wiz', 'pri')));
     return `<section class="list anim">${head}<div class="rows" style="margin-top:8px">${rows}</div></section>${side}`;
   }
   let inner;
@@ -371,11 +388,12 @@ export function vProject(){
       ${rs.map(r => `<button class="lrow" data-a="role|${r.ID}"><span class="pdot ${r.InstallError ? 'err' : sessions(r.ID).length ? 'live' : ''}"></span>
         <span class="l"><b>${esc(r.Name)}</b><span class="path">${esc(r.Folder)}</span>${r.InstallError ? `<span class="path" style="direction:inherit;color:var(--bad)">${t('errInstall')}</span>` : ''}</span>
         <span class="v">${r.Agents.map(a => `<bdi>${AGENTS[a]}</bdi>`).join(SEP())}</span></button>`).join('')}
-      ${addRow(T('افزودن نقش', 'Add a role'), 'open|addroles|' + p.ID, `<bdi>Claude Code</bdi>${SEP()}<bdi>Codex</bdi>`)}</div>`;
+      ${rs.length ? addRow(t('addRole'), 'open|addroles|' + p.ID, `<bdi>Claude Code</bdi>${SEP()}<bdi>Codex</bdi>`) : noRoles(p)}</div>${remoteRows(p)}`;
+  else if(S.pTab === 'chan' && !rs.length) inner = noRoles(p);
   else if(S.pTab === 'chan'){
     const c = cs.find(x => x.ID === S.chan);
     inner = `<div class="row2" style="margin-top:14px;justify-content:space-between"><span class="hint">${T('کانال‌های این پروژه و اینکه هر کدام به کدام نقش وصل‌اند', 'Channels of this project and the role each one reaches')}</span>${btn(t('newChannel'), 'wiz', 'pri')}</div>
-      ${cs.length || rs.length > 1 ? projMap(p) : ''}${cs.length ? `<div class="rows" style="margin-top:18px">${cs.map(x => chanRow(x, p)).join('')}</div>` +
+      ${cs.length || rs.length > 1 || remotesOf(p.ID).length ? projMap(p) : ''}${cs.length ? `<div class="rows" style="margin-top:18px">${cs.map(x => chanRow(x, p)).join('')}</div>` +
         (c ? `<div class="row2" style="margin-top:14px">${btn(t('newMsg'), 'compose|' + c.ID, 'pri')}${btn(t('chanPrefs'), 'chanprefs|' + c.ID)}${btn(t('closeChan'), 'open|close|' + c.ID, 'quiet')}</div>` : '')
         : empty(t('emptyChans'))}`;
   } else inner = `
@@ -482,7 +500,7 @@ const prefsDev = () => `<div class="sect">${t('devices')}</div>
 
 function netPart(){
   const n = D.Net, soon = !zero(n.Expiry) && new Date(n.Expiry) - new Date() < 14 * 864e5;
-  const people = D.Peers.filter(p => D.chans.some(c => c.PeerID === p.ID)), blocked = D.Peers.filter(p => p.Blocked);
+  const people = D.Peers.filter(p => [...D.chans, ...D.Shares].some(c => c.PeerID === p.ID)), blocked = D.Peers.filter(p => p.Blocked);
   return `<div class="rows" style="margin-top:12px">
       <div class="lrow"><span class="pdot ${n.Running ? 'live' : n.Error ? 'err' : ''}"></span><span class="l"><b><bdi>${esc(n.Name || 'Tailscale')}</bdi></b>
         <span class="path" style="direction:inherit">${n.Running ? t('tsOn') : n.Login ? T('باید وارد شوی', 'You have to sign in') : n.Approval ? T('مدیر شبکه باید این دستگاه را تأیید کند', 'The admin of the network has to approve this device') : n.Error ? esc(n.Error) : T('در حال وصل شدن', 'Connecting')}</span></span>

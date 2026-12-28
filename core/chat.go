@@ -45,6 +45,7 @@ type Chat struct {
 	File      *File // at most one, or the recording
 	Status    ChatStatus
 	HandedTo  string // the role that got it last
+	HandedAll bool   // with everything before it
 	Taken     bool   // its agent has it
 	CreatedAt time.Time
 }
@@ -299,7 +300,7 @@ func scanChat(scan func(...any) error) (Chat, error) {
 	var m Chat
 	var f File
 	var at int64
-	err := scan(&m.ID, &m.PeerID, &m.Mine, &m.Body, &m.ReplyTo, &m.Voice, &m.Status, &f.ID, &f.Name, &f.Size, &f.SHA256, &f.Here, &at, &m.HandedTo, &m.Taken)
+	err := scan(&m.ID, &m.PeerID, &m.Mine, &m.Body, &m.ReplyTo, &m.Voice, &m.Status, &f.ID, &f.Name, &f.Size, &f.SHA256, &f.Here, &at, &m.HandedTo, &m.Taken, &m.HandedAll)
 	if f.ID != "" {
 		m.File = &f
 	}
@@ -309,7 +310,7 @@ func scanChat(scan func(...any) error) (Chat, error) {
 
 func chats(ctx context.Context, q querier, where string, args ...any) ([]Chat, error) {
 	return list(ctx, q, scanChat, `SELECT c.id, c.peer_id, c.mine, c.body, c.reply_to, c.voice, c.status, c.file_id, c.file_name, c.file_size, c.file_sha256, c.file_here, c.created_at,
-			COALESCE(h.role_id, ''), COALESCE(h.taken, 0)
+			COALESCE(h.role_id, ''), COALESCE(h.taken, 0), COALESCE(h.body ->> 'All', 0)
 		FROM chat c LEFT JOIN handover h ON h.id = c.handover `+where+` ORDER BY c.created_at, c.id`, args...)
 }
 
@@ -381,6 +382,7 @@ type ChatWiped struct {
 // yet stays.
 func (c *Core) WipeChats(ctx context.Context, w ChatWipe) (n ChatWiped, err error) {
 	var gone []File
+	var texts []string
 	err = c.inTx(ctx, func(tx *sql.Tx) error {
 		before := int64(1) << 62
 		if !w.Before.IsZero() {
@@ -413,13 +415,16 @@ func (c *Core) WipeChats(ctx context.Context, w ChatWipe) (n ChatWiped, err erro
 				gone = append(gone, *m.File)
 			}
 		}
-		_, err = tx.ExecContext(ctx, `DELETE FROM handover WHERE taken AND id NOT IN (SELECT handover FROM chat)`)
+		texts, err = list(ctx, tx, scanString, `DELETE FROM handover WHERE taken AND id NOT IN (SELECT handover FROM chat) RETURNING id`)
 		return err
 	})
 	if err != nil {
 		return ChatWiped{}, err
 	}
 	c.removeFiles(gone)
+	for _, id := range texts {
+		os.RemoveAll(filepath.Join(c.dir, "named", id))
+	}
 	return n, nil
 }
 
@@ -432,6 +437,7 @@ const FromChat Kind = "chat"
 type Handover struct {
 	PeerID string
 	Note   string // what the user adds
+	All    bool   // the whole conversation up to then
 	Lines  []HandoverLine
 }
 
@@ -445,6 +451,15 @@ type HandoverLine struct {
 
 // HandOver gives chat messages of one conversation to the agent of a role.
 func (c *Core) HandOver(ctx context.Context, roleID, note string, ids []string) error {
+	return c.handOver(ctx, roleID, Handover{Note: note}, ids)
+}
+
+// HandOverAll gives the whole conversation with a peer to the agent of a role.
+func (c *Core) HandOverAll(ctx context.Context, roleID, note, peerID string) error {
+	return c.handOver(ctx, roleID, Handover{Note: note, PeerID: peerID, All: true}, nil)
+}
+
+func (c *Core) handOver(ctx context.Context, roleID string, h Handover, ids []string) error {
 	return c.inTx(ctx, func(tx *sql.Tx) error {
 		r, err := role(ctx, tx, roleID)
 		if err != nil {
@@ -453,17 +468,25 @@ func (c *Core) HandOver(ctx context.Context, roleID, note string, ids []string) 
 		if r.DeviceID != "" {
 			return ErrElsewhere
 		}
-		if r.Removed || len(ids) == 0 {
-			return fmt.Errorf("hand over: %w", ErrInvalid)
+		var all []Chat
+		if h.All {
+			all, err = chats(ctx, tx, `WHERE c.peer_id = ?`, h.PeerID)
+		} else {
+			all, err = chats(ctx, tx, `WHERE c.id IN (SELECT value FROM json_each(?))`, toJSON(ids))
 		}
-		all, err := chats(ctx, tx, `WHERE c.id IN (SELECT value FROM json_each(?))`, toJSON(ids))
 		if err != nil {
 			return err
 		}
-		if len(all) != len(ids) {
+		if r.Removed || len(all) == 0 {
+			return fmt.Errorf("hand over: %w", ErrInvalid)
+		}
+		if h.All {
+			ids = []string{all[len(all)-1].ID} // the last one carries the mark for all
+		}
+		if !h.All && len(all) != len(ids) {
 			return fmt.Errorf("chat message: %w", ErrNotFound)
 		}
-		h := Handover{PeerID: all[0].PeerID, Note: strings.TrimSpace(note)}
+		h.PeerID, h.Note = all[0].PeerID, strings.TrimSpace(h.Note)
 		for _, m := range all {
 			if m.PeerID != h.PeerID {
 				return fmt.Errorf("messages of two conversations: %w", ErrInvalid)

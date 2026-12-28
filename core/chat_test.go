@@ -264,3 +264,43 @@ func TestHandOver_ReachesASessionOnceInTheOrderOfTheChat(t *testing.T) {
 		t.Errorf("want no message between roles, got %v, %v", msgs, err)
 	}
 }
+
+func TestHandOverAll_GivesTheWholeChatAndMarksOnlyItsLastMessage(t *testing.T) {
+	t.Parallel()
+	x := chatting(t)
+	peer := x.ali.Identity().ID()
+	if err := x.sara.HandOverAll(t.Context(), x.saraRole.ID, "", peer); !errors.Is(err, core.ErrInvalid) {
+		t.Errorf("an empty chat: want ErrInvalid, got %v", err)
+	}
+	say(t, x.sara, x.ali, core.NewChat{Body: "one"})
+	say(t, x.ali, x.sara, core.NewChat{Body: "two"})
+	x.carry(t, x.sara, x.ali)
+	x.carry(t, x.ali, x.sara)
+	if err := x.sara.HandOverAll(t.Context(), x.saraRole.ID, "read it", peer); err != nil {
+		t.Fatal(err)
+	}
+	if got := talk(t, x.sara, x.ali); len(got) != 2 || got[0].HandedTo != "" || got[1].HandedTo != x.saraRole.ID || !got[1].HandedAll {
+		t.Errorf("want the mark on the last message only, got %+v", got)
+	}
+	if err := x.sara.StartSession(t.Context(), core.Session{ID: "s", RoleID: x.saraRole.ID, Agent: core.Claude}); err != nil {
+		t.Fatal(err)
+	}
+	m, err := x.sara.Claim(t.Context(), "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h := m.Chat; h == nil || !h.All || len(h.Lines) != 2 || !h.Lines[0].Mine || h.Lines[1].Mine {
+		t.Fatalf("want both sides of the chat, got %+v", h)
+	}
+
+	path, err := x.sara.HandoverFile(m.ID, "text")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.sara.WipeChats(t.Context(), core.ChatWipe{PeerID: peer}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("want the text gone with the chat, got %v", err)
+	}
+}

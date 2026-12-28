@@ -216,10 +216,13 @@ function chanPrefs(m){
 
 /* ---------- chats ---------- */
 function hand(m){
-  const ms = C.all.filter(x => m.ids.includes(x.ID)), mine = D.roles.filter(r => !r.DeviceID), list = mine.filter(r => finds(m.q, r.Name, projOf(r.ID)?.Name));
+  const ms = m.all ? C.all : C.all.filter(x => m.ids.includes(x.ID)), mine = D.roles.filter(r => !r.DeviceID), list = mine.filter(r => finds(m.q, r.Name, projOf(r.ID)?.Name));
   if(!ms.length) return '';
   const state = r => D.Sessions.some(s => s.RoleID === r.ID) ? T('سشن باز است', 'A session is open') : r.OpenSession ? T('کندو برایش سشن باز می‌کند', 'Kandoo opens a session for it') : T('می‌ماند تا ایجنت را باز کنی', 'Waits until you open the agent');
-  return box(t('handTo'), `<div style="margin-top:12px">${ms.slice(0, 4).map(x => `<span class="quote">${quoted(x)}</span>`).join('')}${ms.length > 4 ? `<p class="hint">${T(`و ${fa(ms.length - 4)} پیام دیگر`, `and ${ms.length - 4} more`)}</p>` : ''}</div>
+  const files = ms.filter(x => x.File).length;
+  const what = m.all ? `<p class="hint">${T('گفتگو با ', 'The chat with ')}<bdi>${esc(roomName(m.all))}</bdi>: ${T(`${fa(ms.length)} پیام`, `${ms.length} messages`)}${files ? T(`، ${fa(files)} تا با عکس، فایل یا صدا`, `, ${files} with a picture, file or recording`) : ''}</p>`
+    : `<div style="margin-top:12px">${ms.slice(0, 4).map(x => `<span class="quote">${quoted(x)}</span>`).join('')}${ms.length > 4 ? `<p class="hint">${T(`و ${fa(ms.length - 4)} پیام دیگر`, `and ${ms.length - 4} more`)}</p>` : ''}</div>`;
+  return box(m.all ? T('سپردن کل گفتگو به ایجنت', 'Hand the whole chat to an agent') : t('handTo'), `${what}
     ${finder(mine.length > 6 ? mine.length : 0, m.q, 'mq', T('جستجو در نقش‌ها', 'Search the roles'))}
     <div class="rows" style="margin:8px -10px 0;padding:0 10px;max-height:260px;overflow:auto">${list.map(r => pickRow(m.role === r.ID, 'm|role|' + r.ID, `<bdi>${esc(r.Name)}</bdi>`, `<bdi>${esc(projOf(r.ID)?.Name)}</bdi> · ` + state(r))).join('') || none(mine.length ? t('noHit') : T('هنوز نقشی روی این مک نداری.', 'You have no role on this Mac yet.'))}</div>
     <input id="h-note" class="field" style="max-width:none;margin-top:12px" dir="auto" placeholder="${T('توضیح تو برای ایجنت، اگر لازم است', 'A word of yours for the agent, if it needs one')}" aria-label="${T('توضیح برای ایجنت', 'A word for the agent')}" autocomplete="off">

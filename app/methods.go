@@ -195,7 +195,11 @@ func init() {
 		"chat.hand": {run: act(func(a *A, ctx C, in struct {
 			RoleID, Note string
 			IDs          []string
+			PeerID       string // the whole conversation instead of IDs
 		}) error {
+			if in.PeerID != "" {
+				return a.core.HandOverAll(ctx, in.RoleID, in.Note, in.PeerID)
+			}
 			return a.core.HandOver(ctx, in.RoleID, in.Note, in.IDs)
 		})},
 

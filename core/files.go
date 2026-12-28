@@ -43,6 +43,17 @@ func (c *Core) NamedFile(f File) (string, error) {
 	return path, nil
 }
 
+// HandoverFile writes the text of a handover that is too long for a message, and
+// gives the path. It goes when the conversation is cleared or Kandoo starts again.
+func (c *Core) HandoverFile(id, text string) (string, error) {
+	dir := filepath.Join(c.dir, "named", id)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, "chat.txt")
+	return path, os.WriteFile(path, []byte(text), 0o600)
+}
+
 // takeFiles copies attachments into the data folder. An agent can only attach
 // what lies in its own role folder: Kandoo reads with the rights of the user
 // and must not fetch for an agent what the agent may not read itself.

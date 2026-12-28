@@ -88,6 +88,8 @@ func init() {
 		"project.lost":   {about: "ID", run: do((*App).lostChannels)},
 		"project.move":   {about: "ID", run: act((*App).moveProject)},
 		"project.remove": {about: "ID", run: act((*App).removeProject)},
+		"project.link":   {about: "A", run: act(func(a *A, ctx C, in struct{ A, B string }) error { return a.core.LinkProjects(ctx, in.A, in.B) })},
+		"project.unlink": {about: "A", run: act(func(a *A, ctx C, in struct{ A, B string }) error { return a.core.UnlinkProjects(ctx, in.A, in.B) })},
 
 		"folders":           {run: do((*App).folders)},
 		"roles.add":         {run: do((*App).addRoles)},

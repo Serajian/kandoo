@@ -111,7 +111,10 @@ func (c *Core) RemoveWorkspace(ctx context.Context, id string) error {
 		if _, err := endShares(ctx, tx, `workspace_id = ?`, id); err != nil {
 			return err
 		}
-		return mustAffect(tx.ExecContext(ctx, `DELETE FROM workspace WHERE id = ?`, id))
+		if err := mustAffect(tx.ExecContext(ctx, `DELETE FROM workspace WHERE id = ?`, id)); err != nil {
+			return err
+		}
+		return dropLinks(ctx, tx)
 	})
 }
 
@@ -216,6 +219,9 @@ func (c *Core) MoveProjects(ctx context.Context, projects []string, workspaceID 
 			if err := mustAffect(tx.ExecContext(ctx, `UPDATE project SET workspace_id = NULLIF(?, '') WHERE id = ?`, workspaceID, id)); err != nil {
 				return err
 			}
+		}
+		if err := dropLinks(ctx, tx); err != nil {
+			return err
 		}
 		if keep {
 			return setLegacy(ctx, tx, lost)
@@ -446,7 +452,10 @@ func (c *Core) RemoveProject(ctx context.Context, id string) error {
 		if _, err := endShares(ctx, tx, `project_id = ?`, id); err != nil {
 			return err
 		}
-		return mustAffect(tx.ExecContext(ctx, `UPDATE project SET removed = 1 WHERE id = ? AND NOT removed`, id))
+		if err := mustAffect(tx.ExecContext(ctx, `UPDATE project SET removed = 1 WHERE id = ? AND NOT removed`, id)); err != nil {
+			return err
+		}
+		return dropLinks(ctx, tx)
 	})
 }
 

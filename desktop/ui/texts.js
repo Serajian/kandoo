@@ -95,7 +95,7 @@ export const L = {
  doneFromMsg:['خبر بده وقتی کار یک پیام تمام شد','Tell me when work from a message is finished'],
  doneDirect:['خبر بده وقتی کار مستقیم خودم تمام شد','Tell me when my own direct work is finished'],
  notKandoo:['کندو فقط پیام را می‌رساند. اینکه ایجنت با پیام چه می‌کند، به تنظیمات Claude Code و Codex و قانون‌های همین پوشه برمی‌گردد.','Kandoo only delivers. What the agent does with a message is up to Claude Code, Codex and this folder own rules.'],
- newChannel:['کانال جدید','New channel'], chanPrefs:['تنظیمات کانال','Channel settings'],
+ ownRoles:['نقش‌های این پروژه','Roles of this project'], newChannel:['کانال جدید','New channel'], chanPrefs:['تنظیمات کانال','Channel settings'],
  closeChan:['بستن کانال','Close channel'],
  outside:['بیرون','Outside'], sameSpace:['همین فضا','This workspace'], insideProj:['داخل پروژه','Inside project'],
  legacy:['از قبل','Grandfathered'],

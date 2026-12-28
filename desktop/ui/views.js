@@ -1,7 +1,7 @@
 // The pages of the window. Each returns HTML, and data-a names what a click does.
 import {D, I, S, T, t, fa, esc, txt, count, kind, zero, when, exact, bytes, SEP, iso, names, KINDS, AGENTS, GITS, STORES, LANG,
   roleName, projOf, projRoles, wsProjects, chansOf, chansOfRole, sessions, deviceName, chKind, sideOf, otherEnd, endName, chTitle, chState, chBad,
-  sharesOf, sharedWith, remotesOf, remoteName, theirRoles, peerName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, manualBy, statusText, statusClass, threads, threadOf, pending, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
+  sharesOf, sharedWith, remotesOf, remoteName, theirRoles, between, linkedTo, peerName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, manualBy, statusText, statusClass, threads, threadOf, pending, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
   snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, MOON, HEX, homesOf, homeName, agentName, agentsOf, finds} from './data.js';
 import {mark} from './marks.js';
 
@@ -266,43 +266,40 @@ const line = (d, c, extra = '') => {
   // A channel that leaves the project is a double line, so that one look tells.
   return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${k === 'xp' ? 6 : 2}" ${dash} ${extra}/>` + (k === 'xp' ? `<path d="${d}" fill="none" stroke="var(--panel)" stroke-width="2.4"/>` : '');
 };
-const legend = nodes => `${nodes > 1 ? `<p class="hint" style="margin-top:10px">${T('برای ساختن کانال، یکی را با ماوس بکش و روی دیگری رها کن.', 'To make a channel, drag one onto the other with the mouse.')}</p>` : ''}<div class="legend"><span style="color:var(--accent-ink)"><i class="ln x"></i>${T('به پروژهٔ دیگرِ خودت', 'To another project of yours')}</span>
-    <span><i class="ln"></i>${T('وصل', 'Connected')}</span><span><i class="ln d"></i>${T('آفلاین', 'Offline')}</span><span style="color:var(--bad)"><i class="ln"></i>${t('stErr')}</span></div>`;
+const legend = (nodes, tip, own) => `${nodes > 1 ? `<p class="hint" style="margin-top:10px">${tip}</p>` : ''}<div class="legend">${own}<span style="color:var(--bad)"><i class="ln"></i>${t('stErr')}</span></div>`;
+// curve is a line between two nodes, bent sideways by b1 and b2. spot is where its button fits: in the middle, or where no other one lies.
+const curve = (x1, y1, x2, y2, b1, b2) => ({d:`M${x1} ${y1} C ${x1 + b1} ${y1}, ${x2 + b2} ${y2}, ${x2} ${y2}`,
+  spot:used => {
+    const all = [.5, .36, .64, .24, .76, .15, .85].map(k => { const m = 1 - k; return [m ** 3 * x1 + 3 * m * m * k * (x1 + b1) + 3 * m * k * k * (x2 + b2) + k ** 3 * x2, (m ** 3 + 3 * m * m * k) * y1 + (3 * m * k * k + k ** 3) * y2]; });
+    const at = all.find(([x, y]) => !used.some(u => Math.abs(u[0] - x) < 58 && Math.abs(u[1] - y) < 23)) || all[0];
+    used.push(at);
+    return at.map(Math.round);
+  }});
+const nodeBody = (pic, name, sub) => `${pic}<span class="nb"><span class="t" dir="auto">${name}</span>${sub ? `<span class="s">${sub}</span>` : ''}</span>`;
 
+// wsMap shows the projects alone. Their roles meet on the page of a project.
 function wsMap(w){
-  const ps = wsProjects(w.ID);
+  const ps = wsProjects(w.ID), at = {}, used = [];
   if(!ps.length) return empty(t('emptyWs'), btn(t('addProject'), 'open|newproj', 'pri'));
-  const y = {}; let H = 24;
-  const ext = p => chansOf(p.ID).filter(c => c.PeerID);
-  ps.forEach(p => { y[p.ID] = H; H += Math.max(104, ext(p).length * 34 + 24); });
-  let lines = '', nodes = '', menus = '', tags = '';
-  const seen = new Set();
-  ps.forEach(p => {
-    ext(p).forEach((c, i) => {
-      const a = y[p.ID] + 14 + i * 34, b = y[p.ID] + 26;
-      lines += line(`M226 ${a} C 285 ${a}, 270 ${b}, 324 ${b}`, c);
-      nodes += `<button class="node ${chBad(c) ? 'bad' : ''}" style="top:${a - 14}px;left:30px;padding:5px 10px" data-a="node|${c.ID}" title="${esc(chState(c))}"><span class="t">${esc(endName(c))}</span></button>`;
-      if(S.nodeMenu === c.ID) menus += `<div class="nmenu" style="top:${a + 18}px;left:30px"><div class="mh">${esc(endName(c))}</div>
-        <button class="mi" data-a="compose|${c.ID}"><span class="l">${t('newMsg')}</span></button><button class="mi" data-a="chanprefs|${c.ID}"><span class="l">${t('chanPrefs')}</span></button></div>`;
-    });
-    chansOf(p.ID).filter(c => chKind(c) === 'xp').forEach(c => {
-      const o = projOf(otherEnd(c, sideOf(c, p.ID).RoleID).id)?.ID, k = [p.ID, o].sort().join();
-      if(y[o] === undefined || seen.has(k)) return;
-      seen.add(k);
-      const a = y[p.ID] + 26, b = y[o] + 26;
-      lines += line(`M520 ${a} C 586 ${a}, 586 ${b}, 520 ${b}`, c);
-      const all = chansOf(p.ID).filter(x => projRoles(o).some(r => x.Sides.some(s => s.RoleID === r.ID)));
-      tags += `<button class="tag on" style="top:${(a + b) / 2 - 10}px;left:548px" data-a="${all.length > 1 ? 'gochan' : 'chanprefs'}|${c.ID}">${T('بین‌پروژه‌ای', 'cross project')}${all.length > 1 ? ' · ' + fa(all.length) : ''}</button>`;
-    });
-    const n = pendP(p.ID);
-    nodes += `<button class="node mine ${errP(p.ID) ? 'bad' : n ? 'wait' : 'live'}" style="top:${y[p.ID]}px;left:324px" data-join="${p.ID}" data-a="node|${p.ID}" aria-haspopup="menu"><span class="t">${esc(p.Name)}</span>
-      <span class="s">${roles(projRoles(p.ID).length)}${remotesOf(p.ID).length ? SEP() + count(remotesOf(p.ID).length, 'نقش همکار', 'of theirs') : ''}${SEP()}${chans(chansOf(p.ID).length)}${n ? SEP() + count(n, 'منتظر', 'waiting') : ''}</span></button>`;
-    if(S.nodeMenu === p.ID) menus += `<div class="nmenu" style="top:${y[p.ID] + 56}px;left:324px"><div class="mh">${esc(p.Name)}</div>
-      ${projRoles(p.ID).map(r => { const c = chansOfRole(r.ID).find(x => !x.PeerID); return `<button class="mi" data-a="${c ? 'compose|' + c.ID : 'wiz|' + r.ID}"><span class="l">${esc(r.Name)}</span><span class="v">${c ? t('newMsg') : t('makeChannel')}</span></button>`; }).join('')}
-      <button class="mi" data-a="project|${p.ID}" style="border-top:1px solid var(--line);margin-top:4px;padding-top:9px"><span class="l" style="color:var(--sub)">${t('openProject')}</span></button></div>`;
-  });
-  H = Math.max(H, 260);
-  return `<div class="map"><div class="mapin" style="height:${H}px"><svg width="720" height="${H}" style="position:absolute;inset:0" role="img" aria-label="${esc(w.Name)}">${lines}</svg>${nodes}${tags}${menus}</div></div>${legend(ps.length)}`;
+  ps.forEach((p, i) => at[p.ID] = {left:i % 2, x:i % 2 ? 40 : 484, y:20 + Math.floor(i / 2) * 104});
+  let lines = '', tags = '', menu = '', H = Math.max(20 + Math.ceil(ps.length / 2) * 104, 170);
+  ps.forEach(p => linkedTo(p.ID).filter(o => at[o] && p.ID < o).forEach(o => {
+    const [a, b] = [at[p.ID], at[o]], cs = between(p.ID, o), id = p.ID + '+' + o, bad = cs.some(chBad);
+    const x1 = a.left ? 236 : 484, x2 = b.left ? 236 : 484, y1 = a.y + 27, y2 = b.y + 27, bow = a.left === b.left ? (a.left ? 1 : -1) * (50 + Math.abs(y1 - y2) / 6) : 0;
+    const c = curve(x1, y1, x2, y2, bow, bow), [x, y] = c.spot(used);
+    lines += `<path d="${c.d}" fill="none" stroke="var(--${bad ? 'bad' : cs.length ? 'tint' : 'line2'})" stroke-width="2"/>`;
+    tags += `<button class="tag mid ${cs.length ? 'on' : ''}" style="top:${y - 11}px;left:${x}px" data-a="node|${id}" aria-haspopup="menu" aria-expanded="${S.nodeMenu === id}" aria-label="${esc(iso(p.Name) + ' ↔ ' + iso(I.proj[o].Name))}">${cs.length ? chans(cs.length) : T('وصل', 'Linked')}</button>`;
+    if(S.nodeMenu !== id) return;
+    H = Math.max(H, y + 180);
+    menu = `<div class="nmenu" style="top:${y + 16}px;left:${Math.min(Math.max(x - 116, 0), 488)}px"><div class="mh">${esc(iso(p.Name) + ' ↔ ' + iso(I.proj[o].Name))}</div>
+      ${[p, I.proj[o]].map(q => `<button class="mi" data-a="projchans|${q.ID}"><span class="l">${T('کانال‌های ', 'Channels of ') + esc(iso(q.Name))}</span></button>`).join('')}
+      <button class="mi" data-a="unlink|${p.ID}|${o}" style="border-top:1px solid var(--line);margin-top:4px;padding-top:9px"><span class="l" style="color:var(--bad)">${T('جدا کردن', 'Part them')}</span></button></div>`;
+  }));
+  const nodes = ps.map(p => { const n = pendP(p.ID), a = at[p.ID];
+    return `<button class="node mine ${errP(p.ID) ? 'bad' : n ? 'wait' : ''}" style="top:${a.y}px;left:${a.x}px" data-join="${p.ID}" data-a="projchans|${p.ID}">${nodeBody(mark(p), esc(p.Name), roles(projRoles(p.ID).length) + withWhom(p.ID) + (n ? SEP() + count(n, 'منتظر', 'waiting') : ''))}</button>`; }).join('');
+  return `<div class="map"><div class="mapin" style="height:${H}px"><svg width="720" height="${H}" style="position:absolute;inset:0" role="img" aria-label="${esc(w.Name)}">${lines}</svg>${nodes}${tags}${menu}</div></div>` +
+    legend(ps.length, T('برای وصل کردن دو پروژه، یکی را با ماوس بکش و روی دیگری رها کن. بعد در هر کدام می‌توانی نقش‌هایشان را به هم کانال کنی.', 'To link two projects, drag one onto the other with the mouse. Then you can open channels between their roles in either of them.'),
+      `<span style="color:var(--accent-ink)"><i class="ln"></i>${T('کانال دارند', 'Have channels')}</span><span><i class="ln"></i>${T('وصل، هنوز بی‌کانال', 'Linked, no channel yet')}</span>`);
 }
 
 const onlyDelivers = () => `<p class="note">${txt(t('notKandoo'))}</p>`;
@@ -341,28 +338,41 @@ export function vWs(){
 }
 
 /* ---------- project ---------- */
+// projMap has the own roles on one side. On the other are the roles they may
+// talk to: those of colleagues and of the linked projects.
 function projMap(p){
-  const mine = projRoles(p.ID), cs = chansOf(p.ID), y = {}, ly = {};
-  mine.forEach((r, i) => y[r.ID] = 26 + i * 98);
-  const left = cs.filter(c => chKind(c) !== 'int'), far = remotesOf(p.ID).filter(r => !cs.some(c => c.Remote.RoleID === r.RoleID));
-  left.forEach((c, i) => ly[c.ID] = 20 + i * 98);
-  const H = Math.max(mine.length * 98 + 30, (left.length + far.length) * 98 + 30, 170);
-  let lines = '', tags = '';
+  const mine = projRoles(p.ID), cs = chansOf(p.ID), y = {}, ly = {}, used = [], groups = {};
+  mine.forEach((r, i) => y[r.ID] = 30 + i * 84);
+  const put = (key, title, id, role) => { const g = groups[key] ||= {title, roles:{}}; return g.roles[id] ||= {...role, chans:[]}; };
+  const who = id => T('نقش‌های ', 'Roles of ') + esc(iso(I.peer[id]?.Name || '?'));
+  cs.filter(c => c.PeerID).forEach(c => put(c.PeerID, who(c.PeerID), c.Remote.RoleID || c.ID, {peer:c.PeerID, name:c.Remote.Role, sub:c.Remote.Project}).chans.push(c));
+  remotesOf(p.ID).forEach(r => put(r.peer, who(r.peer), r.RoleID, {peer:r.peer, name:r.Role}).remote = r);
+  linkedTo(p.ID).forEach(o => projRoles(o).forEach(r => put(o, `<span class="badge">${T('پروژهٔ دیگر', 'Other project')}: ${esc(iso(I.proj[o].Name))}</span>`, r.ID, {role:r, name:r.Name}).chans = cs.filter(c => c.Sides.some(s => s.RoleID === r.ID))));
+  let lines = '', tags = '', left = '', at = 0;
+  for(const g of Object.values(groups)){
+    left += `<div class="mapcap" style="top:${at}px">${g.title}</div>`; at += 30;
+    for(const [id, r] of Object.entries(g.roles)){
+      const go = r.chans.length ? 'chan|' + r.chans[0].ID : r.remote ? 'remote|' + id : 'connect|' + id;
+      const sub = r.chans.length ? esc(r.sub || '') : r.remote ? remoteState(r.remote) : T('هنوز کانالی ندارد', 'No channel yet');
+      left += `<button class="node ${r.chans.some(chBad) ? 'bad' : ''} ${!r.chans.length ? 'far' : r.role ? 'other' : ''}" style="top:${at}px;left:0" ${r.role || r.remote ? `data-join="${id}"` : ''} data-a="${go}" title="${esc(r.chans.map(chState).join('\n'))}">${nodeBody(r.role ? mark(r.role) : face(I.peer[r.peer]), esc(r.name), sub)}</button>`;
+      r.chans.forEach(c => ly[c.ID] = at + 26);
+      at += 66;
+    }
+    at += 10;
+  }
+  const H = Math.max(mine.length * 84 + 40, at + 10, 170);
   cs.forEach(c => {
-    const k = chKind(c), me = sideOf(c, p.ID), to = y[me.RoleID] + 22, from = k === 'int' ? y[otherEnd(c, me.RoleID).id] + 22 : ly[c.ID] + 26;
-    if(Number.isNaN(from) || Number.isNaN(to)) return;
-    lines += line(k === 'int' ? `M646 ${from} C 700 ${from}, 700 ${to}, 646 ${to}` : `M196 ${from} C 300 ${from}, 340 ${to}, 450 ${to}`, c, S.chan === c.ID ? 'style="filter:brightness(.8)"' : '');
-    tags += `<button class="tag ${k === 'xp' ? 'on' : ''}" style="top:${(from + to) / 2 - 10}px;left:${k === 'int' ? 640 : 285}px" data-a="chan|${c.ID}">${me.AskIn ? t('withOk') : t('direct')}</button>`;
+    const k = chKind(c), me = sideOf(c, p.ID), to = y[me.RoleID] + 26, from = k === 'int' ? y[otherEnd(c, me.RoleID).id] + 26 : ly[c.ID];
+    if(!(from >= 0) || !(to >= 0)) return;
+    const v = k === 'int' ? curve(646, from, 646, to, 54, 54) : curve(196, from, 450, to, 104, -110), [tx, ty] = v.spot(used);
+    lines += line(v.d, c, S.chan === c.ID ? 'style="filter:brightness(.8)"' : '');
+    tags += `<button class="tag mid ${k === 'xp' ? 'on' : ''}" style="top:${ty - 11}px;left:${tx}px" data-a="chan|${c.ID}" aria-label="${esc(chTitle(c, p.ID))}">${me.AskIn ? t('withOk') : t('direct')}</button>`;
   });
-  const leftNodes = left.map(c => { const o = otherEnd(c, sideOf(c, p.ID).RoleID), xp = chKind(c) === 'xp';
-    return `<button class="node ${chBad(c) ? 'bad' : ''} ${xp ? 'other' : ''}" style="top:${ly[c.ID]}px;left:0" data-a="chan|${c.ID}" title="${esc(chState(c))}">
-      ${xp ? `<span class="badge">${T('پروژهٔ دیگر', 'Other project')}: ${iso(esc(o.project))}</span>` : ''}<span class="t">${esc(xp ? o.role : names(o.who, o.role))}</span>
-      <span class="s">${xp ? (c.Legacy ? t('legacy') : t('sameSpace')) : esc(o.project) + SEP() + t('outside')}</span></button>`; }).join('')
-    + far.map((r, i) => `<button class="node far" style="top:${20 + (left.length + i) * 98}px;left:0" data-join="${r.RoleID}" data-a="remote|${r.RoleID}"><span class="t">${esc(remoteName(r))}</span><span class="s">${remoteState(r)}</span></button>`).join('');
   const right = mine.map(r => { const live = sessions(r.ID).length;
-    return `<button class="node mine ${r.InstallError ? 'bad' : live ? 'live' : ''}" style="top:${y[r.ID]}px;left:450px" data-join="${r.ID}" data-a="role|${r.ID}"><span class="t">${esc(r.Name)}</span>
-      <span class="s">${r.InstallError ? T('نصب نشد', 'Not installed') : live ? T('ایجنت باز', 'Agent open') : T('سشنی باز نیست', 'No session')}</span></button>`; }).join('');
-  return `<div class="map"><div class="mapin" style="height:${H}px"><svg width="720" height="${H}" style="position:absolute;inset:0" role="img" aria-label="${esc(p.Name)}">${lines}</svg>${leftNodes}${right}${tags}</div></div>${legend(mine.length + far.length)}`;
+    return `<button class="node mine ${r.InstallError ? 'bad' : live ? 'live' : ''}" style="top:${y[r.ID]}px;left:450px" data-join="${r.ID}" data-a="role|${r.ID}">${nodeBody(mark(r), esc(r.Name), r.InstallError ? T('نصب نشد', 'Not installed') : live ? T('ایجنت باز', 'Agent open') : T('سشنی باز نیست', 'No session'))}</button>`; }).join('');
+  return `<div class="map" style="margin-top:18px"><div class="mapin" style="height:${H}px"><svg width="720" height="${H}" style="position:absolute;inset:0" role="img" aria-label="${esc(p.Name)}">${lines}</svg><div class="mapcap" style="top:0;left:450px">${t('ownRoles')}</div>${left}${right}${tags}</div></div>` +
+    legend(mine.length + Object.keys(groups).length, T('برای ساختن کانال، یک نقش را با ماوس بکش و روی نقش دیگری رها کن.', 'To make a channel, drag one role onto another with the mouse.'),
+      `<span style="color:var(--accent-ink)"><i class="ln x"></i>${T('به پروژهٔ دیگرِ خودت', 'To another project of yours')}</span><span><i class="ln"></i>${T('وصل', 'Connected')}</span><span><i class="ln d"></i>${T('آفلاین', 'Offline')}</span>`);
 }
 // remoteState says in a word where the user stands with a role of a colleague.
 export function remoteState(r){
@@ -390,6 +400,7 @@ export function vProject(){
   const p = I.proj[S.project];
   if(!p) return vAll();
   const w = I.ws[p.WorkspaceID], cs = chansOf(p.ID), rs = projRoles(p.ID);
+  const near = w ? wsProjects(w.ID).filter(q => q.ID !== p.ID && q.DeviceID === p.DeviceID) : [];
   const tabs = `<div class="tabs">${[['msg', 'tabMsgs'], ['role', 'tabRoles'], ['chan', 'tabChans'], ['prefs', 'tabPrefs']].map(([k, l]) => `<button class="${S.pTab === k ? 'on' : ''}" data-a="set|pTab|${k}">${t(l)}</button>`).join('')}</div>`;
   const head = spaceHead(p, 'project', (w ? iso(esc(w.Name)) : t('noSpace')) + SEP() + roles(rs.length) + SEP() + chans(cs.length) + (p.DeviceID ? SEP() + esc(elsewhere(p)) : '')) + tabs;
   if(S.pTab === 'msg'){
@@ -408,7 +419,7 @@ export function vProject(){
   else if(S.pTab === 'chan'){
     const c = cs.find(x => x.ID === S.chan);
     inner = `<div class="row2" style="margin-top:14px;justify-content:space-between"><span class="hint">${T('کانال‌های این پروژه و اینکه هر کدام به کدام نقش وصل‌اند', 'Channels of this project and the role each one reaches')}</span>${btn(t('newChannel'), 'wiz', 'pri')}</div>
-      ${cs.length || rs.length > 1 || remotesOf(p.ID).length ? projMap(p) : ''}${cs.length ? `<div class="rows" style="margin-top:18px">${cs.map(x => chanRow(x, p)).join('')}</div>` +
+      ${cs.length || rs.length > 1 || remotesOf(p.ID).length || linkedTo(p.ID).length ? projMap(p) : ''}${cs.length ? `<div class="rows" style="margin-top:18px">${cs.map(x => chanRow(x, p)).join('')}</div>` +
         (c ? `<div class="row2" style="margin-top:14px">${btn(t('newMsg'), 'compose|' + c.ID, 'pri')}${btn(t('chanPrefs'), 'chanprefs|' + c.ID)}${btn(t('closeChan'), 'open|close|' + c.ID, 'quiet')}</div>` : '')
         : empty(t('emptyChans'))}`;
   } else inner = `
@@ -420,6 +431,8 @@ export function vProject(){
     ${p.AskIn === false ? onlyDelivers() : ''}
     <div class="sect">${T('جابه‌جایی', 'Move')}</div>
     <div class="rows">${lrow(T('فضای کاری', 'Workspace'), '', `<select id="p-ws" class="field" aria-label="${T('فضای کاری', 'Workspace')}" data-change="moveTo"><option value="">${t('noSpace')}</option>${D.Workspaces.filter(x => x.DeviceID === p.DeviceID).map(x => `<option value="${x.ID}" ${x.ID === p.WorkspaceID ? 'selected' : ''}>${esc(x.Name)}</option>`).join('')}</select>`)}</div>
+    ${near.length ? `<div class="sect">${T('پروژه‌های وصل', 'Linked projects')}</div><p class="hint">${T('نقش‌های دو پروژهٔ وصل در تب کانال‌های هم دیده می‌شوند.', 'Linked projects see the roles of each other in their channels.')}</p>
+    <div class="rows" style="margin-top:6px">${near.map(q => { const on = linkedTo(p.ID).includes(q.ID), n = between(p.ID, q.ID).length; return tog(esc(q.Name), on, `${on ? 'unlink' : 'link'}|${p.ID}|${q.ID}`, n ? chans(n) : ''); }).join('')}</div>` : ''}
     <div class="sect">${t('remove')}</div>
     <div class="rows">${lrow(T('حذف این پروژه', 'Remove this project'), T('نقش‌ها و کانال‌هایش هم حذف می‌شوند و MCP و hook و اسکیل کندو از پوشه‌ها پاک می‌شود. خود پوشه‌ها دست نمی‌خورند.', 'Its roles and channels go too, and Kandoo MCP, hook and skill leave the folders. The folders themselves stay.'), btn(t('remove'), 'open|rmproj', 'del'))}</div>`;
   return `<section class="pane anim">${head}${inner}</section>`;

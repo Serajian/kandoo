@@ -35,6 +35,7 @@ type State struct {
 
 	Workspaces []core.Workspace
 	Projects   []core.Project
+	Links      []core.ProjectLink
 	Roles      []RoleView
 	Channels   []ChannelView
 	Shares     []ShareView
@@ -118,7 +119,7 @@ func (a *App) State(ctx context.Context) (State, error) {
 	c := a.core
 	settings := load(&l, c.Settings)
 	s := State{Version: a.Version, Test: a.test, Lang: a.lang(settings), DeviceID: c.DeviceID(), DeviceName: c.DeviceName(ctx),
-		Me: load(&l, c.Profile), Workspaces: load(&l, c.Workspaces), Projects: load(&l, c.Projects), Messages: load(&l, c.Messages),
+		Me: load(&l, c.Profile), Workspaces: load(&l, c.Workspaces), Projects: load(&l, c.Projects), Links: load(&l, c.ProjectLinks), Messages: load(&l, c.Messages),
 		Sessions: load(&l, c.Sessions), Peers: load(&l, c.Peers), Stores: load(&l, c.Stores), Kept: load(&l, c.Kept),
 		Snoozes: load(&l, c.Snoozes), Commands: load(&l, c.Commands), Settings: map[string]string{}, Git: map[string]bool{}}
 	roles, channels, devices, shares := load(&l, c.Roles), load(&l, c.Channels), load(&l, c.Devices), load(&l, c.Shares)

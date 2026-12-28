@@ -225,6 +225,14 @@ textarea.field{min-height:110px;resize:vertical;line-height:1.8}
 [dir="rtl"] .node{direction:rtl}
 .node .t{display:block;font-size:var(--t2);font-weight:600}
 .node .s{display:block;font-size:var(--t1);color:var(--mut);margin-top:2px}
+.map .node{display:flex;align-items:center;gap:9px;min-height:52px;padding-block:6px}
+.nb{flex:1;min-width:0}
+.nb .t{text-align:left}
+[dir="rtl"] .nb .t{text-align:right}
+.nb .t,.nb .s{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mapcap{position:absolute;width:196px;font-size:var(--t1);color:var(--mut)}
+[dir="rtl"] .mapcap{direction:rtl}
+.tag.mid{transform:translateX(-50%);white-space:nowrap}
 .node.mine{background:var(--sel)}
 .node.far{background:none;border-style:dashed}
 .node.live{box-shadow:inset 2px 0 0 var(--good)}
@@ -302,7 +310,7 @@ button.tag:hover{background:var(--rail)}
 .btn.busy::before{content:"";width:11px;height:11px;border-radius:50%;border:2px solid currentColor;border-inline-end-color:transparent;animation:spin .7s linear infinite}
 @keyframes spin{to{transform:rotate(1turn)}}
 .node.other{border:3px double var(--accent)}
-.node .badge{display:inline-block;font-size:10px;font-weight:700;color:var(--accent-ink);background:var(--accent-soft);border-radius:99px;padding:1px 8px;margin-bottom:3px}
+.node .badge,.mapcap .badge{display:inline-block;font-size:10px;font-weight:700;color:var(--accent-ink);background:var(--accent-soft);border-radius:99px;padding:1px 8px;margin-bottom:3px}
 .ln.x{border-top:5px double currentColor}
 .toast{position:fixed;inset-block-end:18px;inset-inline:0;margin-inline:auto;width:max-content;max-width:min(560px,calc(100% - 40px));z-index:60;
   background:var(--ink);color:var(--bg);border-radius:var(--r1);padding:10px 16px;font-size:var(--t2);line-height:1.7;box-shadow:0 12px 30px rgba(0,0,0,.25);

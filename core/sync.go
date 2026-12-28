@@ -41,6 +41,7 @@ const (
 var syncTables = []syncTable{
 	{name: "workspace", keys: []string{"id"}, local: []string{"device_id"}, owned: `device_id = ?1`},
 	{name: "project", keys: []string{"id"}, local: []string{"device_id"}, owned: `device_id = ?1`},
+	{name: "project_link", keys: []string{"a", "b"}, owned: `a IN (SELECT id FROM project WHERE device_id = ?1)`},
 	{name: "role", keys: []string{"id"}, local: []string{"device_id"}, owned: `device_id = ?1`, stays: true},
 	{name: "peer", keys: []string{"id"}, local: []string{"blocked"}, owned: `id IN (SELECT peer_id FROM channel WHERE id IN ` + ownedChannels + `)`, stays: true},
 	{name: "channel", keys: []string{"id"}, owned: `id IN ` + ownedChannels, stays: true},
@@ -216,7 +217,12 @@ func applyRow(ctx context.Context, tx *sql.Tx, t syncTable, device string, r Row
 		add(col, v)
 	}
 	query := `INSERT INTO ` + t.name + ` (` + strings.Join(names, ", ") + `) VALUES (` + strings.Join(marks, ", ") + `)
-		ON CONFLICT (` + strings.Join(t.keys, ", ") + `) DO UPDATE SET ` + strings.Join(sets, ", ")
+		ON CONFLICT (` + strings.Join(t.keys, ", ") + `) DO `
+	if len(sets) == 0 {
+		query += `NOTHING` // the key is all there is
+	} else {
+		query += `UPDATE SET ` + strings.Join(sets, ", ")
+	}
 	if slices.Contains(t.local, "device_id") {
 		query += ` WHERE device_id = excluded.device_id` // never over a row of another device
 	}

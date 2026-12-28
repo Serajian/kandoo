@@ -244,6 +244,17 @@ var migrations = []string{
 	);`,
 	`ALTER TABLE role ADD COLUMN home TEXT NOT NULL DEFAULT '';
 	ALTER TABLE session ADD COLUMN home TEXT NOT NULL DEFAULT '';`,
+	`-- Two projects that show each other their roles; a is the smaller id.
+	CREATE TABLE project_link (
+		a TEXT NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+		b TEXT NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+		PRIMARY KEY (a, b),
+		CHECK (a < b)
+	);
+	INSERT INTO project_link (a, b) SELECT DISTINCT p.id, q.id FROM channel c
+		JOIN side x ON x.channel_id = c.id JOIN role r ON r.id = x.role_id JOIN project p ON p.id = r.project_id
+		JOIN side y ON y.channel_id = c.id JOIN role s ON s.id = y.role_id JOIN project q ON q.id = s.project_id
+		WHERE c.status = 'open' AND p.id < q.id AND p.workspace_id = q.workspace_id AND NOT p.removed AND NOT q.removed;`,
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

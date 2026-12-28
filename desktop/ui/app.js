@@ -1,6 +1,6 @@
 // The window: asks Go for the state, draws it, and turns clicks into calls.
 import {Call, Events} from '/wails/runtime.js';
-import {D, I, S, POP, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, projRoles, projOf, chTitle, sideOf, canWipe, joins, asking, link} from './data.js';
+import {D, I, S, POP, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, projRoles, projOf, chTitle, sideOf, canWipe, joins, between, asking, link} from './data.js';
 import {L} from './texts.js';
 import {sidebar, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn} from './views.js';
 import {modal, onboarding, paletteHits, spacePicked, first, homeOf} from './dialogs.js';
@@ -232,6 +232,15 @@ const DO = {
   project:id => show('project', {project:id, pTab:!projRoles(id).length ? 'role' : S.view === 'project' ? S.pTab : 'msg', chan:chansOf(id)[0]?.ID || ''}),
   role:id => show('role', {role:id, project:I.role[id].ProjectID}),
   ws:id => { if(S.view === 'ws' && S.ws === id){ S.open[id] = !S.open[id]; render(); } else { S.open[id] = true; show('ws', {ws:id, wsTab:S.view === 'ws' ? S.wsTab : 'map'}); } },
+  projchans:id => show('project', {project:id, pTab:'chan', chan:chansOf(id)[0]?.ID || ''}),
+  connect:id => { const pairs = joins(S.project, id); return pairs.length ? open('pair', {pairs}) : toast(FULL()); },
+  link:async (a, b) => { if((await call('project.link', {A:a, B:b})).ok) toast(T('وصل شدند. حالا در تب کانال‌های هر کدام می‌توانی نقش‌هایشان را به هم کانال کنی', 'Linked. Now you can open channels between their roles, in the channels of either')); },
+  unlink:async (a, b) => {
+    const n = between(a, b).length;
+    S.nodeMenu = null; render();
+    if(n) return toast(T(`اول ${fa(n)} کانال بین این دو پروژه را ببند`, `Close the ${n} channels between these projects first`), true);
+    if((await call('project.unlink', {A:a, B:b})).ok) toast(T('از هم جدا شدند', 'They are parted'));
+  },
   gochan:showChannel, gomsg:id => show('all', {sel:I.msg[id].ThreadID, fDir:'all', fSt:'all', fKind:'', fRole:'', q:'', scroll:true}),
   sel:id => { S.sel = id; if(S.view === 'role') S.roleMsg = true; render(); }, roleback:() => { S.roleMsg = false; render(); },
   chan:id => { S.chan = id; render(); }, node:id => { S.nodeMenu = S.nodeMenu === id ? null : id; render(); },
@@ -570,6 +579,7 @@ document.addEventListener('drop', e => {
 });
 
 /* ---------- a channel by hand: one node of a map onto another ---------- */
+const FULL = () => T('بین این دو دیگر جایی برای کانال تازه نیست', 'There is no room for another channel between these two');
 let pull = null, pulled = false;
 const nodeAt = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-join]');
 function letGo(){
@@ -605,9 +615,10 @@ document.addEventListener('pointerup', e => {
   const from = pull.from.dataset.join, to = nodeAt(e)?.dataset.join, pairs = to ? joins(from, to) : [];
   pulled = true; // the click that follows is none
   letGo();
-  if(pairs.length === 1) (I.remote[pairs[0][1]] ? DO.asknew : DO.pair)(...pairs[0]);
+  if(I.proj[from]) pairs.length ? DO.link(from, to) : I.proj[to] && to !== from && toast(T('این دو پروژه از قبل وصل‌اند', 'These two are linked already'));
+  else if(pairs.length === 1) (I.remote[pairs[0][1]] ? DO.asknew : DO.pair)(...pairs[0]);
   else if(pairs.length) open('pair', {pairs});
-  else if(to && to !== from) toast(T('بین این دو دیگر جایی برای کانال تازه نیست', 'There is no room for another channel between these two'));
+  else if(to && to !== from) toast(FULL());
 });
 document.addEventListener('pointercancel', letGo);
 window.addEventListener('blur', letGo);

@@ -137,6 +137,12 @@ func (c *Core) openInternal(ctx context.Context, roleA, roleB string, invited bo
 		if projA != projB && (wsA == "" || wsA != wsB) && !(invited && welcome) {
 			return fmt.Errorf("these projects share no workspace: %w", ErrNotAllowed)
 		}
+		if projA != projB && wsA != "" && wsA == wsB {
+			// A project of another device stays as that one has it.
+			if err := linkProjects(ctx, tx, projA, projB); err != nil && !errors.Is(err, ErrNotFound) {
+				return err
+			}
+		}
 		a, capA, err := defaults(ctx, tx, roleA)
 		if err != nil {
 			return err

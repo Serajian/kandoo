@@ -115,7 +115,7 @@ func (c *Core) RemoveWorkspace(ctx context.Context, id string) error {
 		if err := setLegacy(ctx, tx, lost); err != nil {
 			return err
 		}
-		if _, err := endShares(ctx, tx, `workspace_id = ?`, id); err != nil {
+		if _, err := c.endShares(ctx, tx, `workspace_id = ?`, id); err != nil {
 			return err
 		}
 		if err := mustAffect(tx.ExecContext(ctx, `DELETE FROM workspace WHERE id = ?`, id)); err != nil {
@@ -473,7 +473,7 @@ func (c *Core) RemoveProject(ctx context.Context, id string) error {
 				return err
 			}
 		}
-		if _, err := endShares(ctx, tx, `project_id = ?`, id); err != nil {
+		if _, err := c.endShares(ctx, tx, `project_id = ?`, id); err != nil {
 			return err
 		}
 		if err := mustAffect(tx.ExecContext(ctx, `UPDATE project SET removed = 1 WHERE id = ? AND NOT removed`, id)); err != nil {

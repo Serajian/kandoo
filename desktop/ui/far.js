@@ -1,0 +1,85 @@
+// The board that is shared with a colleague: whose a card is, what is on its way between the two, and who may see it.
+import {D, I, S, T, t, fa, esc, txt, when, iso, zero, sharesOf} from './data.js';
+import {btn, face, theirFace, tog} from './views.js';
+import {mark} from './marks.js';
+
+const plain = p => iso(p?.Name || '?'), name = p => esc(plain(p));
+export const owner = j => esc(iso(j.Owner || '?'));
+const linesTo = peer => D.Shares.filter(s => s.PeerID === peer);
+export const off = j => !!j.PeerID && linesTo(j.PeerID).length > 0 && !linesTo(j.PeerID).some(s => s.Online);
+// doing is the name of the role that does the work, wherever it is.
+export const doing = j => I.role[j.RoleID]?.Name || I.remote[j.RoleID]?.Role || j.Names?.[j.RoleID] || '';
+export const picture = j => I.role[j.RoleID] ? mark(I.role[j.RoleID]) : !j.PeerID ? '' : I.remote[j.RoleID] ? theirFace(j.PeerID, I.remote[j.RoleID]) : face({Name:j.Owner, ...I.peer[j.PeerID]});
+// checks says whether the colleague who asked for an own task can look at its result.
+export const checks = j => sharesOf(j.ProjectID).some(s => s.PeerID === j.AskedBy && s.Board === 'on' && s.TheirBoard);
+export const wants = j => (j.Wishes || []).filter(w => !w.Here);
+
+/* ---------- above the board ---------- */
+const inScope = p => p ? sharesOf(p) : D.Shares;
+// people are the colleagues whose tasks lie on the board of a project, or on that of all.
+export const people = p => [...new Map([...inScope(p).filter(s => s.TheirBoard === 'on').map(s => [s.PeerID, {ID:s.PeerID, Name:I.peer[s.PeerID]?.Name || '?'}]),
+  ...D.Jobs.filter(j => j.PeerID && (!p || j.ProjectID === p)).map(j => [j.PeerID, {ID:j.PeerID, Name:j.Owner}])]).values()];
+
+export const undecided = () => D.Shares.filter(s => !s.Board && s.TheirBoard);
+const sharedName = s => (I.ws[s.WorkspaceID] || I.proj[s.ProjectID])?.Name;
+// boardTitle is plain text.
+export const boardTitle = s => T(`${plain(I.peer[s.PeerID])} تختهٔ «${sharedName(s)}» را ببیند؟`, `May ${plain(I.peer[s.PeerID])} see the board of “${sharedName(s)}”?`);
+export function boardAsk(s){
+  const who = name(I.peer[s.PeerID]), ws = !!s.WorkspaceID, more = sharesOf(s.WorkspaceID || s.ProjectID).length > 1;
+  return `<p class="quiet" style="margin-top:8px">${ws ? T(`این فضای کاری را قبلاً با ${who} شریک شده‌ای.`, `You share this workspace with ${who} already.`) : T(`این پروژه را قبلاً با ${who} شریک شده‌ای.`, `You share this project with ${who} already.`)} ${T('از این نسخه، هر دو می‌توانید کارهای هم را روی یک تخته ببینید.', 'From this version on, the two of you can see each other’s tasks on one board.')}</p>
+    <p class="hint" style="margin-top:8px">${T(`${who} می‌بیند: متن کارها، گزارش‌ها و یادداشت‌ها، کارهای قبلی هم.`, `${who} sees: the text of tasks, reports and notes, also of earlier tasks.`)}<br>${T(`${who} نمی‌بیند: فایل‌ها، پیام‌ها، سؤال‌ها و دستورهای ایجنت.`, `${who} does not see: files, messages, and what an agent asks or runs.`)}${more ? '<br>' + T('بقیهٔ همکارهای این‌جا هم کارهای هم را می‌بینند.', 'The other colleagues here see each other’s tasks too.') : ''}</p>
+    <div class="row2" style="margin-top:14px">${btn(T('ببیند', 'Yes'), `shareboard|${s.ID}|1`, 'pri')}${btn(T('فعلاً نه', 'Not now'), `shareboard|${s.ID}|`)}</div>`;
+}
+export function above(p){
+  const said = inScope(p).map(s => {
+    const who = name(I.peer[s.PeerID]);
+    if(s.TheirBoard === 'on' && !s.Online) return zero(s.LastSeen) ? T(`مک ${who} خاموش است.`, `The Mac of ${who} is off.`)
+      : T(`مک ${who} خاموش است. کارهای ${who} را آن‌طور می‌بینی که آخرین بار بود: `, `The Mac of ${who} is off. You see their tasks as they were last: `) + when(s.LastSeen);
+    if(!s.TheirBoard && s.Online) return T(`کارهای ${who} این‌جا نیست، چون کندوی او قدیمی است. تختهٔ مشترک نسخهٔ 1.0.9 یا تازه‌تر می‌خواهد.`, `The tasks of ${who} are not here, because their Kandoo is old. A shared board needs version 1.0.9 or newer.`);
+    return p && s.TheirBoard && s.TheirBoard !== 'on' ? T(`${who} تخته‌اش را به تو نشان نمی‌دهد.`, `${who} does not show you their board.`) : '';
+  });
+  return inScope(p).filter(s => undecided().includes(s)).map(s => `<div class="box bask" data-key="ask ${s.ID}"><b>${txt(boardTitle(s))}</b>${boardAsk(s)}</div>`).join('')
+    + [...new Set(said)].filter(Boolean).map(x => `<p class="note bnote" role="status">${x}</p>`).join('');
+}
+export const boardSwitch = s => tog(T('تختهٔ کارها را ببیند', 'May see the board'), s.Board === 'on', `shareboard|${s.ID}|${s.Board === 'on' ? '' : 1}`,
+  T('متن کارها، گزارش‌ها و یادداشت‌ها. نه فایل‌ها، نه پیام‌ها', 'The text of tasks, reports and notes. No files, no messages'));
+
+/* ---------- in the drawer ---------- */
+// seenBy says who else looks at an own card, and that its order is the user's alone.
+export function seenBy(j){
+  const all = [...new Set(sharesOf(j.ProjectID).filter(s => s.Board === 'on' && s.TheirBoard).map(s => name(I.peer[s.PeerID])))], many = all.length > 1;
+  return !all.length ? '' : T(`${all.join(' و ')} این کارت را ${many ? 'می‌بینند' : 'می‌بیند'}، ولی شروع و ترتیب صف فقط دست توست.`, `${all.join(' and ')} can see this card, but only you start it and set its order.`);
+}
+const WHAT = {new:['این کار', 'this task'], note:['یادداشت تو', 'your note'], edit:['متن تازه', 'the new text'], drop:['لغو', 'the cancellation'], ok:['«درست است»', '“It is good”'], back:['«برگردان»', '“Send back”']};
+const WHY = {gone:['این کار یا نقش دیگر آن‌جا نیست', 'the task or role is not there any more'], late:['کار از این مرحله گذشته بود', 'the task was past that step'], bad:['کندوی او آن را قبول نکرد', 'their Kandoo did not take it']};
+// onWay lists what the user or an own role wants on a card of a colleague.
+export const onWay = j => (j.Wishes || []).filter(w => w.Here).map(w => {
+  const what = T(...WHAT[w.Kind === 'review' ? w.OK ? 'ok' : 'back' : w.Kind] || ['این تغییر', 'this change']), who = owner(j), no = w.Status === 'refused';
+  const says = no ? T(`${what} انجام نشد`, `Not done: ${what}`) + (WHY[w.Reason] ? T('، چون ', ', because ') + T(...WHY[w.Reason]) : T(`، ${who} نپذیرفت`, `, ${who} said no`) + (w.Reason ? ': ' + txt(w.Reason) : ''))
+    : w.Status === 'waits' ? T(`${what} منتظر تأیید ${who} است`, `${who} has to allow ${what}`)
+    : off(j) ? T(`${what} ثبت شد. وقتی مک ${who} روشن شود می‌رسد`, `Saved: ${what}. It arrives once the Mac of ${who} is on`) : T(`${what} در راه است`, `On its way: ${what}`);
+  return `<div class="jwish ${no ? 'no' : ''}" data-key="${w.ID}" role="status"><span>${says}.${w.Text ? `<span class="quiet jtext">${txt(w.Text)}</span>` : ''}</span>${btn(no ? T('باشه', 'OK') : T('پس بگیر', 'Take back'), 'wishforget|' + w.ID, 'quiet')}</div>`;
+}).join('');
+// wishBox is what a colleague wants on an own card. The agent reads none of it before the yes.
+export const wishBox = (j, who) => wants(j).map(w => {
+  const by = iso(esc(who(j, w.Who))), list = l => l.map(x => `<br>– ${txt(x)}`).join('');
+  const says = w.Kind === 'note' ? T(`${by} برای این کار یادداشت گذاشته:`, `${by} left a note on this task:`)
+    : w.Kind === 'edit' ? T(`${by} می‌خواهد متن کار این بشود:`, `${by} wants the task to say:`)
+    : w.OK ? T(`${by} کار را تأیید کرده:`, `${by} approves the work:`) : T(`${by} کار را برگردانده:`, `${by} sends the work back:`);
+  const text = w.Kind === 'edit' ? [w.Title && `<b>${txt(w.Title)}</b>`, w.Body && txt(w.Body), w.Checks?.length && T('شرط تمام شدن:', 'Done when:') + list(w.Checks), w.Urgent && t('urgent')].filter(Boolean).join('<br>')
+    : txt(w.Text) + (w.Failed?.length ? '<br>' + T('این شرط‌ها برآورده نشده:', 'These conditions are not met:') + list(w.Failed.map(n => j.Checks?.[n - 1]?.Text || fa(n))) : '');
+  return `<div class="jask" data-key="${w.ID}"><p>${says}</p><div class="quiet jtext" dir="auto">${text}</div><div class="row2" style="margin-top:10px">${btn(T('قبول', 'Accept'), `wish|${w.ID}|1`, 'pri')}${btn(T('نه', 'No'), `wish|${w.ID}|`)}</div>
+    <span class="hint">${T('تا قبول نکنی، ایجنت تو آن را نمی‌بیند.', 'Your agent does not see it before you accept.')}</span></div>`;
+}).join('');
+
+// about says how a task of a colleague stands for the one who looks at it.
+export function about(j, live){
+  const o = owner(j), mine = !j.AskedBy, role = mine && !j.Manual && I.role[j.FromRole];
+  if(!j.Direct) return T(`این کار از راه یک همکار دیگر به تو می‌رسد. فقط می‌توانی ببینی.`, 'This task reaches you through another colleague. You can only look at it.');
+  if(!j.Num) return T(`اول در «ورودی» ${o} می‌نشیند. تا ${o} قبول نکند شروع نمی‌شود.`, `It goes to the inbox of ${o} first, and does not start before they accept.`);
+  const says = j.State === 'inbox' ? T(`منتظر قبول ${o} است.`, `Waits until ${o} accepts it.`) : j.State === 'ready' ? T(`در صف نقش ${o}. فقط ${o} شروعش می‌کند.`, `In line at the role of ${o}. Only they start it.`)
+    : j.State === 'doing' && live ? T(`ایجنت ${o} روی این کار است.`, `The agent of ${o} works on this.`) : j.State === 'waiting' && j.ForUser ? T(`این کار منتظر ${o} است.`, `This task waits for ${o}.`)
+    : j.State === 'review' ? !mine ? T('گزارشش آمده و در بررسی کسی است که خواسته.', 'The report is there. Whoever asked for it checks it.') : role ? T(`${o} گزارش داده و ایجنت تو باید چک کند. خودت هم می‌توانی جواب بدهی.`, `${o} has reported, and your agent has to check it. You can answer as well.`) : '' : '';
+  const may = mine && ['ready', 'doing', 'waiting'].includes(j.State) ? role ? T('چون نقش تو خواسته‌اش، می‌توانی متنش را عوض یا لغوش کنی.', 'Your role asked for it, so you can change its text or cancel it.') : T('چون خودت خواسته‌ای، می‌توانی متنش را عوض یا لغوش کنی.', 'You asked for it, so you can change its text or cancel it.') : '';
+  return [says, may].filter(Boolean).join(' ');
+}

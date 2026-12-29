@@ -386,6 +386,36 @@ var migrations = []string{
 	ALTER TABLE job ADD COLUMN rank INTEGER NOT NULL DEFAULT 0;
 	-- The role takes one job after another without being told.
 	ALTER TABLE role ADD COLUMN nonstop INTEGER NOT NULL DEFAULT 0;`,
+	`-- Whether the peer of a share sees the tasks in it, '' while the user was not
+	-- asked, and what the peer says about their own.
+	ALTER TABLE share ADD COLUMN board TEXT NOT NULL DEFAULT '';
+	ALTER TABLE share ADD COLUMN their_board TEXT NOT NULL DEFAULT '';
+	-- The colleague who asked for a job, or whose role did.
+	ALTER TABLE job ADD COLUMN from_peer TEXT NOT NULL DEFAULT '';
+	UPDATE job SET from_peer = COALESCE((SELECT c.peer_id FROM message m JOIN channel c ON c.id = m.channel_id WHERE m.id = job.message_id), '');
+	-- Copies of the cards that colleagues have, as they came.
+	CREATE TABLE far_job (
+		share_id   TEXT NOT NULL REFERENCES share(id) ON DELETE CASCADE,
+		id         TEXT NOT NULL,
+		project_id TEXT NOT NULL,
+		message_id TEXT NOT NULL,
+		data       TEXT NOT NULL,
+		PRIMARY KEY (share_id, id)
+	);
+	CREATE INDEX far_job_by_message ON far_job (message_id);
+	-- What one person wants changed about a card that the other has.
+	CREATE TABLE job_wish (
+		id       TEXT PRIMARY KEY,
+		share_id TEXT NOT NULL REFERENCES share(id) ON DELETE CASCADE,
+		job_id   TEXT NOT NULL,
+		here     INTEGER NOT NULL,
+		kind     TEXT NOT NULL,
+		who      TEXT NOT NULL,
+		body     TEXT NOT NULL,
+		status   TEXT NOT NULL,
+		reason   TEXT NOT NULL,
+		at       INTEGER NOT NULL
+	);`,
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

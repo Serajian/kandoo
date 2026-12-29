@@ -19,7 +19,7 @@ Without it, channels between your own roles on this Mac still work.
 - Chats and calls are between two people, not for groups. Calls are not recorded.
 - A chat message cannot be edited once it is sent.
 - Tasks have no due date, labels or subtasks.
-- Your colleague does not see your board of tasks yet.
+- Files do not travel with a task on a shared board. Changes arrive once both Macs are on at the same time.
 
 ## Projects and roles
 ### project | all ws | How do I make a project?
@@ -85,7 +85,7 @@ If the link does not work, it is probably too old or used already. Ask for a new
 2. Press “Share” at the top of the page.
 3. Press “Make the invite link” and send them the link.
 4. They get the project without a role, add their own role and ask your roles for a channel.
-You only see the names and cards of each other’s roles. Folders and messages stay hidden.
+You see the names and cards of each other’s roles, and each other’s tasks on one board. Files, folders and messages stay hidden.
 ### closechan | chan project | How do I close a channel or block somebody?
 1. Open the project and go to the “Channels” tab.
 2. Choose the channel.
@@ -133,7 +133,7 @@ There you can also turn on “Clear a thread once it is closed”. The copy your
 ## Tasks
 ### board | tasks project | How does the board of tasks work?
 > go|tasks | Tasks
-Every task that is asked of one of your roles becomes a card by itself, and the agents move it on. What you ask of a colleague’s role is on their board.
+Every task that is asked of one of your roles becomes a card by itself, and the agents move it on. In a shared project the tasks of your colleague are here too.
 - Inbox: work you have not allowed yet.
 - Ready: it waits to be started. Press “Start” or tell the agent to do it.
 - In progress: an agent works on it.
@@ -141,11 +141,22 @@ Every task that is asked of one of your roles becomes a card by itself, and the 
 - Review: it is finished and has to be checked.
 - Done: it is finished.
 Press a card and everything about it opens beside the board. The board of one project is also under its own “Tasks” tab.
+### sharedboard | tasks project ws | How does a board shared with a colleague work?
+> go|tasks | Tasks
+In a project that you share with a colleague, the tasks of both of you are on one board. The coloured circle on a card says whose role does it, and the buttons above the board show the tasks of one person only.
+- Your colleague sees the text of tasks, reports and notes. They do not see files, messages, and what an agent asks or runs.
+- You can leave a note on a card of a colleague. Changing the text, cancelling, and “It is good” or “Send back” are only for work that you or your role asked for.
+- Starting a task and the order of the line always belong to the owner of the role.
+- When the channel needs approval, a note or a change of your colleague first waits on the card for your “Accept”. The agent does not see it before that.
+- While the Mac of a colleague is off, their tasks have a dashed edge and are shown as they were last. What you do is saved and arrives later.
+- Both of you need Kandoo 1.0.9 or newer.
+For older shares, Kandoo asks once whether your colleague may see the board. You can change it later: open the project or workspace, press “Share” and use the switch “May see the board”.
 ### newtask | tasks project | How do I give a new task?
 > newtask | New task
 1. Press “New task”. The first line becomes the title, the rest describes it.
 2. Choose the project and the role that does it.
 3. Press “Start right now” or “Put it in line”.
+In a shared project the roles of your colleague are on the list too. A task for one of them goes to their “Inbox” first and does not start before they accept.
 In a chat you can also select messages and turn them into a task with “Make a task”.
 ### way | role tasks | How do I let an agent do one task after another?
 At the top of the page of a role is the way of its tasks: what is finished, the task the agent stands on now, and the next ones in order.
@@ -165,7 +176,7 @@ The agent reads the card, writes its steps on it and reports the result at the e
 ### review | tasks | Who checks finished work?
 > go|tasks | Tasks
 Work that one of your own roles asked of another goes to “Review” when it is finished, and the agent that asked for it checks it. You can also open the card and press “It is good” or “Send back”.
-Work that a colleague’s role asked for has no review: the result goes to them and the card is “Done”.
+Work that a colleague or their role asked for stays in “Review” too, until they answer. If the board is not shared with them, the result goes to them and the card is “Done”.
 Work you gave by hand has no review either: it goes straight to “Done” and you are told.
 ### stuck | tasks | A task is stuck or left unfinished. What can I do?
 > go|tasks | Tasks

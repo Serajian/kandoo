@@ -40,6 +40,7 @@ type Channel struct {
 type Remote struct {
 	RoleID, Role, Project, Card string
 	Avatar                      string `json:",omitempty"`
+	Nonstop                     bool   `json:",omitempty"` // only in a share whose board is shown
 }
 
 // Side holds what one end decided for itself.

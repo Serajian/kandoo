@@ -58,6 +58,7 @@ Every project has a board of tasks. A task you ask of another role with `send_me
   - If one of them will not come any more you hear of it. Then decide, or ask your user.
 - **Done?** `finish_task` with a report: what was done, how to try it, what was not done. Do not send a `result` message as well, Kandoo does that.
 - **A result you asked for** comes back to you. Try it against every condition, then `review_task`: ok, or back with the reason. Only what was asked counts; a new wish is a new task. The one who did the work never closes it.
+- **Tasks of a colleague** are on the board too, when your user shares the project. They have an id instead of a number, and the list says whose they are. Read them, leave a note with `update_task`, check those your role asked for. Never start them. What you change there is sent, and counts once it has arrived.
 - **Notes, changes and a hold** on your task reach you while you work. On a hold, bring the work to a safe point and stop.
 
 Tell your user in one line whenever a task starts, waits or ends.

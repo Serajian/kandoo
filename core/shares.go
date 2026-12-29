@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -21,6 +22,8 @@ type Share struct {
 	Own         bool   // this end shared it, so its names lead
 	Test        bool
 	Ended       bool
+	Board       BoardChoice // whether the peer sees the tasks here
+	TheirBoard  BoardChoice // BoardUnasked while they have a Kandoo without a shared board
 	Theirs      Part
 	Asks        []Ask
 }
@@ -84,6 +87,9 @@ type ShareNews struct {
 	Part    Part                 `json:"part"`
 	Asks    []wireAsk            `json:"asks,omitempty"`
 	Answers map[string]AskStatus `json:"answers,omitempty"`
+	Board   BoardChoice          `json:"board,omitempty"`
+	Wishes  []wireWish           `json:"wishes,omitempty"`
+	Heard   map[string]wireHeard `json:"heard,omitempty"`
 }
 
 type wireAsk struct {
@@ -103,11 +109,11 @@ func shares(ctx context.Context, q querier, where string, args ...any) ([]Share,
 	all, err := list(ctx, q, func(scan func(...any) error) (Share, error) {
 		var s Share
 		var theirs string
-		if err := scan(&s.ID, &s.PeerID, &s.DeviceID, &s.WorkspaceID, &s.ProjectID, &s.Own, &s.Test, &s.Ended, &theirs); err != nil {
+		if err := scan(&s.ID, &s.PeerID, &s.DeviceID, &s.WorkspaceID, &s.ProjectID, &s.Own, &s.Test, &s.Ended, &s.Board, &s.TheirBoard, &theirs); err != nil {
 			return s, err
 		}
 		return s, fromJSON(theirs, &s.Theirs)
-	}, `SELECT id, peer_id, device_id, workspace_id, project_id, own, test, ended, theirs FROM share `+where+` ORDER BY id`, args...)
+	}, `SELECT id, peer_id, device_id, workspace_id, project_id, own, test, ended, board, their_board, theirs FROM share `+where+` ORDER BY id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -156,8 +162,8 @@ func partOf(ctx context.Context, q querier, workspaceID, projectID string) (Part
 	for _, x := range projects {
 		roles, err := list(ctx, q, func(scan func(...any) error) (Remote, error) {
 			r := Remote{Project: x.Name}
-			return r, scan(&r.RoleID, &r.Role, &r.Card, &r.Avatar)
-		}, `SELECT id, name, card, avatar FROM role WHERE project_id = ? AND NOT removed AND device_id = '' ORDER BY id`, x.ID)
+			return r, scan(&r.RoleID, &r.Role, &r.Card, &r.Avatar, &r.Nonstop)
+		}, `SELECT id, name, card, avatar, nonstop FROM role WHERE project_id = ? AND NOT removed AND device_id = '' ORDER BY id`, x.ID)
 		if err != nil {
 			return p, err
 		}
@@ -203,8 +209,8 @@ func (c *Core) OpenShare(ctx context.Context, n NewShare) (Share, error) {
 			n.Peer.ID, n.WorkspaceID, n.ProjectID, n.ID); err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, `INSERT INTO share (id, peer_id, device_id, workspace_id, project_id, own, test, theirs) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT (id) DO NOTHING`, n.ID, n.Peer.ID, n.Device.ID, n.WorkspaceID, n.ProjectID, n.Own, n.Test, toJSON(Part{}))
+		res, err := tx.ExecContext(ctx, `INSERT INTO share (id, peer_id, device_id, workspace_id, project_id, own, test, board, theirs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (id) DO NOTHING`, n.ID, n.Peer.ID, n.Device.ID, n.WorkspaceID, n.ProjectID, n.Own, n.Test, BoardOn, toJSON(Part{}))
 		if err != nil {
 			return err
 		}
@@ -316,14 +322,18 @@ func takePart(ctx context.Context, q querier, s Share, now Part, accepted bool) 
 // EndShare stops telling the peer about a workspace or project. Both keep what
 // they have, and the channels stay open.
 func (c *Core) EndShare(ctx context.Context, id string) error {
-	return c.inTx(ctx, func(tx *sql.Tx) error { return mustAffect(endShares(ctx, tx, `id = ?`, id)) })
+	return c.inTx(ctx, func(tx *sql.Tx) error { return mustAffect(c.endShares(ctx, tx, `id = ?`, id)) })
 }
 
-func endShares(ctx context.Context, q querier, which string, args ...any) (sql.Result, error) {
-	if err := dropAsks(ctx, q, `share_id IN (SELECT id FROM share WHERE `+which+`)`, args...); err != nil {
+func (c *Core) endShares(ctx context.Context, tx *sql.Tx, which string, args ...any) (sql.Result, error) {
+	if err := dropAsks(ctx, tx, `share_id IN (SELECT id FROM share WHERE `+which+`)`, args...); err != nil {
 		return nil, err
 	}
-	return q.ExecContext(ctx, `UPDATE share SET ended = 1 WHERE NOT ended AND `+which, args...)
+	res, err := tx.ExecContext(ctx, `UPDATE share SET ended = 1 WHERE NOT ended AND `+which, args...)
+	if err != nil {
+		return nil, err
+	}
+	return res, c.dropFar(ctx, tx)
 }
 
 // dropAsks settles the open wishes for channels that cannot come any more.
@@ -454,6 +464,15 @@ func (c *Core) ShareNews(ctx context.Context, deviceID string) ([]ShareNews, err
 			if err != nil {
 				return nil, err
 			}
+			n.Board = cmp.Or(s.Board, boardOpen)
+			for _, p := range n.Part.Projects {
+				for i := range p.Roles {
+					p.Roles[i].Nonstop = p.Roles[i].Nonstop && s.Board == BoardOn
+				}
+			}
+			if err := c.addWishNews(ctx, &n); err != nil {
+				return nil, err
+			}
 		}
 		for _, a := range s.Asks {
 			if a.Here {
@@ -469,7 +488,7 @@ func (c *Core) ShareNews(ctx context.Context, deviceID string) ([]ShareNews, err
 
 // ReceiveShares takes the news of a peer about the shares with them.
 func (c *Core) ReceiveShares(ctx context.Context, peerID string, news []ShareNews) error {
-	return c.inTx(ctx, func(tx *sql.Tx) error {
+	if err := c.inTx(ctx, func(tx *sql.Tx) error {
 		for _, n := range news {
 			all, err := shares(ctx, tx, `WHERE id = ? AND peer_id = ?`, n.ID, peerID)
 			if err != nil {
@@ -483,7 +502,15 @@ func (c *Core) ReceiveShares(ctx context.Context, peerID string, news []ShareNew
 			}
 		}
 		return nil
-	})
+	}); err != nil {
+		return err
+	}
+	for _, n := range news {
+		if err := c.receiveWishes(ctx, peerID, n); err != nil {
+			return fmt.Errorf("share %s: %w", n.ID, err)
+		}
+	}
+	return nil
 }
 
 func (c *Core) receiveShare(ctx context.Context, tx *sql.Tx, s Share, n ShareNews) error {
@@ -492,6 +519,12 @@ func (c *Core) receiveShare(ctx context.Context, tx *sql.Tx, s Share, n ShareNew
 			return err
 		}
 		s.Theirs = n.Part
+		if _, err := tx.ExecContext(ctx, `UPDATE share SET their_board = ? WHERE id = ?`, n.Board, s.ID); err != nil {
+			return err
+		}
+		if err := hearWishes(ctx, tx, n); err != nil {
+			return err
+		}
 	}
 	for _, a := range s.Asks {
 		if a.Here && (a.Status == Asked || a.Status == Cancelled) {
@@ -504,7 +537,7 @@ func (c *Core) receiveShare(ctx context.Context, tx *sql.Tx, s Share, n ShareNew
 		return nil
 	}
 	if n.Ended {
-		if _, err := endShares(ctx, tx, `id = ?`, s.ID); err != nil {
+		if _, err := c.endShares(ctx, tx, `id = ?`, s.ID); err != nil {
 			return err
 		}
 		name, err := s.name(ctx, tx)

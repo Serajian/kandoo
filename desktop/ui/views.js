@@ -7,7 +7,8 @@ import {D, I, S, T, t, fa, esc, txt, count, kind, zero, when, exact, bytes, SEP,
 import {helpOpen} from './help.js';
 import {mark} from './marks.js';
 import {speechPart} from './speech.js';
-import {mine, jobOf, projTasks} from './tasks.js';
+import {mine, jobOf, projTasks, who} from './tasks.js';
+import {undecided, wants} from './far.js';
 import {way} from './way.js';
 
 export const sw = (on, action, label, off) => `<button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" data-a="${action}" ${off ? 'disabled' : ''}><i></i></button>`;
@@ -263,6 +264,11 @@ export function vPending(){
 // What waits for a yes without being a message: what, whose, where. The badge of the Mac counts the same in notify.go.
 function asks(){
   const out = incoming().map(a => [T('می‌خواهد کانال بزند', 'Asks for a channel'), remoteName(I.remote[a.RemoteID]) + ' ↔ ' + iso(roleName(a.RoleID)), 'open|askin|' + a.ID]);
+  D.Jobs.filter(j => !j.PeerID).forEach(j => {
+    if(j.State === 'inbox' && !j.MessageID) out.push([T('یک کار تازه می‌خواهد', 'Wants something done'), names(who(j, j.AskedBy), j.Title), 'gojob|' + j.ID]);
+    wants(j).forEach(w => out.push([w.Kind === 'note' ? T('روی کار تو یادداشت گذاشته', 'Left a note on your task') : w.Kind === 'edit' ? T('متن کار تو را عوض کرده', 'Changed the text of your task') : T('کارت را بررسی کرده', 'Checked your work'), names(who(j, w.Who), j.Title), 'gojob|' + j.ID]));
+  });
+  undecided().forEach(s => out.push([T('تختهٔ تو را ببیند؟', 'May see your board?'), names(I.peer[s.PeerID]?.Name, (I.ws[s.WorkspaceID] || I.proj[s.ProjectID])?.Name), 'open|boardask|' + s.ID]));
   D.roles.forEach(r => {
     if(r.CardNew) out.push([r.Card ? T('ایجنت کارت نقش را عوض کرده', 'The agent changed the role card') : T('ایجنت کارت نقش را نوشته', 'The agent wrote the role card'), r.Name, 'role|' + r.ID]);
     if(r.Skill) out.push([T('نسخهٔ تازهٔ اسکیل کندو آماده است', 'A newer Kandoo skill is ready'), r.Name, 'role|' + r.ID]);

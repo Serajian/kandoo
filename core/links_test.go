@@ -147,7 +147,7 @@ func TestOpen_LinksProjectsThatHadChannelsBefore(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(t.Context(), `DROP TABLE project_link; DROP TABLE card_read; DROP TABLE card_news; DROP TABLE topic; DROP TABLE chat; DROP TABLE handover;
-		DROP TABLE job_log; DROP TABLE job; ALTER TABLE message DROP COLUMN checks;
+		DROP TABLE job_log; DROP TABLE job; DROP TABLE far_job; DROP TABLE job_wish; ALTER TABLE share DROP COLUMN board; ALTER TABLE share DROP COLUMN their_board; ALTER TABLE message DROP COLUMN checks;
 		ALTER TABLE device DROP COLUMN protocol; ALTER TABLE outbox DROP COLUMN chat_id;
 		ALTER TABLE workspace DROP COLUMN avatar; ALTER TABLE workspace DROP COLUMN photo;
 		ALTER TABLE project DROP COLUMN avatar; ALTER TABLE project DROP COLUMN photo;

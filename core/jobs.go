@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -59,7 +60,7 @@ type Check struct {
 type JobEntry struct {
 	ID    string
 	At    time.Time
-	Who   string   // a role, ByKandoo, or "" for the user
+	Who   string   // a role, ByKandoo, a colleague, or "" for the user
 	Kind  string   // made, move, edit, ask, note, report, result, back, ok, cancel, question, command, answer, allow, deny, free, lost or left
 	State JobState // where the job stood after it
 	Text  string   // for an edit the text before it
@@ -72,6 +73,7 @@ type Job struct {
 	RoleID    string // who does it, "" while nobody is chosen
 	FromRole  string // the role that asked for it, "" for a person
 	Manual    bool   // a person asked for it
+	AskedBy   string // the colleague who asked, or whose role did; "" for the user
 	MessageID string // the message it came with
 	Title     string
 	Body      string
@@ -95,6 +97,14 @@ type Job struct {
 	DoneAt    time.Time
 	DeviceID  string
 	Log       []JobEntry
+	Wishes    []Wish `json:",omitempty"` // about it, between two people and not settled yet
+
+	// Only for the copy of a card that a colleague has, see board.go.
+	PeerID string            `json:",omitempty"` // whose it is
+	Owner  string            `json:",omitempty"` // their name
+	Direct bool              `json:",omitempty"` // this user shares the project with them, and not only through somebody
+	Live   bool              `json:",omitempty"` // its session is open
+	Names  map[string]string `json:",omitempty"` // of the people and roles in it
 }
 
 // Over says that nothing happens with the job any more.
@@ -136,7 +146,7 @@ func checksOf(lines []string) []Check {
 
 /* ---------- reading ---------- */
 
-const jobColumns = `j.id, j.num, j.project_id, j.role_id, j.from_role, j.manual, j.message_id, j.title, j.body, j.checks, j.steps, j.files,
+const jobColumns = `j.id, j.num, j.project_id, j.role_id, j.from_role, j.from_peer, j.manual, j.message_id, j.title, j.body, j.checks, j.steps, j.files,
 	j.urgent, j.rank, j.waits, j.ask, j.state, j.reason, j.for_user, j.asked, j.session, j.rounds, j.worked, j.since, j.created_at, j.started_at, j.done_at, j.device_id`
 
 func jobs(ctx context.Context, q querier, where string, args ...any) ([]Job, error) {
@@ -144,7 +154,7 @@ func jobs(ctx context.Context, q querier, where string, args ...any) ([]Job, err
 		var j Job
 		var checks, steps, files, waits, ask, log string
 		var since, created, started, done int64
-		if err := scan(&j.ID, &j.Num, &j.ProjectID, &j.RoleID, &j.FromRole, &j.Manual, &j.MessageID, &j.Title, &j.Body, &checks, &steps, &files,
+		if err := scan(&j.ID, &j.Num, &j.ProjectID, &j.RoleID, &j.FromRole, &j.AskedBy, &j.Manual, &j.MessageID, &j.Title, &j.Body, &checks, &steps, &files,
 			&j.Urgent, &j.Rank, &waits, &ask, &j.State, &j.Reason, &j.ForUser, &j.Asked, &j.Session, &j.Rounds, &j.Worked, &since, &created, &started, &done, &j.DeviceID, &log); err != nil {
 			return j, err
 		}
@@ -172,12 +182,6 @@ func jobs(ctx context.Context, q querier, where string, args ...any) ([]Job, err
 		FROM job j `+where+` ORDER BY j.rank = 0, j.rank, j.urgent DESC, j.waits <> '[]' DESC, j.rounds > 0 DESC, j.id`, args...)
 }
 
-// Jobs lists every job in the order in which they should be done: as the
-// user put them, then urgent ones, what another job held up, what came back from the check, then by age.
-func (c *Core) Jobs(ctx context.Context) ([]Job, error) { return jobs(ctx, c.db, ``) }
-
-func (c *Core) Job(ctx context.Context, id string) (Job, error) { return job(ctx, c.db, id) }
-
 func job(ctx context.Context, q querier, id string) (Job, error) {
 	all, err := jobs(ctx, q, `WHERE j.id = ?`, id)
 	return one(all, err, "task")
@@ -200,14 +204,15 @@ func sessionOpen(ctx context.Context, q querier, id string) (open bool, err erro
 	return open, err
 }
 
-// checked says whether the role that asked for a job looks at the result. Only
-// a role of this Kandoo can, and never the one that did the work.
-//
-// shortcut: a colleague's Kandoo cannot check yet, so their task is done with
-// its report. The shared board brings the check to them.
+// checked says whether the role that asked for a job looks at the result. One of
+// this Kandoo can, and one of a colleague who sees the board; never the one that
+// did the work.
 func checked(ctx context.Context, q querier, j Job) (bool, error) {
 	if j.Manual || j.FromRole == "" || j.FromRole == j.RoleID {
 		return false, nil
+	}
+	if j.AskedBy != "" {
+		return seesBoard(ctx, q, j.AskedBy, j.ProjectID)
 	}
 	var here bool
 	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM role WHERE id = ? AND device_id = '' AND NOT removed)`, j.FromRole).Scan(&here)
@@ -218,15 +223,15 @@ func checked(ctx context.Context, q querier, j Job) (bool, error) {
 
 func (c *Core) insertJob(ctx context.Context, tx *sql.Tx, j *Job, who string) error {
 	now := c.now()
-	j.ID, j.Since, j.CreatedAt = newID(), now, now
+	j.ID, j.Since, j.CreatedAt = cmp.Or(j.ID, newID()), now, now
 	if j.Files == nil {
 		j.Files = []File{}
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(num), 0) + 1 FROM job WHERE project_id = ?`, j.ProjectID).Scan(&j.Num); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO job (id, num, project_id, role_id, from_role, manual, message_id, title, body, checks, files, urgent, after_id, waits, state, asked, since, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?)`, j.ID, j.Num, j.ProjectID, j.RoleID, j.FromRole, j.Manual, j.MessageID, j.Title, j.Body,
+	if _, err := tx.ExecContext(ctx, `INSERT INTO job (id, num, project_id, role_id, from_role, from_peer, manual, message_id, title, body, checks, files, urgent, after_id, waits, state, asked, since, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?)`, j.ID, j.Num, j.ProjectID, j.RoleID, j.FromRole, j.AskedBy, j.Manual, j.MessageID, j.Title, j.Body,
 		toJSON(j.Checks), toJSON(j.Files), j.Urgent, waitsJSON(j), j.State, j.Asked, now.UnixMilli(), now.UnixMilli()); err != nil {
 		return err
 	}
@@ -329,9 +334,14 @@ func (c *Core) openJob(ctx context.Context, tx *sql.Tx, m Message) error {
 	if m.Status == Waiting {
 		j.State = JobInbox
 	}
+	ch, err := channel(ctx, tx, m.ChannelID)
+	if err != nil {
+		return err
+	}
+	j.AskedBy = ch.PeerID
 	who := m.FromRole
 	if m.Manual {
-		who = ""
+		who = j.AskedBy
 	}
 	return c.insertJob(ctx, tx, &j, who)
 }
@@ -423,6 +433,14 @@ func (c *Core) AddJob(ctx context.Context, n NewJob) (Job, error) {
 	if n.FromRole != "" && (len(n.Files) > 0 || n.RoleID != "" && n.RoleID != n.FromRole) {
 		return Job{}, fmt.Errorf("work for another role goes as a message of kind task: %w", ErrNotAllowed)
 	}
+	if n.RoleID != "" {
+		var here bool
+		if err := c.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM role WHERE id = ?)`, n.RoleID).Scan(&here); err != nil {
+			return Job{}, err
+		} else if !here {
+			return c.askJob(ctx, n)
+		}
+	}
 	files, err := c.takeJobFiles(n.Files)
 	if err != nil {
 		return Job{}, err
@@ -444,7 +462,7 @@ func (c *Core) AddJob(ctx context.Context, n NewJob) (Job, error) {
 		if !known {
 			return fmt.Errorf("project: %w", ErrNotFound)
 		}
-		if err := setAfter(ctx, tx, &j, n.After); err != nil {
+		if err := c.setAfter(ctx, tx, &j, n.After); err != nil {
 			return err
 		} else if j.blocked() {
 			j.State, j.Asked = JobWaiting, false
@@ -487,9 +505,12 @@ func (c *Core) takeJobFiles(paths []string) ([]File, error) {
 // change runs one step on a job of this device.
 func (c *Core) change(ctx context.Context, id string, step func(*sql.Tx, *Job) error) (Job, error) {
 	err := c.inTx(ctx, func(tx *sql.Tx) error {
-		j, err := job(ctx, tx, id)
+		j, err := c.anyJob(ctx, tx, id)
 		if err != nil {
 			return err
+		}
+		if j.PeerID != "" {
+			return fmt.Errorf("a colleague has this task in their Kandoo: %w", ErrNotAllowed)
 		}
 		if j.DeviceID != "" {
 			return ErrElsewhere
@@ -505,61 +526,76 @@ func (c *Core) change(ctx context.Context, id string, step func(*sql.Tx, *Job) e
 // EditJob changes the text of a job, its steps, or who does it. Whoever works
 // on it hears about a new text.
 func (c *Core) EditJob(ctx context.Context, id, who string, e JobEdit) (Job, error) {
-	return c.change(ctx, id, func(tx *sql.Tx, j *Job) error {
-		if j.Over() {
-			return ErrWrongStatus
+	if j, far := c.isFar(ctx, id); far {
+		switch {
+		case e.Steps != nil || e.RoleID != nil || e.After != nil || strings.TrimSpace(e.Report) != "":
+			return Job{}, fmt.Errorf("only the one who does a task changes its steps, its role, its report and what it waits for: %w", ErrNotAllowed)
+		case e.Title == nil && e.Body == nil && e.Checks == nil && e.Urgent == nil:
+			return j, nil
+		case j.Over():
+			return Job{}, ErrWrongStatus
+		case e.Title != nil && (strings.TrimSpace(*e.Title) == "" || strings.ContainsAny(strings.TrimSpace(*e.Title), "\r\n")):
+			return Job{}, fmt.Errorf("a task needs a title of one line: %w", ErrInvalid)
 		}
-		before := editText(*j)
-		if e.Title != nil || e.Body != nil || e.Checks != nil {
-			if err := j.byAsker(who); err != nil {
-				return err
-			}
-		}
-		if e.Title != nil {
-			if j.Title = strings.TrimSpace(*e.Title); j.Title == "" || strings.ContainsAny(j.Title, "\r\n") {
-				return fmt.Errorf("a task needs a title of one line: %w", ErrInvalid)
-			}
-		}
-		if e.Body != nil {
-			j.Body = strings.TrimSpace(*e.Body)
-		}
-		if e.Checks != nil {
-			j.Checks = checksOf(*e.Checks)
-			if check, err := checked(ctx, tx, *j); err != nil {
-				return err
-			} else if check && len(j.Checks) == 0 {
-				return fmt.Errorf("the role that asked needs conditions to check the work by: %w", ErrInvalid)
-			}
-		}
-		if e.Steps != nil {
-			j.Steps = *e.Steps
-		}
-		if e.Urgent != nil {
-			j.Urgent = *e.Urgent
-		}
-		if e.RoleID != nil && *e.RoleID != j.RoleID {
-			if err := giveJob(ctx, tx, j, *e.RoleID); err != nil {
-				return err
-			}
-		}
-		if e.After != nil {
-			if err := c.putAfter(ctx, tx, j, *e.After, who); err != nil {
-				return err
-			}
-		}
-		if err := saveJob(ctx, tx, *j); err != nil {
+		return c.wish(ctx, j, who, WishEdit, WishBody{Title: e.Title, Body: e.Body, Checks: e.Checks, Urgent: e.Urgent})
+	}
+	return c.change(ctx, id, func(tx *sql.Tx, j *Job) error { return c.edit(ctx, tx, j, who, e) })
+}
+
+func (c *Core) edit(ctx context.Context, tx *sql.Tx, j *Job, who string, e JobEdit) error {
+	if j.Over() {
+		return ErrWrongStatus
+	}
+	before := editText(*j)
+	if e.Title != nil || e.Body != nil || e.Checks != nil {
+		if err := j.byAsker(who); err != nil {
 			return err
 		}
-		if editText(*j) != before {
-			if err := c.logJob(ctx, tx, *j, who, "edit", before, j.State == JobDoing); err != nil {
-				return err
-			}
+	}
+	if e.Title != nil {
+		if j.Title = strings.TrimSpace(*e.Title); j.Title == "" || strings.ContainsAny(j.Title, "\r\n") {
+			return fmt.Errorf("a task needs a title of one line: %w", ErrInvalid)
 		}
-		if r := strings.TrimSpace(e.Report); r != "" {
-			return c.logJob(ctx, tx, *j, who, "report", r, false)
+	}
+	if e.Body != nil {
+		j.Body = strings.TrimSpace(*e.Body)
+	}
+	if e.Checks != nil {
+		j.Checks = checksOf(*e.Checks)
+		if check, err := checked(ctx, tx, *j); err != nil {
+			return err
+		} else if check && len(j.Checks) == 0 {
+			return fmt.Errorf("the role that asked needs conditions to check the work by: %w", ErrInvalid)
 		}
-		return nil
-	})
+	}
+	if e.Steps != nil {
+		j.Steps = *e.Steps
+	}
+	if e.Urgent != nil {
+		j.Urgent = *e.Urgent
+	}
+	if e.RoleID != nil && *e.RoleID != j.RoleID {
+		if err := giveJob(ctx, tx, j, *e.RoleID); err != nil {
+			return err
+		}
+	}
+	if e.After != nil {
+		if err := c.putAfter(ctx, tx, j, *e.After, who); err != nil {
+			return err
+		}
+	}
+	if err := saveJob(ctx, tx, *j); err != nil {
+		return err
+	}
+	if editText(*j) != before {
+		if err := c.logJob(ctx, tx, *j, who, "edit", before, j.State == JobDoing); err != nil {
+			return err
+		}
+	}
+	if r := strings.TrimSpace(e.Report); r != "" {
+		return c.logJob(ctx, tx, *j, who, "report", r, false)
+	}
+	return nil
 }
 
 // byAsker keeps the agent that does the work from changing what was asked.
@@ -601,7 +637,7 @@ func giveJob(ctx context.Context, tx *sql.Tx, j *Job, roleID string) error {
 // putAfter lets a job wait for other ones instead of those it waited for.
 func (c *Core) putAfter(ctx context.Context, tx *sql.Tx, j *Job, after []string, who string) error {
 	before := j.Waits
-	if err := setAfter(ctx, tx, j, after); err != nil || slices.Equal(before, j.Waits) {
+	if err := c.setAfter(ctx, tx, j, after); err != nil || slices.Equal(before, j.Waits) {
 		return err
 	}
 	switch {
@@ -620,7 +656,24 @@ func (c *Core) NoteJob(ctx context.Context, id, who, text string) (Job, error) {
 	if text = strings.TrimSpace(text); text == "" {
 		return Job{}, fmt.Errorf("a note without text: %w", ErrInvalid)
 	}
-	return c.change(ctx, id, func(tx *sql.Tx, j *Job) error { return c.logJob(ctx, tx, *j, who, "note", text, j.State == JobDoing) })
+	if j, far := c.isFar(ctx, id); far {
+		return c.wish(ctx, j, who, WishNote, WishBody{Text: text})
+	}
+	return c.change(ctx, id, func(tx *sql.Tx, j *Job) error { return c.note(ctx, tx, j, who, text) })
+}
+
+func (c *Core) note(ctx context.Context, tx *sql.Tx, j *Job, who, text string) error {
+	if text = strings.TrimSpace(text); text == "" {
+		return ErrInvalid
+	}
+	return c.logJob(ctx, tx, *j, who, "note", text, j.State == JobDoing)
+}
+
+// isFar finds the card of a colleague. An error shows when the job is looked
+// for again.
+func (c *Core) isFar(ctx context.Context, id string) (Job, bool) {
+	j, err := c.anyJob(ctx, c.db, id)
+	return j, err == nil && j.PeerID != ""
 }
 
 // AskJob is the user who starts a job from Kandoo: the next free session of the
@@ -632,6 +685,13 @@ func (c *Core) AskJob(ctx context.Context, id string) (Job, error) {
 		}
 		switch j.State {
 		case JobReady:
+		case JobInbox:
+			if j.MessageID != "" {
+				return ErrWrongStatus // the yes to its message does it
+			}
+			if err := c.toReady(ctx, tx, j, "", ""); err != nil {
+				return err
+			}
 		case JobWaiting:
 			if err := c.toReady(ctx, tx, j, "", ""); err != nil {
 				return err
@@ -772,74 +832,112 @@ func (c *Core) FinishJob(ctx context.Context, id, roleID, session, report string
 // ReviewJob is the answer of the one who asked: good, or back with a reason.
 // failed are the numbers of the conditions that are not met, from 1 on.
 func (c *Core) ReviewJob(ctx context.Context, id, who string, ok bool, note string, failed []int) (Job, error) {
+	if j, far := c.isFar(ctx, id); far {
+		if err := reviewable(j, ok, strings.TrimSpace(note), failed); err != nil {
+			return Job{}, err
+		}
+		return c.wish(ctx, j, who, WishReview, WishBody{OK: ok, Text: strings.TrimSpace(note), Failed: failed})
+	}
+	return c.change(ctx, id, func(tx *sql.Tx, j *Job) error { return c.review(ctx, tx, j, who, ok, note, failed) })
+}
+
+func reviewable(j Job, ok bool, note string, failed []int) error {
+	if j.State != JobReview {
+		return ErrWrongStatus
+	}
+	if ok && len(failed) > 0 || !ok && note == "" {
+		return fmt.Errorf("work goes back with a reason, and only good work passes: %w", ErrInvalid)
+	}
+	return nil
+}
+
+func (c *Core) review(ctx context.Context, tx *sql.Tx, j *Job, who string, ok bool, note string, failed []int) error {
 	note = strings.TrimSpace(note)
-	return c.change(ctx, id, func(tx *sql.Tx, j *Job) error {
-		if j.State != JobReview {
-			return ErrWrongStatus
-		}
-		if who != "" && who != j.FromRole {
-			return fmt.Errorf("only the role that asked for it checks the work: %w", ErrNotAllowed)
-		}
-		if ok && len(failed) > 0 || !ok && note == "" {
-			return fmt.Errorf("work goes back with a reason, and only good work passes: %w", ErrInvalid)
-		}
-		for i := range j.Checks {
-			j.Checks[i].Done = ok || len(failed) > 0 && !slices.Contains(failed, i+1)
-		}
-		if ok {
-			return c.turnBoth(ctx, tx, j, JobDone, who, "ok", note)
-		}
-		j.Rounds++
-		if j.Rounds < maxRounds {
-			return c.turnBoth(ctx, tx, j, JobReady, who, "back", note)
-		}
-		j.Reason, j.ForUser = ReasonRounds, true
-		return c.turnBoth(ctx, tx, j, JobWaiting, who, "back", note)
-	})
+	if err := reviewable(*j, ok, note, failed); err != nil {
+		return err
+	}
+	if who == "" && j.AskedBy != "" {
+		return fmt.Errorf("a colleague asked for it, so they check the work: %w", ErrNotAllowed)
+	}
+	if who != "" && who != j.FromRole && who != j.AskedBy {
+		return fmt.Errorf("only the role that asked for it checks the work: %w", ErrNotAllowed)
+	}
+	for i := range j.Checks {
+		j.Checks[i].Done = ok || len(failed) > 0 && !slices.Contains(failed, i+1)
+	}
+	if ok {
+		return c.turnBoth(ctx, tx, j, JobDone, who, "ok", note)
+	}
+	j.Rounds++
+	if j.Rounds < maxRounds {
+		return c.turnBoth(ctx, tx, j, JobReady, who, "back", note)
+	}
+	j.Reason, j.ForUser = ReasonRounds, true
+	return c.turnBoth(ctx, tx, j, JobWaiting, who, "back", note)
 }
 
 // MoveJob puts a job elsewhere by hand. An agent ends its own work with
 // FinishJob; who asked for work closes it with ReviewJob.
 func (c *Core) MoveJob(ctx context.Context, id, who string, to JobState, note string) (Job, error) {
-	note = strings.TrimSpace(note)
-	return c.change(ctx, id, func(tx *sql.Tx, j *Job) error {
-		if j.State == JobInbox || j.State == to {
-			return ErrWrongStatus // a yes or a no to its message moves it
+	if j, far := c.isFar(ctx, id); far && to == JobDropped {
+		if j.Over() {
+			return Job{}, ErrWrongStatus
 		}
-		switch to {
-		case JobReady:
-			if j.State == JobReview {
-				return fmt.Errorf("the check brings it back: %w", ErrNotAllowed)
-			}
-			if j.State == JobDone && note == "" {
-				return fmt.Errorf("say why it is open again: %w", ErrInvalid)
-			}
-			return c.toReady(ctx, tx, j, who, note)
-		case JobWaiting:
-			return c.hold(ctx, tx, j, who, Hold{Text: note})
-		case JobDone:
-			if who != "" {
-				return fmt.Errorf("an agent finishes a task with a report: %w", ErrNotAllowed)
-			}
-			if j.FromRole != "" && !j.Manual && j.FromRole != j.RoleID {
-				if check, err := checked(ctx, tx, *j); err != nil {
-					return err
-				} else if !check {
-					return fmt.Errorf("somebody else asked for it, so it ends with a result: %w", ErrNotAllowed)
-				}
-			}
-			return c.turnBoth(ctx, tx, j, JobDone, who, "move", note)
-		case JobDropped:
-			if j.State == JobDone {
-				return ErrWrongStatus
-			}
-			if err := j.byAsker(who); err != nil {
+		return c.wish(ctx, j, who, WishDrop, WishBody{})
+	}
+	return c.change(ctx, id, func(tx *sql.Tx, j *Job) error { return c.move(ctx, tx, j, who, to, note) })
+}
+
+func (c *Core) move(ctx context.Context, tx *sql.Tx, j *Job, who string, to JobState, note string) error {
+	note = strings.TrimSpace(note)
+	if j.State == to {
+		return ErrWrongStatus
+	}
+	if j.State == JobInbox {
+		switch {
+		case to == JobDropped && who != "" && (who == j.AskedBy || who == j.FromRole): // they take it back
+		case j.MessageID != "" || to != JobReady && to != JobDropped:
+			return ErrWrongStatus // a yes or a no to its message moves it
+		case who != "":
+			return ErrNotAllowed
+		}
+	}
+	switch to {
+	case JobReady:
+		if j.State == JobReview {
+			return fmt.Errorf("the check brings it back: %w", ErrNotAllowed)
+		}
+		if j.State == JobDone && note == "" {
+			return fmt.Errorf("say why it is open again: %w", ErrInvalid)
+		}
+		return c.toReady(ctx, tx, j, who, note)
+	case JobWaiting:
+		return c.hold(ctx, tx, j, who, Hold{Text: note})
+	case JobDone:
+		if who != "" {
+			return fmt.Errorf("an agent finishes a task with a report: %w", ErrNotAllowed)
+		}
+		if j.FromRole != "" && !j.Manual && j.FromRole != j.RoleID {
+			check, err := checked(ctx, tx, *j)
+			if err != nil {
 				return err
 			}
-			return c.turnBoth(ctx, tx, j, JobDropped, who, "move", note)
+			// When nobody is left who could check, the user closes it.
+			if j.AskedBy != "" && check || !check && j.State != JobReview {
+				return fmt.Errorf("somebody else asked for it, so it ends with a result and their check: %w", ErrNotAllowed)
+			}
 		}
-		return fmt.Errorf("state %q: %w", to, ErrInvalid)
-	})
+		return c.turnBoth(ctx, tx, j, JobDone, who, "move", note)
+	case JobDropped:
+		if j.State == JobDone {
+			return ErrWrongStatus
+		}
+		if err := j.byAsker(who); err != nil {
+			return err
+		}
+		return c.turnBoth(ctx, tx, j, JobDropped, who, "move", note)
+	}
+	return fmt.Errorf("state %q: %w", to, ErrInvalid)
 }
 
 // toReady also stops waiting for what is still open.

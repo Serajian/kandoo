@@ -159,7 +159,13 @@ func init() {
 		"invite.read":   {run: do((*App).readInvite)},
 		"invite.accept": {run: do((*App).acceptInvite)},
 		"share.new":     {run: do((*App).newShare)},
-		"share.end":     {run: act(func(a *A, ctx C, in byID) error { return a.core.EndShare(ctx, in.ID) })},
+		"share.board": {run: act(func(a *A, ctx C, in struct {
+			ID string
+			On bool
+		}) error {
+			return a.core.SetBoard(ctx, in.ID, in.On)
+		})},
+		"share.end": {run: act(func(a *A, ctx C, in byID) error { return a.core.EndShare(ctx, in.ID) })},
 		"ask.new": {run: act(func(a *A, ctx C, in struct{ RoleID, RemoteID string }) error {
 			return a.core.AskChannel(ctx, in.RoleID, in.RemoteID)
 		})},
@@ -234,6 +240,13 @@ func init() {
 			_, err := a.core.ReviewJob(ctx, in.ID, "", in.OK, in.Note, nil)
 			return err
 		})},
+		"wish.answer": {run: act(func(a *A, ctx C, in struct {
+			ID, Reason string
+			OK         bool
+		}) error {
+			return a.core.AnswerWish(ctx, in.ID, in.OK, in.Reason)
+		})},
+		"wish.forget": {run: act(func(a *A, ctx C, in byID) error { return a.core.ForgetWish(ctx, in.ID) })},
 
 		"chat.list":    {run: do(func(a *A, ctx C, in byID) (any, error) { return a.chatTalk(ctx, in.ID) })},
 		"chat.topic":   {run: act(func(a *A, ctx C, in core.NewChatTopic) error { return a.core.StartTopic(ctx, in) })},

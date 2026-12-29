@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/Serajian/kandoo/core"
@@ -331,8 +330,8 @@ func TestTask_OfAColleagueNeedsAYesAndEndsWithItsResult(t *testing.T) {
 		return m, cardOf(t, x.ali, m.ID)
 	}
 	m, j := send("Make it fast")
-	if j.State != core.JobInbox || !strings.Contains(j.Body, "- it is fast") {
-		t.Fatalf("want it in the inbox with the conditions in its text, got %+v", j)
+	if j.State != core.JobInbox || j.Body != "" || len(j.Checks) != 1 || j.Checks[0].Text != "it is fast" {
+		t.Fatalf("want it in the inbox with its conditions once, got %+v", j)
 	}
 	if _, err := x.ali.StartJob(t.Context(), j.ID, x.aliRole.ID, "s"); !errors.Is(err, core.ErrNotAllowed) {
 		t.Errorf("start before the yes: want ErrNotAllowed, got %v", err)

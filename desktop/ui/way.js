@@ -1,7 +1,8 @@
 // The way of a role: the task it finished, the one it stands on, and those ahead of it, from top to bottom.
-import {D, T, t, fa, esc, txt, roleName, chansOfRole, sessions, sessName, snoozed} from './data.js';
-import {btn} from './views.js';
+import {D, I, T, t, fa, esc, txt, roleName, chansOfRole, sessions, sessName, snoozed} from './data.js';
+import {btn, theirFace} from './views.js';
 import {mark} from './marks.js';
+import {doing} from './far.js';
 import {working, left, asking, open, cardOf, flags, news, time, newBtn} from './tasks.js';
 
 const svg = d => `<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -14,7 +15,7 @@ export const unseen = r => chansOfRole(r.ID).some(c => c.PeerID && c.Sides.some(
 const title = j => `<button class="wt" data-a="gojob|${j.ID}">${txt(j.Title)}</button>`;
 const row = (cls, dot, body, key = '', at = '') => `<div class="${cls}" ${key ? `data-key="${key}" data-job="${at}"` : ''}><div class="k">${dot}</div>${body}</div>`;
 
-function steps(j){
+export function steps(j){
   const all = j.Steps || [], n = Math.min(all.filter(s => s.Done).length + 1, all.length), said = T(`مرحلهٔ ${fa(n)} از ${fa(all.length)}`, `Step ${n} of ${all.length}`), now = all.find(s => !s.Done);
   return {bar:all.length ? `<div class="wseg" role="img" aria-label="${said}">${all.map((_, i) => `<i class="${i < n ? 'f' : ''}"></i>`).join('')}</div>` : '',
     line:all.length ? now ? `${said} · ${txt(now.Text)}` : T('همهٔ مرحله‌ها انجام شد', 'All steps are done') : time(j)};
@@ -43,11 +44,25 @@ function rests(r, given, next, past){
 function beside(j){
   const w = open(j), x = !j.ForUser && w.length === 1 && cardOf(w[0]), f = flags(j);
   const why = x ? T('منتظر ', 'Waits for ') + `<b>${txt(x.Title)}</b>` : [f?.[1], f?.[2]].filter(Boolean).join(' · ');
-  return `<div data-key="${j.ID}" data-job="side">${title(j)}<span class="hint ${j.ForUser ? 'you' : ''}">${why}</span><span class="hint">${x?.RoleID ? T('از ', 'From ') + `<bdi>${esc(roleName(x.RoleID))}</bdi> · ` : ''}${time(j)}</span></div>`;
+  return `<div data-key="${j.ID}" data-job="side">${title(j)}<span class="hint ${j.ForUser && !j.PeerID ? 'you' : ''}">${why}</span><span class="hint">${x?.RoleID ? T('از ', 'From ') + `<bdi>${esc(doing(x))}</bdi> · ` : ''}${time(j)}</span></div>`;
+}
+
+// farWay is the way of a role that a colleague has. It has nothing to press but the names of the tasks.
+export function farWay(r){
+  const js = D.Jobs.filter(j => j.PeerID && j.RoleID === r.RoleID), who = `<bdi>${esc(I.peer[r.peer]?.Name || '?')}</bdi>`, lit = r.Nonstop ? 'lit' : '', pic = theirFace(r.peer, r);
+  const here = js.filter(j => j.State === 'doing'), line = js.filter(j => j.State === 'ready'), side = js.filter(j => j.State === 'waiting');
+  const past = js.filter(j => ['done', 'review'].includes(j.State)).sort((a, b) => a.Since < b.Since ? 1 : -1)[0];
+  const at = j => { const {bar, line} = steps(j); return row('now ' + (working(j) ? '' : 'idle'), pic, `<div class="wcard">${title(j)}${bar}<span class="hint">${line}</span></div>`, j.ID, 'now'); };
+  return `<div class="wayw"><div class="way ${r.Nonstop && line.length ? 'on' : ''}">
+      ${past ? row('past', `<span class="d">${TICK}</span>`, `<div class="wrow">${title(past)}<span>· ${past.State === 'done' ? T('تمام شد', 'done') : T('در بررسی', 'in review')}</span></div>`, past.ID, 'past') : ''}
+      ${here.map(at).join('') || row('now idle', pic, `<div class="wcard"><div class="hint">${T('الان کاری در دست ندارد', 'Works on nothing now')}</div></div>`, 'rest', 'now')}
+      ${line.length ? row(lit, `<span class="d gd">${r.Nonstop ? NEXT : PAUSE}</span>`, `<div class="wrow hint"><span>${r.Nonstop ? T('بدون توقف می‌رود سراغ بعدی', 'Goes on to the next without stopping') : T(`اینجا می‌ایستد تا ${who} بگوید`, `Stops here until ${who} says so`)}</span></div>`, 'gate', 'gate') : ''}
+      ${line.map((j, i) => row(lit, `<span class="d">${fa(i + 1)}</span>`, `<div class="wrow">${title(j)}</div>`, j.ID, 'n' + i)).join('')}</div>
+    ${side.length ? `<aside class="wside" aria-label="${T('کنار مسیر', 'Beside the way')}"><h3>${GLASS} ${T('کنار مسیر', 'Beside the way')}</h3>${side.map(beside).join('')}</aside>` : ''}</div>`;
 }
 
 export function way(r){
-  const js = D.Jobs.filter(j => j.RoleID === r.ID), here = js.filter(j => j.State === 'doing' || asking(j)?.Hook && working(j));
+  const js = D.Jobs.filter(j => !j.PeerID && j.RoleID === r.ID), here = js.filter(j => j.State === 'doing' || asking(j)?.Hook && working(j));
   const given = js.filter(j => j.State === 'ready' && j.Asked), line = js.filter(j => j.State === 'ready' && !j.Asked), side = js.filter(j => j.State === 'waiting' && !here.includes(j));
   const past = js.filter(j => ['done', 'review'].includes(j.State)).sort((a, b) => a.Since < b.Since ? 1 : -1)[0];
   const first = here.length ? [] : given.splice(0, 1), lit = r.Nonstop ? 'lit' : '';

@@ -95,9 +95,9 @@ func (j Job) GoesOn() bool {
 func (j Job) goesOn() bool { return j.Asked && j.GoesOn() }
 
 // waitOver finds out how something a job waits for ended, "" for not yet.
-func waitOver(ctx context.Context, q querier, w Wait) (string, error) {
+func (c *Core) waitOver(ctx context.Context, q querier, w Wait) (string, error) {
 	if w.Job != "" {
-		j, err := job(ctx, q, w.Job)
+		j, err := c.anyJob(ctx, q, w.Job)
 		switch {
 		case errors.Is(err, ErrNotFound) || err == nil && j.State == JobDropped:
 			return WaitLost, nil
@@ -119,20 +119,20 @@ func waitOver(ctx context.Context, q querier, w Wait) (string, error) {
 	return over, err
 }
 
-func waitName(ctx context.Context, q querier, w Wait) (string, error) {
+func (c *Core) waitName(ctx context.Context, q querier, w Wait) (string, error) {
 	if w.Job != "" {
-		j, err := job(ctx, q, w.Job)
-		return fmt.Sprintf("#%d %s", j.Num, j.Title), err
+		j, err := c.anyJob(ctx, q, w.Job)
+		return strings.TrimSpace(fmt.Sprintf("%s #%d %s", j.Owner, j.Num, j.Title)), err
 	}
 	m, err := message(ctx, q, w.Message)
 	return m.Title, err
 }
 
 // circle says whether waiting for w ends at the job itself.
-func circle(ctx context.Context, q querier, id string, w Wait, seen map[string]bool) (bool, error) {
+func (c *Core) circle(ctx context.Context, q querier, id string, w Wait, seen map[string]bool) (bool, error) {
 	next := w.Job
 	if next == "" { // the work somebody else does for it is a job as well
-		j, ok, err := jobOf(ctx, q, w.Message)
+		j, ok, err := c.anyJobOf(ctx, q, w.Message)
 		if err != nil || !ok {
 			return false, err
 		}
@@ -142,7 +142,7 @@ func circle(ctx context.Context, q querier, id string, w Wait, seen map[string]b
 		return next == id, nil
 	}
 	seen[next] = true
-	j, err := job(ctx, q, next)
+	j, err := c.anyJob(ctx, q, next)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			err = nil
@@ -153,7 +153,7 @@ func circle(ctx context.Context, q querier, id string, w Wait, seen map[string]b
 		if w.Over != "" {
 			continue
 		}
-		if yes, err := circle(ctx, q, id, w, seen); err != nil || yes {
+		if yes, err := c.circle(ctx, q, id, w, seen); err != nil || yes {
 			return yes, err
 		}
 	}
@@ -161,17 +161,17 @@ func circle(ctx context.Context, q querier, id string, w Wait, seen map[string]b
 }
 
 // waitFor adds one more thing a job waits for.
-func waitFor(ctx context.Context, q querier, j *Job, w Wait) error {
-	if yes, err := circle(ctx, q, j.ID, w, map[string]bool{}); err != nil {
+func (c *Core) waitFor(ctx context.Context, q querier, j *Job, w Wait) error {
+	if yes, err := c.circle(ctx, q, j.ID, w, map[string]bool{}); err != nil {
 		return err
 	} else if yes {
 		return fmt.Errorf("the two would wait for each other: %w", ErrInvalid)
 	}
 	var err error
-	if w.Over, err = waitOver(ctx, q, w); err != nil {
+	if w.Over, err = c.waitOver(ctx, q, w); err != nil {
 		return err
 	}
-	if w.Name, err = waitName(ctx, q, w); err != nil {
+	if w.Name, err = c.waitName(ctx, q, w); err != nil {
 		return err
 	}
 	j.Waits = append(j.Waits, w)
@@ -179,7 +179,7 @@ func waitFor(ctx context.Context, q querier, j *Job, w Wait) error {
 }
 
 // setAfter lets a job wait for these jobs, and leaves the replies it waits for.
-func setAfter(ctx context.Context, q querier, j *Job, after []string) error {
+func (c *Core) setAfter(ctx context.Context, q querier, j *Job, after []string) error {
 	old := j.Waits
 	j.Waits = nil
 	for _, w := range old {
@@ -191,10 +191,10 @@ func setAfter(ctx context.Context, q querier, j *Job, after []string) error {
 		if id == "" || slices.ContainsFunc(j.Waits, func(w Wait) bool { return w.Job == id }) {
 			continue
 		}
-		if _, err := job(ctx, q, id); err != nil {
+		if _, err := c.anyJob(ctx, q, id); err != nil {
 			return err
 		}
-		if err := waitFor(ctx, q, j, Wait{Job: id}); err != nil {
+		if err := c.waitFor(ctx, q, j, Wait{Job: id}); err != nil {
 			return err
 		}
 	}
@@ -215,7 +215,7 @@ func (c *Core) hold(ctx context.Context, tx *sql.Tx, j *Job, who string, h Hold)
 		return fmt.Errorf("say what it waits for: %w", ErrInvalid)
 	}
 	j.Waits, j.Ask, j.Reason, j.ForUser = nil, nil, h.Text, h.ForUser
-	if err := setAfter(ctx, tx, j, h.After); err != nil {
+	if err := c.setAfter(ctx, tx, j, h.After); err != nil {
 		return err
 	}
 	for _, id := range h.Replies {
@@ -226,7 +226,7 @@ func (c *Core) hold(ctx context.Context, tx *sql.Tx, j *Job, who string, h Hold)
 		if m.FromRole != j.RoleID || m.Kind != Question && m.Kind != Task {
 			return fmt.Errorf("%q is no question or task that this role sent: %w", m.Title, ErrInvalid)
 		}
-		if err := waitFor(ctx, tx, j, Wait{Message: id}); err != nil {
+		if err := c.waitFor(ctx, tx, j, Wait{Message: id}); err != nil {
 			return err
 		}
 	}
@@ -275,7 +275,7 @@ func (c *Core) waitsOver(ctx context.Context, tx *sql.Tx, id string) error {
 			if w.Over != "" {
 				continue
 			}
-			over, err := waitOver(ctx, tx, w)
+			over, err := c.waitOver(ctx, tx, w)
 			if err != nil {
 				return err
 			}

@@ -208,7 +208,7 @@ func link(ctx context.Context, q querier, m *Message) error {
 func (c *Core) place(ctx context.Context, tx *sql.Tx, ch Channel, m *Message) error {
 	if ch.PeerID != "" {
 		m.Status = Sent
-		w := wireMessage{Kind: m.Kind, Urgent: m.Urgent, Manual: m.Manual, Title: m.Title, Body: m.Body + conditions(m.Checks),
+		w := wireMessage{Kind: m.Kind, Urgent: m.Urgent, Manual: m.Manual, Title: m.Title, Body: m.Body + conditions(m.Checks), Checks: m.Checks,
 			ReplyTo: m.ReplyTo, ThreadID: m.ThreadID, CreatedAt: m.CreatedAt.UnixMilli()}
 		for _, f := range m.Files { // ahead of the message, so it arrives complete
 			if err := c.enqueue(ctx, tx, ch, f.ID, fileSent, f.wire(), f.ID); err != nil {

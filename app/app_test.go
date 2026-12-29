@@ -551,6 +551,25 @@ func TestLook_TellsOfEachQuestionOnceAndTakesItBackWhenItIsAnswered(t *testing.T
 	}
 }
 
+func TestLook_CountsWhatAColleagueWantsOnTheBoardAndTellsItOnce(t *testing.T) {
+	t.Parallel()
+	in := func(jobs ...core.Job) news {
+		return news{names: namesOf("en", []core.Role{{ID: "r", ProjectID: "p", Name: "backend"}}, nil, []core.Peer{{ID: "sara", Name: "Sara"}}), projects: map[string]core.Project{"p": {ID: "p"}}, jobs: jobs}
+	}
+	fresh := core.Job{ID: "a", RoleID: "r", Title: "Text message", State: core.JobInbox, Manual: true, AskedBy: "sara"}
+	noted := core.Job{ID: "b", Num: 2, RoleID: "r", Title: "API", State: core.JobDoing, Wishes: []core.Wish{{ID: "w", Kind: core.WishNote, WishBody: core.WishBody{Text: "use red"}}}}
+	theirs := core.Job{ID: "c", RoleID: "far", Title: "Cart", State: core.JobWaiting, ForUser: true, PeerID: "sara", Wishes: []core.Wish{{ID: "x", Here: true, Status: core.WishWaits}}}
+	var n notifier
+	n.look(in())
+	notes, _, waiting, _ := n.look(in(fresh, noted, theirs))
+	if waiting != 2 || len(notes) != 2 || notes[0].Title != "Sara wants something done" || notes[1].Body != "use red" {
+		t.Errorf("want one for the new task and one for the note, got %d, %+v", waiting, notes)
+	}
+	if notes, gone, waiting, _ := n.look(in(noted)); len(notes) != 0 || waiting != 1 || !slices.Equal(gone, []string{"new:a"}) {
+		t.Errorf("want only the answered one gone, got %+v, %v, %d", notes, gone, waiting)
+	}
+}
+
 func TestJob_GoesOverTheBoardOfTheInterface(t *testing.T) {
 	d := newDesk(t)
 	a, _, _ := d.twoRoles()

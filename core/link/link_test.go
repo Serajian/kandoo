@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -433,6 +434,51 @@ func TestShare_LeadsToAChannelWhoseFirstMessageArrives(t *testing.T) {
 		t.Fatal(err)
 	}
 	eventually(t, "the first message arrives", func() bool { _, err := sara.core.Message(t.Context(), m.ID); return err == nil })
+}
+
+func TestBoard_BringsATaskToTheOtherEndAndItsNoteBack(t *testing.T) {
+	ali, sara := newKandoo(t, "Ali"), newKandoo(t, "Sara")
+	i, err := ali.hub.NewShare(t.Context(), "", ali.role.ProjectID, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sara.hub.AcceptShare(t.Context(), i); err != nil {
+		t.Fatal(err)
+	}
+	state := func(k *kandoo, id string) core.JobState {
+		j, err := k.core.Job(t.Context(), id)
+		if err != nil {
+			return ""
+		}
+		return j.State
+	}
+	eventually(t, "sara hears that ali has a board", func() bool {
+		all, err := sara.core.Shares(t.Context())
+		return err == nil && len(all) == 1 && all[0].TheirBoard == core.BoardOn
+	})
+	// Larger than one frame may be, so that it goes in parts.
+	big := strings.Repeat("x", 3<<20)
+	for _, title := range []string{"one", "two", "three"} {
+		if _, err := ali.core.AddJob(t.Context(), core.NewJob{RoleID: ali.role.ID, Title: title, Body: big}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	eventually(t, "all tasks arrive", func() bool { all, err := sara.core.Jobs(t.Context()); return err == nil && len(all) == 3 })
+	j, err := sara.core.AddJob(t.Context(), core.NewJob{RoleID: ali.role.ID, Title: "Please"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the request lies in ali's inbox", func() bool { return state(ali, j.ID) == core.JobInbox })
+	if _, err := ali.core.MoveJob(t.Context(), j.ID, "", core.JobReady, ""); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "sara sees that it was taken", func() bool { return state(sara, j.ID) == core.JobReady })
+	if _, err := sara.core.MoveJob(t.Context(), j.ID, "", core.JobDropped, ""); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "sara takes it back at both ends", func() bool {
+		return state(ali, j.ID) == core.JobDropped && state(sara, j.ID) == core.JobDropped
+	})
 }
 
 func TestAcceptShare_RefusesAnInviteThatSomebodyElseUsed(t *testing.T) {

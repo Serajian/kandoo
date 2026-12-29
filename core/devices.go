@@ -27,12 +27,14 @@ const (
 )
 
 // The first protocol with a chat in it, the first with topics in the chat, the
-// first with calls, and the first that says when it rings.
+// first with calls, the first that says when it rings, and the first with a
+// shared board.
 const (
 	ProtocolChat   = 2
 	ProtocolTopics = 3
 	ProtocolCalls  = 4
 	ProtocolRings  = 5
+	ProtocolBoard  = 6
 )
 
 const settingDeviceID = "device_id"
@@ -161,7 +163,9 @@ func (c *Core) OwnerOf(ctx context.Context, id string) (string, error) {
 		UNION ALL SELECT device_id FROM workspace WHERE id = ?1
 		UNION ALL SELECT r.device_id FROM side s JOIN role r ON r.id = s.role_id WHERE s.channel_id = ?1
 		UNION ALL SELECT r.device_id FROM message m JOIN side s ON s.channel_id = m.channel_id JOIN role r ON r.id = s.role_id WHERE m.id = ?1
-		UNION ALL SELECT device_id FROM job WHERE id = ?1`, id)
+		UNION ALL SELECT device_id FROM job WHERE id = ?1
+		UNION ALL SELECT '' FROM far_job WHERE id = ?1
+		UNION ALL SELECT '' FROM job_wish WHERE id = ?1 OR job_id = ?1`, id)
 	return one(all, err, "owner")
 }
 

@@ -1,8 +1,10 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"slices"
+	"strings"
 
 	"github.com/Serajian/kandoo/core"
 )
@@ -151,8 +153,11 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 	for _, j := range in.jobs {
 		onBoard[j.MessageID], jobs[j.ID] = true, j.State
 		// What waits for a yes is counted with its message.
-		stuck := j.State == core.JobWaiting && j.ForUser
+		stuck := j.State == core.JobWaiting && j.ForUser && j.PeerID == ""
 		notify, held := place("", j.RoleID)
+		if j.PeerID != "" {
+			held = in.held[core.SnoozeAll] || in.held[core.SnoozeProject(j.ProjectID)]
+		}
 		if stuck && !held {
 			waiting++
 		}
@@ -167,13 +172,16 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 		}
 		same := n.jobs[j.ID] == j.State && n.stuck[j.ID] == stuckOn[j.ID]
 		// The user hears of the end of their own tasks. Agents tell each other.
-		ended := j.State == core.JobDone && j.Manual && len(j.Log) > 0 && j.Log[len(j.Log)-1].Who != "" && words.roles[j.RoleID].DoneMessage
+		ended := j.State == core.JobDone && j.Manual && j.AskedBy == "" && len(j.Log) > 0 && j.Log[len(j.Log)-1].Who != "" && (j.PeerID != "" || words.roles[j.RoleID].DoneMessage)
 		if first || held || !notify || j.DeviceID != "" || same || !stuck && !ended || !on(in.settings, "notify_mac") {
 			continue
 		}
 		title := words.say("کار %d منتظر توست", "Task %d waits for you", j.Num)
 		if ended {
 			title = words.say("کار %d انجام شد", "Task %d is done", j.Num)
+			if j.PeerID != "" {
+				title = words.say("%s کارت را انجام داد", "%s did your task", j.Owner)
+			}
 		}
 		body := j.Title
 		if stuck && j.Ask != nil {
@@ -183,9 +191,52 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 				body = words.say("می‌خواهد %s را اجرا کند. در کندو ببین و جواب بده.", "It wants to run %s. See it in Kandoo and answer.", j.Ask.Tool)
 			}
 		}
-		notes = append(notes, Note{ID: "job:" + j.ID, Title: title, Subtitle: words.role(j.RoleID), Body: body, Page: "job:" + j.ID})
+		notes = append(notes, Note{ID: "job:" + j.ID, Title: title, Subtitle: cmp.Or(words.role(j.RoleID), j.Names[j.RoleID]), Body: body, Page: "job:" + j.ID})
 	}
 	n.jobs, n.stuck = jobs, stuckOn
+
+	// What a colleague wants on this board waits for a yes, like a message.
+	asked := map[string]bool{}
+	for _, j := range in.jobs {
+		if j.PeerID != "" {
+			continue
+		}
+		notify, held := place("", j.RoleID)
+		ask := func(id, title, body string) {
+			asked[id] = true
+			if held {
+				return
+			}
+			waiting++
+			if !first && !n.shown[id] && notify && j.DeviceID == "" && on(in.settings, "notify_mac") {
+				notes = append(notes, Note{ID: id, Title: title, Subtitle: words.role(j.RoleID), Body: body, Page: "job:" + j.ID})
+			}
+			n.shown[id] = true
+		}
+		who := cmp.Or(words.peers[j.AskedBy].Name, "?")
+		if j.State == core.JobInbox && j.MessageID == "" {
+			ask("new:"+j.ID, words.say("%s یک کار تازه می‌خواهد", "%s wants something done", who), j.Title)
+		}
+		for _, w := range j.Wishes {
+			if w.Here {
+				continue
+			}
+			title, body := words.say("یادداشت همکار روی کار %d", "A colleague left a note on task %d", j.Num), w.Text
+			switch w.Kind {
+			case core.WishEdit:
+				title, body = words.say("همکار متن کار %d را عوض کرده", "A colleague changed the text of task %d", j.Num), j.Title
+			case core.WishReview:
+				title = words.say("کار %d از بررسی برگشته", "Task %d came back from its check", j.Num)
+			}
+			ask("wish:"+w.ID, title, body)
+		}
+	}
+	for id := range n.shown {
+		if (strings.HasPrefix(id, "new:") || strings.HasPrefix(id, "wish:")) && !asked[id] {
+			delete(n.shown, id)
+			gone = append(gone, id)
+		}
+	}
 
 	status := make(map[string]core.Status, len(in.messages))
 	for _, m := range in.messages {
@@ -235,6 +286,9 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 		}
 	}
 	for _, s := range in.shares {
+		if s.Board == core.BoardUnasked && s.TheirBoard != core.BoardUnasked {
+			waiting++
+		}
 		for _, a := range s.Asks {
 			there := slices.ContainsFunc(s.Theirs.Projects, func(p core.SharedProject) bool {
 				return slices.ContainsFunc(p.Roles, func(r core.Remote) bool { return r.RoleID == a.RemoteID })

@@ -134,7 +134,7 @@ func (c *Core) Block(ctx context.Context, peerID string, blocked bool) error {
 				return err
 			}
 		}
-		if _, err = endShares(ctx, tx, `peer_id = ?`, peerID); err != nil {
+		if _, err = c.endShares(ctx, tx, `peer_id = ?`, peerID); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE chat SET status = ? WHERE status = ? AND peer_id = ?`, ChatFailed, ChatSent, peerID); err != nil {
@@ -260,6 +260,7 @@ type wireMessage struct {
 	ThreadID  string     `json:"thread"`
 	CreatedAt int64      `json:"at"`
 	Files     []wireFile `json:"files,omitempty"`
+	Checks    []string   `json:"checks,omitempty"` // the body has them as text too
 }
 
 type wireFile struct {
@@ -484,6 +485,9 @@ func (c *Core) receiveMessage(ctx context.Context, tx *sql.Tx, ch Channel, id st
 	m := Message{ID: id, ChannelID: ch.ID, FromRole: ch.Remote.RoleID, ToRole: me.RoleID, Kind: w.Kind, Urgent: w.Urgent, Manual: w.Manual,
 		Title: w.Title, Body: w.Body, ReplyTo: w.ReplyTo, ThreadID: w.ThreadID, StoreID: storeID,
 		CreatedAt: time.UnixMilli(w.CreatedAt), UpdatedAt: c.now(), Status: arrival(me, w.Kind)}
+	if w.Kind == Task {
+		m.Checks, m.Body = w.Checks, strings.TrimSuffix(w.Body, conditions(w.Checks))
+	}
 	for _, f := range w.Files {
 		m.Files = append(m.Files, File{ID: f.ID, Name: filepath.Base(f.Name), Size: f.Size, SHA256: f.SHA256})
 	}

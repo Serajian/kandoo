@@ -179,7 +179,7 @@ function close(){
   if(back){ document.querySelector(`#shell [data-a="${CSS.escape(back)}"]`)?.focus({preventScroll:true}); back = null; }
 }
 function show(view, more = {}){
-  Object.assign(S, {view, modal:null, nodeMenu:null, cardEdit:false, editName:false, roleMsg:false, sel:'', rq:'', msg:{}, job:'', jobRole:'', jobWord:'', jobPast:false}, more);
+  Object.assign(S, {view, modal:null, nodeMenu:null, cardEdit:false, editName:false, roleMsg:false, sel:'', rq:'', msg:{}, job:'', jobRole:'', jobWho:'', jobWord:'', jobPast:false}, more);
   const p = view === 'project' || view === 'role' ? I.proj[S.project] : null;
   if(p?.WorkspaceID){ S.ws = p.WorkspaceID; S.open[S.ws] = true; }
   render();

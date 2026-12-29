@@ -22,7 +22,7 @@ import (
 // What this version speaks. A newer one keeps minProtocol low enough to talk to
 // the versions before it.
 const (
-	protocol    = core.ProtocolRings
+	protocol    = core.ProtocolBoard
 	minProtocol = 1
 )
 
@@ -518,6 +518,7 @@ func (h *Hub) empty(ctx context.Context, c *conn) error {
 	defer stop()
 	var pause <-chan time.Time
 	var told []byte
+	boards := map[string]map[string]string{}
 	for {
 		if pause == nil {
 			// Read before the shares and sent after them: a message on a channel that
@@ -527,6 +528,9 @@ func (h *Hub) empty(ctx context.Context, c *conn) error {
 				return err
 			}
 			if told, err = h.tellShares(ctx, c, told); err != nil {
+				return err
+			}
+			if err := h.tellBoards(ctx, c, boards); err != nil {
 				return err
 			}
 			for _, o := range out {
@@ -575,6 +579,66 @@ func (h *Hub) tellShares(ctx context.Context, c *conn, told []byte) ([]byte, err
 	return body, c.send(frame{Type: "shares", Body: body}, nil)
 }
 
+// boardFrame carries cards of one share. All names every card there is, in the
+// last frame of a change.
+type boardFrame struct {
+	Share string            `json:"share"`
+	Cards []json.RawMessage `json:"cards,omitempty"`
+	All   []string          `json:"all"`
+}
+
+// tellBoards sends the tasks a peer may see, after the shares because they name
+// the projects. told is what this connection has carried, by share and card.
+func (h *Hub) tellBoards(ctx context.Context, c *conn, told map[string]map[string]string) error {
+	if c.own() || c.protocol < core.ProtocolBoard {
+		return nil
+	}
+	boards, err := h.core.Boards(ctx, c.device.ID)
+	if err != nil {
+		return err
+	}
+	for _, b := range boards {
+		changed, all, now := b.Diff(told[b.ShareID])
+		if told[b.ShareID] != nil && len(changed) == 0 && len(now) == len(told[b.ShareID]) {
+			continue
+		}
+		f, size := boardFrame{Share: b.ShareID}, 0
+		flush := func() error {
+			body, err := json.Marshal(f)
+			f.Cards, size = nil, 0
+			if err != nil {
+				return err
+			}
+			return c.send(frame{Type: "board", Body: body}, nil)
+		}
+		for _, id := range changed {
+			if size > 0 && size+len(b.Jobs[id]) > maxFrame/4 {
+				if err := flush(); err != nil {
+					return err
+				}
+			}
+			f.Cards, size = append(f.Cards, b.Jobs[id]), size+len(b.Jobs[id])
+		}
+		f.All = all
+		if err := flush(); err != nil {
+			return err
+		}
+		told[b.ShareID] = now
+	}
+	return nil
+}
+
+func (h *Hub) receiveBoard(ctx context.Context, c *conn, f frame) {
+	var b boardFrame
+	err := json.Unmarshal(f.Body, &b)
+	if err == nil {
+		err = h.core.ReceiveBoard(ctx, c.person, b.Share, b.Cards, b.All)
+	}
+	if err != nil { // the messages go on without it
+		h.log.WarnContext(ctx, "refused the board of a share", "device", c.device.ID, "error", err)
+	}
+}
+
 func (h *Hub) receiveShares(ctx context.Context, c *conn, f frame) {
 	var news []core.ShareNews
 	err := json.Unmarshal(f.Body, &news)
@@ -604,6 +668,10 @@ func (h *Hub) receive(ctx context.Context, c *conn, wg *sync.WaitGroup) error {
 			}
 		case "shares":
 			h.receiveShares(ctx, c, f)
+		case "board":
+			if !c.own() {
+				h.receiveBoard(ctx, c, f)
+			}
 		case "signal":
 			if h.Hear != nil && !c.own() {
 				h.Hear(ctx, c.person, c.device.ID, f.Body)

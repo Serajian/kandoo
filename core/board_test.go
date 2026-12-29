@@ -1,0 +1,425 @@
+package core_test
+
+import (
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/Serajian/kandoo/core"
+)
+
+// board plays the network for the tasks of a share.
+func (x shared) board(from, to *core.Core) {
+	x.t.Helper()
+	boards, err := from.Boards(x.t.Context(), to.DeviceID())
+	if err != nil {
+		x.t.Fatal(err)
+	}
+	for _, b := range boards {
+		changed, all, _ := b.Diff(nil)
+		var cards []json.RawMessage
+		for _, id := range changed {
+			cards = append(cards, b.Jobs[id])
+		}
+		if err := to.ReceiveBoard(x.t.Context(), from.Identity().ID(), b.ShareID, cards, all); err != nil {
+			x.t.Fatal(err)
+		}
+	}
+}
+
+// sync lets both ends tell all they have to say.
+func (x shared) sync() {
+	x.t.Helper()
+	for range 3 {
+		for _, way := range [][2]*core.Core{{x.ali, x.sara}, {x.sara, x.ali}} {
+			x.tell(way[0], way[1])
+			x.board(way[0], way[1])
+			out, err := way[0].Outbox(x.t.Context(), way[1].DeviceID())
+			if err != nil {
+				x.t.Fatal(err)
+			}
+			for _, o := range out {
+				if err := way[1].Receive(x.t.Context(), way[0].Identity().ID(), o.Envelope, nil, ""); err != nil {
+					x.t.Fatal(err)
+				}
+				if err := way[0].Arrived(x.t.Context(), o.ID); err != nil {
+					x.t.Fatal(err)
+				}
+			}
+		}
+	}
+}
+
+// channel opens one between ali's role and a new one of sara.
+func (x shared) channel() (core.Channel, core.Role) {
+	x.t.Helper()
+	r := x.ask()
+	ch, err := x.ali.AcceptAsk(x.t.Context(), share(x.t, x.ali).Asks[0].ID, side(x.t, x.ali, x.aliRole.ID))
+	if err != nil {
+		x.t.Fatal(err)
+	}
+	x.sync()
+	return ch, r
+}
+
+// free lets everything from the other end through to a role.
+func (x shared) free(c *core.Core, ch, role string) {
+	x.t.Helper()
+	s := side(x.t, c, role)
+	s.AskIn, s.AskOut = false, false
+	if err := c.SetSide(x.t.Context(), ch, s); err != nil {
+		x.t.Fatal(err)
+	}
+}
+
+// private is a role of sara in a project she shares with nobody.
+func (x shared) private() core.Role {
+	x.t.Helper()
+	p, err := x.sara.AddProject(x.t.Context(), "Private", "")
+	if err != nil {
+		x.t.Fatal(err)
+	}
+	r, err := x.sara.AddRole(x.t.Context(), core.NewRole{ProjectID: p.ID, Name: "Private", Folder: x.t.TempDir(), Agents: []core.Agent{core.Claude}})
+	if err != nil {
+		x.t.Fatal(err)
+	}
+	return r
+}
+
+func nobody(t *testing.T, c *core.Core, id string) {
+	t.Helper()
+	if j, err := c.Job(t.Context(), id); !errors.Is(err, core.ErrNotFound) {
+		t.Errorf("want no such card, got %+v, %v", j, err)
+	}
+}
+
+func TestBoards_ShowACardWithoutWhatTheAgentAndItsUserSay(t *testing.T) {
+	t.Parallel()
+	x := newShared(t)
+	r := x.saraRole()
+	openSession(t, x.sara, "s", r)
+	other := done(t)(x.sara.AddJob(t.Context(), core.NewJob{RoleID: x.private().ID, Title: "a secret plan"}))
+	j := done(t)(x.sara.AddJob(t.Context(), core.NewJob{RoleID: r.ID, Title: "Cart", Body: "all of it", Checks: []string{"it adds up"}}))
+	if _, err := x.sara.StartJob(t.Context(), j.ID, r.ID, "s"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.sara.HoldJob(t.Context(), j.ID, r.ID, core.Hold{Text: "is the password 1234?", ForUser: true, After: []string{other.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	x.sync()
+	got, err := x.ali.Job(t.Context(), j.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Title != "Cart" || got.Body != "all of it" || len(got.Checks) != 1 || got.State != core.JobWaiting || !got.ForUser || !got.Live || !got.Direct || got.PeerID != x.sara.Identity().ID() || got.AskedBy != got.PeerID {
+		t.Errorf("card = %+v", got)
+	}
+	if got.Names[r.ID] != "Frontend" || got.Session != "" || got.Ask != nil {
+		t.Errorf("want the name of the role, no session and no question, got %+v", got)
+	}
+	b, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{"1234", "secret plan"} {
+		if strings.Contains(string(b), secret) {
+			t.Errorf("%q left the house: %s", secret, b)
+		}
+	}
+	nobody(t, x.ali, other.ID)
+	if _, err := x.ali.HoldJob(t.Context(), j.ID, "", core.Hold{}); !errors.Is(err, core.ErrNotAllowed) {
+		t.Errorf("hold the card of a colleague: want ErrNotAllowed, got %v", err)
+	}
+}
+
+func TestSetBoard_HidesTheCardsAgain(t *testing.T) {
+	t.Parallel()
+	x := newShared(t)
+	j := done(t)(x.ali.AddJob(t.Context(), core.NewJob{RoleID: x.aliRole.ID, Title: "a"}))
+	x.sync()
+	wantState(t, x.sara, j.ID, core.JobReady)
+	if err := x.ali.SetBoard(t.Context(), shareID, false); err != nil {
+		t.Fatal(err)
+	}
+	x.sync()
+	nobody(t, x.sara, j.ID)
+	if got := share(t, x.sara).TheirBoard; got != core.BoardOff {
+		t.Errorf("sara hears %q about the board, want off", got)
+	}
+}
+
+func TestEndShare_TakesTheCardsAway(t *testing.T) {
+	t.Parallel()
+	x := newShared(t)
+	j := done(t)(x.ali.AddJob(t.Context(), core.NewJob{RoleID: x.aliRole.ID, Title: "a"}))
+	x.sync()
+	mine := done(t)(x.sara.AddJob(t.Context(), core.NewJob{RoleID: x.saraRole().ID, Title: "b", After: []string{j.ID}}))
+	if err := x.ali.EndShare(t.Context(), shareID); err != nil {
+		t.Fatal(err)
+	}
+	x.sync()
+	nobody(t, x.sara, j.ID)
+	if got := wantState(t, x.sara, mine.ID, core.JobWaiting); got.Reason != core.ReasonLost {
+		t.Errorf("what waited for it: reason = %q, want %q", got.Reason, core.ReasonLost)
+	}
+}
+
+func TestReceiveBoard_IgnoresStrangersAndOtherProjects(t *testing.T) {
+	t.Parallel()
+	x := newShared(t)
+	card := func(project string) []json.RawMessage {
+		return []json.RawMessage{json.RawMessage(`{"id":"ab","project":"` + project + `","by":"x","title":"t","state":"ready","since":1,"created":1}`)}
+	}
+	if err := x.sara.ReceiveBoard(t.Context(), "somebody", shareID, card(x.aliRole.ProjectID), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.sara.ReceiveBoard(t.Context(), x.ali.Identity().ID(), shareID, card("cd"), nil); err != nil {
+		t.Fatal(err)
+	}
+	nobody(t, x.sara, "ab")
+	if err := x.sara.ReceiveBoard(t.Context(), x.ali.Identity().ID(), shareID, []json.RawMessage{json.RawMessage(`{"id":"../a"}`)}, nil); !errors.Is(err, core.ErrInvalid) {
+		t.Errorf("a card with a path for an id: want ErrInvalid, got %v", err)
+	}
+}
+
+func TestWait_ForTheTaskOfAColleagueEndsWithIt(t *testing.T) {
+	t.Parallel()
+	x := newShared(t)
+	r := x.saraRole()
+	j := done(t)(x.sara.AddJob(t.Context(), core.NewJob{RoleID: r.ID, Title: "API"}))
+	x.sync()
+	mine := done(t)(x.ali.AddJob(t.Context(), core.NewJob{RoleID: x.aliRole.ID, Title: "Page", After: []string{j.ID}}))
+	if mine.State != core.JobWaiting || mine.Waits[0].Name != "peer #1 API" {
+		t.Fatalf("want it to wait for sara's task by name, got %+v", mine)
+	}
+	if _, err := x.sara.MoveJob(t.Context(), j.ID, "", core.JobDone, ""); err != nil {
+		t.Fatal(err)
+	}
+	x.sync()
+	wantState(t, x.ali, mine.ID, core.JobReady)
+}
+
+func TestAddJob_ForAColleagueWaitsInTheirInbox(t *testing.T) {
+	t.Parallel()
+	x := newShared(t)
+	r := x.saraRole()
+	x.sync()
+	j := done(t)(x.ali.AddJob(t.Context(), core.NewJob{RoleID: r.ID, Title: "Text message", Body: "short"}))
+	if j.State != core.JobInbox || j.PeerID != x.sara.Identity().ID() || len(j.Wishes) != 1 || j.AskedBy != "" {
+		t.Fatalf("want a card on its way to sara, got %+v", j)
+	}
+	x.sync()
+	if j = wantState(t, x.ali, j.ID, core.JobInbox); j.Num != 1 || len(j.Wishes) != 0 {
+		t.Errorf("want sara's card in its place, got %+v", j)
+	}
+	at := wantState(t, x.sara, j.ID, core.JobInbox)
+	if !at.Manual || at.AskedBy != x.ali.Identity().ID() || at.Body != "short" {
+		t.Errorf("card at sara = %+v", at)
+	}
+	openSession(t, x.sara, "s", r)
+	if _, err := x.sara.StartJob(t.Context(), j.ID, r.ID, "s"); !errors.Is(err, core.ErrNotAllowed) {
+		t.Errorf("start before the yes: want ErrNotAllowed, got %v", err)
+	}
+	if _, err := x.sara.AskJob(t.Context(), j.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.sara.Claim(t.Context(), "s"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.sara.FinishJob(t.Context(), j.ID, r.ID, "s", "it is sent"); err != nil {
+		t.Fatal(err)
+	}
+	x.sync()
+	if j = wantState(t, x.ali, j.ID, core.JobDone); j.Log[len(j.Log)-1].Text != "it is sent" {
+		t.Errorf("want the report, got %+v", j.Log)
+	}
+}
+
+func TestReview_ByAColleagueReturnsAndClosesTheTask(t *testing.T) {
+	t.Parallel()
+	x := newShared(t)
+	ch, r := x.channel()
+	openSession(t, x.sara, "s", r)
+	openSession(t, x.ali, "a", x.aliRole)
+	x.free(x.ali, ch.ID, x.aliRole.ID)
+	m, err := x.ali.Send(t.Context(), core.NewMessage{ChannelID: ch.ID, FromRole: x.aliRole.ID, Kind: core.Task, Title: "API", Checks: []string{"it is fast", "it is safe"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	x.sync()
+	id := cardOf(t, x.sara, m.ID).ID
+	if _, err := x.sara.Approve(t.Context(), m.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.sara.Claim(t.Context(), "s"); err != nil {
+		t.Fatal(err)
+	}
+	finish := func() {
+		t.Helper()
+		if _, err := x.sara.FinishJob(t.Context(), id, r.ID, "s", "done"); err != nil {
+			t.Fatal(err)
+		}
+		held, err := x.sara.Messages(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range held {
+			if m.Status == core.Held {
+				if _, err := x.sara.Approve(t.Context(), m.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		x.sync()
+	}
+	finish()
+	wantState(t, x.sara, id, core.JobReview)
+	if _, err := x.sara.MoveJob(t.Context(), id, "", core.JobDone, ""); !errors.Is(err, core.ErrNotAllowed) {
+		t.Errorf("sara closes it without the check: want ErrNotAllowed, got %v", err)
+	}
+	got, err := x.ali.Claim(t.Context(), "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Job == nil || got.Job.ID != id {
+		t.Errorf("want the result to come with the card to check, got %+v", got.Job)
+	}
+	j, err := x.ali.ReviewJob(t.Context(), id, x.aliRole.ID, false, "too slow", []int{1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(j.Wishes) != 1 || j.Wishes[0].Who != x.aliRole.ID {
+		t.Errorf("want the check on its way, got %+v", j.Wishes)
+	}
+	x.sync()
+	at := wantState(t, x.sara, id, core.JobReview)
+	if len(at.Wishes) != 1 || at.Wishes[0].Status != core.WishWaits || at.Wishes[0].Text != "too slow" {
+		t.Fatalf("want it to wait for sara's yes, because the channel asks for one, got %+v", at.Wishes)
+	}
+	if err := x.sara.AnswerWish(t.Context(), at.Wishes[0].ID, true, ""); err != nil {
+		t.Fatal(err)
+	}
+	x.sync()
+	if at = wantState(t, x.ali, id, core.JobReady); at.Rounds != 1 || at.Checks[0].Done || !at.Checks[1].Done || len(at.Wishes) != 0 {
+		t.Errorf("want it back once with one condition open, got %+v", at)
+	}
+	if _, err := x.sara.StartJob(t.Context(), id, r.ID, "s"); err != nil {
+		t.Fatal(err)
+	}
+	finish()
+	if _, err := x.ali.ReviewJob(t.Context(), id, "", true, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	x.sync()
+	wantState(t, x.sara, id, core.JobDone) // a bare yes brings no text to the agent
+	wantState(t, x.ali, id, core.JobDone)
+}
+
+func TestNoteJob_ReachesTheAgentOfAColleagueOnlyWhenTheirChannelLetsItThrough(t *testing.T) {
+	t.Parallel()
+	x := newShared(t)
+	ch, r := x.channel()
+	openSession(t, x.sara, "s", r)
+	j := done(t)(x.sara.AddJob(t.Context(), core.NewJob{RoleID: r.ID, Title: "a"}))
+	if _, err := x.sara.StartJob(t.Context(), j.ID, r.ID, "s"); err != nil {
+		t.Fatal(err)
+	}
+	x.sync()
+	note := func(text string) core.Job {
+		t.Helper()
+		if _, err := x.ali.NoteJob(t.Context(), j.ID, "", text); err != nil {
+			t.Fatal(err)
+		}
+		x.sync()
+		return wantState(t, x.sara, j.ID, core.JobDoing)
+	}
+	at := note("use blue")
+	if len(at.Wishes) != 1 || at.Log[len(at.Log)-1].Text == "use blue" {
+		t.Fatalf("want the note held back, got %+v", at)
+	}
+	if _, err := x.sara.Claim(t.Context(), "s"); !errors.Is(err, core.ErrNotFound) {
+		t.Errorf("want nothing for the agent yet, got %v", err)
+	}
+	if err := x.sara.AnswerWish(t.Context(), at.Wishes[0].ID, false, "no, red"); err != nil {
+		t.Fatal(err)
+	}
+	x.sync()
+	if w := wantState(t, x.ali, j.ID, core.JobDoing).Wishes; len(w) != 1 || w[0].Status != core.WishRefused || w[0].Reason != "no, red" {
+		t.Fatalf("want ali to read the no, got %+v", w)
+	} else if err := x.ali.ForgetWish(t.Context(), w[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	x.free(x.sara, ch.ID, r.ID)
+	if at = note("use red"); len(at.Wishes) != 0 {
+		t.Errorf("want the note let through, got %+v", at.Wishes)
+	}
+	if m, err := x.sara.Claim(t.Context(), "s"); err != nil || m.Kind != core.FromNote || m.Body != "use red" {
+		t.Errorf("want the note for the agent, got %+v, %v", m, err)
+	}
+}
+
+func TestReceiveShares_RefusesWishesThatAreNotForThePeerToHave(t *testing.T) {
+	t.Parallel()
+	x := newShared(t)
+	r := x.saraRole()
+	own := done(t)(x.sara.AddJob(t.Context(), core.NewJob{RoleID: r.ID, Title: "hers"}))
+	private := done(t)(x.sara.AddJob(t.Context(), core.NewJob{RoleID: x.private().ID, Title: "private"}))
+	x.sync()
+	if _, err := x.ali.MoveJob(t.Context(), own.ID, "", core.JobDropped, ""); !errors.Is(err, core.ErrNotAllowed) {
+		t.Errorf("drop what sara made: want ErrNotAllowed, got %v", err)
+	}
+	// A Kandoo that does not keep to the rules.
+	me := x.ali.Identity().ID()
+	wishes := []map[string]any{
+		{"id": "a1", "job": own.ID, "kind": "drop", "who": me},
+		{"id": "a2", "job": own.ID, "kind": "edit", "who": me, "body": map[string]any{"Title": "his"}},
+		{"id": "a3", "job": private.ID, "kind": "note", "who": me, "body": map[string]any{"Text": "hi"}},
+		{"id": "a4", "job": own.ID, "kind": "note", "who": "somebody", "body": map[string]any{"Text": "hi"}},
+		{"id": "a5", "job": "a5", "kind": "new", "who": me, "body": map[string]any{"RoleID": private.RoleID, "Title": "t"}},
+		{"id": "a6", "job": own.ID, "kind": "start", "who": me},
+	}
+	news, err := x.ali.ShareNews(t.Context(), x.sara.DeviceID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(wishes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &news[0].Wishes); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.sara.ReceiveShares(t.Context(), me, news); err != nil {
+		t.Fatal(err)
+	}
+	all, err := x.sara.Jobs(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) != 2 || slices.ContainsFunc(all, func(j core.Job) bool { return j.State != core.JobReady || len(j.Wishes) > 0 || len(j.Log) != 1 }) {
+		t.Errorf("want nothing changed, got %+v", all)
+	}
+}
+
+func TestBoards_CarryTheCardsOfOneColleagueToAnother(t *testing.T) {
+	t.Parallel()
+	x := newShared(t)
+	y := shared{ali: x.ali, sara: open(t, t.TempDir()), aliRole: x.aliRole, ws: x.ws, t: t}
+	y.open("5b")
+	j := done(t)(x.sara.AddJob(t.Context(), core.NewJob{RoleID: x.saraRole().ID, Title: "from sara"}))
+	x.sync()
+	y.sync()
+	got := wantState(t, y.sara, j.ID, core.JobReady)
+	if got.PeerID != x.sara.Identity().ID() || got.Owner != "peer" || got.Direct {
+		t.Errorf("want sara's card, seen through ali, got %+v", got)
+	}
+	if _, err := y.sara.NoteJob(t.Context(), j.ID, "", "hi"); !errors.Is(err, core.ErrNotAllowed) {
+		t.Errorf("a note to somebody unknown: want ErrNotAllowed, got %v", err)
+	}
+	x.sync()
+	if all, err := x.sara.Jobs(t.Context()); err != nil || len(all) != 1 {
+		t.Errorf("want only her own card back at sara, got %d, %v", len(all), err)
+	}
+}

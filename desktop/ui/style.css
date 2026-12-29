@@ -10,7 +10,7 @@
   --line:rgba(60,60,67,.10); --line2:rgba(60,60,67,.18);
   --sel:rgba(60,60,67,.065); --sel2:rgba(60,60,67,.11);
   --accent:#E09B2D; --accent-ink:#A86E12; --accent-soft:rgba(224,155,45,.16);
-  --good:#34A853; --bad:#E0574E; --bad-soft:rgba(224,87,78,.12);
+  --far:#6F63C6; --good:#34A853; --bad:#E0574E; --bad-soft:rgba(224,87,78,.12);
   /* the colour of what you can press; --accent is the brand and "waiting for approval" */
   --tint:#E09B2D; --tint-soft:rgba(224,155,45,.16); --on-tint:#1C1C1E;
   --t1:11.5px; --t2:13px; --t3:14.5px; --t4:17.5px; --t5:26px;
@@ -24,7 +24,7 @@
   --line:rgba(255,255,255,.09); --line2:rgba(255,255,255,.17);
   --sel:rgba(255,255,255,.07); --sel2:rgba(255,255,255,.12);
   --accent:#F0AE46; --accent-ink:#F7CE85; --accent-soft:rgba(240,174,70,.16);
-  --good:#5CCB78; --bad:#F47C72; --bad-soft:rgba(240,105,95,.15);
+  --far:#7D71D6; --good:#5CCB78; --bad:#F47C72; --bad-soft:rgba(240,105,95,.15);
   --tint:#F0AE46; --tint-soft:rgba(240,174,70,.18); --on-tint:#16130C;
   color-scheme:dark}}
 :root[data-theme="dark"]{
@@ -33,7 +33,7 @@
   --line:rgba(255,255,255,.09); --line2:rgba(255,255,255,.17);
   --sel:rgba(255,255,255,.07); --sel2:rgba(255,255,255,.12);
   --accent:#F0AE46; --accent-ink:#F7CE85; --accent-soft:rgba(240,174,70,.16);
-  --good:#5CCB78; --bad:#F47C72; --bad-soft:rgba(240,105,95,.15);
+  --far:#7D71D6; --good:#5CCB78; --bad:#F47C72; --bad-soft:rgba(240,105,95,.15);
   --tint:#F0AE46; --tint-soft:rgba(240,174,70,.18); --on-tint:#16130C;
   color-scheme:dark}
 
@@ -495,12 +495,22 @@ body:has(>.splash:not(.off)) .shell{opacity:0} /* the page does not show through
 .jcol h2 .n{font-weight:400;font-variant-numeric:tabular-nums}
 .jcard{display:block;position:relative;width:100%;margin-top:8px;padding:10px;background:var(--panel);border:1px solid var(--line2);border-radius:8px;font-size:var(--t2);line-height:1.6;overflow-wrap:anywhere}
 .jcard.calls{border-color:var(--accent)}
+.jcard.old{border-style:dashed;border-color:var(--mut)}
 .jcard:hover,.jcard.on{border-color:var(--tint)}
 .jflag{display:inline-flex;align-items:center;gap:4px;margin-top:7px;padding:1px 6px;border-radius:99px;font-size:var(--t1);color:var(--sub);background:var(--sel2)}
 .calls .jflag{color:var(--accent-ink);background:var(--accent-soft)}
 .jflag svg,.jwaits svg{flex:none;width:14px;height:14px}
 .jwhy{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:5px;font-size:var(--t1);color:var(--sub)}
 .jt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.jf .mk,.dh .mk{border-radius:50%;background:var(--accent-soft);color:var(--accent-ink)} /* two colours: own, and of a colleague */
+.jf .av,.dh .av{width:20px;height:20px;flex-basis:20px;background:var(--far);color:#fff}
+.dh :is(.mk,.av){width:26px;height:26px;flex-basis:26px;margin-top:1px}
+.boardp>:is(.bask,.bnote){margin:0 26px 10px;flex-shrink:0}
+.boardp>.bask{max-width:560px}
+.jwish{display:flex;align-items:center;gap:8px;margin-top:10px;padding:8px 12px;border-radius:10px;background:var(--sel);font-size:var(--t2);line-height:1.7}
+.jwish>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.jwish .jtext{display:block}
+.jwish.no{color:var(--bad)}
 .jf{display:flex;align-items:center;gap:6px;margin-top:7px;font-size:var(--t1);color:var(--sub)}
 .drawer{position:relative;flex:none;width:var(--drawer,320px);max-width:45vw;display:flex;border-inline-start:1px solid var(--line);background:var(--panel);animation:drawer .22s var(--ease)}
 .drawer[data-gone]{animation:drawer .18s var(--ease) reverse both}
@@ -591,6 +601,8 @@ body:has(>.splash:not(.off)) .shell{opacity:0} /* the page does not show through
 .way :is(.past,.lit) .d{border-color:var(--accent)}
 .way .past .d{color:var(--accent-ink)}
 .way .lit .gd{background:var(--accent);color:#1C1C1E}
+.way .k .av{width:48px;height:48px;flex-basis:48px;font-size:22px;background:var(--far);color:#fff}
+.way .idle .av{filter:grayscale(1);opacity:.6}
 .way .mk{width:48px;height:48px;flex-basis:48px;border-radius:14px;font-size:22px;outline:3px solid transparent;outline-offset:3px;transition:filter .3s var(--ease)}
 .way .idle .mk{filter:grayscale(1);opacity:.6}
 .way .works .mk{animation:stands 1.8s ease-in-out infinite}

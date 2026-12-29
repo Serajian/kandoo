@@ -239,7 +239,7 @@ func (c *Core) claim(ctx context.Context, roleID, sessionID string, kinds []Kind
 				return err
 			}
 			if m.Kind == Result {
-				if j, ok, err := jobOf(ctx, tx, m.ReplyTo); err != nil {
+				if j, ok, err := c.anyJobOf(ctx, tx, m.ReplyTo); err != nil {
 					return err
 				} else if ok && j.State == JobReview {
 					m.Job = &j

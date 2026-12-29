@@ -62,11 +62,11 @@ function change(was, now, turned){
 }
 // here brings what is new from the template to the page. A video has to be made on the page itself: the first
 // macOS 27 never draws one that came from another document (WebKit bug 323213).
-function here(n){
-  document.adoptNode(n);
+function here(n, page){
+  page.adoptNode(n);
   if(n.nodeType !== 1) return n;
   for(const v of n.matches('video') ? [n] : n.querySelectorAll('video')){
-    const made = document.createElement('video');
+    const made = page.createElement('video');
     for(const {name, value} of v.attributes) made.setAttribute(name, value);
     if(v === n) return made;
     v.replaceWith(made);
@@ -91,7 +91,7 @@ function inside(was, now, turned){
     if(o && o === at) spot = o.nextSibling;
     else {
       if(o?.nodeType === 1){ const ghost = o.cloneNode(true); o.before(ghost); leave(ghost); }
-      const it = o || here(n);
+      const it = o || here(n, was.ownerDocument);
       if(it.nodeType === 1) came.push(it); else if(it.data.trim()) says(was);
       was.insertBefore(it, spot);
     }
@@ -115,7 +115,7 @@ function look(n){
   const cs = getComputedStyle(n), p = getComputedStyle(n.parentElement), box = n.getBoundingClientRect();
   const row = /flex/.test(p.display) && !p.flexDirection.startsWith('column'), beside = row || /grid/.test(p.display), out = /absolute|fixed/.test(cs.position);
   const top = n.parentElement.closest('.talk,.list,.pane,.detail,.side,.rows,.c,.modal')?.getBoundingClientRect().top || 0;
-  return {n, seen:box.bottom > top && box.top < innerHeight, above:box.bottom <= top, layer:n.matches(LAYER), flows:!(beside || !(n instanceof HTMLElement) || out || /^(inline|none|contents)/.test(cs.display)),
+  return {n, seen:box.bottom > top && box.top < n.ownerDocument.defaultView.innerHeight, above:box.bottom <= top, layer:n.matches(LAYER), flows:!(beside || !(n instanceof HTMLElement) || out || /^(inline|none|contents)/.test(cs.display)),
     full:{height:n.offsetHeight + 'px', minHeight:'0px', opacity:cs.opacity, ...Object.fromEntries(SIDES.map(k => [k, cs[k]]))},
     // One line in a row, like a button or a number, opens to its width. The space next to it goes with it.
     slim:row && !out && n instanceof HTMLElement && cs.flexGrow === '0' && n.offsetHeight <= 60 && [

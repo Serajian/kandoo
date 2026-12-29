@@ -5,6 +5,7 @@ import {btn, face} from './views.js';
 import {play} from './sounds.js';
 import {macSound} from './macsound.js';
 import {cleanVoice} from './clean.js';
+import {tips} from './tip.js';
 
 const svg = (d, size = 16) => `<svg viewBox="0 0 20 20" width="${size}" height="${size}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const OFF = '<path d="m3.4 3.4 13.2 13.2"/>';
@@ -20,6 +21,9 @@ const WHOLE = '<path d="M3.4 7V4.6a1.2 1.2 0 0 1 1.2-1.2H7M13 3.4h2.4a1.2 1.2 0 
 const PART = '<path d="M7 3.4v2.4A1.2 1.2 0 0 1 5.8 7H3.4M16.6 7h-2.4A1.2 1.2 0 0 1 13 5.8V3.4M13 16.6v-2.4a1.2 1.2 0 0 1 1.2-1.2h2.4M3.4 13h2.4A1.2 1.2 0 0 1 7 14.2v2.4"/>';
 const TIDY = '<rect x="3" y="3.4" width="4.2" height="5.6" rx="1"/><rect x="3" y="11.4" width="4.2" height="5.2" rx="1"/><rect x="9.6" y="3.4" width="7.4" height="13.2" rx="1"/>';
 
+const APART = '<path d="M8.4 4H5a1.6 1.6 0 0 0-1.6 1.6V15A1.6 1.6 0 0 0 5 16.6h9.4A1.6 1.6 0 0 0 16 15v-3.4M11.6 3.4h5v5M16.2 3.8 9.4 10.6"/>';
+const HOME = '<path d="M8.4 4H5a1.6 1.6 0 0 0-1.6 1.6V15A1.6 1.6 0 0 0 5 16.6h9.4A1.6 1.6 0 0 0 16 15v-3.4M14.6 10.6h-5v-5M10 10.2l6.8-6.8"/>';
+
 const UP = '<path d="m6 12 4-4 4 4"/>', CHECK = '<path d="m4.6 10.6 3.6 3.6 7.2-8"/>';
 
 const HEARD = 30e3; // after this without a connection the call is over
@@ -30,7 +34,9 @@ let K = null, gone = '', known = '';
 const [sound, played] = POP ? [] : [0, 1].map(() => document.body.appendChild(Object.assign(document.createElement('audio'), {autoplay:true, hidden:true}))); // the voice, and what goes with their screen
 
 /* ---------- what the user sees ---------- */
-const here = () => K && S.view === 'chats' && S.peer === K.peer && !S.ob;
+// The call has its place in the window of Kandoo, or a window of its own.
+const doc = () => K?.win?.document || document;
+const here = () => K && !K.win && S.view === 'chats' && S.peer === K.peer && !S.ob;
 // onStage says that the call covers the chat with this person.
 export const onStage = () => !POP && !!here();
 
@@ -96,16 +102,17 @@ function tile(id, all){
     <span class="tbs">${whole || big ? '' : tool(BIG, 'callbig', T('بزرگ کردن', 'Make it the big one'))}${tool(whole ? PART : WHOLE, 'callfull', whole ? T('خروج از تمام‌صفحه', 'Leave full screen') : T('تمام‌صفحه', 'Full screen'), big || whole ? '⌃⌘F' : '')}</span>${id === 'screen' && K.them.sound ? `<span class="tbs snd">${tool(K.hushed ? SPEAKER + OFF : SPEAKER, 'callhush', K.hushed ? T('پخش صدای صفحه', 'Hear the sound of the screen') : T('قطع صدای صفحه، فقط برای تو', 'Mute the sound of the screen, only for you'))}</span>` : ''}${whole ? '' : '<span class="rz" aria-hidden="true"></span>'}</div>`;
 }
 
+const BACK = () => T('برگرداندن به کندو', 'Back into Kandoo');
 export function stage(){
   const who = name(K.peer), all = windows(), whole = all.includes(K.full), seen = K.them.cam || all.length > 1, loud = K.screen && D.HearsMac;
   return `<section class="chatp stage ${whole ? 'full' : ''}" id="stage" data-key="call" aria-label="${T('تماس با ', 'Call with ')}${esc(who)}">
     <div class="calltop">${time()}${seen ? ` · <bdi>${esc(who)}</bdi>` : ''}</div>
     <div class="tiles">${(whole ? [K.full] : all).map(id => tile(id, all)).join('')}</div>
-    <div class="callbtns">${micSet()}${round(K.cam ? CAM : CAM + OFF, 'callcam', K.cam ? T('خاموش کردن دوربین', 'Turn the camera off') : T('روشن کردن دوربین', 'Turn the camera on'), K.cam ? 'on' : '', K.cam, '⌘E')}${round(SCREEN, 'callshare', K.screen ? T('پایان اشتراک صفحهٔ تو', 'Stop sharing your screen') : T('اشتراک صفحه', 'Share the screen'), K.screen ? 'on' : '', K.screen, '⌃⌘T')}${loud ? round(K.sound ? SPEAKER : SPEAKER + OFF, 'callsound', K.sound ? T('قطع صدای مک', 'Stop sending the sound of the Mac') : T('فرستادن صدای مک', 'Send the sound of the Mac'), K.sound ? 'on' : '', K.sound) : ''}${all.length > 1 && !whole ? round(TIDY, 'calltidy', T('مرتب کردن پنجره‌ها', 'Put the windows in order')) : ''}${hang()}${loud ? `<p class="callnote" aria-live="polite">${K.sound ? T('همهٔ صداهای این مک فرستاده می‌شود، جز صدای خود کندو', 'Every sound of this Mac is sent, except those of Kandoo') : T('صدای مک فرستاده نمی‌شود', 'The sound of the Mac is not sent')}</p>` : ''}</div></section>`;
+    <div class="callbtns">${micSet()}${round(K.cam ? CAM : CAM + OFF, 'callcam', K.cam ? T('خاموش کردن دوربین', 'Turn the camera off') : T('روشن کردن دوربین', 'Turn the camera on'), K.cam ? 'on' : '', K.cam, '⌘E')}${round(SCREEN, 'callshare', K.screen ? T('پایان اشتراک صفحهٔ تو', 'Stop sharing your screen') : T('اشتراک صفحه', 'Share the screen'), K.screen ? 'on' : '', K.screen, '⌃⌘T')}${loud ? round(K.sound ? SPEAKER : SPEAKER + OFF, 'callsound', K.sound ? T('قطع صدای مک', 'Stop sending the sound of the Mac') : T('فرستادن صدای مک', 'Send the sound of the Mac'), K.sound ? 'on' : '', K.sound) : ''}${all.length > 1 && !whole ? round(TIDY, 'calltidy', T('مرتب کردن پنجره‌ها', 'Put the windows in order')) : ''}${whole ? '' : round(K.win ? HOME : APART, 'callwin', K.win ? BACK() : T('باز کردن در پنجرهٔ جدا', 'Open in a window of its own'), '', undefined, '⇧M')}${hang()}${loud ? `<p class="callnote" aria-live="polite">${K.sound ? T('همهٔ صداهای این مک فرستاده می‌شود، جز صدای خود کندو', 'Every sound of this Mac is sent, except those of Kandoo') : T('صدای مک فرستاده نمی‌شود', 'The sound of the Mac is not sent')}</p>` : ''}</div></section>`;
 }
 
 // callBar keeps the call at hand on every other page.
-export const callBar = () => !K || POP || here() ? '' : `<div class="callbar" data-key="callbar">${face(I.peer[K.peer])}<span class="cut"><b><bdi>${esc(name(K.peer))}</bdi></b> <span class="mt">${time()}</span></span>${mic()}${btn(T('برگشت', 'Back'), 'callback', 'quiet')}${hang()}</div>`;
+export const callBar = () => !K || POP || here() ? '' : `<div class="callbar" data-key="callbar">${face(I.peer[K.peer])}<span class="cut"><b><bdi>${esc(name(K.peer))}</bdi></b> <span class="mt">${time()}</span></span>${mic()}${K.win ? btn(BACK(), 'callwin', 'quiet') : btn(T('برگشت', 'Back'), 'callback', 'quiet')}${hang()}</div>`;
 
 // ringCard is what rings, on whatever page the user is.
 export function ringCard(){
@@ -125,11 +132,13 @@ export const callName = m => !m.CallSecs ? T('تماس بی‌پاسخ', 'Missed
 export const callLine = m => `<div class="callline ${m.CallSecs ? '' : 'badtxt'}" data-key="cl-${m.ID}">${svg(m.Call === 'video' ? CAM : PHONE, 14)}<span>${callName(m)}${m.CallSecs ? ' · ' + length(m.CallSecs) : ''} · <time datetime="${m.CreatedAt}" data-tip="${exact(m.CreatedAt)}">${when(m.CreatedAt)}</time></span></div>`;
 
 /* ---------- the call itself ---------- */
-export function calls({call, render, toast, show, quiet}){
+export function calls({call, go, render, toast, show, quiet, clicked}){
   const settings = {Microphone:T => T('میکروفون', 'Microphone'), Camera:T => T('دوربین', 'Camera')};
+  // media is asked by the window that the user sees. WebKit lets a hidden one wait, or refuses it.
+  const media = () => (document.hidden && K?.win || window).navigator.mediaDevices;
   // source asks for the microphone or the camera, or says why there is none.
   async function source(what, wants){
-    try { return (await navigator.mediaDevices.getUserMedia(wants)).getTracks()[0]; }
+    try { return (await media().getUserMedia(wants)).getTracks()[0]; }
     catch(e){
       if(K) K.trouble = what + ' ' + e?.name;
       const it = settings[what](T);
@@ -172,7 +181,7 @@ export function calls({call, render, toast, show, quiet}){
   }
   // report puts in the log what became of the pictures, in numbers. Nobody can see that of the other end.
   async function report(k){
-    const camera = !!k.cam, v = document.getElementById('v-them'); // before the page is drawn anew
+    const camera = !!k.cam, v = (k.win?.document || document).getElementById('v-them'); // before the page is drawn anew
     const shown = {Shown:!!v && !v.paused, ShownWidth:v?.videoWidth || 0}, lines = [], all = await k.pc.getStats();
     for(const x of all.values()) if(x.type === 'inbound-rtp' || x.type === 'outbound-rtp'){
       const into = x.type === 'inbound-rtp';
@@ -190,6 +199,7 @@ export function calls({call, render, toast, show, quiet}){
     if(k.pc) report(k).catch(e => console.error('report of the call', e)).finally(() => k.pc.close());
     [k.clean, k.mic, k.cam, k.screen, k.sound].forEach(x => x?.stop());
     sound.srcObject = played.srcObject = null; played.muted = false;
+    k.win?.close();
     render();
   }
   function end(why = ''){
@@ -276,30 +286,31 @@ export function calls({call, render, toast, show, quiet}){
   }
 
   // The stage has a size of its own, and so has every picture. A new one puts the windows in place anew.
-  const sized = new ResizeObserver(([{contentRect:{width:w, height:h}}]) => {
+  const resized = ([{contentRect:{width:w, height:h}}]) => {
     if(!K || !w || !h || K.box.w === w && K.box.h === h) return;
     K.box = {w, h};
-    root.dataset.sizing = ''; clearTimeout(sizing); sizing = setTimeout(() => delete root.dataset.sizing, 150); // the windows go along at once
+    const r = root();
+    r.dataset.sizing = ''; clearTimeout(sizing); sizing = setTimeout(() => delete r.dataset.sizing, 150); // the windows go along at once
     render();
-  });
+  };
   const shaped = v => { const id = v.id.slice(2), is = v.videoWidth / v.videoHeight; if(K && is && K.ratio[id] !== is){ K.ratio[id] = is; render(); } };
-  let sizing = 0, tiles = null;
+  let sizing = 0, tiles = null, sized = null;
   // settle gives the pictures on the page their streams. They are properties, so a redraw keeps them.
   function settle(){
     if(!K) return;
-    if(K.full && (S.modal || !document.querySelector(`.stage .tile.${K.full}:not([data-gone])`)) && part()) queueMicrotask(render); // it is over, or something asks for the user
-    const now = document.querySelector('.stage .tiles');
-    if(now !== tiles){ sized.disconnect(); tiles = now; if(now) sized.observe(now); }
+    if(K.full && (S.modal && !K.win || !doc().querySelector(`.stage .tile.${K.full}:not([data-gone])`)) && part()) queueMicrotask(render); // it is over, or something asks for the user
+    const now = doc().querySelector('.stage .tiles');
+    if(now !== tiles){ sized?.disconnect(); tiles = now; sized = now && new (now.ownerDocument.defaultView.ResizeObserver)(resized); sized?.observe(now); } // one of the same window, because that of a hidden window rests
     const mine = (key, track) => { if(K[key + 'Of'] !== track){ K[key + 'Of'] = track; K[key + 'Now'] = track && new MediaStream([track]); } return K[key + 'Now']; };
     for(const [id, stream] of [['v-them', K.in?.face], ['v-me', mine('cam', K.cam)], ['v-screen', K.in?.screen], ['v-mine', mine('screen', K.screen)]]){
-      const v = document.getElementById(id);
+      const v = doc().getElementById(id);
       if(!v || !stream || v.srcObject === stream) continue;
       v.onresize = v.onloadedmetadata = () => shaped(v);
       v.muted = true; v.srcObject = stream;
       v.play().catch(e => { if(e.name === 'AbortError') return; if(K) K.trouble = id + ' ' + e.name; console.error('picture of the call', e); });
     }
   }
-  if(!POP) setInterval(() => K && document.querySelectorAll('.calltime').forEach(x => { const now = state(); if(x.textContent !== now) x.textContent = now; }), 500);
+  if(!POP) setInterval(() => K && [document, K.win?.document].forEach(d => d?.querySelectorAll('.calltime').forEach(x => { const now = state(); if(x.textContent !== now) x.textContent = now; })), 500);
 
   function unshare(k){
     if(!k.screen) return;
@@ -313,18 +324,18 @@ export function calls({call, render, toast, show, quiet}){
     if(K === k) swap(3, null);
   }
   /* moving the windows, and one on the whole screen */
-  const root = document.documentElement;
+  const root = () => doc().documentElement;
   let still = 0, parted = 0;
   // awake shows the buttons over a full screen until the pointer rests.
   function awake(){
-    clearTimeout(still); delete root.dataset.still;
-    if(K?.full) still = setTimeout(() => { if(K?.full) root.dataset.still = ''; }, 3000);
+    clearTimeout(still); delete root().dataset.still;
+    if(K?.full) still = setTimeout(() => { if(K?.full) root().dataset.still = ''; }, 3000);
   }
   // part ends the full screen.
   function part(){
     if(!K?.full) return false;
     K.full = ''; parted = Date.now(); awake();
-    if(document.fullscreenElement) document.exitFullscreen().catch(e => console.error('leave the full screen', e));
+    if(doc().fullscreenElement) doc().exitFullscreen().catch(e => console.error('leave the full screen', e));
     return true;
   }
   // put moves or sizes a window by so much from where it was, and keeps it on the stage. The big one stays behind the others.
@@ -335,8 +346,9 @@ export function calls({call, render, toast, show, quiet}){
     const x = size ? left : into(left + dx, box.width - w), y = size ? top : into(top + dy, box.height - h);
     n.style.cssText = spot(n.dataset.tile, K.place[n.dataset.tile] = {x:x / box.width, y:y / box.height, w:w / box.width, r:ratio, z:n.matches('.big') ? 0 : K.top});
   }
-  if(!POP){
-    document.addEventListener('pointerdown', e => {
+  // listen hears what the user does with the call, in the window d of it.
+  function listen(d){
+    d.addEventListener('pointerdown', e => {
       const n = e.button === 0 && K && !K.full && !e.target.closest?.('button') && e.target.closest?.('.tile'), k = K;
       if(!n) return;
       const r = n.getBoundingClientRect(), size = e.target.matches('.rz');
@@ -350,27 +362,30 @@ export function calls({call, render, toast, show, quiet}){
       };
       n.onpointerup = n.onpointercancel = () => { n.onpointermove = n.onpointerup = n.onpointercancel = null; if(K === k && k.held){ k.held = ''; render(); } };
     });
-    document.addEventListener('dblclick', e => { const n = K && !K.full && !e.target.closest?.('button') && e.target.closest?.('.tile'); if(n) DO.callbig(n.dataset.tile); });
-    document.addEventListener('keydown', e => {
+    d.addEventListener('dblclick', e => { const n = K && !K.full && !e.target.closest?.('button') && e.target.closest?.('.tile'); if(n) DO.callbig(n.dataset.tile); });
+    d.addEventListener('keydown', e => {
       const by = {ArrowLeft:[-20, 0], ArrowRight:[20, 0], ArrowUp:[0, -20], ArrowDown:[0, 20]}[e.key];
       if(!by || !K || K.full || !e.target.matches?.('.tile')) return;
       e.preventDefault(); K.top++;
       put(e.target, e.target.getBoundingClientRect(), e.shiftKey ? by[0] + by[1] : by[0], by[1], e.shiftKey);
       render();
     });
-    document.addEventListener('pointermove', () => K?.full && awake());
-    document.addEventListener('fullscreenchange', () => {
-      if(!document.fullscreenElement){ if(part()) render(); }
-      else if(!K?.full) document.exitFullscreen().catch(e => console.error('leave the full screen', e)); // it was over before it began
+    d.addEventListener('pointermove', () => K?.full && awake());
+    d.addEventListener('fullscreenchange', () => {
+      if(!d.fullscreenElement){ if(part()) render(); }
+      else if(!K?.full) d.exitFullscreen().catch(e => console.error('leave the full screen', e)); // it was over before it began
     });
+    d.addEventListener('pointerdown', e => K?.menu && !e.target.closest?.('.noise,.nsar') && shut());
+    d.addEventListener('keydown', pressed);
+    d.addEventListener('keyup', e => { if(e.code === 'Space' && K?.talk){ e.preventDefault(); hush(); } });
+    d.defaultView.addEventListener('blur', hush);
   }
   // shut closes the menu of the noise, and gives the keyboard its place back.
   function shut(){
-    const inside = document.activeElement?.closest?.('.noise');
+    const inside = doc().activeElement?.closest?.('.noise');
     K.menu = false; render();
-    if(inside) document.querySelector('.nsar')?.focus({preventScroll:true});
+    if(inside) doc().querySelector('.nsar')?.focus({preventScroll:true});
   }
-  if(!POP) document.addEventListener('pointerdown', e => K?.menu && !e.target.closest?.('.noise,.nsar') && shut());
   /* the keys */
   const voice = () => { K.mic.enabled = !K.muted || !!K.talk; };
   // Those of Google Meet, and the one of the Mac for a full screen. By their place, because on a Persian keyboard they type something else.
@@ -378,10 +393,15 @@ export function calls({call, render, toast, show, quiet}){
   // hush ends the talk of a closed microphone.
   const hush = () => { if(K?.talk){ K.talk = false; voice(); render(); } };
   function pressed(e){
-    if(!K || e.altKey || e.shiftKey) return;
+    if(!K || e.altKey) return;
+    const on = K.win ? K.win.document === e.currentTarget : onStage() && !S.modal, takes = e.target.matches?.('input,textarea,select');
+    if(e.shiftKey){
+      if(on && !takes && !e.repeat && e.code === 'KeyM' && !e.metaKey && !e.ctrlKey){ e.preventDefault(); DO.callwin(); }
+      return;
+    }
     // Held, the space bar opens a closed microphone. A button or a field that the keyboard is on needs it for itself.
     if(e.code === 'Space' && !e.metaKey && !e.ctrlKey){
-      if(!K.mic || !K.muted || !onStage() || S.modal || e.target.matches?.('input,textarea,select,button:focus-visible')) return;
+      if(!K.mic || !K.muted || !on || takes || e.target.matches?.('button:focus-visible')) return;
       e.preventDefault();
       if(!K.talk){ K.talk = true; voice(); render(); }
       return;
@@ -391,14 +411,52 @@ export function calls({call, render, toast, show, quiet}){
     e.preventDefault();
     if(e.repeat) return;
     if(act !== 'callfull') return DO[act]();
-    if(!onStage()) DO.callback();
+    if(!K.win && !onStage()) DO.callback();
     DO.callfull(main(windows()));
   }
-  if(!POP){
-    document.addEventListener('keydown', pressed);
-    document.addEventListener('keyup', e => { if(e.code === 'Space' && K?.talk){ e.preventDefault(); hush(); } });
-    addEventListener('blur', hush);
+  if(!POP) listen(document);
+
+  /* a window of its own */
+  // The window is empty and belongs to this page, so the call stays here with its sound and only the pictures go there.
+  // desktop/callwin makes it a window of the Mac.
+  async function leave(k){
+    if(k.leaves) return;
+    const w = window.open('about:blank', '_blank', 'popup,width=960,height=640');
+    if(!w){ k.trouble = 'Window'; return toast(T('پنجرهٔ جدا باز نشد', 'The window could not be opened'), true); }
+    k.leaves = true;
+    const d = w.document;
+    d.open();
+    d.write(`<!doctype html><html style="background:#2C2C2C"><head><title>Kandoo</title><link rel="stylesheet" href="${new URL('style.css', location.href)}"></head><body><div class="shell" id="shell"></div><div class="toast" id="toast" role="status" aria-live="polite"></div></body></html>`);
+    d.close();
+    await new Promise(done => { d.querySelector('link').onload = d.querySelector('link').onerror = done; setTimeout(done, 3000); }); // a window closed by now loads nothing
+    k.leaves = false;
+    if(K !== k || w.closed) return w.close();
+    part();
+    k.win = w; k.wins = (k.wins || 0) + 1;
+    listen(d); tips(d);
+    d.addEventListener('click', clicked);
+    d.addEventListener('keydown', e => { if(e.key === 'Escape') back(d); });
+    w.addEventListener('leave', e => { // from desktop/callwin, when the user closes the window
+      e.preventDefault();
+      if(K !== k || k.win !== w) return w.close();
+      home(k);
+      if(document.hidden) go('ShowWindow', ''); // or the call would go on where nobody sees it
+    });
+    render();
   }
+  // home takes the call back into the window of Kandoo.
+  function home(k){
+    part();
+    const w = k.win;
+    k.win = null;
+    if(k.screen && k.from !== navigator.mediaDevices){ // WebKit ends it with the window that asked for it
+      unshare(k);
+      toast(T('اشتراک صفحه‌ات با پنجرهٔ تماس بسته شد. اگر لازم است، دوباره شروعش کن', 'Your screen is no longer shared, because the window of the call was closed. Start again if you need it'));
+    }
+    w.close();
+    render();
+  }
+  if(!POP) addEventListener('pagehide', () => K?.win?.close());
   const swap = (i, track) => K.out?.[i]?.replaceTrack(track);
   const DO = {
     callgo:async video => {
@@ -431,11 +489,15 @@ export function calls({call, render, toast, show, quiet}){
       await swap(1, k.cam); tell(); render();
     },
     callbig:id => { delete K.place[main(windows())]; delete K.place[id]; K.big = id; render(); },
+    callwin:() => {
+      if(!K.win) return leave(K);
+      home(K); DO.callback(); go('ShowWindow', '');
+    },
     calltidy:() => { K.big = ''; K.place = {}; render(); },
     callfull:id => {
       if(part()) return render();
       K.full = id; render(); awake();
-      root.requestFullscreen?.().catch(e => console.error('full screen', e)); // the page as a whole, so that messages and dialogs still show
+      root().requestFullscreen?.().catch(e => console.error('full screen', e)); // the page as a whole, so that messages and dialogs still show
     },
     callnoise:() => { clearTimeout(K.shut); K.menu = !K.menu; render(); },
     callclean:value => {
@@ -469,18 +531,21 @@ export function calls({call, render, toast, show, quiet}){
       if(k.screen) return unshare(k);
       if(busy()) return taken();
       let track;
+      const from = media();
       k.picks = true;
-      try { track = (await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:30}}})).getVideoTracks()[0]; }
+      try { track = (await from.getDisplayMedia({video:{frameRate:{ideal:30}}})).getVideoTracks()[0]; }
       catch(e){ console.info('share the screen', e); return toast(T('صفحه‌ای به اشتراک گذاشته نشد', 'No screen was shared'), true); }
       finally { k.picks = false; }
       if(K !== k || busy()){ track.stop(); return K === k && taken(); }
       track.contentHint = 'detail'; // text has to stay sharp, even if it moves less smoothly
       track.onended = () => unshare(k); // stopped from the menu bar of the Mac
-      k.screen = track;
+      k.screen = track; k.from = from;
       await swap(2, track); tell(); render();
     },
   };
   // back answers Escape. The system may have ended the full screen with the same key.
-  const back = () => K?.menu ? (shut(), true) : part() ? (render(), true) : Date.now() - parted < 500;
-  return {DO, follow, settle, back};
+  const back = (d = document) => doc() !== d ? false : K?.menu ? (shut(), true) : part() ? (render(), true) : Date.now() - parted < 500;
+  // page is the window of the call, if it has one.
+  const page = () => K?.win ? {doc:K.win.document, sig:K.id + ' ' + K.wins, title:T('تماس با ', 'Call with ') + name(K.peer)} : null;
+  return {DO, follow, settle, back, page};
 }

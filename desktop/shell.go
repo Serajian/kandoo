@@ -24,6 +24,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/updater"
 
 	"github.com/Serajian/kandoo/app"
+	"github.com/Serajian/kandoo/desktop/callwin"
 )
 
 // shell is the Mac around the app: windows, menu bar, dialogs, notifications.
@@ -70,6 +71,17 @@ func (s *shell) windows(quiet bool) {
 	})
 	s.main.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
 		s.wails.Event.Emit("dropped", sendable(e.Context().DroppedFiles()))
+	})
+	// The page is there now. It says so again when it is loaded anew.
+	var once sync.Once
+	s.main.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
+		once.Do(func() {
+			application.InvokeSync(func() {
+				if !callwin.Allow(s.main.NativeWindow()) {
+					s.log.Warn("a call gets no window of its own")
+				}
+			})
+		})
 	})
 	// Kandoo lives in the menu bar. Closing the window only puts it away.
 	s.main.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {

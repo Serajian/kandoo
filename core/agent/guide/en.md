@@ -198,6 +198,20 @@ The first time, the Mac asks for the microphone, and for the camera once you tur
 2. While you share, you can also turn on the sound of the Mac beside it (macOS 14.4 or newer).
 3. You can move the windows and change their size. Full screen puts one on the whole display, and there is a button that puts all of them back in order.
 If the Mac does not allow it, turn Kandoo on in System Settings, Privacy & Security, Screen & System Audio Recording, and open Kandoo again.
+### callwin | chats | How do I put the call in its own window, or on a second display?
+> go|chats | Chats
+1. During the call, press “Open in a window of its own” or ⇧M.
+2. Move the window to any display. Kandoo itself is free for work, and a small bar of the call stays at its top.
+3. To bring it back, press “Back into Kandoo” or close the window. The call goes on.
+If you started to share your screen while Kandoo was behind other windows, closing the window of the call ends that share, and you have to start it again.
+### callkeys | chats | Which keys work in a call?
+> open|keys | Keyboard shortcuts
+- ⌘D microphone and ⌘E camera
+- ⌃⌘T start and stop sharing the screen
+- ⌃⌘F full screen and back
+- ⇧M a window of its own and back
+- While the microphone is closed, hold Space to talk.
+⌘D, ⌘E, ⌃⌘T and ⌃⌘F work on every page of Kandoo, but not while you are in another program.
 ### noise | chats | How do I remove noise around me in a call?
 > go|chats | Chats
 1. During the call, press the arrow beside the microphone button.

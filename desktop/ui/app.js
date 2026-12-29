@@ -4,7 +4,7 @@ import {D, I, S, POP, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, n
 import {L} from './texts.js';
 import {sidebar, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn} from './views.js';
 import {vChats, chatting} from './chat.js';
-import {calls, callBar, ringCard} from './call.js';
+import {calls, callBar, ringCard, stage} from './call.js';
 import {dictation} from './mic.js';
 import {speaking, speechBar} from './speech.js';
 import {vTasks, tasking, jobOf} from './tasks.js';
@@ -47,9 +47,9 @@ async function call(method, args = {}, quiet){
 }
 let toastEnd;
 function toast(text, bad){
-  const el = $('toast');
-  el.textContent = text; el.className = 'toast on' + (bad ? ' bad' : '');
-  clearTimeout(toastEnd); toastEnd = setTimeout(() => el.className = 'toast' + (bad ? ' bad' : ''), bad ? 7000 : 3500);
+  const all = [$('toast'), phone.page()?.doc.getElementById('toast')].filter(Boolean), look = on => all.forEach(el => el.className = 'toast' + on + (bad ? ' bad' : ''));
+  all.forEach(el => el.textContent = text); look(' on');
+  clearTimeout(toastEnd); toastEnd = setTimeout(look, bad ? 7000 : 3500, '');
 }
 const note = (key, r, good) => { S.msg[key] = {bad:!r.ok, text:r.ok ? good : r.text}; };
 
@@ -115,14 +115,14 @@ const last = {};
 function paint(part, el, html, sig){
   const same = last[part]?.sig === sig;
   if(same && last[part].html === html) return;
-  const act = el.contains(document.activeElement) ? document.activeElement : null, typed = {};
+  const {activeElement:at} = el.ownerDocument, act = el.contains(at) ? at : null, typed = {};
   if(same) el.querySelectorAll('input[id],textarea[id]').forEach(x => { if(x.value !== x.defaultValue) typed[x.id] = x.value; });
   const focus = act && {id:act.id, a:act.dataset.a, from:act.selectionStart, to:act.selectionEnd, dir:act.selectionDirection};
   morph(el, html, !!last[part] && !same);
   last[part] = {html, sig};
   el.querySelectorAll('input,textarea').forEach(x => { const v = typed[x.id] ?? x.defaultValue; if(x.value !== v) x.value = v; });
   el.querySelectorAll('select').forEach(x => { const i = [...x.options].findIndex(o => o.defaultSelected); x.selectedIndex = Math.max(0, i); });
-  if(focus && !S.focus && !el.contains(document.activeElement)){
+  if(focus && !S.focus && !el.contains(el.ownerDocument.activeElement)){
     const x = focus.id ? $(focus.id) : focus.a ? el.querySelector(`[data-a="${CSS.escape(focus.a)}"]`) : null;
     if(x && el.contains(x)){ x.focus({preventScroll:true}); if(focus.from != null) try { x.setSelectionRange(focus.from, focus.to, focus.dir); } catch {} }
   }
@@ -138,9 +138,11 @@ function render(){
   else draw();
 }
 function draw(moving){
-  const root = document.documentElement;
-  root.lang = LANG; root.dir = LANG === 'en' ? 'ltr' : 'rtl';
-  if(D.Settings.theme) root.dataset.theme = D.Settings.theme; else delete root.dataset.theme;
+  const out = phone.page();
+  for(const root of [document.documentElement, out?.doc.documentElement].filter(Boolean)){
+    root.lang = LANG; root.dir = LANG === 'en' ? 'ltr' : 'rtl';
+    if(D.Settings.theme) root.dataset.theme = D.Settings.theme; else delete root.dataset.theme;
+  }
   document.title = t('brand') + ' · ' + crumb();
   const where = [S.view, S.ws, S.project, S.role, S.wsTab, S.pTab, S.prefTab, S.connTab, S.roleMsg, LANG, S.ob?.step, S.view === 'chats' && S.peer].join('|');
   settleWidths();
@@ -148,6 +150,7 @@ function draw(moving){
   paint('page', $('shell'), page(), where);
   if(moving ?? canMove()) fly();
   paint('call', $('call'), ringCard(), D.Call?.ID || '');
+  if(out){ out.doc.title = out.title; paint('callwin', out.doc.getElementById('shell'), `<div class="body">${stage()}</div>`, out.sig); }
   phone.settle();
   chat.settle();
   help.settle();
@@ -509,7 +512,7 @@ const DO = {
 const speech = speaking({call, go, open, render, load, toast});
 const chat = chatting({call, render, toast, open, close, install:speech.ask, pop:POP, make:text => DO.newtask('', '', text)});
 const tasks = tasking({call, render, toast, open, close, show});
-const phone = calls({call, render, toast, show, quiet:chat.quiet});
+const phone = calls({call, go, render, toast, show, quiet:chat.quiet, clicked});
 const help = helping({call, render});
 widths({call, render});
 Object.assign(DO, chat.DO, phone.DO, speech.DO, tasks.DO, help.DO);
@@ -537,9 +540,9 @@ const CHANGE = {roleHome:v => setRole({Home:v}), folderHome:(v, i) => { const f 
 // twice. Not kept on the button: a new page brings a new one.
 const running = new Map();
 const workOf = el => [el.dataset.a, S.serial, S.project, S.role].join(' ');
-const showBusy = () => document.querySelectorAll('[data-a]').forEach(x => x.classList.toggle('busy', !!running.get(workOf(x))));
+const showBusy = () => [document, phone.page()?.doc].forEach(d => d?.querySelectorAll('[data-a]').forEach(x => x.classList.toggle('busy', !!running.get(workOf(x)))));
 
-document.addEventListener('click', async e => {
+async function clicked(e){
   if(e.target.dataset?.close) return close();
   const el = e.target.closest('[data-a]');
   if(!el){ if(S.nodeMenu){ S.nodeMenu = null; render(); } return; }
@@ -550,7 +553,8 @@ document.addEventListener('click', async e => {
   running.set(key, false);
   const slow = setTimeout(() => { running.set(key, true); showBusy(); }, 150); // only what takes a moment shows it
   try { await work; } finally { clearTimeout(slow); running.delete(key); showBusy(); if(S.focus) render(); }
-});
+}
+document.addEventListener('click', clicked);
 const thing = id => I.ws[id] || I.proj[id] || I.role[id];
 // square cuts the middle out of a picture. What it draws has no place or date of the photo in it.
 function square(pic, side){

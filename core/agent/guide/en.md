@@ -170,7 +170,7 @@ For older shares, Kandoo asks once whether your colleague may see the board. You
 > newtask | New task
 1. Press “New task”. The first line becomes the title, the rest describes it. A picture or a file can be pasted with ⌘V, dropped on the form, or chosen with “Attach”.
 2. Choose the project and the role that does it. If the project has only one role, it is chosen already.
-3. Press “Start right now” or “Put it in line”.
+3. Press “Start right now” or “Leave it for later”. With the second, the task stays under “Ready” until you press “Start”. For a role that works without stopping the second button is “Put it in line”, and the task starts by itself when its turn comes.
 In a shared project the roles of your colleague are on the list too. A task for one of them goes to their “Inbox” first and does not start before they accept. The attachments go to them too, if their Kandoo is up to date.
 With “Edit” on the card you can add and remove attachments later. Press a picture to enlarge it.
 In a chat you can also select messages and turn them into a task with “Make a task”.

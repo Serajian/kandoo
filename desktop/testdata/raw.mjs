@@ -80,6 +80,12 @@ const picked = out => out.match(/aria-pressed="true" data-a="m\|role\|(\w*)"/)?.
 let empty = blank({}, ['0b'], {proj:'', bad:'proj'});
 want(empty.includes('Choose the project</option>') && !empty.includes('m|role|') && empty.includes('Say which project'), 'new task: a project is chosen from the start');
 want(picked(blank({}, ['0b'], {proj:'0a'})) === '0b', 'new task: the only role is not chosen');
+// "In line" is only for what starts by itself.
+for(const [Nonstop, wanted, other] of [[false, 'Leave it for later', 'Put it in line'], [true, 'Put it in line', 'Leave it for later']]){
+  show(own, {Roles:[{ID:'0b', ProjectID:'0a', Name:'api', Agents:['claude'], Nonstop}]});
+  const f = taskForm({proj:'0a', role:'0b', text:'', files:[]}, (_, body) => body, () => '');
+  want(f.includes(wanted) && !f.includes(other), `new task, nonstop ${Nonstop}: want the button "${wanted}"`);
+}
 empty = blank({}, ['0b', '1b'], {proj:'0a', bad:'who'});
 want(picked(empty) === undefined && empty.includes('Say who does it'), 'new task: one of several roles is chosen');
 want(picked(blank({}, ['0b', '1b'], {proj:'0a', role:'1b'})) === '1b', 'new task: the role it was opened from is not chosen');

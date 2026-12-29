@@ -210,7 +210,7 @@ function acts(j){
       + (I.role[j.RoleID]?.Nonstop ? '' : btn(T('فعلاً شروع نکن', 'Do not start yet'), `jobmove|${j.ID}|ready`));
     case 'doing': return left(j) ? go(T('از همان‌جا ادامه بده', 'Go on from there')) + btn(T('برگردان به آماده', 'Back to Ready'), `jobmove|${j.ID}|ready`) : '';
     case 'waiting': if(open(j).length && !j.ForUser) return '';
-      return go(started(j) ? T('ادامه بده', 'Go on') : T('شروع', 'Start')) + btn(T('به صف برگردد', 'Back in line'), `jobmove|${j.ID}|ready`, 'quiet');
+      return go(started(j) ? T('ادامه بده', 'Go on') : T('شروع', 'Start')) + btn(T('برگردان به آماده', 'Back to Ready'), `jobmove|${j.ID}|ready`, 'quiet');
     case 'review': if(j.AskedBy) return canCheck(j) ? '' : btn(T('انجام شده', 'It is done'), `jobmove|${j.ID}|done`, 'pri');
       return btn(T('درست است', 'It is good'), 'jobok|' + j.ID, 'pri') + ask('back');
   }
@@ -308,6 +308,8 @@ export function taskForm(m, box, cancel){
     return [[T('نقش‌های تو', 'Your roles'), own], ...[...new Set(others.map(r => r.peer))].map(id => [T('نقش‌های ', 'Roles of ') + iso(esc(I.peer[id]?.Name || '?')), others.filter(r => r.peer === id).map(r => [r.RoleID, `<bdi>${esc(r.Role)}</bdi>`])])]
       .map(([l, all]) => `<div class="hint" style="margin:6px 0 4px">${l}</div>${pick(all, `aria-label="${l}"`)}`).join('');
   };
+  // Only a role that works nonstop takes it without a press on "Start", see lined.
+  const later = I.role[role]?.Nonstop ? T('بگذار در صف', 'Put it in line') : T('بگذار برای بعد', 'Leave it for later');
   const files = m.files.map(x => (m.had || []).find(f => f.ID === x) || fileAt(x)), old = m.files.length && (far ? I.share[far.share]?.OldFiles : j?.PeerID && D.Shares.some(s => s.PeerID === j.PeerID && s.OldFiles)), seers = p && !far && !j?.PeerID && m.files.length ? watchers(p.ID) : [];
   const wrong = (id, on, l) => `<p id="${id}" class="badtxt" role="alert" style="font-size:var(--t2)">${on ? l : ''}</p>`;
   const lbl = (id, l) => `<label class="flab" for="${id}">${l}</label>`;
@@ -325,7 +327,7 @@ export function taskForm(m, box, cancel){
       ${row && before.length ? `${lbl('t-after', T('بعد از کدام کار شروع شود؟', 'Which task comes first?'))}<select id="t-after" class="field" style="max-width:100%" data-change="taskAfter"><option value="">${T('هیچ‌کدام', 'None')}</option>${before.map(x => `<option value="${x.ID}" ${x.ID === m.after ? 'selected' : ''}>${x.PeerID ? num(x) : fa(x.Num)} · ${esc(x.Title)}</option>`).join('')}</select>` : ''}</div>
     ${free && role === '' ? `<p class="hint" style="margin-top:14px">${T('در «آماده» می‌ماند و تا نقش نگیرد شروع نمی‌شود.', 'It stays under “Ready” and does not start without a role.')}</p>` : ''}
     ${far ? `<p class="hint" style="margin-top:14px" role="status">${T(`اول در «ورودی» ${to} می‌نشیند. تا ${to} قبول نکند شروع نمی‌شود.`, `It goes to the inbox of ${to} first, and does not start before they accept.`)}</p>` : ''}
-    <div class="row2" style="margin-top:16px">${far ? btn(T(`بفرست برای ${to}`, `Send to ${to}`), 'mktask|', 'pri') : j ? btn(T('ذخیره', 'Save'), 'savetask', 'pri') : role === '' ? btn(t('make'), 'mktask|', 'pri') : m.after ? btn(T('بگذار در صف', 'Put it in line'), 'mktask|', 'pri') : btn(T('همین الان شروع کن', 'Start right now'), 'mktask|1', 'pri') + btn(T('بگذار در صف', 'Put it in line'), 'mktask|')}${cancel()}</div></div>`, {w:500});
+    <div class="row2" style="margin-top:16px">${far ? btn(T(`بفرست برای ${to}`, `Send to ${to}`), 'mktask|', 'pri') : j ? btn(T('ذخیره', 'Save'), 'savetask', 'pri') : role === '' ? btn(t('make'), 'mktask|', 'pri') : m.after ? btn(later, 'mktask|', 'pri') : btn(T('همین الان شروع کن', 'Start right now'), 'mktask|1', 'pri') + btn(later, 'mktask|')}${cancel()}</div></div>`, {w:500});
 }
 
 /* ---------- what clicks do ---------- */

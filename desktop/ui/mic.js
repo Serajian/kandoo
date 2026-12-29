@@ -69,8 +69,8 @@ export function dictation({call, toast, install}){
     box.className = el ? 'show ' + state : '';
     box.innerHTML = !el ? '' : state === 'busy' ? `<span class="spin" role="status" aria-label="${T('در حال نوشتن', 'Writing it down')}"></span>`
       : (on ? `<span class="bell red"></span><span id="dict-time" role="timer">${clock(rec?.secs || 0)}</span>
-        ${langs().length > 1 ? `<select title="${T('زبانی که حرف می‌زنی', 'The language you speak')}" aria-label="${T('زبانی که حرف می‌زنی', 'The language you speak')}">${langs().map(x => `<option value="${esc(x)}" ${x === spoken() ? 'selected' : ''}>${esc(langName(x))}</option>`).join('')}</select>` : ''}` : '')
-      + `<button type="button" class="go" data-d="go" title="${esc(say)} (⇧⌘D)" aria-label="${esc(say)}">${on ? STOP : DICTATE}</button>`;
+        ${langs().length > 1 ? `<select data-tip="${T('زبانی که حرف می‌زنی', 'The language you speak')}" aria-label="${T('زبانی که حرف می‌زنی', 'The language you speak')}">${langs().map(x => `<option value="${esc(x)}" ${x === spoken() ? 'selected' : ''}>${esc(langName(x))}</option>`).join('')}</select>` : ''}` : '')
+      + `<button type="button" class="go" data-d="go" data-tip="${esc(say)} (⇧⌘D)" aria-label="${esc(say)}">${on ? STOP : DICTATE}</button>`;
     place();
   }
   // place keeps the button in its field while the page scrolls, grows or is drawn again.

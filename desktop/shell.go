@@ -57,7 +57,8 @@ func (s *shell) inBundle() bool { return strings.HasSuffix(filepath.Dir(s.exe), 
 func (s *shell) windows(quiet bool) {
 	s.main = s.wails.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name: "main", Title: "Kandoo", Width: 1180, Height: 780, MinWidth: 860, MinHeight: 560, URL: "/", Hidden: quiet, EnableFileDrop: true,
-		Mac: application.MacWindow{TitleBar: application.MacTitleBarHidden, InvisibleTitleBarHeight: 38},
+		Mac: application.MacWindow{TitleBar: application.MacTitleBarHidden, InvisibleTitleBarHeight: 38,
+			WebviewPreferences: application.MacWebviewPreferences{FullscreenEnabled: application.Enabled}}, // a shared screen in a call
 		// Only our own page runs here. The system still asks the user.
 		Permissions: map[application.PermissionType]application.Permission{application.PermissionMicrophone: application.PermissionAllow, application.PermissionCamera: application.PermissionAllow},
 	})

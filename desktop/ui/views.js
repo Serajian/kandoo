@@ -26,7 +26,7 @@ const noHit = () => `<p class="quiet" style="padding:10px 0">${t('noHit')}</p>`;
 const roles = n => count(n, 'نقش', n === 1 ? 'role' : 'roles'), rolesIn = id => roles(projRoles(id).length + remotesOf(id).length), chans = n => count(n, 'کانال', n === 1 ? 'channel' : 'channels');
 const withWhom = id => { const who = sharedWith(id); return who.length ? SEP() + T('مشترک با ', 'shared with ') + who.map(n => iso(esc(n))).join(SEP()) : ''; };
 // lookBtn is the avatar of something, and opens the dialog that changes it.
-const lookBtn = x => `<button class="look" data-a="look|${x.ID}" title="${t('changeLook')}" aria-label="${t('changeLook')}">${mark(x, 'big')}</button>`;
+const lookBtn = x => `<button class="look" data-a="look|${x.ID}" data-tip="${t('changeLook')}" aria-label="${t('changeLook')}">${mark(x, 'big')}</button>`;
 // head is the top of a workspace or a project. What sits on another device of the user is shared there.
 const spaceHead = (x, kind, sub) => `<div class="head"><div class="row2" style="justify-content:space-between"><h1 class="withmk">${lookBtn(x)}<span>${esc(x.Name)}</span></h1>${x.DeviceID ? '' : btn(t('share'), `share|${kind}|${x.ID}`, 'quiet')}</div><p class="sub">${sub}${withWhom(x.ID)}</p></div>`;
 const elsewhere = x => x?.DeviceID ? T('روی ', 'on ') + deviceName(x.DeviceID) : '';
@@ -37,7 +37,7 @@ const roleMark = (r, size = '') => mark(r, size, r.InstallError ? 'err' : sessio
 export function sidebar(){
   const projRow = p => {
     const on = (S.view === 'project' || S.view === 'role') && S.project === p.ID, n = pendP(p.ID), live = projRoles(p.ID).some(r => sessions(r.ID).length);
-    return `<button class="nav sub ${on ? 'on' : ''}" draggable="${!p.DeviceID}" data-drag="${p.ID}" data-a="project|${p.ID}" title="${esc(elsewhere(p))}">
+    return `<button class="nav sub ${on ? 'on' : ''}" draggable="${!p.DeviceID}" data-drag="${p.ID}" data-a="project|${p.ID}" data-tip="${esc(elsewhere(p))}">
       ${mark(p, '', errP(p.ID) ? 'err' : live ? 'live' : '')}<span class="l">${esc(p.Name)}</span>
       ${n ? `<span class="cnt">${fa(n)}</span>` : ''}</button>` + (on ? `<div class="tree" data-key="in ${p.ID}">${projRoles(p.ID).map(r => `
       <button class="nav sub ${S.view === 'role' && S.role === r.ID ? 'on' : ''}" data-a="role|${r.ID}">${roleMark(r)}<span class="l" dir="auto">${esc(r.Name)}</span>
@@ -46,7 +46,7 @@ export function sidebar(){
   const theirs = p => { const all = theirRoles(p.ID); return all.map(cs => {
     const c = cs[0], who = peerName(c), at = S.view === 'project' && S.pTab === 'chan' && cs.some(x => x.ID === S.chan);
     const own = cs.map(x => roleName(sideOf(x, p.ID).RoleID)).join(T('، ', ', ')), tip = T(`نقش ${who}، کانال با ${own}`, `A role of ${who}, channel with ${own}`);
-    return `<button class="nav sub ${at ? 'on' : ''}" data-a="gochan|${c.ID}" title="${esc(tip)}"><span aria-hidden="true" style="display:flex">${theirFace(c.PeerID, c.Remote)}</span><span class="l" dir="auto">${esc(c.Remote.Role)}</span>
+    return `<button class="nav sub ${at ? 'on' : ''}" data-a="gochan|${c.ID}" data-tip="${esc(tip)}"><span aria-hidden="true" style="display:flex">${theirFace(c.PeerID, c.Remote)}</span><span class="l" dir="auto">${esc(c.Remote.Role)}</span>
       ${cs.some(chBad) ? '<span class="pdot err"></span>' : ''}<span class="who"><bdi>${esc(who)}</bdi></span></button>`; }).join(''); };
   const wsBlock = w => {
     const ps = wsProjects(w.ID), n = ps.reduce((sum, p) => sum + pendP(p.ID), 0);
@@ -69,9 +69,9 @@ export function sidebar(){
     ${loose.length ? loose.map(projRow).join('') : D.Projects.length ? `<p class="hint" style="padding:0 9px">${t('dragHint')}</p>` : ''}
     <button class="nav" data-a="open|newproj" style="margin-top:6px"><span class="l" style="color:var(--tint)">${t('newProject')}</span></button>
     <div class="foot">
-      <button class="ico ${S.view === 'prefs' ? 'on' : ''}" data-a="go|prefs" title="${t('prefs')}" aria-label="${t('prefs')}">${GEAR}</button>
-      <button class="ico ${until ? 'on' : ''}" data-a="open|snooze" title="${hold}" aria-label="${hold}">${HUSH}</button>
-      <button class="ver" data-a="prefs|gen" title="${T('نسخهٔ کندو', 'Version of Kandoo')}">${T('نسخهٔ ', 'Version ')}<bdi>${esc(D.Version)}</bdi></button>
+      <button class="ico ${S.view === 'prefs' ? 'on' : ''}" data-a="go|prefs" data-tip="${t('prefs')}" aria-label="${t('prefs')}">${GEAR}</button>
+      <button class="ico ${until ? 'on' : ''}" data-a="open|snooze" data-tip="${hold}" aria-label="${hold}">${HUSH}</button>
+      <button class="ver" data-a="prefs|gen" data-tip="${T('نسخهٔ کندو', 'Version of Kandoo')}">${T('نسخهٔ ', 'Version ')}<bdi>${esc(D.Version)}</bdi></button>
     </div>
   </aside>`;
 }
@@ -164,12 +164,12 @@ export function threadBody(th, title = 'h1'){
   return `<div class="head">
       <div class="row2" style="gap:11px">${avatar(m, true)}
         <div><div style="font-size:var(--t3);font-weight:600"><bdi>${esc(whoWrote(m))}</bdi>${m.Manual ? ' · ' + manualBy(m) : ''}</div>
-          <div class="hint">${kind(m.Kind)} · ${route(m)} · <time datetime="${m.CreatedAt}" title="${exact(m.CreatedAt)}">${when(m.CreatedAt)}</time></div></div>
+          <div class="hint">${kind(m.Kind)} · ${route(m)} · <time datetime="${m.CreatedAt}" data-tip="${exact(m.CreatedAt)}">${when(m.CreatedAt)}</time></div></div>
         ${th.urgent ? `<span style="margin-inline-start:auto">${urgentFlag()}</span>` : ''}${I.chan[m.ChannelID]?.Test ? `<span class="tagm">${t('testLabel')}</span>` : ''}</div>
       <${title} style="margin-top:14px">${txt(m.Title)}</${title}></div>
     ${cleared(m)}<p class="p" dir="auto">${esc(m.Body)}</p>${fileList(m)}${trail(m)}${acts(m)}
     ${th.all.slice(1).map(r => `<div class="reply ${isOut(r) ? 'me' : ''}">
-      <div class="hint"><bdi>${esc(whoWrote(r))}</bdi>${r.Manual ? ' · ' + manualBy(r) : ''} · ${kind(r.Kind)} · <span title="${exact(r.CreatedAt)}">${when(r.CreatedAt)}</span> · <span class="${needsMe(r) ? 'cnt' : ''}">${statusText(r)}</span></div>
+      <div class="hint"><bdi>${esc(whoWrote(r))}</bdi>${r.Manual ? ' · ' + manualBy(r) : ''} · ${kind(r.Kind)} · <span data-tip="${exact(r.CreatedAt)}">${when(r.CreatedAt)}</span> · <span class="${needsMe(r) ? 'cnt' : ''}">${statusText(r)}</span></div>
       ${r.Title && r.Title !== m.Title ? `<div style="font-weight:600;margin-top:5px">${txt(r.Title)}</div>` : ''}
       ${cleared(r)}<p class="quiet body" dir="auto" style="margin-top:5px">${esc(r.Body)}</p>${fileList(r)}${trail(r)}${acts(r)}</div>`).join('')}
     <div class="steps">${steps.map((o, i) => `<span class="${i === at ? 'now' : ''}">${focus.Status === 'rejected' && i === 2 ? t('stRej') : t(o)}</span>`).join('')}</div>
@@ -302,7 +302,7 @@ function wsMap(w){
     if(S.nodeMenu !== id) return;
     H = Math.max(H, y + 240 + 34 * Math.min(cs.length, 5));
     menu = `<div class="nmenu" data-key="${id}" style="top:${y + 16}px;left:${Math.min(Math.max(x - 116, 0), 488)}px"><div class="mh">${esc(iso(p.Name) + ' ↔ ' + iso(I.proj[o].Name))}</div>
-      <div class="chs">${cs.map(c => `<button class="mi" data-a="compose|${c.ID}" title="${esc(chTitle(c))}"><span class="l">${esc(iso(roleName(c.Sides[0].RoleID)) + ' ↔ ' + iso(otherEnd(c, c.Sides[0].RoleID).role))}</span><span class="v">${t('newMsg')}</span></button>`).join('') || `<p class="mh">${T('هنوز هیچ نقشی از این دو به هم وصل نیست.', 'No roles of these two are connected yet.')}</p>`}</div>
+      <div class="chs">${cs.map(c => `<button class="mi" data-a="compose|${c.ID}" data-tip="${esc(chTitle(c))}"><span class="l">${esc(iso(roleName(c.Sides[0].RoleID)) + ' ↔ ' + iso(otherEnd(c, c.Sides[0].RoleID).role))}</span><span class="v">${t('newMsg')}</span></button>`).join('') || `<p class="mh">${T('هنوز هیچ نقشی از این دو به هم وصل نیست.', 'No roles of these two are connected yet.')}</p>`}</div>
       <button class="mi" data-a="wiz||${p.ID}|${o}"><span class="l">${t('newChannel')}</span></button>
       ${[p, I.proj[o]].map(q => `<button class="mi" data-a="projchans|${q.ID}"><span class="l">${T('کانال‌های ', 'Channels of ') + esc(iso(q.Name))}</span></button>`).join('')}
       <button class="mi" data-a="unlink|${p.ID}|${o}" style="border-top:1px solid var(--line);margin-top:4px;padding-top:9px"><span class="l" style="color:var(--bad)">${T('جدا کردن', 'Part them')}</span></button></div>`;
@@ -369,7 +369,7 @@ function projMap(p){
     for(const [id, r] of Object.entries(g.roles)){
       const go = r.chans.length ? 'chan|' + r.chans[0].ID : r.remote ? 'remote|' + id : 'connect|' + id;
       const sub = r.chans.length ? esc(r.sub || '') : r.remote ? (away(r.remote.project) ? iso(esc(I.peer[r.peer]?.Name || '?')) + ' · ' : '') + remoteState(r.remote, p.ID) : T('هنوز کانالی ندارد', 'No channel yet');
-      left += `<button class="node ${r.chans.some(chBad) ? 'bad' : ''} ${!r.chans.length ? 'far' : r.role ? 'other' : ''}" style="top:${at}px;left:0" ${r.role || r.remote ? `data-join="${id}"` : ''} data-a="${go}" title="${esc(r.chans.map(chState).join('\n'))}">${nodeBody(r.role ? mark(r.role) : theirFace(r.peer, r.look), esc(r.name), sub)}</button>`;
+      left += `<button class="node ${r.chans.some(chBad) ? 'bad' : ''} ${!r.chans.length ? 'far' : r.role ? 'other' : ''}" style="top:${at}px;left:0" ${r.role || r.remote ? `data-join="${id}"` : ''} data-a="${go}" data-tip="${esc(r.chans.map(chState).join('\n'))}">${nodeBody(r.role ? mark(r.role) : theirFace(r.peer, r.look), esc(r.name), sub)}</button>`;
       r.chans.forEach(c => ly[c.ID] = at + 26);
       at += 66;
     }
@@ -408,7 +408,7 @@ function chanRow(c, p){
   return `<button class="lrow ${S.chan === c.ID ? 'on' : ''}" data-a="chan|${c.ID}"><span class="pdot ${chBad(c) ? 'err' : c.Online ? 'live' : ''}"></span>
     <span class="l"><b>${esc(chTitle(c, p.ID))}</b><span class="path" style="direction:inherit">${txt(sum)}</span>
       <span class="path" style="direction:inherit;${chBad(c) ? 'color:var(--bad)' : ''}">${txt(chState(c))}</span></span>
-    <span class="v">${[c.Legacy ? t('legacy') : '', c.Test ? t('testLabel') : '', snoozed('channel:' + c.ID) ? `<span role="img" aria-label="${t('snooze')}" title="${t('snooze')}">${HUSH}</span>` : ''].filter(Boolean).join(' · ')}</span></button>`;
+    <span class="v">${[c.Legacy ? t('legacy') : '', c.Test ? t('testLabel') : '', snoozed('channel:' + c.ID) ? `<span role="img" aria-label="${t('snooze')}" data-tip="${t('snooze')}">${HUSH}</span>` : ''].filter(Boolean).join(' · ')}</span></button>`;
 }
 
 export function vProject(){
@@ -492,7 +492,7 @@ export function vRole(){
         : `${r.Card ? `<p class="p" dir="auto" style="font-size:var(--t3)">${esc(r.Card)}</p>` : r.Writing ? `<p class="wait" role="status">${T('Claude کارت را می‌نویسد', 'Claude is writing the card')}</p>`
             : r.CardNew ? '' : `<p class="p quiet">${ai ? T('هنوز کارتی ندارد. بگو Claude بنویسد، یا خودت بنویس.', 'No card yet. Let Claude write it, or write it yourself.') : T('هنوز کارتی ندارد. ایجنت بار اول خودش می‌نویسد، یا خودت بنویس.', 'No card yet. The agent writes one the first time, or write it yourself.')}</p>
               ${ai && r.CardError ? `<p class="errbox" role="status">${T('Claude نتوانست کارت را بنویسد', 'Claude could not write the card')}<br><bdi>${esc(r.CardError)}</bdi></p>` : ''}`}
-           <div class="row2" style="margin-top:14px">${ai && !r.Card && !r.CardNew && !r.Writing ? btn(r.CardError ? t('tryAgain') : T('Claude بنویسد', 'Let Claude write it'), 'cardwrite', '', `title="${t('cardWriteNote')}"`) : ''}${btn(t('edit'), 'set|cardEdit|1')}</div>`}
+           <div class="row2" style="margin-top:14px">${ai && !r.Card && !r.CardNew && !r.Writing ? btn(r.CardError ? t('tryAgain') : T('Claude بنویسد', 'Let Claude write it'), 'cardwrite', '', `data-tip="${t('cardWriteNote')}"`) : ''}${btn(t('edit'), 'set|cardEdit|1')}</div>`}
       <div class="rows" style="margin-top:10px">${tog(T('ایجنت کارت را بدون پرسیدن عوض کند', 'The agent may change the card without asking'), r.CardDirect, 'roleset|CardDirect|' + !r.CardDirect)}</div>
       <div class="sect">${t('sessions')}</div>
       ${ses.length ? `<p class="hint">${t('defSessionNote')}</p>` : ''}

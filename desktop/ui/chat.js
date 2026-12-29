@@ -41,7 +41,7 @@ export const quoted = m => `<bdi>${esc(m.Mine ? T('تو', 'You') : roomName(m.Pe
 function ticks(m){
   if(m.Status === 'failed') return `· <span class="badtxt">${T('نرسید', 'Not delivered')}</span>`;
   const [icon, label] = {sent:[CLOCK, T('در راه', 'On its way')], arrived:[CHECK, T('رسید', 'Arrived')], seen:[CHECKS, T('دیده شد', 'Seen')]}[m.Status];
-  return `<span class="tk ${m.Status}" role="img" aria-label="${label}" title="${label}">${icon}</span>`;
+  return `<span class="tk ${m.Status}" role="img" aria-label="${label}" data-tip="${label}">${icon}</span>`;
 }
 // Two keyboards write these letters differently. Each stays one letter, so that a place in one is a place in the other.
 const plain = s => s.replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/./gs, c => c.toLowerCase().length === 1 ? c.toLowerCase() : c);
@@ -95,7 +95,7 @@ const topicList = () => `<div class="tlist" data-key="topics">${[...C.topics].re
   ${x.Count ? btn(t('handTo'), 'chandtopic|' + x.ID, 'quiet') : ''}${I.room[S.peer].Open ? ico(TRASH, 'cuntopic|' + x.ID, T('برداشتن موضوع برای هر دو نفر. پیام‌ها می‌مانند', 'Take the topic away for both of you. The messages stay')) : ''}</div>`).join('')}</div>`;
 
 /* ---------- page ---------- */
-const ico = (icon, action, label, on) => `<button class="ico ${on ? 'on' : ''}" data-a="${action}" title="${label}" aria-label="${label}" ${on === undefined ? '' : `aria-pressed="${!!on}"`}>${icon}</button>`;
+const ico = (icon, action, label, on) => `<button class="ico ${on ? 'on' : ''}" data-a="${action}" data-tip="${label}" aria-label="${label}" ${on === undefined ? '' : `aria-pressed="${!!on}"`}>${icon}</button>`;
 
 function content(m){
   const f = m.File;
@@ -121,9 +121,9 @@ const fit = ({naturalWidth:w, naturalHeight:h}) => { const k = Math.min(1, 260 /
 
 function bubble(m, hit, topic, over){
   const on = C.picked?.has(m.ID), to = m.ReplyTo && C.all.find(x => x.ID === m.ReplyTo), handed = m.HandedTo && I.role[m.HandedTo];
-  const inner = `<div class="bub">${m.ReplyTo ? to && !C.picked ? `<button class="quote" data-a="cgoto|${to.ID}" title="${T('رفتن به پیام اصلی', 'Go to the message')}">${quoted(to)}</button>` : `<span class="quote">${to ? quoted(to) : T('پیام اصلی پاک شده', 'The message was cleared')}</span>` : ''}
+  const inner = `<div class="bub">${m.ReplyTo ? to && !C.picked ? `<button class="quote" data-a="cgoto|${to.ID}" data-tip="${T('رفتن به پیام اصلی', 'Go to the message')}">${quoted(to)}</button>` : `<span class="quote">${to ? quoted(to) : T('پیام اصلی پاک شده', 'The message was cleared')}</span>` : ''}
     ${content(m)}${m.Body ? `<div class="btxt" dir="auto">${marked(m.Body)}</div>` : ''}
-    <div class="mt"><time datetime="${m.CreatedAt}" title="${exact(m.CreatedAt)}">${when(m.CreatedAt)}</time>${m.Mine ? ' ' + ticks(m) : ''}${handed ? ' · ' + (m.HandedAll ? T('کل گفتگو تا اینجا سپرده شد به ', 'The whole chat up to here was handed to ') : T('سپرده شد به ', 'Handed to ')) + `<bdi>${esc(handed.Name)}</bdi>` + (m.Taken ? '' : T('، هنوز نگرفته', ', not taken yet')) : ''}</div></div>`;
+    <div class="mt"><time datetime="${m.CreatedAt}" data-tip="${exact(m.CreatedAt)}">${when(m.CreatedAt)}</time>${m.Mine ? ' ' + ticks(m) : ''}${handed ? ' · ' + (m.HandedAll ? T('کل گفتگو تا اینجا سپرده شد به ', 'The whole chat up to here was handed to ') : T('سپرده شد به ', 'Handed to ')) + `<bdi>${esc(handed.Name)}</bdi>` + (m.Taken ? '' : T('، هنوز نگرفته', ', not taken yet')) : ''}</div></div>`;
   const cls = `say ${m.Mine ? 'mine' : ''} ${on ? 'pk' : ''} ${hit === m.ID || C.flash === m.ID ? 'fl' : ''}`;
   if(C.picked) return `<div class="${cls} picks" data-msg="${m.ID}" data-a="cpick|${m.ID}"><button class="tickbox" id="pick-${m.ID}" role="checkbox" aria-checked="${!!on}" aria-label="${esc(said(m))}">${on ? '✓' : ''}</button><div inert>${inner}</div>${C.anchor && C.anchor !== m.ID && !on ? btn(T('تا اینجا', 'Up to here'), 'crange|' + m.ID, 'quiet') : ''}</div>`;
   return `<div class="${cls}" data-msg="${m.ID}"><div>${inner}</div><span class="acts">${I.room[m.PeerID]?.Open ? ico(REPLY, 'creply|' + m.ID, t('reply')) : ''}${ico(ROBOT, 'chand|' + m.ID, t('handTo'))}${!I.room[m.PeerID]?.Open || over ? '' : topic ? ico(BOOKEND, `cend|${topic.ID}|${m.ID}`, T('موضوع اینجا تمام شد', 'The topic ended here')) : ico(BOOK, 'ctopic|' + m.ID, T('موضوع از اینجا شروع شد', 'A topic started here'))}</span></div>`;
@@ -157,7 +157,7 @@ export function vChats(){
   if(onStage()) return people + stage();
   return people + `<section class="chatp" ${room.Open && !C.picked ? `data-file-drop-target="${T('فایل را اینجا رها کن', 'Let go of the file here')}"` : ''} aria-label="${T('گفتگو با ', 'Chat with ')}${esc(roomName(S.peer))}">
     <div class="chead">${face(I.peer[S.peer], true)}<div class="l"><b><bdi>${esc(roomName(S.peer))}</bdi></b><div class="mt">${c ? esc(chState(c)) : T('کانال بازی نیست', 'No open channel')}</div></div>
-      ${room.Open ? callButtons(room, c?.Online) : ''}${ico(MAG.replace('width="12" height="12"', 'width="15" height="15"'), 'cfind', T('جستجو در گفتگو', 'Search in this chat'), C.find !== null)}${ico(SELECT, 'cpickmode', T('انتخاب چند پیام', 'Select messages'), !!C.picked)}${C.topics.length && here.length ? ico(LIST, 'ctopics', T('فهرست موضوع‌ها', 'Topics'), C.list) : ''}${room.Open && !C.picked ? ico(BOOK, 'ctopic', T('شروع موضوع تازه', 'Start a topic'), !!C.topic) : ''}${written().length && here.length ? ico(ROBOT, 'chandall', T('سپردن کل گفتگو به ایجنت', 'Hand the whole chat to an agent')) : ''}${here.length ? ico(TRASH.replace('width="12" height="12"', 'width="16" height="16"'), 'cwipe|' + S.peer, T('پاک کردن این گفتگو', 'Clear this chat')) : ''}</div>
+      ${room.Open ? callButtons(room, c?.Online) : ''}${ico(MAG.replace('width="12" height="12"', 'width="15" height="15"'), 'cfind', T('جستجو در پیام‌های این گفتگو', 'Search the messages of this chat'), C.find !== null)}${ico(SELECT, 'cpickmode', T('انتخاب چند پیام، برای سپردن به ایجنت', 'Select messages, to hand them to an agent'), !!C.picked)}${C.topics.length && here.length ? ico(LIST, 'ctopics', T('فهرست موضوع‌های این گفتگو', 'The topics of this chat'), C.list) : ''}${room.Open && !C.picked ? ico(BOOK, 'ctopic', T('شروع موضوع تازه: پیام‌های بعدی زیر یک نام جمع می‌شوند', 'Start a topic: the next messages come together under one name'), !!C.topic) : ''}${written().length && here.length ? ico(ROBOT, 'chandall', T('سپردن کل گفتگو به ایجنت', 'Hand the whole chat to an agent')) : ''}${here.length ? ico(TRASH.replace('width="12" height="12"', 'width="16" height="16"'), 'cwipe|' + S.peer, T('پاک کردن این گفتگو از این مک', 'Clear this chat from this Mac')) : ''}</div>
     ${C.find !== null ? `<div class="cbar cfind" data-key="find"><input id="chat-find" class="srch" data-chat="find" placeholder="${T('در پیام‌ها بگرد', 'Search the messages')}" aria-label="${T('جستجو در گفتگو', 'Search in this chat')}" value="${esc(C.find)}" autocomplete="off" spellcheck="false"><span class="mt" role="status" style="min-width:52px;text-align:center">${n}</span>${ico(UP, 'chit|1', T('قدیمی‌تر', 'Older'))}${ico(DOWN, 'chit|-1', T('تازه‌تر', 'Newer'))}</div>` : ''}
     ${C.list && C.topics.length && here.length ? topicList() : ''}
     <div class="talk" ${C.older ? 'data-calm' : ''} tabindex="0" role="log" aria-label="${T('پیام‌ها', 'Messages')}">${here.length > C.shown ? btn(T('پیام‌های قدیمی‌تر', 'Older messages'), 'colder', 'quiet', 'style="align-self:center"') : ''}

@@ -12,6 +12,11 @@ const CAM = '<rect x="2.4" y="5.2" width="10.4" height="9.6" rx="2"/><path d="m1
 const MIC = '<rect x="7.4" y="2.6" width="5.2" height="9" rx="2.6"/><path d="M4.4 9.4a5.6 5.6 0 0 0 11.2 0M10 15v2.6"/>';
 const SCREEN = '<rect x="2.6" y="3.8" width="14.8" height="10" rx="1.6"/><path d="M7 16.8h6M10 11V6.8M7.9 8.7 10 6.6l2.1 2.1"/>';
 
+const BIG = '<path d="M12 3.4h4.6V8M8 16.6H3.4V12M16.2 3.8 11.6 8.4M3.8 16.2l4.6-4.6"/>';
+const WHOLE = '<path d="M3.4 7V4.6a1.2 1.2 0 0 1 1.2-1.2H7M13 3.4h2.4a1.2 1.2 0 0 1 1.2 1.2V7M16.6 13v2.4a1.2 1.2 0 0 1-1.2 1.2H13M7 16.6H4.6a1.2 1.2 0 0 1-1.2-1.2V13"/>';
+const PART = '<path d="M7 3.4v2.4A1.2 1.2 0 0 1 5.8 7H3.4M16.6 7h-2.4A1.2 1.2 0 0 1 13 5.8V3.4M13 16.6v-2.4a1.2 1.2 0 0 1 1.2-1.2h2.4M3.4 13h2.4A1.2 1.2 0 0 1 7 14.2v2.4"/>';
+const TIDY = '<rect x="3" y="3.4" width="4.2" height="5.6" rx="1"/><rect x="3" y="11.4" width="4.2" height="5.2" rx="1"/><rect x="9.6" y="3.4" width="7.4" height="13.2" rx="1"/>';
+
 const HEARD = 30e3; // after this without a connection the call is over
 const name = id => I.peer[id]?.Name || '?';
 
@@ -30,23 +35,44 @@ export function callButtons(room, online){
   const why = K ? T('الان در تماس هستی', 'You are in a call') : !room.Calls ? T(`کندوی ${who} هنوز تماس ندارد. اول باید به‌روز شود`, `The Kandoo of ${who} has no calls yet. It needs an update first`)
     : !online ? T(`${who} الان آنلاین نیست`, `${who} is not online`) : '';
   return [['', PHONE, T('تماس صوتی', 'Voice call')], ['1', CAM, T('تماس تصویری', 'Video call')]].map(([video, icon, label]) =>
-    `<button class="ico callico" data-a="callgo|${video}" ${why ? 'aria-disabled="true"' : ''} title="${esc(why || label)}" aria-label="${esc(why ? label + '. ' + why : label)}">${svg(icon)}</button>`).join('');
+    `<button class="ico callico" data-a="callgo|${video}" ${why ? 'aria-disabled="true"' : ''} data-tip="${esc(why || label)}" aria-label="${esc(why ? label + '. ' + why : label)}">${svg(icon)}</button>`).join('');
 }
 
 const state = () => !K.since ? K.mine ? K.reached ? T('زنگ می‌خورد…', 'Ringing…') : T('در حال تماس…', 'Calling…') : T('در حال وصل شدن…', 'Connecting…') : !K.up ? T('در حال وصل شدن…', 'Connecting…') : K.weak ? T('ارتباط قطع و وصل می‌شود…', 'The connection is weak…') : clock((Date.now() - Date.parse(K.since)) / 1000);
 const time = () => `<span class="calltime" role="timer" data-calm>${state()}</span>`;
-const round = (icon, action, label, cls = '', on) => `<button class="cb ${cls}" data-a="${action}" title="${esc(label)}" aria-label="${esc(label)}" ${on === undefined ? '' : `aria-pressed="${!!on}"`}>${svg(icon, 18)}</button>`;
+const round = (icon, action, label, cls = '', on) => `<button class="cb ${cls}" data-a="${action}" data-tip="${esc(label)}" aria-label="${esc(label)}" ${on === undefined ? '' : `aria-pressed="${!!on}"`}>${svg(icon, 18)}</button>`;
 const mic = () => round(K.muted ? MIC + OFF : MIC, 'callmic', K.muted ? T('روشن کردن میکروفون', 'Turn the microphone on') : T('بستن میکروفون', 'Mute the microphone'), '', K.muted);
 const hang = () => round(HANGUP, 'callend', K.since ? T('پایان تماس', 'Hang up') : T('لغو تماس', 'Cancel the call'), 'end');
 
+/* ---------- the windows of the call ---------- */
+// windows are the pictures there are now: the screen and the face of the other, the face and the screen of the user.
+const windows = () => ['screen', 'them', 'me', 'mine'].filter(id => ({screen:K.them.screen, them:true, me:K.cam || K.screen || K.them.screen, mine:K.screen})[id]);
+const main = all => all.includes(K.big) ? K.big : all.includes('screen') ? 'screen' : all.includes('mine') ? 'mine' : 'them';
+// They stand in order until the user moves one. A moved one keeps its part of the stage, also when that changes its size.
+const spot = p => `left:${p.x * 100}%;top:${p.y * 100}%;width:${p.w * 100}%;height:${p.h * 100}%;z-index:${p.z}`;
+function where(id, all){
+  const big = main(all), shares = K.them.screen || K.screen, i = all.filter(x => x !== big).indexOf(id);
+  if(K.full || id === big && !shares && !K.place[id]) return 'left:0;top:0;width:100%;height:100%';
+  if(K.place[id]) return spot(K.place[id]);
+  if(id === big) return 'left:174px;top:44px;width:calc(100% - 188px);height:calc(100% - 48px)';
+  return shares ? `left:14px;top:${44 + i * 104}px;width:146px;height:92px;z-index:1` : 'left:14px;top:calc(100% - 109px);width:168px;height:105px;z-index:1';
+}
+function tile(id, all){
+  const who = name(K.peer), person = {them:I.peer[K.peer], me:D.Me}[id], on = !person || (id === 'me' ? K.cam : K.them.cam);
+  const is = {screen:T(`صفحهٔ ${who}`, `The screen of ${who}`), them:who, me:T('تو', 'You'), mine:T('صفحهٔ تو', 'Your screen')}[id];
+  const whole = K.full === id, big = main(all) === id, plain = big && !K.place[id] && !K.them.screen && !K.screen;
+  const tool = (icon, action, label) => `<button class="tbn" data-a="${action}|${id}" data-tip="${label}" aria-label="${label}: ${esc(is)}">${svg(icon, 15)}</button>`;
+  return `<div class="tile ${id} ${big || whole ? 'big' : ''} ${plain || whole ? 'plain' : ''} ${K.held === id ? 'held' : ''}" data-key="tile-${id}" data-tile="${id}" tabindex="0" role="group" aria-label="${esc(is)}" style="${where(id, all)}">
+    ${on ? `<video id="v-${id}" autoplay playsinline muted aria-label="${esc(is)}"></video>${plain ? '' : `<span class="nm"><bdi>${esc(is)}</bdi></span>`}` : `${face(person, true)}<b><bdi>${esc(id === 'me' ? is : who)}</bdi></b>`}
+    <span class="tbs">${whole || big ? '' : tool(BIG, 'callbig', T('بزرگ کردن', 'Make it the big one'))}${tool(whole ? PART : WHOLE, 'callfull', whole ? T('خروج از تمام‌صفحه', 'Leave full screen') : T('تمام‌صفحه', 'Full screen'))}</span>${whole ? '' : '<span class="rz" aria-hidden="true"></span>'}</div>`;
+}
+
 export function stage(){
-  const who = name(K.peer), sharing = K.them.screen || K.screen, seen = K.them.cam || K.cam || sharing;
-  const tile = (id, on, person, label) => `<div class="tile ${id}" data-key="tile-${id}">${on ? `<video id="v-${id}" autoplay playsinline muted aria-label="${esc(label)}"></video>` : `${face(person, true)}<b><bdi>${esc(person?.Name)}</bdi></b>`}</div>`;
-  return `<section class="chatp stage ${sharing ? 'shares' : ''}" data-key="call" aria-label="${T('تماس با ', 'Call with ')}${esc(who)}">
+  const who = name(K.peer), all = windows(), whole = all.includes(K.full), seen = K.them.cam || all.length > 1;
+  return `<section class="chatp stage ${whole ? 'full' : ''}" id="stage" data-key="call" aria-label="${T('تماس با ', 'Call with ')}${esc(who)}">
     <div class="calltop">${time()}${seen ? ` · <bdi>${esc(who)}</bdi>` : ''}</div>
-    <div class="tiles">${sharing ? `<div class="tile screen" data-key="tile-screen"><video id="v-screen" autoplay playsinline muted aria-label="${K.them.screen ? T('صفحهٔ ', 'The screen of ') + esc(who) : T('صفحهٔ خودت', 'Your screen')}"></video></div>` : ''}
-      ${tile('them', K.them.cam, I.peer[K.peer], T('تصویر ', 'Picture of ') + who)}${K.cam || sharing ? tile('me', K.cam, D.Me, T('تصویر خودت', 'Your picture')) : ''}</div>
-    <div class="callbtns">${mic()}${round(K.cam ? CAM : CAM + OFF, 'callcam', K.cam ? T('خاموش کردن دوربین', 'Turn the camera off') : T('روشن کردن دوربین', 'Turn the camera on'), K.cam ? 'on' : '', K.cam)}${round(SCREEN, 'callshare', K.screen ? T('پایان اشتراک صفحه', 'Stop sharing the screen') : T('اشتراک صفحه', 'Share the screen'), K.screen ? 'on' : '', K.screen)}${hang()}</div></section>`;
+    <div class="tiles">${(whole ? [K.full] : all).map(id => tile(id, all)).join('')}</div>
+    <div class="callbtns">${mic()}${round(K.cam ? CAM : CAM + OFF, 'callcam', K.cam ? T('خاموش کردن دوربین', 'Turn the camera off') : T('روشن کردن دوربین', 'Turn the camera on'), K.cam ? 'on' : '', K.cam)}${round(SCREEN, 'callshare', K.screen ? T('پایان اشتراک صفحهٔ تو', 'Stop sharing your screen') : T('اشتراک صفحه', 'Share the screen'), K.screen ? 'on' : '', K.screen)}${all.length > 1 && !whole ? round(TIDY, 'calltidy', T('مرتب کردن پنجره‌ها', 'Put the windows in order')) : ''}${hang()}</div></section>`;
 }
 
 // callBar keeps the call at hand on every other page.
@@ -67,7 +93,7 @@ const length = s => {
   return h ? T(`${fa(h)} ساعت`, h === 1 ? '1 hour' : `${h} hours`) + (m ? T(' و ', ' and ') + min : '') : min;
 };
 export const callName = m => !m.CallSecs ? T('تماس بی‌پاسخ', 'Missed call') : m.Call === 'video' ? T('تماس تصویری', 'Video call') : T('تماس صوتی', 'Voice call');
-export const callLine = m => `<div class="callline ${m.CallSecs ? '' : 'badtxt'}" data-key="cl-${m.ID}">${svg(m.Call === 'video' ? CAM : PHONE, 14)}<span>${callName(m)}${m.CallSecs ? ' · ' + length(m.CallSecs) : ''} · <time datetime="${m.CreatedAt}" title="${exact(m.CreatedAt)}">${when(m.CreatedAt)}</time></span></div>`;
+export const callLine = m => `<div class="callline ${m.CallSecs ? '' : 'badtxt'}" data-key="cl-${m.ID}">${svg(m.Call === 'video' ? CAM : PHONE, 14)}<span>${callName(m)}${m.CallSecs ? ' · ' + length(m.CallSecs) : ''} · <time datetime="${m.CreatedAt}" data-tip="${exact(m.CreatedAt)}">${when(m.CreatedAt)}</time></span></div>`;
 
 /* ---------- the call itself ---------- */
 export function calls({call, render, toast, show, quiet}){
@@ -88,7 +114,7 @@ export function calls({call, render, toast, show, quiet}){
 
   // begin makes the call of this page once it has a voice. The camera may be missing.
   async function begin(k, video){
-    K = {id:'', since:'', up:false, read:0, work:Promise.resolve(), them:{}, mic:null, cam:null, screen:null, ...k};
+    K = {id:'', since:'', up:false, read:0, work:Promise.resolve(), them:{}, mic:null, cam:null, screen:null, place:{}, big:'', full:'', held:'', top:1, ...k};
     k = K;
     show('chats'); // the chat of this person becomes the stage
     k.mic = await microphone();
@@ -112,6 +138,7 @@ export function calls({call, render, toast, show, quiet}){
   function over(last = ''){
     const k = K;
     play(last);
+    part();
     K = null; gone = k.id || gone;
     clearTimeout(k.limit);
     if(k.pc) report(k).catch(e => console.error('report of the call', e)).finally(() => k.pc.close());
@@ -129,7 +156,7 @@ export function calls({call, render, toast, show, quiet}){
   /* the way to the other page */
   // Only the bridge leads there. Other addresses would tell where a Mac is, or send this one to places the other end names.
   const clean = d => ({type:d.type, sdp:d.sdp.split(/\r?\n/).filter(l => !/^a=(candidate|end-of-candidates)/.test(l)).join('\r\n')});
-  const tell = () => K?.far?.readyState === 'open' && K.far.send(JSON.stringify({cam:!!K.cam, screen:!!K.screen}));
+  const tell = () => K?.far?.readyState === 'open' && K.far.send(JSON.stringify({cam:!!K.cam, screen:!!K.screen, both:true}));
   async function connect(k){
     const pc = k.pc = new RTCPeerConnection({iceServers:[]});
     k.limit = setTimeout(() => k.up || lost(k), HEARD);
@@ -138,8 +165,8 @@ export function calls({call, render, toast, show, quiet}){
     k.far.onmessage = e => {
       if(K !== k) return;
       const x = JSON.parse(e.data);
-      k.them = {cam:!!x.cam, screen:!!x.screen};
-      if(k.them.screen && k.screen && !k.mine) unshare(k); // both began at once, and one of them has to give way
+      k.them = {cam:!!x.cam, screen:!!x.screen, both:!!x.both};
+      if(!x.both && k.them.screen && k.screen && !k.mine) unshare(k); // a Kandoo up to 1.0.7 shows one screen at a time, so one of them has to give way
       render();
     };
     pc.onconnectionstatechange = () => {
@@ -204,8 +231,9 @@ export function calls({call, render, toast, show, quiet}){
   // settle gives the pictures on the page their streams. They are properties, so a redraw keeps them.
   function settle(){
     if(!K) return;
+    if(K.full && (S.modal || !document.querySelector(`.stage .tile.${K.full}:not([data-gone])`)) && part()) queueMicrotask(render); // it is over, or something asks for the user
     const mine = (key, track) => { if(K[key + 'Of'] !== track){ K[key + 'Of'] = track; K[key + 'Now'] = track && new MediaStream([track]); } return K[key + 'Now']; };
-    for(const [id, stream] of [['v-them', K.in?.face], ['v-me', mine('cam', K.cam)], ['v-screen', K.them.screen ? K.in?.screen : mine('screen', K.screen)]]){
+    for(const [id, stream] of [['v-them', K.in?.face], ['v-me', mine('cam', K.cam)], ['v-screen', K.in?.screen], ['v-mine', mine('screen', K.screen)]]){
       const v = document.getElementById(id);
       if(!v || !stream || v.srcObject === stream) continue;
       v.muted = true; v.srcObject = stream;
@@ -219,11 +247,63 @@ export function calls({call, render, toast, show, quiet}){
     k.screen.stop(); k.screen = null;
     if(K === k){ swap(2, null); tell(); render(); }
   }
+  /* moving the windows, and one on the whole screen */
+  const root = document.documentElement, LEAST = 110; // no window is narrower
+  let still = 0, parted = 0;
+  // awake shows the buttons over a full screen until the pointer rests.
+  function awake(){
+    clearTimeout(still); delete root.dataset.still;
+    if(K?.full) still = setTimeout(() => { if(K?.full) root.dataset.still = ''; }, 3000);
+  }
+  // part ends the full screen.
+  function part(){
+    if(!K?.full) return false;
+    K.full = ''; parted = Date.now(); awake();
+    if(document.fullscreenElement) document.exitFullscreen().catch(e => console.error('leave the full screen', e));
+    return true;
+  }
+  // put moves or sizes a window by so much from where it was, and keeps it on the stage. The big one stays behind the others.
+  function put(n, r, dx, dy, size){
+    const box = n.parentElement.getBoundingClientRect(), into = (v, most) => Math.max(0, Math.min(most, v)), ratio = r.width / r.height;
+    const left = r.left - box.left, top = r.top - box.top;
+    const w = size ? Math.max(LEAST, Math.min(r.width + dx, box.width - left, (box.height - top) * ratio)) : r.width, h = w / ratio;
+    const x = size ? left : into(left + dx, box.width - w), y = size ? top : into(top + dy, box.height - h);
+    n.style.cssText = spot(K.place[n.dataset.tile] = {x:x / box.width, y:y / box.height, w:w / box.width, h:h / box.height, z:n.matches('.big') ? 0 : K.top});
+  }
+  if(!POP){
+    document.addEventListener('pointerdown', e => {
+      const n = e.button === 0 && K && !K.full && !e.target.closest?.('button') && e.target.closest?.('.tile'), k = K;
+      if(!n) return;
+      const r = n.getBoundingClientRect(), size = e.target.matches('.rz');
+      if(!size && n.matches('.plain')) return; // it fills the stage and has nowhere to go
+      n.setPointerCapture(e.pointerId);
+      n.onpointermove = x => {
+        const dx = x.clientX - e.clientX, dy = x.clientY - e.clientY;
+        if(K !== k || !k.held && Math.hypot(dx, dy) < 4) return; // a click that shook
+        if(!k.held){ k.held = n.dataset.tile; k.top++; n.classList.add('held'); }
+        put(n, r, dx, dy, size);
+      };
+      n.onpointerup = n.onpointercancel = () => { n.onpointermove = n.onpointerup = n.onpointercancel = null; if(K === k && k.held){ k.held = ''; render(); } };
+    });
+    document.addEventListener('dblclick', e => { const n = K && !K.full && !e.target.closest?.('button') && e.target.closest?.('.tile'); if(n) DO.callbig(n.dataset.tile); });
+    document.addEventListener('keydown', e => {
+      const by = {ArrowLeft:[-20, 0], ArrowRight:[20, 0], ArrowUp:[0, -20], ArrowDown:[0, 20]}[e.key];
+      if(!by || !K || K.full || !e.target.matches?.('.tile')) return;
+      e.preventDefault(); K.top++;
+      put(e.target, e.target.getBoundingClientRect(), e.shiftKey ? by[0] + by[1] : by[0], by[1], e.shiftKey);
+      render();
+    });
+    document.addEventListener('pointermove', () => K?.full && awake());
+    document.addEventListener('fullscreenchange', () => {
+      if(!document.fullscreenElement){ if(part()) render(); }
+      else if(!K?.full) document.exitFullscreen().catch(e => console.error('leave the full screen', e)); // it was over before it began
+    });
+  }
   const swap = (i, track) => K.out?.[i].replaceTrack(track);
   const DO = {
     callgo:async video => {
       const room = I.room[S.peer], blocked = document.querySelector(`[data-a="callgo|${video}"][aria-disabled]`);
-      if(blocked || K || D.Call) return toast(blocked?.title || T('الان در تماس هستی', 'You are in a call'), true);
+      if(blocked || K || D.Call) return toast(blocked?.dataset.tip || T('الان در تماس هستی', 'You are in a call'), true);
       const k = await begin({peer:room.PeerID, mine:true}, video);
       if(!k) return;
       render();
@@ -250,19 +330,28 @@ export function calls({call, render, toast, show, quiet}){
       if(was){ k.cam = null; was.stop(); } else { const cam = await camera(); if(K !== k || k.cam) return cam?.stop(); k.cam = cam; }
       await swap(1, k.cam); tell(); render();
     },
+    callbig:id => { delete K.place[main(windows())]; delete K.place[id]; K.big = id; render(); },
+    calltidy:() => { K.big = ''; K.place = {}; render(); },
+    callfull:id => {
+      if(part()) return render();
+      K.full = id; render(); awake();
+      root.requestFullscreen?.().catch(e => console.error('full screen', e)); // the page as a whole, so that messages and dialogs still show
+    },
     callshare:async () => {
-      const k = K, taken = () => k.them.screen && toast(T(`${name(k.peer)} دارد صفحه‌اش را نشان می‌دهد. وقتی تمام شد نوبت توست`, `${name(k.peer)} is sharing. It is your turn after that`), true);
+      const k = K, busy = () => k.them.screen && !k.them.both, taken = () => toast(T(`کندوی ${name(k.peer)} قدیمی است و دو صفحه را با هم نشان نمی‌دهد. وقتی اشتراک او تمام شد نوبت توست`, `The Kandoo of ${name(k.peer)} is old and shows one screen at a time. It is your turn after theirs`), true);
       if(k.screen) return unshare(k);
-      if(k.them.screen) return taken();
+      if(busy()) return taken();
       let track;
       try { track = (await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:30}}})).getVideoTracks()[0]; }
       catch(e){ console.info('share the screen', e); return toast(T('صفحه‌ای به اشتراک گذاشته نشد', 'No screen was shared'), true); }
-      if(K !== k || k.them.screen){ track.stop(); return K === k && taken(); }
+      if(K !== k || busy()){ track.stop(); return K === k && taken(); }
       track.contentHint = 'detail'; // text has to stay sharp, even if it moves less smoothly
       track.onended = () => unshare(k); // stopped from the menu bar of the Mac
       k.screen = track;
       await swap(2, track); tell(); render();
     },
   };
-  return {DO, follow, settle};
+  // back answers Escape. The system may have ended the full screen with the same key.
+  const back = () => part() ? (render(), true) : Date.now() - parted < 500;
+  return {DO, follow, settle, back};
 }

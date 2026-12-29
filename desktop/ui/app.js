@@ -9,6 +9,7 @@ import {dictation} from './mic.js';
 import {speaking, speechBar} from './speech.js';
 import {vTasks, tasking, jobOf} from './tasks.js';
 import {morph, play, canMove} from './motion.js';
+import './tip.js';
 import {modal, onboarding, paletteHits, spacePicked, first, homeOf} from './dialogs.js';
 
 const $ = id => document.getElementById(id);
@@ -600,7 +601,7 @@ document.addEventListener('keydown', e => {
   if(!D) return;
   const cmd = e.metaKey || e.ctrlKey, key = e.key.toLowerCase(), typing = e.target.matches?.('input,textarea,select');
   if(e.key === 'Escape'){
-    if(pull?.line) letGo(); else if(S.modal) close(); else if(chat.back() || tasks.back()); else if(S.nodeMenu){ S.nodeMenu = null; render(); } else if(S.q || S.qOpen){ S.q = ''; S.qOpen = false; render(); } else if(POP) go('HidePopover');
+    if(pull?.line) letGo(); else if(S.modal) close(); else if(phone.back() || chat.back() || tasks.back()); else if(S.nodeMenu){ S.nodeMenu = null; render(); } else if(S.q || S.qOpen){ S.q = ''; S.qOpen = false; render(); } else if(POP) go('HidePopover');
     return;
   }
   const step = cmd && !POP && ZOOM[e.code];

@@ -301,7 +301,7 @@ function space(m){
 function look(m){
   const x = I.ws[m.id] || I.proj[m.id] || I.role[m.id];
   if(!x) return '';
-  const one = (a, name) => `<button class="${(x.Avatar || '') === a ? 'on' : ''}" aria-pressed="${(x.Avatar || '') === a}" data-a="setlook|${a}" title="${name}" aria-label="${name}">${mark({...x, Avatar:a}, 'big')}</button>`;
+  const one = (a, name) => `<button class="${(x.Avatar || '') === a ? 'on' : ''}" aria-pressed="${(x.Avatar || '') === a}" data-a="setlook|${a}" data-tip="${name}" aria-label="${name}">${mark({...x, Avatar:a}, 'big')}</button>`;
   const at = I.store[x.Photo?.split('/')[0]], own = x.Avatar?.startsWith('data:'), pick = D.Stores.some(s => s.ID === m.store) ? m.store : at?.ID || D.Stores[0]?.ID;
   const why = x.DeviceID ? T('عکس خودت را از همان دستگاهی بگذار که این روی آن است: ', 'Set a picture of your own on the device that has this: ') + esc(deviceName(x.DeviceID))
     : D.Stores.length ? T('عکس رمزشده در فضای ذخیره‌سازی خودت می‌ماند و یک نسخهٔ کوچک روی این مک.', 'The picture stays encrypted in your own storage space, with a small copy on this Mac.')

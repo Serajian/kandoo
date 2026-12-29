@@ -11,14 +11,12 @@ repo=Serajian/homebrew-tap
 tag=kandoo-v$version
 key=${KANDOO_KEY:-$HOME/.config/kandoo/update.key}
 
-for mac in Apple Intel; do
-	built=$(plutil -extract CFBundleShortVersionString raw "dist/$mac/Kandoo.app/Contents/Info.plist")
-	[ "$built" = "$version" ] || { echo "dist holds version $built, build $version first" >&2; exit 1; }
-done
+built=$(plutil -extract CFBundleShortVersionString raw dist/Apple/Kandoo.app/Contents/Info.plist)
+[ "$built" = "$version" ] || { echo "dist holds version $built, build $version first" >&2; exit 1; }
 
 go run ./cmd/kandoo-release -key "$key" -version "$version" \
 	-url "https://github.com/$repo/releases/download/$tag" \
-	arm64=dist/Kandoo-Apple.zip amd64=dist/Kandoo-Intel.zip > dist/update.json
+	arm64=dist/Kandoo-Apple.zip > dist/update.json
 
 # A draft until every file is there, so nobody is offered half a release. Run
 # the script again to go on after a bad connection.
@@ -32,7 +30,7 @@ until [ -n "$id" ]; do # a new draft takes a moment to show up in the list
 	[ "$try" -eq 1 ] || sleep 3
 	id=$(gh api "repos/$repo/releases" -q ".[] | select(.tag_name == \"$tag\" and .draft) | .id")
 done
-for file in Kandoo-Apple.dmg Kandoo-Intel.dmg Kandoo-Apple.zip Kandoo-Intel.zip update.json; do
+for file in Kandoo-Apple.dmg Kandoo-Apple.zip update.json; do
 	sum=sha256:$(shasum -a 256 "dist/$file" | cut -d' ' -f1)
 	try=0
 	until [ "$(gh api "repos/$repo/releases/$id/assets" -q ".[] | select(.name == \"$file\" and .state == \"uploaded\") | .digest")" = "$sum" ]; do
@@ -50,7 +48,6 @@ done
 gh release edit "$tag" --repo "$repo" --draft=false --latest
 
 # Homebrew gets the new version last, when the file is there for everybody.
-sum() { shasum -a 256 "dist/$1" | cut -d' ' -f1; }
-cask=$(sed -e "s/VERSION/$version/" -e "s/SUM_APPLE/$(sum Kandoo-Apple.dmg)/" -e "s/SUM_INTEL/$(sum Kandoo-Intel.dmg)/" packaging/kandoo.rb | base64)
+cask=$(sed -e "s/VERSION/$version/" -e "s/SUM/$(shasum -a 256 dist/Kandoo-Apple.dmg | cut -d' ' -f1)/" packaging/kandoo.rb | base64)
 old=$(gh api "repos/$repo/contents/Casks" -q '.[] | select(.name == "kandoo.rb") | .sha')
 gh api -X PUT "repos/$repo/contents/Casks/kandoo.rb" -f message="kandoo $version" -f content="$cask" ${old:+-f sha="$old"} -q .commit.html_url

@@ -1,6 +1,6 @@
 #!/bin/sh
-# Builds Kandoo.app for each kind of Mac on its own, so nobody downloads the half
-# they cannot use: a zip for the updater and a dmg for people. Usage: packaging/build.sh 1.2.0
+# Builds Kandoo.app for Macs with Apple silicon: a zip for the updater and a dmg
+# for people. Another kind of Mac is one more line with pack at the end. Usage: packaging/build.sh 1.2.0
 set -eu
 cd "$(dirname "$0")/.."
 version=${1:?usage: packaging/build.sh VERSION}
@@ -53,6 +53,5 @@ pack() { # GOARCH, its name for people
 	rm "$out/$2/Applications"
 }
 pack arm64 Apple
-pack amd64 Intel
 rm "$out/licenses.txt"
 ls -lh "$out"

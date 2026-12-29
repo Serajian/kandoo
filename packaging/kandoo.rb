@@ -1,16 +1,14 @@
 cask "kandoo" do
-  arch arm: "Apple", intel: "Intel"
-
   version "VERSION"
-  sha256 arm:   "SUM_APPLE",
-         intel: "SUM_INTEL"
+  sha256 "SUM"
 
-  url "https://github.com/Serajian/homebrew-tap/releases/download/kandoo-v#{version}/Kandoo-#{arch}.dmg"
+  url "https://github.com/Serajian/homebrew-tap/releases/download/kandoo-v#{version}/Kandoo-Apple.dmg"
   name "Kandoo"
   desc "Mailboxes for the coding agents of your project folders"
   homepage "https://github.com/Serajian/homebrew-tap"
 
   auto_updates true
+  depends_on arch: :arm64
   depends_on macos: :ventura
 
   app "Kandoo.app"

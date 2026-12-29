@@ -511,7 +511,7 @@ const DO = {
 };
 const speech = speaking({call, go, open, render, load, toast});
 const chat = chatting({call, render, toast, open, close, install:speech.ask, pop:POP, make:text => DO.newtask('', '', text)});
-const tasks = tasking({call, render, toast, open, close, show});
+const tasks = tasking({call, render, toast, open, close, show, setRole});
 const phone = calls({call, go, render, toast, show, quiet:chat.quiet, clicked});
 const help = helping({call, render});
 widths({call, render});

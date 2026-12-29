@@ -2,15 +2,16 @@
 import {grip} from './widths.js';
 import {D, I, S, T, t, fa, esc, txt, when, names, iso, CLIP, HELP, TALK, roleName, projRoles, otherEnd, sessions} from './data.js';
 import {btn, inp, fileList} from './views.js';
+import {unseen} from './way.js';
 
 const COLS = ['inbox', 'ready', 'doing', 'waiting', 'review', 'done'];
 const STATE = {inbox:['ورودی', 'Inbox'], ready:['آماده', 'Ready'], doing:['در حال انجام', 'In progress'], waiting:['منتظر', 'Waiting'], review:['بررسی', 'Review'],
   done:['انجام شد', 'Done'], dropped:['لغو شد', 'Cancelled']};
 const stateName = s => T(...(STATE[s] || [s, s]));
 
-const working = j => D.Sessions.some(s => s.ID === j.Session);
+export const working = j => D.Sessions.some(s => s.ID === j.Session);
 // left is work whose session was closed before the end.
-const left = j => j.State === 'doing' && !working(j) && !j.Asked;
+export const left = j => j.State === 'doing' && !working(j) && !j.Asked;
 const calls = j => j.State === 'inbox' || j.State === 'waiting' && j.ForUser || left(j); // the dot
 // mine counts what stands still until the user says something. What is not allowed yet is counted under "Needs you".
 export const mine = () => D.Jobs.filter(j => j.State === 'waiting' && j.ForUser).length;
@@ -31,7 +32,7 @@ function span(ms){
   return fa(n[0]) + ' ' + T(n[1], n[2]);
 }
 const since = j => new Date() - new Date(j.Since);
-function time(j){
+export function time(j){
   switch(j.State){
     case 'inbox': return T('شروع نشده', 'Not started');
     case 'ready': return j.Asked ? T('به ایجنت سپرده شد', 'Handed to the agent') : T('از ', 'Since ') + when(j.Since);
@@ -46,10 +47,10 @@ function time(j){
 /* ---------- what a task waits for ---------- */
 const svg = d => `<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const CLOCK = svg('<circle cx="10" cy="10" r="7.2"/><path d="M10 6v4.2l2.7 1.8"/>'), SHELL = svg('<rect x="2.4" y="3.6" width="15.2" height="12.8" rx="2.4"/><path d="m5.8 7.6 2.6 2.4-2.6 2.4M10.6 12.6h3.6"/>'), TICK = svg('<path d="m4.4 10.6 3.8 3.8 7.4-8.4"/>'), CROSS = svg('<path d="m5.4 5.4 9.2 9.2M14.6 5.4l-9.2 9.2"/>');
-const asking = j => j.State === 'waiting' && j.Ask && !j.Ask.Answer ? j.Ask : null;
-const open = j => (j.Waits || []).filter(w => !w.Over);
+export const asking = j => j.State === 'waiting' && j.Ask && !j.Ask.Answer ? j.Ask : null;
+export const open = j => (j.Waits || []).filter(w => !w.Over);
 // cardOf is the task behind something that is waited for. What another role was asked for lies on the board as well.
-const cardOf = w => w.Job ? I.job[w.Job] : D.Jobs.find(j => j.MessageID === w.Message);
+export const cardOf = w => w.Job ? I.job[w.Job] : D.Jobs.find(j => j.MessageID === w.Message);
 // knot is the last task of the chain, the one that holds up all the others.
 function knot(j){
   for(let n = 0; n < 20; n++){
@@ -68,7 +69,7 @@ const waitsFor = w => w.Job ? (I.job[w.Job] ? num(I.job[w.Job]) : esc(w.Name)) :
 const doingWhat = a => a.Tool === 'Bash' ? T('اجرای یک دستور', 'Run a command') : T('استفاده از ', 'Use ') + `<bdi>${esc(a.Tool)}</bdi>`;
 
 // flags is what a card says at a glance: a word, and the line that explains it.
-function flags(j){
+export function flags(j){
   const a = asking(j), w = open(j), lines = list => list.map(waitsFor).join(T(' و ', ' and '));
   if(a) return a.Questions?.length ? [HELP, T('از تو می‌پرسد', 'Asks you'), txt(a.Questions[0].Text)] : [SHELL, T('اجازه می‌خواهد', 'Wants permission'), doingWhat(a)];
   if(left(j)) return [CLOCK, T('رها شده', 'Left unfinished'), ''];
@@ -94,7 +95,7 @@ function board(jobs){
   }).join('')}</div>${shown ? drawer(shown) : ''}</div>`;
 }
 const chips = (all, items, cur, key) => items.length > 1 ? `<div class="chips">${[['', all], ...items.map(x => [x.ID, `<bdi>${esc(x.Name)}</bdi>`])].map(([id, l]) => `<button class="chip ${cur === id ? 'on' : ''}" aria-pressed="${cur === id}" data-a="jobfilter|${key}|${id}">${l}</button>`).join('')}</div>` : '';
-const newBtn = (p, r) => btn('+ ' + t('newTask'), `newtask|${p}|${r}`, 'pri');
+export const newBtn = (p, r) => btn('+ ' + t('newTask'), `newtask|${p}|${r}`, 'pri');
 
 export function vTasks(){
   const at = I.proj[S.jobProj] ? S.jobProj : '';
@@ -196,7 +197,7 @@ function asks(j){
   }
   return j.State === 'waiting' && j.ForUser ? reason(j) : '';
 }
-function news(j){
+export function news(j){
   if(j.State === 'waiting' && !j.ForUser && j.Reason) return reason(j);
   if(j.State === 'ready' && !j.RoleID) return T('تا نقش نگیرد شروع نمی‌شود. از «ویرایش» انتخابش کن.', 'It does not start without a role. Choose one under “Edit”.');
   if(!j.Asked) return '';
@@ -256,7 +257,7 @@ export function taskForm(m, box, cancel){
 }
 
 /* ---------- what clicks do ---------- */
-export function tasking({call, render, toast, open:dialog, close, show}){
+export function tasking({call, render, toast, open:dialog, close, show, setRole}){
   const val = id => document.getElementById(id)?.value.trim() ?? '';
   const byKey = id => document.querySelector(`[data-key="${CSS.escape(id)}"][data-job]:not([data-gone])`);
   // wake opens the agent of a role that has no session, unless Kandoo does that by itself for this role.
@@ -288,6 +289,13 @@ export function tasking({call, render, toast, open:dialog, close, show}){
     jobask:k => { S.jobWord = k; if(k) S.focus = 'jword-' + S.job; render(); },
     jobpast:() => { S.jobPast = !S.jobPast; render(); },
     jobgo:async id => { const j = I.job[id]; if((await call('job.ask', {ID:id})).ok) await wake(j.RoleID); },
+    jobraise:id => call('job.raise', {ID:id}),
+    nonstop:async (on, sure) => {
+      const r = I.role[S.role];
+      if(on && !sure && unseen(r)) return dialog('nonstop');
+      if(S.modal === 'nonstop') close();
+      if((await setRole({Nonstop:!!on})).ok && on && D.Jobs.some(j => j.RoleID === r.ID && j.State === 'ready')) await wake(r.ID);
+    },
     jobmove:(id, to) => call('job.move', {ID:id, To:to}),
     jobpick:(i, k) => {
       const a = asking(I.job[S.job]), at = picks(a), q = a.Questions[i], had = at[i].includes(+k);

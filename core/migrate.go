@@ -382,6 +382,10 @@ var migrations = []string{
 	UPDATE job SET after_id = '';
 	-- What the session that works on it asks the user, null for nothing.
 	ALTER TABLE job ADD COLUMN ask TEXT NOT NULL DEFAULT 'null';`,
+	`-- The place the user gave a job at the front of its line, 0 for none.
+	ALTER TABLE job ADD COLUMN rank INTEGER NOT NULL DEFAULT 0;
+	-- The role takes one job after another without being told.
+	ALTER TABLE role ADD COLUMN nonstop INTEGER NOT NULL DEFAULT 0;`,
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

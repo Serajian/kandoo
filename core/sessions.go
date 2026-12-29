@@ -255,7 +255,7 @@ func (c *Core) claim(ctx context.Context, roleID, sessionID string, kinds []Kind
 }
 
 // ready lists what may go to an agent of the role now: urgent first, then the
-// oldest, changed cards last, without what the user holds back.
+// oldest, then the next job in line and changed cards, without what the user holds back.
 func (c *Core) ready(ctx context.Context, q querier, roleID string) ([]Message, error) {
 	all, err := messages(ctx, q, `WHERE m.to_role = ? AND m.status = ? AND NOT m.wiped AND m.id NOT IN (SELECT message_id FROM job)`, roleID, Approved)
 	if err != nil {
@@ -269,7 +269,11 @@ func (c *Core) ready(ctx context.Context, q querier, roleID string) ([]Message, 
 	if err != nil {
 		return nil, err
 	}
-	board, err := boardWork(ctx, q, roleID)
+	r, err := role(ctx, q, roleID)
+	if err != nil {
+		return nil, err
+	}
+	board, err := boardWork(ctx, q, r)
 	if all = slices.Concat(all, fromChat, cards, board); err != nil || len(all) == 0 {
 		return nil, err
 	}
@@ -277,12 +281,8 @@ func (c *Core) ready(ctx context.Context, q querier, roleID string) ([]Message, 
 	if err != nil {
 		return nil, err
 	}
-	r, err := role(ctx, q, roleID)
-	if err != nil {
-		return nil, err
-	}
 	all = slices.DeleteFunc(all, func(m Message) bool {
-		if m.Job != nil { // the user has just asked for it
+		if m.Job != nil && !m.InLine { // the user has just asked for it
 			return false
 		}
 		return !held[SnoozeAll].IsZero() || !held[SnoozeProject(r.ProjectID)].IsZero() || !held[SnoozeChannel(m.ChannelID)].IsZero()
@@ -290,6 +290,12 @@ func (c *Core) ready(ctx context.Context, q querier, roleID string) ([]Message, 
 	slices.SortFunc(all, func(a, b Message) int {
 		if x, y := a.Kind == FromCard, b.Kind == FromCard; x != y { // a question may bring that card with it
 			if x {
+				return 1
+			}
+			return -1
+		}
+		if a.InLine != b.InLine { // others wait for an answer, the line does not
+			if a.InLine {
 				return 1
 			}
 			return -1

@@ -193,7 +193,9 @@ func (n names) deliver(c *core.Core, m core.Message) string {
 	switch m.Kind {
 	case core.FromBoard:
 		why := "Your user started a task from the board in Kandoo. It is yours now."
-		if m.Job.GoesOn() {
+		if m.InLine {
+			why = "This is the next task in line. Your user lets this role go through its tasks without stopping, so it is yours now."
+		} else if m.Job.GoesOn() {
 			why = "All that a task of yours waited for is over, or your user has answered. Go on with it now."
 		}
 		return why + "\n\n" + n.task(c, *m.Job) + "\n\n" + howToWork

@@ -79,6 +79,7 @@ type Job struct {
 	Steps     []Check // how the agent goes about it
 	Files     []File
 	Urgent    bool
+	Rank      int     // its place at the front of the line, from the user, 0 for none
 	Waits     []Wait  // what had or has to end first
 	Ask       *JobAsk // what its session asks the user
 	State     JobState
@@ -136,7 +137,7 @@ func checksOf(lines []string) []Check {
 /* ---------- reading ---------- */
 
 const jobColumns = `j.id, j.num, j.project_id, j.role_id, j.from_role, j.manual, j.message_id, j.title, j.body, j.checks, j.steps, j.files,
-	j.urgent, j.waits, j.ask, j.state, j.reason, j.for_user, j.asked, j.session, j.rounds, j.worked, j.since, j.created_at, j.started_at, j.done_at, j.device_id`
+	j.urgent, j.rank, j.waits, j.ask, j.state, j.reason, j.for_user, j.asked, j.session, j.rounds, j.worked, j.since, j.created_at, j.started_at, j.done_at, j.device_id`
 
 func jobs(ctx context.Context, q querier, where string, args ...any) ([]Job, error) {
 	return list(ctx, q, func(scan func(...any) error) (Job, error) {
@@ -144,7 +145,7 @@ func jobs(ctx context.Context, q querier, where string, args ...any) ([]Job, err
 		var checks, steps, files, waits, ask, log string
 		var since, created, started, done int64
 		if err := scan(&j.ID, &j.Num, &j.ProjectID, &j.RoleID, &j.FromRole, &j.Manual, &j.MessageID, &j.Title, &j.Body, &checks, &steps, &files,
-			&j.Urgent, &waits, &ask, &j.State, &j.Reason, &j.ForUser, &j.Asked, &j.Session, &j.Rounds, &j.Worked, &since, &created, &started, &done, &j.DeviceID, &log); err != nil {
+			&j.Urgent, &j.Rank, &waits, &ask, &j.State, &j.Reason, &j.ForUser, &j.Asked, &j.Session, &j.Rounds, &j.Worked, &since, &created, &started, &done, &j.DeviceID, &log); err != nil {
 			return j, err
 		}
 		var lines []struct {
@@ -168,11 +169,11 @@ func jobs(ctx context.Context, q querier, where string, args ...any) ([]Job, err
 		return j, nil
 	}, `SELECT `+jobColumns+`, (SELECT json_group_array(json_object('ID', l.id, 'At', l.at, 'Who', l.who, 'Kind', l.kind, 'State', l.state, 'Text', l.text) ORDER BY l.id)
 			FROM job_log l WHERE l.job_id = j.id)
-		FROM job j `+where+` ORDER BY j.urgent DESC, j.waits <> '[]' DESC, j.rounds > 0 DESC, j.id`, args...)
+		FROM job j `+where+` ORDER BY j.rank = 0, j.rank, j.urgent DESC, j.waits <> '[]' DESC, j.rounds > 0 DESC, j.id`, args...)
 }
 
-// Jobs lists every job in the order in which they should be done: urgent ones,
-// what another job held up, what came back from the check, then by age.
+// Jobs lists every job in the order in which they should be done: as the
+// user put them, then urgent ones, what another job held up, what came back from the check, then by age.
 func (c *Core) Jobs(ctx context.Context) ([]Job, error) { return jobs(ctx, c.db, ``) }
 
 func (c *Core) Job(ctx context.Context, id string) (Job, error) { return job(ctx, c.db, id) }
@@ -239,9 +240,9 @@ func saveJob(ctx context.Context, tx *sql.Tx, j Job) error {
 		}
 		return t.UnixMilli()
 	}
-	return mustAffect(tx.ExecContext(ctx, `UPDATE job SET role_id = ?, title = ?, body = ?, checks = ?, steps = ?, urgent = ?, waits = ?, ask = ?, state = ?, reason = ?, for_user = ?,
+	return mustAffect(tx.ExecContext(ctx, `UPDATE job SET role_id = ?, title = ?, body = ?, checks = ?, steps = ?, urgent = ?, rank = ?, waits = ?, ask = ?, state = ?, reason = ?, for_user = ?,
 			asked = ?, session = ?, rounds = ?, worked = ?, since = ?, started_at = ?, done_at = ? WHERE id = ? AND device_id = ''`,
-		j.RoleID, j.Title, j.Body, toJSON(j.Checks), toJSON(j.Steps), j.Urgent, waitsJSON(&j), toJSON(j.Ask), j.State, j.Reason, j.ForUser,
+		j.RoleID, j.Title, j.Body, toJSON(j.Checks), toJSON(j.Steps), j.Urgent, j.Rank, waitsJSON(&j), toJSON(j.Ask), j.State, j.Reason, j.ForUser,
 		j.Asked, j.Session, j.Rounds, j.Worked, at(j.Since), at(j.StartedAt), at(j.DoneAt), j.ID))
 }
 
@@ -271,6 +272,9 @@ func (c *Core) turn(ctx context.Context, tx *sql.Tx, j *Job, to JobState, who, k
 		}
 	case JobDone:
 		j.DoneAt = now
+	}
+	if to != JobReady {
+		j.Rank = 0
 	}
 	if to != JobWaiting {
 		j.Reason, j.ForUser, j.Ask = "", false, nil
@@ -590,7 +594,7 @@ func giveJob(ctx context.Context, tx *sql.Tx, j *Job, roleID string) error {
 			return fmt.Errorf("a role of another project: %w", ErrInvalid)
 		}
 	}
-	j.RoleID, j.Session, j.Asked = roleID, "", false
+	j.RoleID, j.Session, j.Asked, j.Rank = roleID, "", false, 0
 	return nil
 }
 
@@ -646,6 +650,35 @@ func (c *Core) AskJob(ctx context.Context, id string) (Job, error) {
 			return err
 		}
 		return c.logJob(ctx, tx, *j, "", "ask", "", false)
+	})
+}
+
+// RaiseJob puts a job one place further to the front of the line of its role.
+func (c *Core) RaiseJob(ctx context.Context, id string) (Job, error) {
+	return c.change(ctx, id, func(tx *sql.Tx, j *Job) error {
+		if j.State != JobReady || j.RoleID == "" {
+			return ErrWrongStatus
+		}
+		line, err := jobs(ctx, tx, `WHERE j.role_id = ? AND j.state = ? AND NOT j.asked AND j.device_id = ''`, j.RoleID, JobReady)
+		if err != nil {
+			return err
+		}
+		i := slices.IndexFunc(line, func(x Job) bool { return x.ID == id })
+		if i < 1 {
+			return nil
+		}
+		line[i-1], line[i] = line[i], line[i-1]
+		for n, x := range line {
+			// Those behind it stay without a place, so that an urgent one still comes before them.
+			if n >= i && x.Rank == 0 {
+				break
+			}
+			x.Rank = n + 1
+			if err := saveJob(ctx, tx, x); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 
@@ -820,22 +853,55 @@ func (c *Core) toReady(ctx context.Context, tx *sql.Tx, j *Job, who, note string
 
 /* ---------- on the way to an agent ---------- */
 
-// boardWork lists the jobs the user started and the notes about jobs in work,
-// in the form of messages.
-func boardWork(ctx context.Context, q querier, roleID string) ([]Message, error) {
-	asked, err := jobs(ctx, q, `WHERE j.role_id = ? AND j.asked AND j.device_id = ''`, roleID)
+// nextInLine is the job a role that works nonstop takes now, or nil. It takes
+// one at a time: two sessions of a role would work on the same files. Work that
+// a closed session left behind stops the line until somebody decides about it.
+func nextInLine(ctx context.Context, q querier, r Role) (*Job, error) {
+	if !r.Nonstop {
+		return nil, nil
+	}
+	all, err := jobs(ctx, q, `WHERE j.role_id = ? AND j.state IN (?, ?, ?) AND j.device_id = ''`, r.ID, JobReady, JobDoing, JobWaiting)
+	if err != nil || slices.ContainsFunc(all, func(j Job) bool { return j.State == JobDoing || j.Asked || j.Ask != nil && j.Ask.Hook }) {
+		return nil, err
+	}
+	i := slices.IndexFunc(all, func(j Job) bool { return j.State == JobReady })
+	if i < 0 {
+		return nil, nil
+	}
+	return &all[i], nil
+}
+
+// boardWork lists the jobs the user started, the next one of a role that works
+// nonstop, and the notes about jobs in work, in the form of messages.
+func boardWork(ctx context.Context, q querier, r Role) ([]Message, error) {
+	asked, err := jobs(ctx, q, `WHERE j.role_id = ? AND j.asked AND j.device_id = ''`, r.ID)
+	if err != nil {
+		return nil, err
+	}
+	next, err := nextInLine(ctx, q, r)
 	if err != nil {
 		return nil, err
 	}
 	var out []Message
 	for _, j := range asked {
-		out = append(out, Message{ID: j.ID, ToRole: roleID, Kind: FromBoard, Status: Approved, Urgent: j.Urgent, Title: j.Title, CreatedAt: j.CreatedAt, Job: &j})
+		out = append(out, Message{ID: j.ID, ToRole: r.ID, Kind: FromBoard, Status: Approved, Urgent: j.Urgent, Title: j.Title, CreatedAt: j.CreatedAt, Job: &j})
+	}
+	if next != nil {
+		m := Message{ID: next.ID, ToRole: r.ID, Kind: FromBoard, Status: Approved, Urgent: next.Urgent, Title: next.Title, CreatedAt: next.CreatedAt, Job: next, InLine: true}
+		if next.MessageID != "" { // held back with its channel
+			from, err := message(ctx, q, next.MessageID)
+			if err != nil && !errors.Is(err, ErrNotFound) {
+				return nil, err
+			}
+			m.ChannelID = from.ChannelID
+		}
+		out = append(out, m)
 	}
 	type note struct{ id, job, tell, text, kind string }
 	notes, err := list(ctx, q, func(scan func(...any) error) (note, error) {
 		var n note
 		return n, scan(&n.id, &n.job, &n.tell, &n.text, &n.kind)
-	}, `SELECT l.id, l.job_id, l.tell, l.text, l.kind FROM job_log l JOIN job j ON j.id = l.job_id WHERE l.tell <> '' AND j.role_id = ?`, roleID)
+	}, `SELECT l.id, l.job_id, l.tell, l.text, l.kind FROM job_log l JOIN job j ON j.id = l.job_id WHERE l.tell <> '' AND j.role_id = ?`, r.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -844,7 +910,7 @@ func boardWork(ctx context.Context, q querier, roleID string) ([]Message, error)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, Message{ID: n.id, ToRole: roleID, Kind: FromNote, Status: Approved, ToSession: n.tell, Title: n.kind, Body: n.text, Job: &j})
+		out = append(out, Message{ID: n.id, ToRole: r.ID, Kind: FromNote, Status: Approved, ToSession: n.tell, Title: n.kind, Body: n.text, Job: &j})
 	}
 	return out, nil
 }

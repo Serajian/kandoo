@@ -73,6 +73,7 @@ type Message struct {
 	Checks      []string  // for a task: what must be true in the end
 	Chat        *Handover `json:",omitempty"` // for the kind FromChat
 	Job         *Job      `json:"-"`          // for the kinds FromBoard and FromNote, and for a result to check
+	InLine      bool      `json:"-"`          // for FromBoard: its turn came, nobody started it
 	Card        string    `json:"-"`          // of the sender, when the session that claims this has not read it
 }
 

@@ -211,7 +211,8 @@ func init() {
 			_, err := a.core.NoteJob(ctx, in.ID, "", in.Text)
 			return err
 		})},
-		"job.ask": {about: "ID", run: act(func(a *A, ctx C, in byID) error { _, err := a.core.AskJob(ctx, in.ID); return err })},
+		"job.ask":   {about: "ID", run: act(func(a *A, ctx C, in byID) error { _, err := a.core.AskJob(ctx, in.ID); return err })},
+		"job.raise": {about: "ID", run: act(func(a *A, ctx C, in byID) error { _, err := a.core.RaiseJob(ctx, in.ID); return err })},
 		"job.move": {about: "ID", run: act(func(a *A, ctx C, in struct {
 			ID, Note string
 			To       core.JobState

@@ -147,6 +147,15 @@ Press a card and everything about it opens beside the board. The board of one pr
 2. Choose the project and the role that does it.
 3. Press “Start right now” or “Put it in line”.
 In a chat you can also select messages and turn them into a task with “Make a task”.
+### way | role tasks | How do I let an agent do one task after another?
+At the top of the page of a role is the way of its tasks: what is finished, the task the agent stands on now, and the next ones in order.
+1. Open the role from the sidebar, under its project.
+2. Press “Stops here until you say so” and it becomes “Goes on to the next without stopping”. From then on the agent starts the next task by itself whenever one ends.
+3. The arrow beside a task moves it further to the front.
+- It is off at first, and every role has its own. A role takes only one task at a time.
+- “Hold” stops the task it works on and turns this off as well. The task then lies “Beside the way”; press it to go on.
+- Work that was left unfinished holds up the line until you say what happens with it.
+- Be careful: when the tasks of a channel need no approval, what your colleague sends is carried out before you see it. Kandoo says so when you turn this on.
 ### agenttask | tasks | How do I work with tasks from inside Claude Code?
 Tell the agent in the folder of that role, in plain words:
 - read your tasks

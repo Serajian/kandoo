@@ -575,6 +575,49 @@ body:has(>.splash:not(.off)) .shell{opacity:0} /* the page does not show through
 .flab{display:block;margin:14px 0 5px;font-size:var(--t2);color:var(--sub)}
 .btn.on{background:var(--tint-soft);border-color:var(--tint);color:var(--ink)}
 
+/* the way of a role: what it finished, where it stands, and what lies ahead */
+.wayw{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-start;margin-top:6px}
+.way{flex:999 1 300px;min-width:0}
+.way>div{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px}
+.way>div>*{grid-area:1/2} /* what goes and what comes lie on top of each other */
+.way>div>.k{grid-area:1/1;position:relative;display:flex;flex-direction:column;align-items:center}
+.way .k>[data-gone]{position:absolute;inset:0;margin:auto}
+.way .k::before,.way .k::after{content:"";width:3px;flex:1;min-height:8px;background:var(--line2);transition:background .3s var(--ease)}
+.way>:first-child .k::before,.way>:last-child .k::after{background:none}
+.way .past .k::after,.way .now .k::before,.way .lit .k::before,.way .lit .k::after,.way.on .now .k::after{background:var(--accent)}
+.way>.past:first-child .k::before,.way>.now:first-child .k::before,.way>:last-child .k::after{background:none}
+.way .d{width:24px;height:24px;border-radius:50%;border:1.5px solid var(--mut);display:flex;align-items:center;justify-content:center;font-size:var(--t1);font-variant-numeric:tabular-nums;transition:background .3s var(--ease),border-color .3s var(--ease)}
+.way .now:has(+.now) .k::after{background:var(--accent)}
+.way :is(.past,.lit) .d{border-color:var(--accent)}
+.way .past .d{color:var(--accent-ink)}
+.way .lit .gd{background:var(--accent);color:#1C1C1E}
+.way .mk{width:48px;height:48px;flex-basis:48px;border-radius:14px;font-size:22px;outline:3px solid transparent;outline-offset:3px;transition:filter .3s var(--ease)}
+.way .idle .mk{filter:grayscale(1);opacity:.6}
+.way .works .mk{animation:stands 1.8s ease-in-out infinite}
+@keyframes stands{0%,100%{outline-color:color-mix(in srgb,var(--accent) 55%,transparent)}50%{outline-color:transparent}}
+.wcard{min-width:0;border:1.5px solid var(--accent);border-radius:12px;padding:13px 16px;margin:10px 0}
+.idle .wcard{border:1.5px dashed var(--mut)}
+.wcard .hint{font-size:var(--t2)}
+.wcard .row2 .hint{flex:1;min-width:120px}
+.wt{display:block;max-width:100%;padding:0;text-align:start;font-size:var(--t2);line-height:1.7;overflow-wrap:anywhere}
+.wt:hover{text-decoration:underline;text-decoration-color:var(--mut);text-underline-offset:4px}
+.wcard .wt{font-size:var(--t4);font-weight:600;line-height:1.5}
+.wseg{display:flex;gap:4px;margin:10px 0 6px}
+.wseg i{flex:1;height:6px;border-radius:3px;background:var(--sel2);transition:background .3s var(--ease)}
+.wseg .f{background:var(--accent)}
+.wrow{display:flex;align-items:center;gap:8px;min-width:0;min-height:42px;padding:4px 0}
+.wrow .wt{flex:0 1 auto}
+.wrow .btn{margin-inline-start:auto;padding:4px 9px}
+.past .wrow,.past .wt{color:var(--sub)}
+.gate{align-self:center;justify-self:start;display:inline-flex;gap:7px;margin:4px 0;padding:5px 14px;border-radius:99px}
+.gate[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft);color:var(--ink)}
+.wside{flex:1 1 186px;min-width:150px;padding:12px 14px;border-radius:12px;background:var(--sel);font-size:var(--t2);line-height:1.7}
+.wside h3{display:flex;align-items:center;gap:6px;font-size:var(--t2);font-weight:600}
+.wside>div{margin-top:9px}
+.wside .hint{display:block;font-size:var(--t1)}
+.wside :is(.you,b){color:var(--accent-ink)}
+.wside b{font-weight:500}
+
 /* calls: the stage in place of the chat is dark in both looks, like every picture on a screen */
 .callico{color:var(--accent-ink)}
 .callico[aria-disabled]{opacity:.4}

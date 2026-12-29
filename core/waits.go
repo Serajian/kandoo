@@ -240,6 +240,11 @@ func (c *Core) hold(ctx context.Context, tx *sql.Tx, j *Job, who string, h Hold)
 	} else if h.Text == "" && !named {
 		j.Reason = ReasonHeld
 	}
+	if who == "" && j.State == JobDoing { // a person who stops the agent does not want it to take the next one
+		if _, err := tx.ExecContext(ctx, `UPDATE role SET nonstop = 0 WHERE id = ?`, j.RoleID); err != nil {
+			return err
+		}
+	}
 	return c.turnBoth(ctx, tx, j, JobWaiting, who, kind, h.Text)
 }
 

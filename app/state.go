@@ -27,6 +27,7 @@ type State struct {
 	Link      string          // a kandoo:// link that waits for the user
 	Update    Update
 	Speech    []speech.Pack // the models that turn speech into text
+	HearsMac  bool          // a shared screen can have its sound
 
 	Me         core.Profile
 	DeviceID   string
@@ -127,7 +128,7 @@ func (a *App) State(ctx context.Context) (State, error) {
 	l := loader{ctx: ctx}
 	c := a.core
 	settings := load(&l, c.Settings)
-	s := State{Version: a.Version, Test: a.test, Lang: a.lang(settings), DeviceID: c.DeviceID(), DeviceName: c.DeviceName(ctx),
+	s := State{Version: a.Version, HearsMac: a.HearsMac, Test: a.test, Lang: a.lang(settings), DeviceID: c.DeviceID(), DeviceName: c.DeviceName(ctx),
 		Me: load(&l, c.Profile), Workspaces: load(&l, c.Workspaces), Projects: load(&l, c.Projects), Links: load(&l, c.ProjectLinks), Messages: load(&l, c.Messages),
 		Sessions: load(&l, c.Sessions), Peers: load(&l, c.Peers), Stores: load(&l, c.Stores), Kept: load(&l, c.Kept),
 		Snoozes: load(&l, c.Snoozes), Commands: load(&l, c.Commands), Chats: load(&l, c.ChatRooms), Settings: map[string]string{}, Git: map[string]bool{}}

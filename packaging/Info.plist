@@ -23,4 +23,5 @@
 	<key>NSDownloadsFolderUsageDescription</key><string>Kandoo works in the project folders you give it.</string>
 	<key>NSMicrophoneUsageDescription</key><string>Kandoo needs it for your calls, records the voice messages you send to colleagues, and writes what you say into text fields. That writing happens on this Mac.</string>
 	<key>NSCameraUsageDescription</key><string>Kandoo shows you to a colleague in a video call, only while you have the camera turned on.</string>
+	<key>NSAudioCaptureUsageDescription</key><string>Kandoo sends the sound of this Mac along with a shared screen in a call, only while you have it turned on.</string>
 </dict></plist>

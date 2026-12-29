@@ -4,8 +4,11 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
+	"io"
 	"io/fs"
+	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -45,8 +48,8 @@ func (u *UI) Quit()                  { u.shell.wails.Quit() }
 // load nothing from outside and run no script but their own. A blob: is made by
 // the page itself, from the pictures and recordings of a chat. Speech becomes
 // text in WebAssembly: the engine comes with the app, the models are what the
-// user installed.
-func Assets(engine, models fs.FS) (application.AssetOptions, error) {
+// user installed. The sound of the Mac goes through a page into a call.
+func Assets(engine, models fs.FS, sound http.Handler) (application.AssetOptions, error) {
 	pages, err := fs.Sub(files, "ui")
 	const policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
 	return application.AssetOptions{
@@ -56,6 +59,7 @@ func Assets(engine, models fs.FS) (application.AssetOptions, error) {
 			mux := http.NewServeMux()
 			mux.Handle("/", next)
 			mux.Handle("GET /speech/engine/", http.StripPrefix("/speech/engine/", http.FileServerFS(engine)))
+			mux.Handle("GET /sound/mac", sound)
 			mux.Handle("GET /speech/", http.StripPrefix("/speech/", http.FileServerFS(models)))
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Security-Policy", policy)
@@ -63,4 +67,35 @@ func Assets(engine, models fs.FS) (application.AssetOptions, error) {
 			})
 		},
 	}, err
+}
+
+// macSound streams what the Mac plays for as long as the page reads, and no longer
+// than the call. during is nil when there is none.
+func macSound(listen func(context.Context) (io.ReadCloser, int, error), during func() context.Context, log *slog.Logger) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		call := during()
+		if call == nil {
+			http.Error(w, "there is no call", http.StatusConflict)
+			return
+		}
+		ctx, cancel := context.WithCancel(r.Context())
+		defer cancel()
+		defer context.AfterFunc(call, cancel)()
+		sound, rate, err := listen(ctx)
+		if err != nil {
+			log.Warn("send the sound of the Mac", "error", err)
+			http.Error(w, "the Mac gives no sound", http.StatusInternalServerError)
+			return
+		}
+		defer sound.Close()
+		log.Info("the sound of the Mac goes into the call", "rate", rate)
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Sound-Rate", strconv.Itoa(rate))
+		w.WriteHeader(http.StatusOK) // before the first sound, which may take a while
+		_, err = io.Copy(w, sound)
+		if ctx.Err() != nil {
+			err = nil // the page has enough, or the call is over
+		}
+		log.Info("the sound of the Mac stops", "error", err)
+	})
 }

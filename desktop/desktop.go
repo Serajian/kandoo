@@ -8,6 +8,7 @@ import (
 	_ "embed"
 	"encoding/base64"
 	"errors"
+	"io"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -29,6 +30,7 @@ import (
 	"github.com/Serajian/kandoo/core/secrets"
 	"github.com/Serajian/kandoo/core/speech"
 	"github.com/Serajian/kandoo/core/tailnet"
+	"github.com/Serajian/kandoo/desktop/macsound"
 )
 
 // Version is set by the build.
@@ -74,11 +76,11 @@ func run(dir string, log *slog.Logger, logs *app.Logs) error {
 		return err
 	}
 	models := &speech.Store{Dir: dir + " Speech", HTTP: slowly()}
-	assets, err := Assets(os.DirFS(resource(exe, "speech")), os.DirFS(models.Dir))
+	s := &shell{log: log, exe: exe, quietly: filepath.Join(dir, "start-quietly"), dock: dock.New(), categories: map[string]bool{}}
+	assets, err := Assets(os.DirFS(resource(exe, "speech")), os.DirFS(models.Dir), macSound(listen, s.during, log))
 	if err != nil {
 		return err
 	}
-	s := &shell{log: log, exe: exe, quietly: filepath.Join(dir, "start-quietly"), dock: dock.New(), categories: map[string]bool{}}
 	s.ui = &UI{shell: s}
 	services := []application.Service{application.NewService(s.ui), application.NewService(s.dock)}
 	if s.inBundle() {
@@ -130,7 +132,7 @@ func run(dir string, log *slog.Logger, logs *app.Logs) error {
 	s.windows(quiet)
 
 	s.ui.host, s.ui.err = app.Start(ctx, app.Config{
-		Version: Version, Command: command(exe), Home: home, Lang: language(ctx), Shell: s, Log: log, Logs: logs, Speech: models,
+		Version: Version, Command: command(exe), Home: home, Lang: language(ctx), Shell: s, Log: log, Logs: logs, Speech: models, HearsMac: macsound.Can(),
 		Secrets: func(test bool) core.Secrets { return secrets.Keychain{Service: keychain(dir, test)} },
 		Network: func(dir, hostname string, changed func()) app.Network {
 			return &tailnet.Net{Dir: filepath.Join(dir, "tailscale"), Hostname: hostname, Log: log, Changed: changed}
@@ -152,6 +154,14 @@ func run(dir string, log *slog.Logger, logs *app.Logs) error {
 	})
 	s.wails.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) { go s.started(ctx) })
 	return s.wails.Run()
+}
+
+func listen(ctx context.Context) (io.ReadCloser, int, error) {
+	l, err := macsound.Listen(ctx)
+	if err != nil {
+		return nil, 0, err // a nil *Listener would not be a nil ReadCloser
+	}
+	return l, l.Rate, nil
 }
 
 // started does what needs the running app.

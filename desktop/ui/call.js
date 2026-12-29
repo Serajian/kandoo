@@ -3,6 +3,7 @@
 import {D, I, S, POP, T, fa, esc, zero, when, exact, clock} from './data.js';
 import {btn, face} from './views.js';
 import {play} from './sounds.js';
+import {macSound} from './macsound.js';
 
 const svg = (d, size = 16) => `<svg viewBox="0 0 20 20" width="${size}" height="${size}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const OFF = '<path d="m3.4 3.4 13.2 13.2"/>';
@@ -11,6 +12,7 @@ const HANGUP = '<path d="M2.6 12.2c-.5-.6-.5-1.4 0-2 3.8-3.9 11-3.9 14.8 0 .5.6.
 const CAM = '<rect x="2.4" y="5.2" width="10.4" height="9.6" rx="2"/><path d="m12.8 9 4.8-2.6v7.2L12.8 11"/>';
 const MIC = '<rect x="7.4" y="2.6" width="5.2" height="9" rx="2.6"/><path d="M4.4 9.4a5.6 5.6 0 0 0 11.2 0M10 15v2.6"/>';
 const SCREEN = '<rect x="2.6" y="3.8" width="14.8" height="10" rx="1.6"/><path d="M7 16.8h6M10 11V6.8M7.9 8.7 10 6.6l2.1 2.1"/>';
+const SPEAKER = '<path d="M3 8v4h2.8l4.2 3.6V4.4L5.8 8Z"/><path d="M12.8 7.4a3.6 3.6 0 0 1 0 5.2M14.9 5.2a6.7 6.7 0 0 1 0 9.6"/>';
 
 const BIG = '<path d="M12 3.4h4.6V8M8 16.6H3.4V12M16.2 3.8 11.6 8.4M3.8 16.2l4.6-4.6"/>';
 const WHOLE = '<path d="M3.4 7V4.6a1.2 1.2 0 0 1 1.2-1.2H7M13 3.4h2.4a1.2 1.2 0 0 1 1.2 1.2V7M16.6 13v2.4a1.2 1.2 0 0 1-1.2 1.2H13M7 16.6H4.6a1.2 1.2 0 0 1-1.2-1.2V13"/>';
@@ -22,7 +24,7 @@ const name = id => I.peer[id]?.Name || '?';
 
 // K is the call of this page: from the first click until somebody hangs up.
 let K = null, gone = '', known = '';
-const sound = POP ? null : document.body.appendChild(Object.assign(document.createElement('audio'), {autoplay:true, hidden:true}));
+const [sound, played] = POP ? [] : [0, 1].map(() => document.body.appendChild(Object.assign(document.createElement('audio'), {autoplay:true, hidden:true}))); // the voice, and what goes with their screen
 
 /* ---------- what the user sees ---------- */
 const here = () => K && S.view === 'chats' && S.peer === K.peer && !S.ob;
@@ -63,16 +65,16 @@ function tile(id, all){
   const whole = K.full === id, big = main(all) === id, plain = big && !K.place[id] && !K.them.screen && !K.screen;
   const tool = (icon, action, label) => `<button class="tbn" data-a="${action}|${id}" data-tip="${label}" aria-label="${label}: ${esc(is)}">${svg(icon, 15)}</button>`;
   return `<div class="tile ${id} ${big || whole ? 'big' : ''} ${plain || whole ? 'plain' : ''} ${K.held === id ? 'held' : ''}" data-key="tile-${id}" data-tile="${id}" tabindex="0" role="group" aria-label="${esc(is)}" style="${where(id, all)}">
-    ${on ? `<video id="v-${id}" autoplay playsinline muted aria-label="${esc(is)}"></video>${plain ? '' : `<span class="nm"><bdi>${esc(is)}</bdi></span>`}` : `${face(person, true)}<b><bdi>${esc(id === 'me' ? is : who)}</bdi></b>`}
-    <span class="tbs">${whole || big ? '' : tool(BIG, 'callbig', T('بزرگ کردن', 'Make it the big one'))}${tool(whole ? PART : WHOLE, 'callfull', whole ? T('خروج از تمام‌صفحه', 'Leave full screen') : T('تمام‌صفحه', 'Full screen'))}</span>${whole ? '' : '<span class="rz" aria-hidden="true"></span>'}</div>`;
+    ${on ? `<video id="v-${id}" autoplay playsinline muted aria-label="${esc(is)}"></video>${plain ? '' : `<span class="nm">${id === 'mine' && K.sound ? svg(SPEAKER, 12) : ''}<bdi>${esc(is)}</bdi></span>`}` : `${face(person, true)}<b><bdi>${esc(id === 'me' ? is : who)}</bdi></b>`}
+    <span class="tbs">${whole || big ? '' : tool(BIG, 'callbig', T('بزرگ کردن', 'Make it the big one'))}${tool(whole ? PART : WHOLE, 'callfull', whole ? T('خروج از تمام‌صفحه', 'Leave full screen') : T('تمام‌صفحه', 'Full screen'))}</span>${id === 'screen' && K.them.sound ? `<span class="tbs snd">${tool(K.hushed ? SPEAKER + OFF : SPEAKER, 'callhush', K.hushed ? T('پخش صدای صفحه', 'Hear the sound of the screen') : T('قطع صدای صفحه، فقط برای تو', 'Mute the sound of the screen, only for you'))}</span>` : ''}${whole ? '' : '<span class="rz" aria-hidden="true"></span>'}</div>`;
 }
 
 export function stage(){
-  const who = name(K.peer), all = windows(), whole = all.includes(K.full), seen = K.them.cam || all.length > 1;
+  const who = name(K.peer), all = windows(), whole = all.includes(K.full), seen = K.them.cam || all.length > 1, loud = K.screen && D.HearsMac;
   return `<section class="chatp stage ${whole ? 'full' : ''}" id="stage" data-key="call" aria-label="${T('تماس با ', 'Call with ')}${esc(who)}">
     <div class="calltop">${time()}${seen ? ` · <bdi>${esc(who)}</bdi>` : ''}</div>
     <div class="tiles">${(whole ? [K.full] : all).map(id => tile(id, all)).join('')}</div>
-    <div class="callbtns">${mic()}${round(K.cam ? CAM : CAM + OFF, 'callcam', K.cam ? T('خاموش کردن دوربین', 'Turn the camera off') : T('روشن کردن دوربین', 'Turn the camera on'), K.cam ? 'on' : '', K.cam)}${round(SCREEN, 'callshare', K.screen ? T('پایان اشتراک صفحهٔ تو', 'Stop sharing your screen') : T('اشتراک صفحه', 'Share the screen'), K.screen ? 'on' : '', K.screen)}${all.length > 1 && !whole ? round(TIDY, 'calltidy', T('مرتب کردن پنجره‌ها', 'Put the windows in order')) : ''}${hang()}</div></section>`;
+    <div class="callbtns">${mic()}${round(K.cam ? CAM : CAM + OFF, 'callcam', K.cam ? T('خاموش کردن دوربین', 'Turn the camera off') : T('روشن کردن دوربین', 'Turn the camera on'), K.cam ? 'on' : '', K.cam)}${round(SCREEN, 'callshare', K.screen ? T('پایان اشتراک صفحهٔ تو', 'Stop sharing your screen') : T('اشتراک صفحه', 'Share the screen'), K.screen ? 'on' : '', K.screen)}${loud ? round(K.sound ? SPEAKER : SPEAKER + OFF, 'callsound', K.sound ? T('قطع صدای مک', 'Stop sending the sound of the Mac') : T('فرستادن صدای مک', 'Send the sound of the Mac'), K.sound ? 'on' : '', K.sound) : ''}${all.length > 1 && !whole ? round(TIDY, 'calltidy', T('مرتب کردن پنجره‌ها', 'Put the windows in order')) : ''}${hang()}${loud ? `<p class="callnote" aria-live="polite">${K.sound ? T('همهٔ صداهای این مک فرستاده می‌شود، جز صدای خود کندو', 'Every sound of this Mac is sent, except those of Kandoo') : T('صدای مک فرستاده نمی‌شود', 'The sound of the Mac is not sent')}</p>` : ''}</div></section>`;
 }
 
 // callBar keeps the call at hand on every other page.
@@ -114,7 +116,7 @@ export function calls({call, render, toast, show, quiet}){
 
   // begin makes the call of this page once it has a voice. The camera may be missing.
   async function begin(k, video){
-    K = {id:'', since:'', up:false, read:0, work:Promise.resolve(), them:{}, mic:null, cam:null, screen:null, place:{}, big:'', full:'', held:'', top:1, ...k};
+    K = {id:'', since:'', up:false, read:0, work:Promise.resolve(), them:{}, mic:null, cam:null, screen:null, sound:null, place:{}, big:'', full:'', held:'', top:1, ...k};
     k = K;
     show('chats'); // the chat of this person becomes the stage
     k.mic = await microphone();
@@ -142,8 +144,8 @@ export function calls({call, render, toast, show, quiet}){
     K = null; gone = k.id || gone;
     clearTimeout(k.limit);
     if(k.pc) report(k).catch(e => console.error('report of the call', e)).finally(() => k.pc.close());
-    [k.mic, k.cam, k.screen].forEach(x => x?.stop());
-    sound.srcObject = null;
+    [k.mic, k.cam, k.screen, k.sound].forEach(x => x?.stop());
+    sound.srcObject = played.srcObject = null; played.muted = false;
     render();
   }
   function end(why = ''){
@@ -156,7 +158,7 @@ export function calls({call, render, toast, show, quiet}){
   /* the way to the other page */
   // Only the bridge leads there. Other addresses would tell where a Mac is, or send this one to places the other end names.
   const clean = d => ({type:d.type, sdp:d.sdp.split(/\r?\n/).filter(l => !/^a=(candidate|end-of-candidates)/.test(l)).join('\r\n')});
-  const tell = () => K?.far?.readyState === 'open' && K.far.send(JSON.stringify({cam:!!K.cam, screen:!!K.screen, both:true}));
+  const tell = () => K?.far?.readyState === 'open' && K.far.send(JSON.stringify({cam:!!K.cam, screen:!!K.screen, sound:!!K.sound, both:true}));
   async function connect(k){
     const pc = k.pc = new RTCPeerConnection({iceServers:[]});
     k.limit = setTimeout(() => k.up || lost(k), HEARD);
@@ -165,7 +167,7 @@ export function calls({call, render, toast, show, quiet}){
     k.far.onmessage = e => {
       if(K !== k) return;
       const x = JSON.parse(e.data);
-      k.them = {cam:!!x.cam, screen:!!x.screen, both:!!x.both};
+      k.them = {cam:!!x.cam, screen:!!x.screen, sound:!!x.sound, both:!!x.both}; // both: it is newer than 1.0.7, so it shows two screens at once and plays their sound
       if(!x.both && k.them.screen && k.screen && !k.mine) unshare(k); // a Kandoo up to 1.0.7 shows one screen at a time, so one of them has to give way
       render();
     };
@@ -177,8 +179,9 @@ export function calls({call, render, toast, show, quiet}){
       render();
     };
     if(!k.mine) return;
-    // All three are there from the start, so that a camera or a screen can come and go without a new agreement.
-    ['audio', 'video', 'video'].forEach(kind => pc.addTransceiver(kind, {direction:'sendrecv'}));
+    // All four are there from the start, so that a camera or a screen can come and go without a new agreement.
+    // The last is the sound of a screen. A Kandoo up to 1.0.7 agrees to it and plays nothing.
+    ['audio', 'video', 'video', 'audio'].forEach(kind => pc.addTransceiver(kind, {direction:'sendrecv'}));
     await agree(k);
   }
   async function agree(k){
@@ -186,10 +189,10 @@ export function calls({call, render, toast, show, quiet}){
     k.out = ways.map(w => w.sender);
     ways.forEach(w => w.direction = 'sendrecv');
     await Promise.all([k.mic, k.cam, k.screen].map((track, i) => k.out[i]?.replaceTrack(track)));
-    const [voice, face, screen] = ways.map(w => new MediaStream([w.receiver.track]));
+    const [voice, face, screen, loud] = ways.map(w => new MediaStream([w.receiver.track]));
     k.in = {face, screen};
-    sound.srcObject = voice;
-    sound.play().catch(e => console.error('sound of the call', e));
+    sound.srcObject = voice; played.srcObject = loud || null;
+    [sound, loud && played].forEach(x => x?.play().catch(e => console.error('sound of the call', e)));
     await k.pc.setLocalDescription();
     await call('call.say', {ID:k.id, Text:JSON.stringify(clean(k.pc.localDescription))}, true);
   }
@@ -245,7 +248,13 @@ export function calls({call, render, toast, show, quiet}){
   function unshare(k){
     if(!k.screen) return;
     k.screen.stop(); k.screen = null;
+    silence(k);
     if(K === k){ swap(2, null); tell(); render(); }
+  }
+  // silence ends the sound of this Mac in the call.
+  function silence(k){
+    k.sound?.stop(); k.sound = null;
+    if(K === k) swap(3, null);
   }
   /* moving the windows, and one on the whole screen */
   const root = document.documentElement, LEAST = 110; // no window is narrower
@@ -299,7 +308,7 @@ export function calls({call, render, toast, show, quiet}){
       else if(!K?.full) document.exitFullscreen().catch(e => console.error('leave the full screen', e)); // it was over before it began
     });
   }
-  const swap = (i, track) => K.out?.[i].replaceTrack(track);
+  const swap = (i, track) => K.out?.[i]?.replaceTrack(track);
   const DO = {
     callgo:async video => {
       const room = I.room[S.peer], blocked = document.querySelector(`[data-a="callgo|${video}"][aria-disabled]`);
@@ -336,6 +345,25 @@ export function calls({call, render, toast, show, quiet}){
       if(part()) return render();
       K.full = id; render(); awake();
       root.requestFullscreen?.().catch(e => console.error('full screen', e)); // the page as a whole, so that messages and dialogs still show
+    },
+    callhush:() => { played.muted = K.hushed = !K.hushed; render(); },
+    callsound:async () => {
+      const k = K, who = name(k.peer), broke = e => { console.error('sound of the Mac', e); k.trouble = 'MacSound'; toast(T('کندو نتوانست صدای مک را بگیرد', 'Kandoo could not get the sound of the Mac'), true); };
+      if(k.sound){ silence(k); tell(); return render(); }
+      if(!k.them.both || !k.out[3]) return toast(T(`کندوی ${who} قدیمی است و صدای صفحه را پخش نمی‌کند. اول باید به‌روز شود`, `The Kandoo of ${who} is old and does not play the sound of a screen. It needs an update first`), true);
+      if(k.asks) return;
+      k.asks = true;
+      const it = await macSound({
+        quiet:() => K === k && toast(T('هنوز صدایی از مک نیامده. اگر چیزی پخش می‌شود، در تنظیمات مک، بخش Privacy & Security، قسمت Screen & System Audio Recording، کندو را روشن کن', 'No sound of the Mac so far. If something plays, turn Kandoo on in System Settings, Privacy & Security, Screen & System Audio Recording'), true),
+        lost:e => { if(K !== k) return; broke(e); silence(k); tell(); render(); },
+      }).catch(broke);
+      k.asks = false;
+      if(!it) return;
+      if(K !== k || !k.screen) return it.stop();
+      k.sound = it;
+      const way = k.out[3], wants = way.getParameters();
+      if(wants.encodings?.[0]){ wants.encodings[0].maxBitrate = 96e3; way.setParameters(wants).catch(e => console.error('quality of the sound', e)); } // music needs more than a voice
+      await swap(3, it.track); tell(); render();
     },
     callshare:async () => {
       const k = K, busy = () => k.them.screen && !k.them.both, taken = () => toast(T(`کندوی ${name(k.peer)} قدیمی است و دو صفحه را با هم نشان نمی‌دهد. وقتی اشتراک او تمام شد نوبت توست`, `The Kandoo of ${name(k.peer)} is old and shows one screen at a time. It is your turn after theirs`), true);

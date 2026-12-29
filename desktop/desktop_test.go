@@ -1,8 +1,12 @@
 package desktop
 
 import (
+	"context"
 	"encoding/xml"
+	"errors"
+	"io"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -68,7 +72,7 @@ func TestAssets_CallTheServiceByItsRealName(t *testing.T) {
 }
 
 func TestAssets_ServePagesAndSpeechUnderTheSamePolicy(t *testing.T) {
-	assets, err := Assets(fstest.MapFS{"tinyasr.wasm": {Data: []byte("engine")}}, fstest.MapFS{"en-fa.tzf.gz": {Data: []byte("model")}})
+	assets, err := Assets(fstest.MapFS{"tinyasr.wasm": {Data: []byte("engine")}}, fstest.MapFS{"en-fa.tzf.gz": {Data: []byte("model")}}, http.NotFoundHandler())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,6 +87,49 @@ func TestAssets_ServePagesAndSpeechUnderTheSamePolicy(t *testing.T) {
 			t.Errorf("%s: policy %q", path, p)
 		}
 	}
+}
+
+func TestMacSound_EndsWithTheCall(t *testing.T) {
+	call, hangUp := context.WithCancel(t.Context())
+	listen := func(ctx context.Context) (io.ReadCloser, int, error) {
+		r, w := io.Pipe()
+		context.AfterFunc(ctx, func() { w.CloseWithError(ctx.Err()) })
+		go func() {
+			_, _ = w.Write([]byte("a tone"))
+			hangUp()
+		}()
+		return r, 48000, nil
+	}
+	w := httptest.NewRecorder()
+	macSound(listen, func() context.Context { return call }, slog.New(slog.DiscardHandler)).ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/sound/mac", nil))
+	if w.Body.String() != "a tone" || w.Header().Get("Sound-Rate") != "48000" {
+		t.Errorf("got %q at the rate %q", w.Body, w.Header().Get("Sound-Rate"))
+	}
+}
+
+func TestMacSound_IsNotHeardOutsideOfACall(t *testing.T) {
+	listen := func(context.Context) (io.ReadCloser, int, error) {
+		t.Error("it listened to the Mac")
+		return nil, 0, errors.ErrUnsupported
+	}
+	s := &shell{}
+	h := macSound(listen, s.during, slog.New(slog.DiscardHandler))
+	try := func() {
+		t.Helper()
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/sound/mac", nil))
+		if w.Code != http.StatusConflict {
+			t.Errorf("status %d", w.Code)
+		}
+	}
+	try()
+	s.Calling(false, true)
+	call := s.during()
+	s.Calling(false, false)
+	if call.Err() == nil {
+		t.Error("the end of the call did not end what goes with it")
+	}
+	try()
 }
 
 func TestMarks_AreTheOnesTheInterfaceDraws(t *testing.T) {

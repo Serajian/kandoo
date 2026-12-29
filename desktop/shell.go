@@ -47,6 +47,8 @@ type shell struct {
 	mu         sync.Mutex
 	categories map[string]bool
 	hush       context.CancelFunc // while it rings
+	call       context.Context    // while there is a call, else nil
+	hangUp     context.CancelFunc // ends it
 }
 
 var _ app.Shell = (*shell)(nil)
@@ -160,10 +162,18 @@ func (s *shell) Badge(waiting int, trouble bool) {
 }
 
 // Calling rings, and keeps an update from ending the app in the middle of a call.
+// What listens to the Mac for a call stops with it.
 func (s *shell) Calling(rings, busy bool) {
 	s.inCall.Store(busy)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if busy && s.call == nil {
+		s.call, s.hangUp = context.WithCancel(context.Background())
+	}
+	if !busy && s.call != nil {
+		s.hangUp()
+		s.call, s.hangUp = nil, nil
+	}
 	if s.hush != nil && !rings {
 		s.hush()
 		s.hush = nil
@@ -173,6 +183,12 @@ func (s *shell) Calling(rings, busy bool) {
 		ctx, s.hush = context.WithCancel(context.Background())
 		go s.ring(ctx)
 	}
+}
+
+func (s *shell) during() context.Context {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.call
 }
 
 func (s *shell) ring(ctx context.Context) {

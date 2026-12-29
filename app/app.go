@@ -71,7 +71,9 @@ type Config struct {
 	Log     *slog.Logger
 	Logs    *Logs // where Log ends up
 	Speech  *speech.Store
-	Changed func() // the state is not what it was
+	// HearsMac says that this Mac lets Kandoo listen to its other programs.
+	HearsMac bool
+	Changed  func() // the state is not what it was
 	// SignedOut asks an agent whether the user has to sign in to it.
 	SignedOut func(ctx context.Context, a core.Agent, home string) bool
 	// WriteCard lets Claude suggest the card of a role.

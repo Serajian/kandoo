@@ -63,13 +63,28 @@ const hang = () => round(HANGUP, 'callend', K.since ? T('پایان تماس', '
 const windows = () => ['screen', 'them', 'me', 'mine'].filter(id => ({screen:K.them.screen, them:true, me:K.cam || K.screen || K.them.screen, mine:K.screen})[id]);
 const main = all => all.includes(K.big) ? K.big : all.includes('screen') ? 'screen' : all.includes('mine') ? 'mine' : 'them';
 // They stand in order until the user moves one. A moved one keeps its part of the stage, also when that changes its size.
-const spot = p => `left:${p.x * 100}%;top:${p.y * 100}%;width:${p.w * 100}%;height:${p.h * 100}%;z-index:${p.z}`;
+// A window is as large as its picture, so that nothing but the stage is around it. The small ones stand beside the big
+// one or under it, wherever that leaves it more room.
+const SMALL = [146, 92], GAP = 12, EDGE = 14, TOP = 44, LEAST = 110; // no window is narrower than LEAST
+const fit = (w, h, ratio) => w / h > ratio ? [h * ratio, h] : [w, w / ratio];
+const ratio = id => K.ratio[id] || 16 / 9;
+const px = (x, y, w, h, z) => `left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;width:${w.toFixed(1)}px;height:${h.toFixed(1)}px;z-index:${z}`;
+function spot(id, {x, y, w, r, z}){
+  const {w:W, h:H} = K.box, [a, b] = fit(Math.min(Math.max(w * W, LEAST), W), H, K.ratio[id] && /screen|mine/.test(id) ? K.ratio[id] : r);
+  return px(Math.min(x * W, W - a), Math.min(y * H, H - b), a, b, z);
+}
 function where(id, all){
-  const big = main(all), shares = K.them.screen || K.screen, i = all.filter(x => x !== big).indexOf(id);
+  const big = main(all), small = all.filter(x => x !== big), i = small.indexOf(id), shares = K.them.screen || K.screen;
   if(K.full || id === big && !shares && !K.place[id]) return 'left:0;top:0;width:100%;height:100%';
-  if(K.place[id]) return spot(K.place[id]);
-  if(id === big) return 'left:174px;top:44px;width:calc(100% - 188px);height:calc(100% - 48px)';
-  return shares ? `left:14px;top:${44 + i * 104}px;width:146px;height:92px;z-index:1` : 'left:14px;top:calc(100% - 109px);width:168px;height:105px;z-index:1';
+  if(K.place[id]) return spot(id, K.place[id]);
+  if(!shares) return `left:${EDGE}px;top:calc(100% - 109px);width:168px;height:105px;z-index:1`;
+  const w = K.box.w - 2 * EDGE, h = K.box.h - TOP - 4, [sw, sh] = SMALL, line = small.length * (sw + GAP) - GAP, pile = small.length * (sh + GAP) - GAP;
+  const beside = fit(w - sw - GAP, h, ratio(big)), under = fit(w, h - sh - GAP, ratio(big)), row = under[0] > beside[0], [bw, bh] = row ? under : beside;
+  const left = EDGE + (w - (row ? bw : bw + sw + GAP)) / 2, top = TOP + (h - (row ? bh + GAP + sh : bh)) / 2;
+  if(id === big) return px(row ? left : left + sw + GAP, top, bw, bh, 0);
+  const [a, b] = /screen|mine/.test(id) ? fit(sw, sh, ratio(id)) : SMALL;
+  const x = row ? EDGE + (w - line) / 2 + i * (sw + GAP) : left, y = row ? top + bh + GAP : (pile > bh ? TOP + (h - pile) / 2 : top) + i * (sh + GAP);
+  return px(x + (sw - a) / 2, y + (row ? 0 : (sh - b) / 2), a, b, 1);
 }
 function tile(id, all){
   const who = name(K.peer), person = {them:I.peer[K.peer], me:D.Me}[id], on = !person || (id === 'me' ? K.cam : K.them.cam);
@@ -145,7 +160,7 @@ export function calls({call, render, toast, show, quiet}){
   }
   // begin makes the call of this page once it has a voice. The camera may be missing.
   async function begin(k, video){
-    K = {id:'', since:'', up:false, read:0, work:Promise.resolve(), them:{}, mic:null, clean:null, cam:null, screen:null, sound:null, place:{}, big:'', full:'', held:'', top:1, ...k};
+    K = {id:'', since:'', up:false, read:0, work:Promise.resolve(), them:{}, mic:null, clean:null, cam:null, screen:null, sound:null, place:{}, ratio:{}, box:{w:900, h:640}, big:'', full:'', held:'', top:1, ...k};
     k = K;
     show('chats'); // the chat of this person becomes the stage
     k.mic = await microphone();
@@ -260,14 +275,26 @@ export function calls({call, render, toast, show, quiet}){
     over(k.mine && {declined:'busy', busy:'busy', nobody:'nobody'}[Why] || (k.since ? 'down' : ''));
   }
 
+  // The stage has a size of its own, and so has every picture. A new one puts the windows in place anew.
+  const sized = new ResizeObserver(([{contentRect:{width:w, height:h}}]) => {
+    if(!K || !w || !h || K.box.w === w && K.box.h === h) return;
+    K.box = {w, h};
+    root.dataset.sizing = ''; clearTimeout(sizing); sizing = setTimeout(() => delete root.dataset.sizing, 150); // the windows go along at once
+    render();
+  });
+  const shaped = v => { const id = v.id.slice(2), is = v.videoWidth / v.videoHeight; if(K && is && K.ratio[id] !== is){ K.ratio[id] = is; render(); } };
+  let sizing = 0, tiles = null;
   // settle gives the pictures on the page their streams. They are properties, so a redraw keeps them.
   function settle(){
     if(!K) return;
     if(K.full && (S.modal || !document.querySelector(`.stage .tile.${K.full}:not([data-gone])`)) && part()) queueMicrotask(render); // it is over, or something asks for the user
+    const now = document.querySelector('.stage .tiles');
+    if(now !== tiles){ sized.disconnect(); tiles = now; if(now) sized.observe(now); }
     const mine = (key, track) => { if(K[key + 'Of'] !== track){ K[key + 'Of'] = track; K[key + 'Now'] = track && new MediaStream([track]); } return K[key + 'Now']; };
     for(const [id, stream] of [['v-them', K.in?.face], ['v-me', mine('cam', K.cam)], ['v-screen', K.in?.screen], ['v-mine', mine('screen', K.screen)]]){
       const v = document.getElementById(id);
       if(!v || !stream || v.srcObject === stream) continue;
+      v.onresize = v.onloadedmetadata = () => shaped(v);
       v.muted = true; v.srcObject = stream;
       v.play().catch(e => { if(e.name === 'AbortError') return; if(K) K.trouble = id + ' ' + e.name; console.error('picture of the call', e); });
     }
@@ -286,7 +313,7 @@ export function calls({call, render, toast, show, quiet}){
     if(K === k) swap(3, null);
   }
   /* moving the windows, and one on the whole screen */
-  const root = document.documentElement, LEAST = 110; // no window is narrower
+  const root = document.documentElement;
   let still = 0, parted = 0;
   // awake shows the buttons over a full screen until the pointer rests.
   function awake(){
@@ -306,7 +333,7 @@ export function calls({call, render, toast, show, quiet}){
     const left = r.left - box.left, top = r.top - box.top;
     const w = size ? Math.max(LEAST, Math.min(r.width + dx, box.width - left, (box.height - top) * ratio)) : r.width, h = w / ratio;
     const x = size ? left : into(left + dx, box.width - w), y = size ? top : into(top + dy, box.height - h);
-    n.style.cssText = spot(K.place[n.dataset.tile] = {x:x / box.width, y:y / box.height, w:w / box.width, h:h / box.height, z:n.matches('.big') ? 0 : K.top});
+    n.style.cssText = spot(n.dataset.tile, K.place[n.dataset.tile] = {x:x / box.width, y:y / box.height, w:w / box.width, r:ratio, z:n.matches('.big') ? 0 : K.top});
   }
   if(!POP){
     document.addEventListener('pointerdown', e => {

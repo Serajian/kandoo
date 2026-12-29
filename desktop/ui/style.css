@@ -434,6 +434,7 @@ button.quote:hover{color:var(--ink)}
 .tip{position:fixed;z-index:70;width:max-content;max-width:280px;padding:5px 10px;border-radius:7px;background:var(--ink);color:var(--bg);font-size:var(--t1);line-height:1.6;white-space:pre-line;
   opacity:0;pointer-events:none;transition:opacity .12s var(--ease)}
 .tip.on{opacity:1}
+.tip kbd{font:inherit;opacity:.75;border:1px solid currentColor;border-radius:4px;padding:0 4px;margin-inline-start:4px}
 .toast.on{opacity:1;transform:none}
 .toast.bad{background:var(--bad);color:#fff}
 [data-theme="dark"] .toast.bad{color:var(--on-tint)}

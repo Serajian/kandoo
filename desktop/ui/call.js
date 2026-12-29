@@ -45,8 +45,8 @@ export function callButtons(room, online){
 
 const state = () => !K.since ? K.mine ? K.reached ? T('زنگ می‌خورد…', 'Ringing…') : T('در حال تماس…', 'Calling…') : T('در حال وصل شدن…', 'Connecting…') : !K.up ? T('در حال وصل شدن…', 'Connecting…') : K.weak ? T('ارتباط قطع و وصل می‌شود…', 'The connection is weak…') : clock((Date.now() - Date.parse(K.since)) / 1000);
 const time = () => `<span class="calltime" role="timer" data-calm>${state()}</span>`;
-const round = (icon, action, label, cls = '', on) => `<button class="cb ${cls}" data-a="${action}" data-tip="${esc(label)}" aria-label="${esc(label)}" ${on === undefined ? '' : `aria-pressed="${!!on}"`}>${svg(icon, 18)}</button>`;
-const mic = () => round(K.muted ? MIC + OFF : MIC, 'callmic', K.muted ? T('روشن کردن میکروفون', 'Turn the microphone on') : T('بستن میکروفون', 'Mute the microphone'), '', K.muted);
+const round = (icon, action, label, cls = '', on, keys = '') => `<button class="cb ${cls}" data-a="${action}" data-tip="${esc(label)}" ${keys && `data-keys="${keys}"`} aria-label="${esc(label)}" ${on === undefined ? '' : `aria-pressed="${!!on}"`}>${svg(icon, 18)}</button>`;
+const mic = () => round(K.muted && !K.talk ? MIC + OFF : MIC, 'callmic', K.muted ? T('روشن کردن میکروفون', 'Turn the microphone on') : T('بستن میکروفون', 'Mute the microphone'), K.talk ? 'on' : '', K.muted, '⌘D');
 // noise is how the user's voice is cleaned: strong unless they chose the usual way of the Mac.
 const strong = () => D.Settings.noise !== 'normal';
 function noiseMenu(){
@@ -90,10 +90,10 @@ function tile(id, all){
   const who = name(K.peer), person = {them:I.peer[K.peer], me:D.Me}[id], on = !person || (id === 'me' ? K.cam : K.them.cam);
   const is = {screen:T(`صفحهٔ ${who}`, `The screen of ${who}`), them:who, me:T('تو', 'You'), mine:T('صفحهٔ تو', 'Your screen')}[id];
   const whole = K.full === id, big = main(all) === id, plain = big && !K.place[id] && !K.them.screen && !K.screen;
-  const tool = (icon, action, label) => `<button class="tbn" data-a="${action}|${id}" data-tip="${label}" aria-label="${label}: ${esc(is)}">${svg(icon, 15)}</button>`;
+  const tool = (icon, action, label, keys = '') => `<button class="tbn" data-a="${action}|${id}" data-tip="${label}" ${keys && `data-keys="${keys}"`} aria-label="${label}: ${esc(is)}">${svg(icon, 15)}</button>`;
   return `<div class="tile ${id} ${big || whole ? 'big' : ''} ${plain || whole ? 'plain' : ''} ${K.held === id ? 'held' : ''}" data-key="tile-${id}" data-tile="${id}" tabindex="0" role="group" aria-label="${esc(is)}" style="${where(id, all)}">
     ${on ? `<video id="v-${id}" autoplay playsinline muted aria-label="${esc(is)}"></video>${plain ? '' : `<span class="nm">${id === 'mine' && K.sound ? svg(SPEAKER, 12) : ''}<bdi>${esc(is)}</bdi></span>`}` : `${face(person, true)}<b><bdi>${esc(id === 'me' ? is : who)}</bdi></b>`}
-    <span class="tbs">${whole || big ? '' : tool(BIG, 'callbig', T('بزرگ کردن', 'Make it the big one'))}${tool(whole ? PART : WHOLE, 'callfull', whole ? T('خروج از تمام‌صفحه', 'Leave full screen') : T('تمام‌صفحه', 'Full screen'))}</span>${id === 'screen' && K.them.sound ? `<span class="tbs snd">${tool(K.hushed ? SPEAKER + OFF : SPEAKER, 'callhush', K.hushed ? T('پخش صدای صفحه', 'Hear the sound of the screen') : T('قطع صدای صفحه، فقط برای تو', 'Mute the sound of the screen, only for you'))}</span>` : ''}${whole ? '' : '<span class="rz" aria-hidden="true"></span>'}</div>`;
+    <span class="tbs">${whole || big ? '' : tool(BIG, 'callbig', T('بزرگ کردن', 'Make it the big one'))}${tool(whole ? PART : WHOLE, 'callfull', whole ? T('خروج از تمام‌صفحه', 'Leave full screen') : T('تمام‌صفحه', 'Full screen'), big || whole ? '⌃⌘F' : '')}</span>${id === 'screen' && K.them.sound ? `<span class="tbs snd">${tool(K.hushed ? SPEAKER + OFF : SPEAKER, 'callhush', K.hushed ? T('پخش صدای صفحه', 'Hear the sound of the screen') : T('قطع صدای صفحه، فقط برای تو', 'Mute the sound of the screen, only for you'))}</span>` : ''}${whole ? '' : '<span class="rz" aria-hidden="true"></span>'}</div>`;
 }
 
 export function stage(){
@@ -101,7 +101,7 @@ export function stage(){
   return `<section class="chatp stage ${whole ? 'full' : ''}" id="stage" data-key="call" aria-label="${T('تماس با ', 'Call with ')}${esc(who)}">
     <div class="calltop">${time()}${seen ? ` · <bdi>${esc(who)}</bdi>` : ''}</div>
     <div class="tiles">${(whole ? [K.full] : all).map(id => tile(id, all)).join('')}</div>
-    <div class="callbtns">${micSet()}${round(K.cam ? CAM : CAM + OFF, 'callcam', K.cam ? T('خاموش کردن دوربین', 'Turn the camera off') : T('روشن کردن دوربین', 'Turn the camera on'), K.cam ? 'on' : '', K.cam)}${round(SCREEN, 'callshare', K.screen ? T('پایان اشتراک صفحهٔ تو', 'Stop sharing your screen') : T('اشتراک صفحه', 'Share the screen'), K.screen ? 'on' : '', K.screen)}${loud ? round(K.sound ? SPEAKER : SPEAKER + OFF, 'callsound', K.sound ? T('قطع صدای مک', 'Stop sending the sound of the Mac') : T('فرستادن صدای مک', 'Send the sound of the Mac'), K.sound ? 'on' : '', K.sound) : ''}${all.length > 1 && !whole ? round(TIDY, 'calltidy', T('مرتب کردن پنجره‌ها', 'Put the windows in order')) : ''}${hang()}${loud ? `<p class="callnote" aria-live="polite">${K.sound ? T('همهٔ صداهای این مک فرستاده می‌شود، جز صدای خود کندو', 'Every sound of this Mac is sent, except those of Kandoo') : T('صدای مک فرستاده نمی‌شود', 'The sound of the Mac is not sent')}</p>` : ''}</div></section>`;
+    <div class="callbtns">${micSet()}${round(K.cam ? CAM : CAM + OFF, 'callcam', K.cam ? T('خاموش کردن دوربین', 'Turn the camera off') : T('روشن کردن دوربین', 'Turn the camera on'), K.cam ? 'on' : '', K.cam, '⌘E')}${round(SCREEN, 'callshare', K.screen ? T('پایان اشتراک صفحهٔ تو', 'Stop sharing your screen') : T('اشتراک صفحه', 'Share the screen'), K.screen ? 'on' : '', K.screen, '⌃⌘T')}${loud ? round(K.sound ? SPEAKER : SPEAKER + OFF, 'callsound', K.sound ? T('قطع صدای مک', 'Stop sending the sound of the Mac') : T('فرستادن صدای مک', 'Send the sound of the Mac'), K.sound ? 'on' : '', K.sound) : ''}${all.length > 1 && !whole ? round(TIDY, 'calltidy', T('مرتب کردن پنجره‌ها', 'Put the windows in order')) : ''}${hang()}${loud ? `<p class="callnote" aria-live="polite">${K.sound ? T('همهٔ صداهای این مک فرستاده می‌شود، جز صدای خود کندو', 'Every sound of this Mac is sent, except those of Kandoo') : T('صدای مک فرستاده نمی‌شود', 'The sound of the Mac is not sent')}</p>` : ''}</div></section>`;
 }
 
 // callBar keeps the call at hand on every other page.
@@ -371,6 +371,34 @@ export function calls({call, render, toast, show, quiet}){
     if(inside) document.querySelector('.nsar')?.focus({preventScroll:true});
   }
   if(!POP) document.addEventListener('pointerdown', e => K?.menu && !e.target.closest?.('.noise,.nsar') && shut());
+  /* the keys */
+  const voice = () => { K.mic.enabled = !K.muted || !!K.talk; };
+  // Those of Google Meet, and the one of the Mac for a full screen. By their place, because on a Persian keyboard they type something else.
+  const PLAIN = {KeyD:'callmic', KeyE:'callcam'}, CTRL = {KeyT:'callshare', KeyF:'callfull'};
+  // hush ends the talk of a closed microphone.
+  const hush = () => { if(K?.talk){ K.talk = false; voice(); render(); } };
+  function pressed(e){
+    if(!K || e.altKey || e.shiftKey) return;
+    // Held, the space bar opens a closed microphone. A button or a field that the keyboard is on needs it for itself.
+    if(e.code === 'Space' && !e.metaKey && !e.ctrlKey){
+      if(!K.mic || !K.muted || !onStage() || S.modal || e.target.matches?.('input,textarea,select,button:focus-visible')) return;
+      e.preventDefault();
+      if(!K.talk){ K.talk = true; voice(); render(); }
+      return;
+    }
+    const act = e.metaKey && (e.ctrlKey ? CTRL : PLAIN)[e.code];
+    if(!act) return;
+    e.preventDefault();
+    if(e.repeat) return;
+    if(act !== 'callfull') return DO[act]();
+    if(!onStage()) DO.callback();
+    DO.callfull(main(windows()));
+  }
+  if(!POP){
+    document.addEventListener('keydown', pressed);
+    document.addEventListener('keyup', e => { if(e.code === 'Space' && K?.talk){ e.preventDefault(); hush(); } });
+    addEventListener('blur', hush);
+  }
   const swap = (i, track) => K.out?.[i]?.replaceTrack(track);
   const DO = {
     callgo:async video => {
@@ -396,7 +424,7 @@ export function calls({call, render, toast, show, quiet}){
     },
     callend:() => end(),
     callback:() => { S.peer = K.peer; show('chats'); },
-    callmic:() => { K.muted = !K.muted; K.mic.enabled = !K.muted; render(); },
+    callmic:() => { if(!K.mic) return; K.muted = !K.muted; K.talk = false; voice(); render(); },
     callcam:async () => {
       const k = K, was = k.cam;
       if(was){ k.cam = null; was.stop(); } else { const cam = await camera(); if(K !== k || k.cam) return cam?.stop(); k.cam = cam; }
@@ -437,11 +465,14 @@ export function calls({call, render, toast, show, quiet}){
     },
     callshare:async () => {
       const k = K, busy = () => k.them.screen && !k.them.both, taken = () => toast(T(`کندوی ${name(k.peer)} قدیمی است و دو صفحه را با هم نشان نمی‌دهد. وقتی اشتراک او تمام شد نوبت توست`, `The Kandoo of ${name(k.peer)} is old and shows one screen at a time. It is your turn after theirs`), true);
+      if(k.picks) return;
       if(k.screen) return unshare(k);
       if(busy()) return taken();
       let track;
+      k.picks = true;
       try { track = (await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:30}}})).getVideoTracks()[0]; }
       catch(e){ console.info('share the screen', e); return toast(T('صفحه‌ای به اشتراک گذاشته نشد', 'No screen was shared'), true); }
+      finally { k.picks = false; }
       if(K !== k || busy()){ track.stop(); return K === k && taken(); }
       track.contentHint = 'detail'; // text has to stay sharp, even if it moves less smoothly
       track.onended = () => unshare(k); // stopped from the menu bar of the Mac

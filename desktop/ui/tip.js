@@ -21,11 +21,12 @@ function hide(){
 function show(n){
   if(of !== n || !n.isConnected || !n.getClientRects().length) return;
   tip.textContent = words(n);
+  if(n.dataset.keys) tip.append(' ', Object.assign(document.createElement('kbd'), {dir:'ltr', textContent:n.dataset.keys}));
   const at = n.getBoundingClientRect(), {offsetWidth:w, offsetHeight:h} = tip, below = at.bottom + NEAR + h < innerHeight;
   tip.style.left = Math.max(NEAR, Math.min(innerWidth - w - NEAR, at.left + at.width / 2 - w / 2)) + 'px';
   tip.style.top = Math.max(NEAR, below ? at.bottom + NEAR : at.top - NEAR - h) + 'px';
   tip.classList.add('on');
-  if(tip.textContent !== n.getAttribute('aria-label')) n.setAttribute('aria-describedby', 'tip');
+  if(words(n) !== n.getAttribute('aria-label') || n.dataset.keys) n.setAttribute('aria-describedby', 'tip');
 }
 function rest(n, now){
   if(n === of) return;

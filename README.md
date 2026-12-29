@@ -37,11 +37,11 @@ packaging/speech.sh bin/speech
 ## انتشار نسخهٔ تازه
 
 ```bash
-packaging/build.sh 1.0.6
+packaging/build.sh 1.0.7
 ```
 
 ```bash
-packaging/release.sh 1.0.6
+packaging/release.sh 1.0.7
 ```
 
 دستور اول برای هر نوع مک یک بستهٔ جدا می‌سازد: `dist/Apple` و `dist/Intel`، هر کدام با zip و dmg خودش. دستور دوم آن‌ها را امضا و در ریپوی عمومی `Serajian/homebrew-tap` منتشر می‌کند. نصب با brew و کندوهای نصب‌شده نسخهٔ تازه را از همان‌جا می‌گیرند.

@@ -4,6 +4,7 @@ import {D, I, S, POP, T, fa, esc, zero, when, exact, clock} from './data.js';
 import {btn, face} from './views.js';
 import {play} from './sounds.js';
 import {macSound} from './macsound.js';
+import {cleanVoice} from './clean.js';
 
 const svg = (d, size = 16) => `<svg viewBox="0 0 20 20" width="${size}" height="${size}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const OFF = '<path d="m3.4 3.4 13.2 13.2"/>';
@@ -18,6 +19,8 @@ const BIG = '<path d="M12 3.4h4.6V8M8 16.6H3.4V12M16.2 3.8 11.6 8.4M3.8 16.2l4.6
 const WHOLE = '<path d="M3.4 7V4.6a1.2 1.2 0 0 1 1.2-1.2H7M13 3.4h2.4a1.2 1.2 0 0 1 1.2 1.2V7M16.6 13v2.4a1.2 1.2 0 0 1-1.2 1.2H13M7 16.6H4.6a1.2 1.2 0 0 1-1.2-1.2V13"/>';
 const PART = '<path d="M7 3.4v2.4A1.2 1.2 0 0 1 5.8 7H3.4M16.6 7h-2.4A1.2 1.2 0 0 1 13 5.8V3.4M13 16.6v-2.4a1.2 1.2 0 0 1 1.2-1.2h2.4M3.4 13h2.4A1.2 1.2 0 0 1 7 14.2v2.4"/>';
 const TIDY = '<rect x="3" y="3.4" width="4.2" height="5.6" rx="1"/><rect x="3" y="11.4" width="4.2" height="5.2" rx="1"/><rect x="9.6" y="3.4" width="7.4" height="13.2" rx="1"/>';
+
+const UP = '<path d="m6 12 4-4 4 4"/>', CHECK = '<path d="m4.6 10.6 3.6 3.6 7.2-8"/>';
 
 const HEARD = 30e3; // after this without a connection the call is over
 const name = id => I.peer[id]?.Name || '?';
@@ -44,6 +47,15 @@ const state = () => !K.since ? K.mine ? K.reached ? T('زنگ می‌خورد…
 const time = () => `<span class="calltime" role="timer" data-calm>${state()}</span>`;
 const round = (icon, action, label, cls = '', on) => `<button class="cb ${cls}" data-a="${action}" data-tip="${esc(label)}" aria-label="${esc(label)}" ${on === undefined ? '' : `aria-pressed="${!!on}"`}>${svg(icon, 18)}</button>`;
 const mic = () => round(K.muted ? MIC + OFF : MIC, 'callmic', K.muted ? T('روشن کردن میکروفون', 'Turn the microphone on') : T('بستن میکروفون', 'Mute the microphone'), '', K.muted);
+// noise is how the user's voice is cleaned: strong unless they chose the usual way of the Mac.
+const strong = () => D.Settings.noise !== 'normal';
+function noiseMenu(){
+  const row = (is, value, name, what) => `<button class="nsrow" data-a="callclean|${value}" data-key="ns-${value}" aria-pressed="${is}"><span class="nsck">${is ? svg(CHECK) : ''}</span><span>${name}<small>${what}</small></span></button>`;
+  return `<div class="noise" data-key="noise" role="group" aria-labelledby="ns-h"><p id="ns-h">${T('حذف نویز میکروفون', 'Noise removal for your microphone')}</p>${
+    row(!strong(), 'normal', T('معمولی', 'Usual'), T('صدایت طبیعی‌تر می‌ماند', 'Your voice stays more natural'))}${
+    row(strong(), 'strong', T('قوی', 'Strong'), T('پنکه، تایپ و سروصدای اطراف هم حذف می‌شود', 'Also takes out fans, typing and the sounds around you'))}</div>`;
+}
+const micSet = () => `<span class="micset" data-key="micset">${mic()}<button class="nsar" data-a="callnoise" aria-expanded="${!!K.menu}" data-tip="${T('حذف نویز میکروفون', 'Noise removal for your microphone')}" aria-label="${T('حذف نویز میکروفون', 'Noise removal for your microphone')}">${svg(UP, 13)}</button></span>${K.menu ? noiseMenu() : ''}`;
 const hang = () => round(HANGUP, 'callend', K.since ? T('پایان تماس', 'Hang up') : T('لغو تماس', 'Cancel the call'), 'end');
 
 /* ---------- the windows of the call ---------- */
@@ -74,7 +86,7 @@ export function stage(){
   return `<section class="chatp stage ${whole ? 'full' : ''}" id="stage" data-key="call" aria-label="${T('تماس با ', 'Call with ')}${esc(who)}">
     <div class="calltop">${time()}${seen ? ` · <bdi>${esc(who)}</bdi>` : ''}</div>
     <div class="tiles">${(whole ? [K.full] : all).map(id => tile(id, all)).join('')}</div>
-    <div class="callbtns">${mic()}${round(K.cam ? CAM : CAM + OFF, 'callcam', K.cam ? T('خاموش کردن دوربین', 'Turn the camera off') : T('روشن کردن دوربین', 'Turn the camera on'), K.cam ? 'on' : '', K.cam)}${round(SCREEN, 'callshare', K.screen ? T('پایان اشتراک صفحهٔ تو', 'Stop sharing your screen') : T('اشتراک صفحه', 'Share the screen'), K.screen ? 'on' : '', K.screen)}${loud ? round(K.sound ? SPEAKER : SPEAKER + OFF, 'callsound', K.sound ? T('قطع صدای مک', 'Stop sending the sound of the Mac') : T('فرستادن صدای مک', 'Send the sound of the Mac'), K.sound ? 'on' : '', K.sound) : ''}${all.length > 1 && !whole ? round(TIDY, 'calltidy', T('مرتب کردن پنجره‌ها', 'Put the windows in order')) : ''}${hang()}${loud ? `<p class="callnote" aria-live="polite">${K.sound ? T('همهٔ صداهای این مک فرستاده می‌شود، جز صدای خود کندو', 'Every sound of this Mac is sent, except those of Kandoo') : T('صدای مک فرستاده نمی‌شود', 'The sound of the Mac is not sent')}</p>` : ''}</div></section>`;
+    <div class="callbtns">${micSet()}${round(K.cam ? CAM : CAM + OFF, 'callcam', K.cam ? T('خاموش کردن دوربین', 'Turn the camera off') : T('روشن کردن دوربین', 'Turn the camera on'), K.cam ? 'on' : '', K.cam)}${round(SCREEN, 'callshare', K.screen ? T('پایان اشتراک صفحهٔ تو', 'Stop sharing your screen') : T('اشتراک صفحه', 'Share the screen'), K.screen ? 'on' : '', K.screen)}${loud ? round(K.sound ? SPEAKER : SPEAKER + OFF, 'callsound', K.sound ? T('قطع صدای مک', 'Stop sending the sound of the Mac') : T('فرستادن صدای مک', 'Send the sound of the Mac'), K.sound ? 'on' : '', K.sound) : ''}${all.length > 1 && !whole ? round(TIDY, 'calltidy', T('مرتب کردن پنجره‌ها', 'Put the windows in order')) : ''}${hang()}${loud ? `<p class="callnote" aria-live="polite">${K.sound ? T('همهٔ صداهای این مک فرستاده می‌شود، جز صدای خود کندو', 'Every sound of this Mac is sent, except those of Kandoo') : T('صدای مک فرستاده نمی‌شود', 'The sound of the Mac is not sent')}</p>` : ''}</div></section>`;
 }
 
 // callBar keeps the call at hand on every other page.
@@ -114,14 +126,31 @@ export function calls({call, render, toast, show, quiet}){
   const microphone = () => source('Microphone', {audio:{echoCancellation:true, noiseSuppression:true, autoGainControl:true}});
   const camera = () => source('Camera', {video:{width:{ideal:1280}, height:{ideal:720}, frameRate:{ideal:30}}});
 
+  // The voice goes out as it is until the cleaning runs, and again when that breaks off.
+  const spoken = k => k.clean?.track || k.mic;
+  // tidyVoice does what the user chose, one change after the other.
+  function tidyVoice(k){
+    const broke = e => {
+      console.error('cleaning of the voice', e); k.trouble = 'Noise';
+      if(K === k) toast(T('حذف نویز قوی روی این مک کار نکرد. صدایت با حذف نویز معمولی می‌رود', 'The strong noise removal did not work on this Mac. Your voice goes out with the usual one'), true);
+    };
+    return k.tidying = (k.tidying || Promise.resolve()).then(async () => {
+      if(K !== k || strong() === !!k.clean) return;
+      const was = k.clean;
+      k.clean = was ? null : await cleanVoice(k.mic, e => { k.clean = null; if(K === k) swap(0, k.mic); broke(e); });
+      if(K !== k) return k.clean?.stop();
+      await swap(0, spoken(k));
+      was?.stop();
+    }).catch(broke);
+  }
   // begin makes the call of this page once it has a voice. The camera may be missing.
   async function begin(k, video){
-    K = {id:'', since:'', up:false, read:0, work:Promise.resolve(), them:{}, mic:null, cam:null, screen:null, sound:null, place:{}, big:'', full:'', held:'', top:1, ...k};
+    K = {id:'', since:'', up:false, read:0, work:Promise.resolve(), them:{}, mic:null, clean:null, cam:null, screen:null, sound:null, place:{}, big:'', full:'', held:'', top:1, ...k};
     k = K;
     show('chats'); // the chat of this person becomes the stage
     k.mic = await microphone();
     if(K === k && k.mic && video) k.cam = await camera();
-    if(K === k && k.mic) return k;
+    if(K === k && k.mic){ tidyVoice(k); return k; }
     [k.mic, k.cam].forEach(x => x?.stop());
     if(K === k) over();
     return null;
@@ -144,7 +173,7 @@ export function calls({call, render, toast, show, quiet}){
     K = null; gone = k.id || gone;
     clearTimeout(k.limit);
     if(k.pc) report(k).catch(e => console.error('report of the call', e)).finally(() => k.pc.close());
-    [k.mic, k.cam, k.screen, k.sound].forEach(x => x?.stop());
+    [k.clean, k.mic, k.cam, k.screen, k.sound].forEach(x => x?.stop());
     sound.srcObject = played.srcObject = null; played.muted = false;
     render();
   }
@@ -188,7 +217,7 @@ export function calls({call, render, toast, show, quiet}){
     const ways = k.pc.getTransceivers();
     k.out = ways.map(w => w.sender);
     ways.forEach(w => w.direction = 'sendrecv');
-    await Promise.all([k.mic, k.cam, k.screen].map((track, i) => k.out[i]?.replaceTrack(track)));
+    await Promise.all([spoken(k), k.cam, k.screen].map((track, i) => k.out[i]?.replaceTrack(track)));
     const [voice, face, screen, loud] = ways.map(w => new MediaStream([w.receiver.track]));
     k.in = {face, screen};
     sound.srcObject = voice; played.srcObject = loud || null;
@@ -308,6 +337,13 @@ export function calls({call, render, toast, show, quiet}){
       else if(!K?.full) document.exitFullscreen().catch(e => console.error('leave the full screen', e)); // it was over before it began
     });
   }
+  // shut closes the menu of the noise, and gives the keyboard its place back.
+  function shut(){
+    const inside = document.activeElement?.closest?.('.noise');
+    K.menu = false; render();
+    if(inside) document.querySelector('.nsar')?.focus({preventScroll:true});
+  }
+  if(!POP) document.addEventListener('pointerdown', e => K?.menu && !e.target.closest?.('.noise,.nsar') && shut());
   const swap = (i, track) => K.out?.[i]?.replaceTrack(track);
   const DO = {
     callgo:async video => {
@@ -346,6 +382,13 @@ export function calls({call, render, toast, show, quiet}){
       K.full = id; render(); awake();
       root.requestFullscreen?.().catch(e => console.error('full screen', e)); // the page as a whole, so that messages and dialogs still show
     },
+    callnoise:() => { clearTimeout(K.shut); K.menu = !K.menu; render(); },
+    callclean:value => {
+      const k = K;
+      D.Settings.noise = value; call('setting', {Key:'noise', Value:value}, true);
+      tidyVoice(k); render();
+      clearTimeout(k.shut); k.shut = setTimeout(() => { if(K === k && k.menu) shut(); }, 350); // the mark is seen first
+    },
     callhush:() => { played.muted = K.hushed = !K.hushed; render(); },
     callsound:async () => {
       const k = K, who = name(k.peer), broke = e => { console.error('sound of the Mac', e); k.trouble = 'MacSound'; toast(T('کندو نتوانست صدای مک را بگیرد', 'Kandoo could not get the sound of the Mac'), true); };
@@ -380,6 +423,6 @@ export function calls({call, render, toast, show, quiet}){
     },
   };
   // back answers Escape. The system may have ended the full screen with the same key.
-  const back = () => part() ? (render(), true) : Date.now() - parted < 500;
+  const back = () => K?.menu ? (shut(), true) : part() ? (render(), true) : Date.now() - parted < 500;
   return {DO, follow, settle, back};
 }

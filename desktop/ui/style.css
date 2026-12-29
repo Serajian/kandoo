@@ -572,8 +572,23 @@ body:has(>.splash:not(.off)) .shell{opacity:0} /* the page does not show through
 .stage.full .tbs{opacity:1}
 .stage.full .tbs.snd{inset-inline:auto 38px}
 [data-still] .stage.full{cursor:none}
-[data-still] .stage.full :is(.calltop,.callbtns,.tbs):not(:has(:focus-visible)){opacity:0}
-.callbtns{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;padding:14px}
+[data-still] .stage.full :is(.calltop,.callbtns,.tbs):not(:has(:focus-visible,.noise)){opacity:0}
+.callbtns{position:relative;display:flex;flex-wrap:wrap;justify-content:center;gap:12px;padding:14px}
+.micset{position:relative}
+.nsar{position:absolute;inset-inline-end:-5px;bottom:-4px;width:22px;height:22px;display:grid;place-items:center;border-radius:50%;background:#303030;border:1px solid #878787;color:#fff;transition:background-color .15s var(--ease),color .15s var(--ease)}
+.nsar:hover{background:#5E5E5E}
+.nsar[aria-expanded=true]{background:#F0AE46;border-color:#F0AE46;color:#16130C}
+.nsar svg{transition:transform .18s var(--ease)}
+.nsar[aria-expanded=true] svg{transform:rotate(180deg)}
+.noise{position:absolute;bottom:calc(100% - 4px);left:50%;width:300px;max-width:calc(100% - 20px);translate:-50% 0;z-index:3;padding:6px;border-radius:12px;background:#303030;border:1px solid #5E5E5E;text-align:start;animation:noise .18s var(--ease) both}
+.noise[data-gone]{animation:noise-out .16s var(--ease) both}
+@keyframes noise{from{opacity:0;transform:translateY(8px)}}
+@keyframes noise-out{to{opacity:0;transform:translateY(8px)}}
+.noise p{margin:4px 10px 6px;font-size:var(--t1);color:#B3B3B3}
+.nsrow{display:flex;gap:8px;width:100%;padding:8px 10px;border-radius:8px;color:#EFEFEF;text-align:start}
+.nsrow:hover{background:#444}
+.nsrow small{display:block;font-size:var(--t1);color:#B3B3B3}
+.nsck{flex:0 0 18px;padding-top:2px;color:#F0AE46}
 .callnote{flex:0 0 100%;margin:-4px 0 -6px;text-align:center;font-size:var(--t1);color:#D1D1D1}
 .cb{width:44px;height:44px;flex:0 0 44px;border-radius:50%;background:#5E5E5E;color:#fff;display:flex;align-items:center;justify-content:center;transition:background-color .15s var(--ease),color .15s var(--ease)}
 .cb:hover{background:#707070}

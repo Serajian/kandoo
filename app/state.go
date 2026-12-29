@@ -113,7 +113,7 @@ type DeviceView struct {
 
 // publicSettings are what the interface may read and set.
 var publicSettings = []string{"theme", "language", "badge", "notify_mac", "notify_agents", "notify_devices", "notify_repo", "notify_channels", "chat_notify", core.SettingChatSeen,
-	"auto_update", settingLogin, core.SettingAutoDelete, "device_name", "welcomed", "zoom", "speech_lang", "speech_told", "side", "list", "people", "drawer"}
+	"auto_update", settingLogin, core.SettingAutoDelete, "device_name", "welcomed", "zoom", "speech_lang", "speech_told", "side", "list", "people", "drawer", "noise"}
 
 // boardKeeps is how long a task that ended stays on the board.
 const boardKeeps = 7 * 24 * time.Hour

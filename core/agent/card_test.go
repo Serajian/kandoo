@@ -20,7 +20,11 @@ func TestReadCard_FindsTheCardOrSaysWhyThereIsNone(t *testing.T) {
 		{"an old Claude", "", "gitstatus failed\nerror: unknown option '--restricted'\n", exit, "", "unknown option"},
 		{"silence", "", "", nil, "", "no answer"},
 	} {
-		card, err := readCard([]byte(c.said), []byte(c.complaint), c.failed)
+		raw, err := readAnswer([]byte(c.said), []byte(c.complaint), c.failed)
+		card := ""
+		if err == nil {
+			card, err = readCard(raw)
+		}
 		if card != c.card || (err == nil) != (c.problem == "") || err != nil && !strings.Contains(err.Error(), c.problem) {
 			t.Errorf("%s: want card %q and problem %q, got %q and %v", c.name, c.card, c.problem, card, err)
 		}

@@ -180,6 +180,8 @@ func init() {
 		"link.done":      onHost(func(h *Host, _ context.Context, _ none) (any, error) { h.OpenLink(""); return nil, nil }),
 		"logs.read":      onHost((*Host).readLogs),
 		"logs.save":      onHost((*Host).saveLogs),
+		"guide.read":     onHost((*Host).readGuide),
+		"guide.ask":      onHost((*Host).askGuide),
 		"speech.packs":   onHost(func(h *Host, _ context.Context, _ none) (any, error) { return h.cfg.Speech.Packs(), nil }),
 		"speech.install": onHost((*Host).installSpeech),
 		"speech.remove":  onHost((*Host).removeSpeech),

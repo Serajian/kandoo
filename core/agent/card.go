@@ -1,12 +1,10 @@
 package agent
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os/exec"
 	"time"
 
 	"github.com/Serajian/kandoo/core"
@@ -21,53 +19,24 @@ Six lines at most, plain text without Markdown: what this role is, which project
 const cardShape = `{"type":"object","properties":{"card":{"type":"string"}},"required":["card"]}`
 
 // WriteCard lets Claude look through the folder of a role, without a window,
-// and returns the card it suggests. Restricted, because nobody was asked
-// whether the folder is trusted: Claude can only read, only in there, and the
-// hooks, permissions and MCP servers of the folder do not count.
+// and returns the card it suggests. Nobody was asked whether the folder is
+// trusted, so Claude can only read, and only in there.
 func WriteCard(ctx context.Context, r core.Role, project string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-	defer cancel()
 	home := ""
 	if r.DefaultAgent == core.Claude {
 		home = r.Home
 	}
-	// The shell of the user, because a key may be set in its start-up files.
-	cmd := exec.CommandContext(ctx, "/bin/zsh", "-ilc", setHome(core.Claude, home)+"cd "+quote(r.Folder)+
-		" && exec claude -p --restricted --strict-mcp-config --no-session-persistence --permission-prompts none --tools Read,Glob,Grep --output-format json --json-schema "+
-		quote(cardShape)+" "+quote(fmt.Sprintf(cardPrompt, r.Name, project)))
-	cmd.WaitDelay = 5 * time.Second // something the shell started may hold on to the output
-	var said, complaint bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &said, &complaint
-	err := cmd.Run()
-	if ctx.Err() != nil {
-		return "", fmt.Errorf("claude did not finish: %w", ctx.Err())
+	raw, err := askClaude(ctx, 5*time.Minute, home, r.Folder, "--tools Read,Glob,Grep", cardShape, fmt.Sprintf(cardPrompt, r.Name, project))
+	if err != nil {
+		return "", err
 	}
-	return readCard(said.Bytes(), complaint.Bytes(), err)
+	return readCard(raw)
 }
 
-// readCard finds the answer between what the start-up files of the shell print.
-func readCard(said, complaint []byte, failed error) (string, error) {
-	for line := range bytes.Lines(said) {
-		var answer struct {
-			Type   string
-			Failed bool `json:"is_error"`
-			Result string
-			Output struct{ Card string } `json:"structured_output"`
-		}
-		if json.Unmarshal(line, &answer) != nil || answer.Type != "result" {
-			continue
-		}
-		if answer.Failed {
-			return "", fmt.Errorf("claude: %s", answer.Result)
-		}
-		if answer.Output.Card == "" { // what it says instead comes from the project and is not for the log
-			return "", errors.New("claude: no card in the answer")
-		}
-		return answer.Output.Card, nil
+func readCard(raw json.RawMessage) (string, error) {
+	var out struct{ Card string }
+	if json.Unmarshal(raw, &out) != nil || out.Card == "" { // what it says instead comes from the project and is not for the log
+		return "", errors.New("claude: no card in the answer")
 	}
-	if failed == nil {
-		return "", errors.New("claude: no answer")
-	}
-	lines := bytes.Split(bytes.TrimSpace(complaint), []byte("\n"))
-	return "", fmt.Errorf("claude: %w: %s", failed, lines[len(lines)-1])
+	return out.Card, nil
 }

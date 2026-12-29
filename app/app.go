@@ -78,6 +78,8 @@ type Config struct {
 	SignedOut func(ctx context.Context, a core.Agent, home string) bool
 	// WriteCard lets Claude suggest the card of a role.
 	WriteCard func(ctx context.Context, r core.Role, project string) (string, error)
+	// AskGuide lets Claude answer a question about Kandoo itself.
+	AskGuide func(ctx context.Context, lang, page, question string) (agent.Help, error)
 	// API talks to Tailscale with a token, tailnet.NewAPI when nil.
 	API func(token string) tailnet.API
 }

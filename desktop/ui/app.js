@@ -8,6 +8,7 @@ import {calls, callBar, ringCard} from './call.js';
 import {dictation} from './mic.js';
 import {speaking, speechBar} from './speech.js';
 import {vTasks, tasking, jobOf} from './tasks.js';
+import {helpDrawer, helping} from './help.js';
 import {morph, play, canMove} from './motion.js';
 import './tip.js';
 import {widths, settle as settleWidths} from './widths.js';
@@ -24,6 +25,7 @@ const SAYS = {
   too_late:['این پیام دیگر در این مرحله نیست', 'This message has moved on already'], reminders:['سقف یادآوری این پیام پر شده', 'No more reminders are allowed for this message'],
   password:['رمز درست نیست، یا کمتر از ۸ حرف است', 'The password is wrong, or shorter than 8 characters'], offline:['کندو به Tailscale وصل نیست', 'Kandoo is not connected to Tailscale'],
   invite:['این لینک کار نمی‌کند: یا کامل نیست، یا وقتش تمام شده، یا قبلاً استفاده شده. یکی تازه بگیر', 'This link does not work: it is cut off, too old or used already. Ask for a new one'],
+  signed_out:['به Claude وارد نشده‌ای', 'You are not signed in to Claude'],
   in_call:['الان در تماس هستی', 'You are in a call'],
   device_off:['آن دستگاه روشن نیست. این کار را وقتی روشن بود انجام بده', 'That device is off. Do this once it is on'], need_token:['برای این کار توکن Tailscale لازم است', 'This needs a Tailscale token'],
   download:L.updBroke, still_shared:['Tailscale هنوز دسترسی را نگه داشته. از صفحهٔ دستگاه‌ها برش دار', 'Tailscale still keeps the access. Take it away on the machines page'],
@@ -34,14 +36,14 @@ const SAYS = {
 };
 export const sentence = r => SAYS[r.Code] ? T(...SAYS[r.Code]) : T('نشد: ', 'Did not work: ') + r.Error;
 
-// call returns {ok, value, text}. Trouble shows as a toast unless quiet.
+// call returns {ok, value}, or {ok, code, text, error}. Trouble shows as a toast unless quiet.
 async function call(method, args = {}, quiet){
   let r;
   try { r = await go('Call', method, args); } catch(e){ r = {Code:'other', Error:String(e?.message || e)}; }
   if(!r.Code) return {ok:true, value:r.Value};
   const text = sentence(r);
   if(!quiet) toast(text, true);
-  return {ok:false, code:r.Code, text};
+  return {ok:false, code:r.Code, text, error:r.Error};
 }
 let toastEnd;
 function toast(text, bad){
@@ -105,7 +107,7 @@ function page(){
   if(POP) return popover();
   const problem = D.Problem ? `<div class="testbar" role="alert" style="color:var(--bad)"><span>${T('ایجنت‌ها به کندو وصل نمی‌شوند: ', 'Agents cannot reach Kandoo: ')}<bdi>${esc(D.Problem)}</bdi></span></div>` : '';
   return `<div class="tbar"><span class="ttl">${t('brand')} · ${esc(crumb())}</span></div>${D.Test ? testBar() : ''}${problem}${speechBar()}${callBar()}
-    ${S.ob ? onboarding() : `<div class="body">${sidebar()}${(VIEW[S.view] || vAll)()}</div>`}`;
+    ${S.ob ? onboarding() : `<div class="body">${sidebar()}${(VIEW[S.view] || vAll)()}${helpDrawer()}</div>`}`;
 }
 
 const last = {};
@@ -148,6 +150,7 @@ function draw(moving){
   paint('call', $('call'), ringCard(), D.Call?.ID || '');
   phone.settle();
   chat.settle();
+  help.settle();
   let dialog = POP ? '' : modal();
   if(!dialog) S.modal = null;
   const opened = dialog && last.modal?.sig.split('|')[0] !== String(S.serial);
@@ -253,7 +256,7 @@ const DO = {
   reload:() => load(), quit:() => go('Quit'), window:page => go('ShowWindow', page || ''),
   close, open:(name, id) => open(name, OPEN[name]?.(id) || {id}), set:(k, v) => { S[k] = v; if(k === 'editName' && v) S.focus = 'pname'; if(k === 'cardEdit' && v) S.focus = 'card'; if(k.endsWith('Tab')){ S.msg = {}; S.sel = ''; S.rq = ''; S.job = ''; } render(); },
   m:(k, v) => { S.m[k] = v; if(k === 'chan') S.m.from = ''; if(S.ob && !S.modal) S.ob[k] = v; render(); },
-  go:view => show(view), prefs:(a, b) => show('prefs', {prefTab:a, connTab:b}), sysview:() => show('all', {fDir:'sys'}),
+  go:view => show(view), prefs:(a, b) => show('prefs', {prefTab:a, connTab:b || 'ts'}), sysview:() => show('all', {fDir:'sys'}),
   project:id => show('project', {project:id, pTab:!projRoles(id).length ? 'role' : S.view === 'project' ? S.pTab : 'msg', chan:chansOf(id)[0]?.ID || ''}),
   role:id => show('role', {role:id, project:I.role[id].ProjectID}),
   ws:id => { if(S.view === 'ws' && S.ws === id){ S.open[id] = !S.open[id]; render(); } else { S.open[id] = true; show('ws', {ws:id, wsTab:S.view === 'ws' ? S.wsTab : 'map'}); } },
@@ -507,8 +510,9 @@ const speech = speaking({call, go, open, render, load, toast});
 const chat = chatting({call, render, toast, open, close, install:speech.ask, pop:POP, make:text => DO.newtask('', '', text)});
 const tasks = tasking({call, render, toast, open, close, show});
 const phone = calls({call, render, toast, show, quiet:chat.quiet});
+const help = helping({call, render});
 widths({call, render});
-Object.assign(DO, chat.DO, phone.DO, speech.DO, tasks.DO);
+Object.assign(DO, chat.DO, phone.DO, speech.DO, tasks.DO, help.DO);
 dictation({call, toast, install:speech.ask});
 // leftover offers to take the Tailscale access away once nothing with a person is open.
 async function leftover(id){
@@ -587,6 +591,7 @@ document.addEventListener('change', async e => {
 document.addEventListener('input', e => {
   const live = e.target.dataset?.live;
   if(live === 'q'){ S.q = e.target.value; render(); }
+  if(live === 'help') help.typed(e.target.value);
   if(live === 'rq'){ S.rq = e.target.value; render(); }
   if(live === 'spq'){ S.spq = e.target.value; render(); }
   if(live === 'mq'){ const m = area(); m.q = e.target.value; m.at = 0; render(); }
@@ -604,7 +609,7 @@ document.addEventListener('keydown', e => {
   if(!D) return;
   const cmd = e.metaKey || e.ctrlKey, key = e.key.toLowerCase(), typing = e.target.matches?.('input,textarea,select');
   if(e.key === 'Escape'){
-    if(pull?.line) letGo(); else if(S.modal) close(); else if(phone.back() || chat.back() || tasks.back()); else if(S.nodeMenu){ S.nodeMenu = null; render(); } else if(S.q || S.qOpen){ S.q = ''; S.qOpen = false; render(); } else if(POP) go('HidePopover');
+    if(pull?.line) letGo(); else if(S.modal) close(); else if(help.back() || phone.back() || chat.back() || tasks.back()); else if(S.nodeMenu){ S.nodeMenu = null; render(); } else if(S.q || S.qOpen){ S.q = ''; S.qOpen = false; render(); } else if(POP) go('HidePopover'); else help.back(true);
     return;
   }
   const step = cmd && !POP && ZOOM[e.code];

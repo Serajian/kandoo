@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Serajian/kandoo/core"
+	"github.com/Serajian/kandoo/core/agent"
 	"github.com/Serajian/kandoo/core/secrets"
 	"github.com/Serajian/kandoo/core/speech"
 	"github.com/Serajian/kandoo/core/tailnet"
@@ -80,12 +81,17 @@ type spy struct {
 	rings     bool
 	out       map[login]bool // agents without a sign-in
 	card      func(core.Role) (string, error)
+	help      func(lang, page, question string) (agent.Help, error)
 }
 
 func (s *spy) signedOut(_ context.Context, a core.Agent, home string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.out[loginOf(a, home)]
+}
+
+func (s *spy) askGuide(_ context.Context, lang, page, question string) (agent.Help, error) {
+	return s.help(lang, page, question)
 }
 
 func (s *spy) writeCard(_ context.Context, r core.Role, _ string) (string, error) { return s.card(r) }
@@ -139,7 +145,7 @@ func newDesk(t *testing.T) *desk {
 		Version: "1.0.0", Command: command, Home: root, Lang: "en",
 		Secrets: func(test bool) core.Secrets { return keys[test] },
 		Network: func(string, string, func()) Network { return d.net },
-		Shell:   d.shell, Log: slog.New(logs.Handler()), Logs: logs, Speech: &speech.Store{Dir: d.dir + " Speech", HTTP: &http.Client{Transport: nowhere{}}}, Changed: func() {}, SignedOut: d.shell.signedOut, WriteCard: d.shell.writeCard,
+		Shell:   d.shell, Log: slog.New(logs.Handler()), Logs: logs, Speech: &speech.Store{Dir: d.dir + " Speech", HTTP: &http.Client{Transport: nowhere{}}}, Changed: func() {}, SignedOut: d.shell.signedOut, WriteCard: d.shell.writeCard, AskGuide: d.shell.askGuide,
 	}, d.dir)
 	if err != nil {
 		t.Fatal(err)

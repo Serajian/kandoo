@@ -146,7 +146,7 @@ function acts(m){
   else {
     if(m.Status === 'rejected' && isIn(m)) out.push(btn(t('backPending'), 'reopen|' + m.ID, 'quiet'));
     if(isIn(m) && open && m.Kind !== 'cancel') out.push(btn(t('reply'), 'reply|' + m.ID));
-    if(isOut(m) && open && ['waiting', 'approved', 'delivered'].includes(m.Status) && ['question', 'task'].includes(m.Kind))
+    if(isOut(m) && open && m.Status === 'waiting' && ['question', 'task'].includes(m.Kind))
       out.push(btn(T('یادآوری کن', 'Send a reminder'), 'remind|' + m.ID, 'quiet'));
   }
   return out.length ? `<div class="row2" style="margin-top:16px">${out.join('')}</div>${needsMe(m) ? reason(m) : ''}` : '';

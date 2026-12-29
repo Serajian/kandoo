@@ -236,6 +236,29 @@ func (a *App) endCall(_ context.Context, in struct{ ID, Why string }) error {
 	return nil
 }
 
+// callReport is how the sound and the pictures of a call went at this end.
+type callReport struct {
+	Camera, TheirCamera bool
+	Trouble             string // why there was no microphone or camera
+	Lines               []callLine
+}
+
+// callLine is one sound or picture, coming in or going out.
+type callLine struct {
+	In                           bool
+	Kind, Codec                  string
+	Packets, Lost, Frames, Width int
+}
+
+func (a *App) reportCall(ctx context.Context, in callReport) error {
+	long := slices.ContainsFunc(in.Lines, func(l callLine) bool { return len(l.Kind) > 60 || len(l.Codec) > 60 })
+	if long || len(in.Trouble) > 60 || len(in.Lines) > 12 {
+		return core.ErrInvalid
+	}
+	a.Log.InfoContext(ctx, "call carried", "camera", in.Camera, "their_camera", in.TheirCamera, "trouble", in.Trouble, "lines", in.Lines)
+	return nil
+}
+
 // finish ends a call, if it is still the one, and leaves it in the chat. tell
 // says it to the other end too.
 func (a *App) finish(id, why string, tell bool) {

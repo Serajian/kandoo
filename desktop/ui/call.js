@@ -76,6 +76,7 @@ export function calls({call, render, toast, show, quiet}){
   async function source(what, wants){
     try { return (await navigator.mediaDevices.getUserMedia(wants)).getTracks()[0]; }
     catch(e){
+      if(K) K.trouble = what + ' ' + e?.name;
       const it = settings[what](T);
       toast(e?.name === 'NotFoundError' ? T(`${it} پیدا نشد`, `No ${it.toLowerCase()} was found`)
         : T(`کندو اجازهٔ ${it} ندارد. در تنظیمات مک، بخش Privacy & Security، قسمت ${what}، کندو را روشن کن`, `Kandoo may not use the ${it.toLowerCase()}. Turn it on in System Settings, Privacy & Security, ${what}`), true);
@@ -97,13 +98,22 @@ export function calls({call, render, toast, show, quiet}){
     if(K === k) over();
     return null;
   }
+  // report puts in the log what became of the pictures, in numbers. Nobody can see that of the other end.
+  async function report(k){
+    const camera = !!k.cam, lines = [], all = await k.pc.getStats();
+    for(const x of all.values()) if(x.type === 'inbound-rtp' || x.type === 'outbound-rtp'){
+      const into = x.type === 'inbound-rtp';
+      lines.push({In:into, Kind:x.kind, Codec:all.get(x.codecId)?.mimeType || '', Packets:(into ? x.packetsReceived : x.packetsSent) || 0, Lost:Math.max(0, x.packetsLost || 0), Frames:(into ? x.framesDecoded : x.framesEncoded) || 0, Width:x.frameWidth || 0});
+    }
+    await call('call.report', {Camera:camera, TheirCamera:!!k.them.cam, Trouble:k.trouble || '', Lines:lines}, true);
+  }
   // over leaves nothing of the call but the sound of its end.
   function over(last = ''){
     const k = K;
     play(last);
     K = null; gone = k.id || gone;
     clearTimeout(k.limit);
-    k.pc?.close();
+    if(k.pc) report(k).catch(e => console.error('report of the call', e)).finally(() => k.pc.close());
     [k.mic, k.cam, k.screen].forEach(x => x?.stop());
     sound.srcObject = null;
     render();

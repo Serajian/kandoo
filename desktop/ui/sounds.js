@@ -29,6 +29,6 @@ export function play(what){
   ac?.close(); ac = null;
   if(!SOUNDS[what]) return;
   ac = new AudioContext();
-  ac.resume().catch(e => console.error('sound', e));
+  ac.resume().catch(() => {}); // it was closed before it began
   end = setTimeout(() => play(''), SOUNDS[what]() * 1000 + 300);
 }

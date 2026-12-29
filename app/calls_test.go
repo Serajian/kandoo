@@ -2,6 +2,7 @@ package app
 
 import (
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -165,5 +166,19 @@ func TestCall_EndsWhenOneOfThemQuits(t *testing.T) {
 	eventually(t, "the end at the other one", func() bool { return sara.state().Call == nil })
 	if m := sara.lastCall(); m.CallSecs == 0 {
 		t.Errorf("want the length of the call, got %+v", m)
+	}
+}
+
+func TestCallReport_IsRefusedWhenItIsMoreThanNumbers(t *testing.T) {
+	d := newDesk(t)
+	must[any](d, "call.report", obj{"Camera": true, "Trouble": "Camera NotAllowedError", "Lines": []obj{{"In": true, "Kind": "video", "Codec": "video/H264", "Packets": 3}}})
+	for name, bad := range map[string]obj{
+		"a long trouble": {"Trouble": strings.Repeat("x", 61)},
+		"a long codec":   {"Lines": []obj{{"Codec": strings.Repeat("x", 61)}}},
+		"many lines":     {"Lines": make([]obj, 13)},
+	} {
+		if _, err := call[any](d, "call.report", bad); err == nil {
+			t.Errorf("%s: want it refused", name)
+		}
 	}
 }

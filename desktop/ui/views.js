@@ -6,6 +6,7 @@ import {D, I, S, T, t, fa, esc, txt, count, kind, zero, when, exact, bytes, SEP,
   snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, HUSH, HELP, HEX, TALK, BOARD, homesOf, homeName, agentName, agentsOf, sessName, finds} from './data.js';
 import {helpOpen} from './help.js';
 import {mark} from './marks.js';
+import {arrange, hand, wire} from './map.js';
 import {speechPart} from './speech.js';
 import {checks, mine, jobOf, projTasks, who} from './tasks.js';
 import {undecided, wants, offeredName} from './far.js';
@@ -299,26 +300,21 @@ const line = (d, c, extra = '') => {
   return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${k === 'xp' ? 6 : 2}" ${dash} ${extra}/>` + (k === 'xp' ? `<path d="${d}" fill="none" stroke="var(--panel)" stroke-width="2.4"/>` : '');
 };
 const legend = (nodes, tip, own) => `${nodes > 1 ? `<p class="hint" style="margin-top:10px">${tip}</p>` : ''}<div class="legend">${own}<span style="color:var(--bad)"><i class="ln"></i>${t('stErr')}</span></div>`;
-// curve is a line between two nodes, bent sideways by b1 and b2. spot is where its button fits: in the middle, or where no other one lies.
-const curve = (x1, y1, x2, y2, b1, b2) => ({d:`M${x1} ${y1} C ${x1 + b1} ${y1}, ${x2 + b2} ${y2}, ${x2} ${y2}`,
-  spot:used => {
-    const all = [.5, .36, .64, .24, .76, .15, .85].map(k => { const m = 1 - k; return [m ** 3 * x1 + 3 * m * m * k * (x1 + b1) + 3 * m * k * k * (x2 + b2) + k ** 3 * x2, (m ** 3 + 3 * m * m * k) * y1 + (3 * m * k * k + k ** 3) * y2]; });
-    const at = all.find(([x, y]) => !used.some(u => Math.abs(u[0] - x) < 58 && Math.abs(u[1] - y) < 23)) || all[0];
-    used.push(at);
-    return at.map(Math.round);
-  }});
+// mapTop is the line above a map. Its button is there once the user has moved a card.
+const mapTop = (m, id) => `<div class="maptop">${m.moved ? btn(T('چینش خودکار', 'Arrange by itself'), 'mapauto|' + id, 'quiet') : ''}</div>`;
+// joinTag says what happens when the card in the hand is let go over another one.
+const joinTag = m => { const p = m.held?.can && m.at[m.held.over]; return p ? `<div class="tag mid join" style="top:${p.y < 20 ? p.y + 60 : p.y - 13}px;left:${p.x + 98}px">${T('وصل شوند', 'Connect them')}</div>` : ''; };
+const mapBox = (m, high, name, lines, rest) => `<div class="map"><div class="mapin ${m.held ? 'moving' : ''}" style="height:${high}px"><svg width="720" height="${high}" style="position:absolute;inset:0" role="img" aria-label="${esc(name)}">${lines}</svg>${rest}${joinTag(m)}</div></div>`;
 const nodeBody = (pic, name, sub) => `${pic}<span class="nb"><span class="t" dir="auto">${name}</span>${sub ? `<span class="s">${sub}</span>` : ''}</span>`;
 
 // wsMap shows the projects alone. Their roles meet on the page of a project.
-function wsMap(w){
-  const ps = wsProjects(w.ID), at = {}, used = [];
+export function wsMap(w){
+  const ps = wsProjects(w.ID), used = [];
   if(!ps.length) return empty(t('emptyWs'), btn(t('addProject'), 'open|newproj', 'pri'));
-  ps.forEach((p, i) => at[p.ID] = {left:i % 2, x:i % 2 ? 40 : 484, y:20 + Math.floor(i / 2) * 104});
-  let lines = '', tags = '', menu = '', H = Math.max(20 + Math.ceil(ps.length / 2) * 104, 170);
+  const m = arrange(w.ID, Object.fromEntries(ps.map((p, i) => [p.ID, {x:i % 2 ? 40 : 484, y:20 + Math.floor(i / 2) * 104}]))), {at} = m;
+  let lines = '', tags = '', menu = '', H = m.high;
   ps.forEach(p => linkedTo(p.ID).filter(o => at[o] && p.ID < o).forEach(o => {
-    const [a, b] = [at[p.ID], at[o]], cs = between(p.ID, o), id = p.ID + '+' + o, bad = cs.some(chBad);
-    const x1 = a.left ? 236 : 484, x2 = b.left ? 236 : 484, y1 = a.y + 27, y2 = b.y + 27, bow = a.left === b.left ? (a.left ? 1 : -1) * (50 + Math.abs(y1 - y2) / 6) : 0;
-    const c = curve(x1, y1, x2, y2, bow, bow), [x, y] = c.spot(used);
+    const cs = between(p.ID, o), id = p.ID + '+' + o, bad = cs.some(chBad), c = wire(at[p.ID], at[o], false, Object.values(at)), [x, y] = c.spot(used);
     lines += `<path d="${c.d}" fill="none" stroke="var(--${bad ? 'bad' : cs.length ? 'tint' : 'line2'})" stroke-width="2"/>`;
     tags += `<button class="tag mid ${cs.length ? 'on' : ''}" style="top:${y - 11}px;left:${x}px" data-a="node|${id}" aria-haspopup="menu" aria-expanded="${S.nodeMenu === id}" aria-label="${esc(iso(p.Name) + ' ↔ ' + iso(I.proj[o].Name))}">${cs.length ? chans(cs.length) : T('وصل', 'Linked')}</button>`;
     if(S.nodeMenu !== id) return;
@@ -330,9 +326,9 @@ function wsMap(w){
       <button class="mi" data-a="unlink|${p.ID}|${o}" style="border-top:1px solid var(--line);margin-top:4px;padding-top:9px"><span class="l" style="color:var(--bad)">${T('جدا کردن', 'Part them')}</span></button></div>`;
   }));
   const nodes = ps.map(p => { const n = pendP(p.ID), a = at[p.ID];
-    return `<button class="node mine ${errP(p.ID) ? 'bad' : n ? 'wait' : ''}" style="top:${a.y}px;left:${a.x}px" data-join="${p.ID}" data-a="projchans|${p.ID}">${nodeBody(mark(p), esc(p.Name), rolesIn(p.ID) + withWhom(p.ID) + (n ? SEP() + count(n, 'منتظر', 'waiting') : ''))}</button>`; }).join('');
-  return `<div class="map"><div class="mapin" style="height:${H}px"><svg width="720" height="${H}" style="position:absolute;inset:0" role="img" aria-label="${esc(w.Name)}">${lines}</svg>${nodes}${tags}${menu}</div></div>` +
-    legend(ps.length, T('برای وصل کردن دو پروژه، یکی را با ماوس بکش و روی دیگری رها کن. بعد در هر کدام می‌توانی نقش‌هایشان را به هم کانال کنی.', 'To link two projects, drag one onto the other with the mouse. Then you can open channels between their roles in either of them.'),
+    return `<button class="node mine ${errP(p.ID) ? 'bad' : n ? 'wait' : ''}" style="top:${a.y}px;left:${a.x}px" data-join="${p.ID}"${hand(m, p.ID)} data-a="projchans|${p.ID}">${nodeBody(mark(p), esc(p.Name), rolesIn(p.ID) + withWhom(p.ID) + (n ? SEP() + count(n, 'منتظر', 'waiting') : ''))}</button>`; }).join('');
+  return mapTop(m, w.ID) + mapBox(m, H, w.Name, lines, nodes + tags + menu) +
+    legend(ps.length, T('پروژه‌ها را با ماوس بکش و هر جا خواستی بچین. اگر یکی را روی دیگری رها کنی به هم وصل می‌شوند، و بعد در هر کدام می‌توانی نقش‌هایشان را به هم کانال کنی.', 'Drag the projects with the mouse to where you want them. Drop one onto another to link the two. Then you can open channels between their roles in either of them.'),
       `<span style="color:var(--accent-ink)"><i class="ln"></i>${T('کانال دارند', 'Have channels')}</span><span><i class="ln"></i>${T('وصل، هنوز بی‌کانال', 'Linked, no channel yet')}</span>`);
 }
 
@@ -374,9 +370,9 @@ export function vWs(){
 /* ---------- project ---------- */
 // projMap has the own roles on one side. On the other are the roles they may
 // talk to: those of colleagues and of the linked projects.
-function projMap(p){
-  const mine = projRoles(p.ID), cs = chansOf(p.ID), y = {}, ly = {}, used = [], groups = {};
-  mine.forEach((r, i) => y[r.ID] = 30 + i * 84);
+export function projMap(p){
+  const mine = projRoles(p.ID), cs = chansOf(p.ID), first = {}, ends = {}, used = [], groups = {};
+  mine.forEach((r, i) => first[r.ID] = {x:450, y:30 + i * 84});
   const put = (key, title, id, role) => { const g = groups[key] ||= {title, roles:{}}; return g.roles[id] ||= {...role, chans:[]}; };
   const who = id => T('نقش‌های ', 'Roles of ') + esc(iso(I.peer[id]?.Name || '?'));
   // A role in another project is shown under that project, also when a colleague has it.
@@ -385,30 +381,34 @@ function projMap(p){
   cs.filter(c => c.PeerID).forEach(c => put(...group(c.PeerID, I.remote[c.Remote.RoleID]?.project), c.Remote.RoleID || c.ID, {peer:c.PeerID, name:c.Remote.Role, sub:away(I.remote[c.Remote.RoleID]?.project) ? peerName(c) : c.Remote.Project, look:c.Remote}).chans.push(c));
   [p.ID, ...linkedTo(p.ID)].flatMap(remotesOf).forEach(r => put(...group(r.peer, r.project), r.RoleID, {peer:r.peer, name:r.Role, look:r}).remote = r);
   linkedTo(p.ID).forEach(o => projRoles(o).forEach(r => put(o, other(o), r.ID, {role:r, name:r.Name}).chans = cs.filter(c => c.Sides.some(s => s.RoleID === r.ID))));
-  let lines = '', tags = '', left = '', at = 0;
+  let lines = '', tags = '', left = '', caps = `<div class="mapcap" style="top:0;left:450px">${t('ownRoles')}</div>`, down = 0;
   for(const g of Object.values(groups)){
-    left += `<div class="mapcap" style="top:${at}px">${g.title}</div>`; at += 30;
+    caps += `<div class="mapcap" style="top:${down}px">${g.title}</div>`; down += 30;
+    for(const id in g.roles){ first[id] = {x:0, y:down}; down += 66; }
+    down += 10;
+  }
+  const m = arrange(p.ID, first), {at} = m;
+  for(const g of Object.values(groups)){
     for(const [id, r] of Object.entries(g.roles)){
       const go = r.chans.length ? 'chan|' + r.chans[0].ID : r.remote ? 'remote|' + id : 'connect|' + id;
       const sub = r.chans.length ? esc(r.sub || '') : r.remote ? (away(r.remote.project) ? iso(esc(I.peer[r.peer]?.Name || '?')) + ' · ' : '') + remoteState(r.remote, p.ID) : T('هنوز کانالی ندارد', 'No channel yet');
-      left += `<button class="node ${r.chans.some(chBad) ? 'bad' : ''} ${!r.chans.length ? 'far' : r.role ? 'other' : ''}" style="top:${at}px;left:0" ${r.role || r.remote ? `data-join="${id}"` : ''} data-a="${go}" data-tip="${esc(r.chans.map(chState).join('\n'))}">${nodeBody(r.role ? mark(r.role) : theirFace(r.peer, r.look), esc(r.name), sub)}</button>`;
-      r.chans.forEach(c => ly[c.ID] = at + 26);
-      at += 66;
+      // Away from the title of its group a card says itself whose it is.
+      const whose = !m.moved ? '' : r.remote && away(r.remote.project) || r.role ? esc(iso(I.proj[r.remote?.project || r.role.ProjectID].Name)) : esc(iso(I.peer[r.peer]?.Name || '?')), text = [whose, sub].filter(Boolean).join(' · ');
+      left += `<button class="node ${r.chans.some(chBad) ? 'bad' : ''} ${!r.chans.length ? 'far' : r.role ? 'other' : ''}" style="top:${at[id].y}px;left:${at[id].x}px" ${r.role || r.remote ? `data-join="${id}"` : ''}${hand(m, id)} data-a="${go}" data-tip="${esc(r.chans.map(chState).join('\n')) || (whose && text.replace(/<[^>]*>/g, ''))}">${nodeBody(r.role ? mark(r.role) : theirFace(r.peer, r.look), esc(r.name), text)}</button>`;
+      r.chans.forEach(c => ends[c.ID] = at[id]);
     }
-    at += 10;
   }
-  const H = Math.max(mine.length * 84 + 40, at + 10, 170);
   cs.forEach(c => {
-    const k = chKind(c), me = sideOf(c, p.ID), to = y[me.RoleID] + 26, from = k === 'int' ? y[otherEnd(c, me.RoleID).id] + 26 : ly[c.ID];
-    if(!(from >= 0) || !(to >= 0)) return;
-    const v = k === 'int' ? curve(646, from, 646, to, 54, 54) : curve(196, from, 450, to, 104, -110), [tx, ty] = v.spot(used);
+    const k = chKind(c), me = sideOf(c, p.ID), to = at[me.RoleID], from = k === 'int' ? at[otherEnd(c, me.RoleID).id] : ends[c.ID];
+    if(!from || !to) return;
+    const v = wire(from, to, true, Object.values(at)), [tx, ty] = v.spot(used);
     lines += line(v.d, c, S.chan === c.ID ? 'style="filter:brightness(.8)"' : '');
     tags += `<button class="tag mid ${k === 'xp' ? 'on' : ''}" style="top:${ty - 11}px;left:${tx}px" data-a="chan|${c.ID}" aria-label="${esc(chTitle(c, p.ID))}">${me.AskIn ? t('withOk') : t('direct')}</button>`;
   });
   const right = mine.map(r => { const live = sessions(r.ID).length;
-    return `<button class="node mine ${r.InstallError ? 'bad' : live ? 'live' : ''}" style="top:${y[r.ID]}px;left:450px" data-join="${r.ID}" data-a="role|${r.ID}">${nodeBody(mark(r), esc(r.Name), r.InstallError ? T('نصب نشد', 'Not installed') : live ? T('ایجنت باز', 'Agent open') : T('سشنی باز نیست', 'No session'))}</button>`; }).join('');
-  return `<div class="map" style="margin-top:18px"><div class="mapin" style="height:${H}px"><svg width="720" height="${H}" style="position:absolute;inset:0" role="img" aria-label="${esc(p.Name)}">${lines}</svg><div class="mapcap" style="top:0;left:450px">${t('ownRoles')}</div>${left}${right}${tags}</div></div>` +
-    legend(mine.length + Object.keys(groups).length, T('برای ساختن کانال، یک نقش را با ماوس بکش و روی نقش دیگری رها کن.', 'To make a channel, drag one role onto another with the mouse.'),
+    return `<button class="node mine ${r.InstallError ? 'bad' : live ? 'live' : ''}" style="top:${at[r.ID].y}px;left:${at[r.ID].x}px" data-join="${r.ID}"${hand(m, r.ID)} data-a="role|${r.ID}">${nodeBody(mark(r), esc(r.Name), r.InstallError ? T('نصب نشد', 'Not installed') : live ? T('ایجنت باز', 'Agent open') : T('سشنی باز نیست', 'No session'))}</button>`; }).join('');
+  return mapTop(m, p.ID) + mapBox(m, m.high, p.Name, lines, (m.moved ? '' : caps) + left + right + tags) +
+    legend(Object.keys(first).length, T('نقش‌ها را با ماوس بکش و هر جا خواستی بچین. اگر یکی را روی دیگری رها کنی، بینشان کانال ساخته می‌شود.', 'Drag the roles with the mouse to where you want them. Drop one onto another to make a channel between the two.'),
       `<span style="color:var(--accent-ink)"><i class="ln x"></i>${T('به پروژهٔ دیگرِ خودت', 'To another project of yours')}</span><span><i class="ln"></i>${T('وصل', 'Connected')}</span><span><i class="ln d"></i>${T('آفلاین', 'Offline')}</span>`);
 }
 const linked = r => asking(r.RoleID).some(x => link(x.ID, r.RoleID).chan);

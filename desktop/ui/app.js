@@ -2,7 +2,7 @@
 import {Call, Events} from '/wails/runtime.js';
 import {D, I, S, POP, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, projRoles, projOf, chTitle, sideOf, canWipe, joins, between, asking, reach, link, apart} from './data.js';
 import {L} from './texts.js';
-import {sidebar, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn} from './views.js';
+import {sidebar, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn, wsMap, projMap} from './views.js';
 import {vChats, chatting} from './chat.js';
 import {loadPics} from './pics.js';
 import {calls, callBar, ringCard, stage} from './call.js';
@@ -12,6 +12,7 @@ import {vTasks, tasking, jobOf} from './tasks.js';
 import {picking} from './pick.js';
 import {helpDrawer, helping} from './help.js';
 import {morph, play, canMove} from './motion.js';
+import {moving} from './map.js';
 import './tip.js';
 import {widths, settle as settleWidths} from './widths.js';
 import {modal, onboarding, paletteHits, spacePicked, first, homeOf} from './dialogs.js';
@@ -133,7 +134,7 @@ function paint(part, el, html, sig){
 
 let drawn = '';
 function render(){
-  if(!D || pull?.line || tasks.holding()) return; // a new page would take the node or card out of the hand
+  if(!D || S.hold || tasks.holding()) return; // a new page would take the node or card out of the hand
   const now = LANG + '|' + (D.Settings.theme || ''), other = drawn && now !== drawn;
   drawn = now;
   // Other colours or another language change everything, so the window as a whole fades into its new look.
@@ -650,7 +651,7 @@ document.addEventListener('keydown', e => {
   if(!D) return;
   const cmd = e.metaKey || e.ctrlKey, key = e.key.toLowerCase(), typing = e.target.matches?.('input,textarea,select');
   if(e.key === 'Escape'){
-    if(pull?.line) letGo(); else if(tasks.letGo()); else if(S.modal) close(); else if(S.no) keep(); else if(pick.back()); else if(help.back() || phone.back() || chat.back() || tasks.back()); else if(S.nodeMenu){ S.nodeMenu = null; render(); } else if(S.q || S.qOpen){ S.q = ''; S.qOpen = false; render(); } else if(POP) go('HidePopover'); else help.back(true);
+    if(maps.letGo()); else if(tasks.letGo()); else if(S.modal) close(); else if(S.no) keep(); else if(pick.back()); else if(help.back() || phone.back() || chat.back() || tasks.back()); else if(S.nodeMenu){ S.nodeMenu = null; render(); } else if(S.q || S.qOpen){ S.q = ''; S.qOpen = false; render(); } else if(POP) go('HidePopover'); else help.back(true);
     return;
   }
   const step = cmd && !POP && ZOOM[e.code];
@@ -707,51 +708,26 @@ document.addEventListener('drop', e => {
   if(x && id && (I.proj[id].WorkspaceID || '') !== x.dataset.drop){ x.classList.remove('drop'); move([id], x.dataset.drop); }
 });
 
-/* ---------- a channel by hand: one node of a map onto another ---------- */
+/* ---------- the cards of a map, moved and joined by hand ---------- */
 const FULL = () => T('بین این دو دیگر جایی برای کانال تازه نیست', 'There is no room for another channel between these two');
-let pull = null, pulled = false;
-const nodeAt = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-join]');
-function letGo(){
-  pull?.line?.remove();
-  document.querySelectorAll('.joinable,.drop,.pulling').forEach(x => x.classList.remove('joinable', 'drop', 'pulling'));
-  const moved = !!pull?.line;
-  pull = null;
-  if(moved) render();
-}
-document.addEventListener('pointerdown', e => {
-  pulled = false;
-  const from = e.button === 0 && e.target.closest?.('[data-join]');
-  if(from) pull = {from, x:e.clientX, y:e.clientY};
-});
-document.addEventListener('pointermove', e => {
-  if(!pull) return;
-  if(!pull.line){
-    if(Math.hypot(e.clientX - pull.x, e.clientY - pull.y) < 6) return; // a click that shook
-    const id = pull.from.dataset.join;
-    pull.line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    pull.line.setAttribute('class', 'pull');
-    pull.from.closest('.mapin').querySelector('svg').append(pull.line);
-    pull.from.classList.add('pulling');
-    document.querySelectorAll('[data-join]').forEach(x => joins(id, x.dataset.join).length && x.classList.add('joinable'));
-  }
-  const box = pull.from.closest('.mapin').getBoundingClientRect(), from = pull.from.getBoundingClientRect();
-  pull.line.setAttribute('d', `M${from.left + from.width / 2 - box.left} ${from.top + from.height / 2 - box.top} L${e.clientX - box.left} ${e.clientY - box.top}`);
-  const over = nodeAt(e);
-  document.querySelectorAll('.joinable').forEach(x => x.classList.toggle('drop', x === over));
-});
-document.addEventListener('pointerup', e => {
-  if(!pull?.line) return pull = null;
-  const from = pull.from.dataset.join, to = nodeAt(e)?.dataset.join, pairs = to ? joins(from, to) : [];
-  pulled = true; // the click that follows is none
-  letGo();
-  if(I.proj[from]) pairs.length ? DO.link(from, to) : I.proj[to] && to !== from && toast(T('این دو پروژه از قبل وصل‌اند', 'These two are linked already'));
+function joinCards(from, to){
+  const pairs = joins(from, to);
+  if(I.proj[from]) pairs.length ? DO.link(from, to) : toast(T('این دو پروژه از قبل وصل‌اند', 'These two are linked already'));
   else if(pairs.length === 1) (I.remote[pairs[0][1]] ? DO.asknew : DO.pair)(...pairs[0]);
   else if(pairs.length) open('pair', {pairs});
-  else if(to && to !== from) toast(FULL());
-});
-document.addEventListener('pointercancel', letGo);
-window.addEventListener('blur', letGo);
-document.addEventListener('click', e => { if(pulled){ pulled = false; e.stopPropagation(); } }, true);
+  else toast(FULL());
+}
+// While a card is in the hand only its map is drawn, without any motion.
+function drawMap(){
+  const el = document.querySelector('.map:not([data-gone])'), it = S.view === 'ws' ? I.ws[S.ws] : I.proj[S.project];
+  if(!el || !it) return;
+  const now = document.createElement('template');
+  now.innerHTML = (S.view === 'ws' ? wsMap : projMap)(it);
+  morph(el, now.content.querySelector('.map')?.innerHTML || '');
+  play(false);
+}
+const maps = moving({call, render, draw:drawMap, pairs:joins, join:joinCards});
+Object.assign(DO, maps.DO);
 
 /* ---------- start ---------- */
 if(POP) document.documentElement.classList.add('popover');

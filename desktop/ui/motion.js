@@ -36,7 +36,7 @@ function kids(parent){
 }
 
 /* ---------- the change itself ---------- */
-const HOOKS = ['id', 'data-a', 'data-msg', 'data-close', 'data-drop', 'data-join', 'data-save', 'data-live', 'data-chat', 'data-change', 'data-need', 'data-play', 'data-enter'];
+const HOOKS = ['id', 'data-a', 'data-msg', 'data-close', 'data-drop', 'data-join', 'data-node', 'data-save', 'data-live', 'data-chat', 'data-change', 'data-need', 'data-play', 'data-enter'];
 // leave keeps an element for its last motion. Nothing finds it or can use it any more.
 function leave(n){
   if(n.nodeType !== 1) return n.remove();

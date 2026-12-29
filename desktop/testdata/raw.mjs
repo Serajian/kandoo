@@ -172,4 +172,24 @@ want(order('ready', 'a', '') === 'bcda', 'place: to the end: ' + order('ready', 
 want(order('done', 'c', 'b') === 'acbd', 'place: done: ' + order('done', 'c', 'b'));
 const sorted = state => [{ID:'new', Rank:0}, {ID:'2', Rank:2}, {ID:'1', Rank:1}].sort(byPlace(state)).map(j => j.ID).join(' ');
 want(sorted('ready') === '1 2 new' && sorted('done') === 'new 1 2', 'place: the newest: ' + sorted('ready') + ', ' + sorted('done'));
+
+// The cards of a map stay where the user left them, never one on another.
+const {arrange, near:room, wire} = await import(new URL('map.js', ui)), lie = x => JSON.stringify(x);
+const grid = [0, 1, 2, 3, 4, 5].map(i => ({x:i % 2 ? 40 : 484, y:20 + Math.floor(i / 2) * 104})), clash = (a, b) => Math.abs(a.x - b.x) < 206 && Math.abs(a.y - b.y) < 64;
+for(let x = -50; x < 760; x += 37) for(let y = -30; y < 420; y += 23){
+  const p = room({x, y}, grid);
+  want(!grid.some(o => clash(p, o)) && p.x >= 0 && p.x <= 524 && p.y >= 0, `map: dropped at ${x} ${y}, lies at ${lie(p)}`);
+}
+want(lie(room({x:263, y:148}, grid)) === '{"x":260,"y":150}', 'map: a free place is not kept');
+want(room({x:40, y:60}, [{x:40, y:20}]).x === 40, 'map: not the nearest free place');
+const usual = {a:{x:484, y:20}, b:{x:40, y:20}, c:{x:484, y:124}}, settings = maps => take({Lang:'en', Me:{}, Net:{}, Settings:{maps}, Projects:[], Roles:[], Peers:[], Channels:[], Jobs:[], Messages:[]});
+settings('');
+want(lie(arrange('w', usual).at) === lie(usual) && !arrange('w', usual).moved, 'map: untouched, but not as usual');
+settings('{"w":{"a":[480,100],"gone":[0,0]}}');
+const put = arrange('w', usual);
+want(put.moved && lie(put.at.a) === '{"x":480,"y":100}' && lie(put.at.b) === lie(usual.b), 'map: not where the user left it: ' + lie(put.at));
+want(!put.at.gone && !clash(put.at.a, put.at.c) && put.at.c.y > 124, 'map: a later card lies on another: ' + lie(put.at));
+settings('{');
+want(!arrange('w', usual).moved, 'map: a broken setting');
+want(wire(usual.a, usual.b).d === wire(usual.b, usual.a).d && wire(usual.a, usual.b).d.startsWith('M236 47'), 'map: line: ' + wire(usual.a, usual.b).d);
 process.exit(bad ? 1 : 0);

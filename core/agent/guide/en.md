@@ -62,6 +62,12 @@ Your folders and code stay as they are. Only Kandoo leaves them.
 2. Choose the role at the other end. The roles of the same project come first, the rest are under “Other projects”.
 3. Press “Connect”. When both roles are yours, the channel opens at once. When the other one belongs to a colleague, they have to accept.
 On the map of a project you can also drag one role onto the other. On the map of a workspace this links two projects, so that you can then open channels between their roles.
+### map | ws project | How do I arrange the cards of a map myself?
+1. Open the map of a workspace, or the “Channels” tab of a project.
+2. Drag a card with the mouse and drop it on a free place. It stays there, and the lines follow.
+Dropped onto another card, the two are connected and the card goes back to its place. Until you drop it, Esc takes it back.
+With the keyboard: reach the card with Tab and move it with ⌥ and the arrow keys.
+“Arrange by itself” above the map brings everything back to the first order. The arrangement is on this Mac only, your colleague does not see it.
 ### invite | chan project role | How do I open a channel with somebody who is not on the list?
 > wiz | New channel
 1. Press “New channel” and choose your own role.

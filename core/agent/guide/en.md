@@ -197,6 +197,7 @@ The first time, the Mac asks for the microphone, and for the camera once you tur
 1. During the call, share your screen and choose a screen or a window. Both of you can do this at the same time.
 2. While you share, you can also turn on the sound of the Mac beside it (macOS 14.4 or newer).
 3. You can move the windows and change their size. Full screen puts one on the whole display, and there is a button that puts all of them back in order.
+The buttons of the call lie over the screen and hide while the pointer rests. Move it over the call to see them again.
 If the Mac does not allow it, turn Kandoo on in System Settings, Privacy & Security, Screen & System Audio Recording, and open Kandoo again.
 ### callwin | chats | How do I put the call in its own window, or on a second display?
 > go|chats | Chats

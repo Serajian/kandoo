@@ -566,7 +566,7 @@ body:has(>.splash:not(.off)) .shell{opacity:0} /* the page does not show through
 .stage{background:#2C2C2C;color:#EFEFEF}
 .calltop{position:absolute;top:0;inset-inline:0;z-index:2;padding:12px 16px;font-size:var(--t2);color:#D1D1D1;text-shadow:0 1px 3px rgba(0,0,0,.6);pointer-events:none}
 .calltime{font-variant-numeric:tabular-nums}
-.tiles{flex:1;min-height:0;position:relative}
+.tiles{flex:1;min-height:0;position:relative;isolation:isolate} /* none of them comes over the buttons */
 .tile{position:absolute;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:10px;background:#5E5E5E;border:1px solid #878787;font-size:var(--t1);
   cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;transition:left .24s var(--ease),top .24s var(--ease),width .24s var(--ease),height .24s var(--ease)}
 .tile.held{cursor:grabbing;border-color:#F0AE46;transition:none}
@@ -577,6 +577,8 @@ body:has(>.splash:not(.off)) .shell{opacity:0} /* the page does not show through
 .tile.me video{transform:scaleX(-1)} /* as in a mirror */
 .tile.big{background:#3A3A3A;gap:8px;font-size:var(--t3)}
 .tile.plain{border:0;border-radius:0;background:none;cursor:default}
+.tile.bare{border:0;border-radius:0}
+.tile.bare .nm{left:auto;right:26px} /* the small windows are in the other corner */
 .tile b{font-weight:600}
 .tile .av.big{width:38px;height:38px;flex-basis:38px;font-size:15px;background:#777;color:#fff}
 .tile.big .av.big{width:84px;height:84px;flex-basis:84px;font-size:32px}
@@ -591,12 +593,16 @@ body:has(>.splash:not(.off)) .shell{opacity:0} /* the page does not show through
 .rz::after{content:"";position:absolute;right:4px;bottom:4px;width:8px;height:8px;border:solid #EFEFEF;border-width:0 2px 2px 0}
 .tile:hover .rz{opacity:1}
 .stage.full{position:fixed;inset:0;z-index:45;background:#000}
-.stage.full .callbtns{position:absolute;inset-inline:0;bottom:0;z-index:2;transition:opacity .2s var(--ease)}
-.stage.full :is(.calltop,.tbs){transition:opacity .2s var(--ease)}
+.stage.laid .callbtns{position:absolute;inset-inline:0;bottom:0;z-index:2;pointer-events:none}
+.stage.laid .callbtns>*{pointer-events:auto}
+.stage.laid .calltop{top:8px;inset-inline:10px auto;padding:2px 10px;border-radius:8px;background:rgba(30,30,30,.8);color:#fff}
+.stage.laid .callnote{pointer-events:none}
+.stage.laid .callnote span{display:inline-block;padding:1px 10px;border-radius:8px;background:rgba(30,30,30,.8)}
+.stage.laid :is(.calltop,.callbtns,.tbs,.bare .nm){transition:opacity .2s var(--ease)}
 .stage.full .tbs{opacity:1}
-.stage.full .tbs.snd{inset-inline:auto 38px}
+.stage.laid .tile.big .tbs.snd{inset-inline:auto 38px}
 [data-still] .stage.full{cursor:none}
-[data-still] .stage.full :is(.calltop,.callbtns,.tbs):not(:has(:focus-visible,.noise)){opacity:0}
+[data-still] .stage.laid :is(.calltop,.callbtns,.tbs,.bare .nm):not(:has(:focus-visible,.noise)){opacity:0}
 .callbtns{position:relative;display:flex;flex-wrap:wrap;justify-content:center;gap:12px;padding:14px}
 .micset{position:relative}
 .nsar{position:absolute;inset-inline-end:-5px;bottom:-4px;width:22px;height:22px;display:grid;place-items:center;border-radius:50%;background:#303030;border:1px solid #878787;color:#fff;transition:background-color .15s var(--ease),color .15s var(--ease)}

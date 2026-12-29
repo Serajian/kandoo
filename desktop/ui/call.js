@@ -69,9 +69,11 @@ const hang = () => round(HANGUP, 'callend', K.since ? T('پایان تماس', '
 const windows = () => ['screen', 'them', 'me', 'mine'].filter(id => ({screen:K.them.screen, them:true, me:K.cam || K.screen || K.them.screen, mine:K.screen})[id]);
 const main = all => all.includes(K.big) ? K.big : all.includes('screen') ? 'screen' : all.includes('mine') ? 'mine' : 'them';
 // They stand in order until the user moves one. A moved one keeps its part of the stage, also when that changes its size.
-// A window is as large as its picture, so that nothing but the stage is around it. The small ones stand beside the big
-// one or under it, wherever that leaves it more room.
-const SMALL = [146, 92], GAP = 12, EDGE = 14, TOP = 44, LEAST = 110; // no window is narrower than LEAST
+// A shared screen takes the whole stage, as far as its shape allows. The small ones and the buttons lie over it, or in
+// the part that it leaves free if they fit there.
+const SMALL = [146, 92], GAP = 12, EDGE = 14, LEAST = 110; // no window is narrower than LEAST
+const BUTTONS = [420, 72]; // the most room the buttons of the call take, at the bottom in the middle
+const shared = () => K.them.screen || K.screen;
 const fit = (w, h, ratio) => w / h > ratio ? [h * ratio, h] : [w, w / ratio];
 const ratio = id => K.ratio[id] || 16 / 9;
 const px = (x, y, w, h, z) => `left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;width:${w.toFixed(1)}px;height:${h.toFixed(1)}px;z-index:${z}`;
@@ -80,24 +82,26 @@ function spot(id, {x, y, w, r, z}){
   return px(Math.min(x * W, W - a), Math.min(y * H, H - b), a, b, z);
 }
 function where(id, all){
-  const big = main(all), small = all.filter(x => x !== big), i = small.indexOf(id), shares = K.them.screen || K.screen;
-  if(K.full || id === big && !shares && !K.place[id]) return 'left:0;top:0;width:100%;height:100%';
+  const big = main(all), small = all.filter(x => x !== big), i = small.indexOf(id);
+  if(K.full || id === big && !shared() && !K.place[id]) return 'left:0;top:0;width:100%;height:100%';
   if(K.place[id]) return spot(id, K.place[id]);
-  if(!shares) return `left:${EDGE}px;top:calc(100% - 109px);width:168px;height:105px;z-index:1`;
-  const w = K.box.w - 2 * EDGE, h = K.box.h - TOP - 4, [sw, sh] = SMALL, line = small.length * (sw + GAP) - GAP, pile = small.length * (sh + GAP) - GAP;
-  const beside = fit(w - sw - GAP, h, ratio(big)), under = fit(w, h - sh - GAP, ratio(big)), row = under[0] > beside[0], [bw, bh] = row ? under : beside;
-  const left = EDGE + (w - (row ? bw : bw + sw + GAP)) / 2, top = TOP + (h - (row ? bh + GAP + sh : bh)) / 2;
-  if(id === big) return px(row ? left : left + sw + GAP, top, bw, bh, 0);
+  if(!shared()) return `left:${EDGE}px;top:calc(100% - 109px);width:168px;height:105px;z-index:1`;
+  const {w:W, h:H} = K.box, [sw, sh] = SMALL, [bw, bh] = fit(W, H, ratio(big)), line = small.length * (sw + GAP);
+  const lift = wide => wide + GAP > (W - BUTTONS[0]) / 2 ? BUTTONS[1] : 0; // the small ones stand above the buttons, or left of them
+  const below = sh + 2 * GAP + lift(line), row = H - bh >= below && line + GAP <= W, aside = !row && W - bw >= sw + 2 * GAP ? sw + GAP : 0;
+  const left = (W - bw + aside) / 2, top = (H - bh - (row ? below : 0)) / 2;
+  if(id === big) return px(left, top, bw, bh, 0);
   const [a, b] = /screen|mine/.test(id) ? fit(sw, sh, ratio(id)) : SMALL;
-  const x = row ? EDGE + (w - line) / 2 + i * (sw + GAP) : left, y = row ? top + bh + GAP : (pile > bh ? TOP + (h - pile) / 2 : top) + i * (sh + GAP);
-  return px(x + (sw - a) / 2, y + (row ? 0 : (sh - b) / 2), a, b, 1);
+  const x = GAP + (row ? i * (sw + GAP) : 0);
+  const y = row ? top + bh + GAP : Math.max(0, H - lift(sw + GAP) - (small.length - i) * (sh + GAP));
+  return px(x + (sw - a) / 2, y + (sh - b) / 2, a, b, 1);
 }
 function tile(id, all){
   const who = name(K.peer), person = {them:I.peer[K.peer], me:D.Me}[id], on = !person || (id === 'me' ? K.cam : K.them.cam);
   const is = {screen:T(`صفحهٔ ${who}`, `The screen of ${who}`), them:who, me:T('تو', 'You'), mine:T('صفحهٔ تو', 'Your screen')}[id];
-  const whole = K.full === id, big = main(all) === id, plain = big && !K.place[id] && !K.them.screen && !K.screen;
+  const whole = K.full === id, big = main(all) === id, alone = big && !K.place[id], plain = alone && !shared();
   const tool = (icon, action, label, keys = '') => `<button class="tbn" data-a="${action}|${id}" data-tip="${label}" ${keys && `data-keys="${keys}"`} aria-label="${label}: ${esc(is)}">${svg(icon, 15)}</button>`;
-  return `<div class="tile ${id} ${big || whole ? 'big' : ''} ${plain || whole ? 'plain' : ''} ${K.held === id ? 'held' : ''}" data-key="tile-${id}" data-tile="${id}" tabindex="0" role="group" aria-label="${esc(is)}" style="${where(id, all)}">
+  return `<div class="tile ${id} ${big || whole ? 'big' : ''} ${plain || whole ? 'plain' : alone ? 'bare' : ''} ${K.held === id ? 'held' : ''}" data-key="tile-${id}" data-tile="${id}" tabindex="0" role="group" aria-label="${esc(is)}" style="${where(id, all)}">
     ${on ? `<video id="v-${id}" autoplay playsinline muted aria-label="${esc(is)}"></video>${plain ? '' : `<span class="nm">${id === 'mine' && K.sound ? svg(SPEAKER, 12) : ''}<bdi>${esc(is)}</bdi></span>`}` : `${face(person, true)}<b><bdi>${esc(id === 'me' ? is : who)}</bdi></b>`}
     <span class="tbs">${whole || big ? '' : tool(BIG, 'callbig', T('بزرگ کردن', 'Make it the big one'))}${tool(whole ? PART : WHOLE, 'callfull', whole ? T('خروج از تمام‌صفحه', 'Leave full screen') : T('تمام‌صفحه', 'Full screen'), big || whole ? '⌃⌘F' : '')}</span>${id === 'screen' && K.them.sound ? `<span class="tbs snd">${tool(K.hushed ? SPEAKER + OFF : SPEAKER, 'callhush', K.hushed ? T('پخش صدای صفحه', 'Hear the sound of the screen') : T('قطع صدای صفحه، فقط برای تو', 'Mute the sound of the screen, only for you'))}</span>` : ''}${whole ? '' : '<span class="rz" aria-hidden="true"></span>'}</div>`;
 }
@@ -105,10 +109,10 @@ function tile(id, all){
 const BACK = () => T('برگرداندن به کندو', 'Back into Kandoo');
 export function stage(){
   const who = name(K.peer), all = windows(), whole = all.includes(K.full), seen = K.them.cam || all.length > 1, loud = K.screen && D.HearsMac;
-  return `<section class="chatp stage ${whole ? 'full' : ''}" id="stage" data-key="call" aria-label="${T('تماس با ', 'Call with ')}${esc(who)}">
+  return `<section class="chatp stage ${whole ? 'full laid' : shared() ? 'laid' : ''}" id="stage" data-key="call" aria-label="${T('تماس با ', 'Call with ')}${esc(who)}">
     <div class="calltop">${time()}${seen ? ` · <bdi>${esc(who)}</bdi>` : ''}</div>
     <div class="tiles">${(whole ? [K.full] : all).map(id => tile(id, all)).join('')}</div>
-    <div class="callbtns">${micSet()}${round(K.cam ? CAM : CAM + OFF, 'callcam', K.cam ? T('خاموش کردن دوربین', 'Turn the camera off') : T('روشن کردن دوربین', 'Turn the camera on'), K.cam ? 'on' : '', K.cam, '⌘E')}${round(SCREEN, 'callshare', K.screen ? T('پایان اشتراک صفحهٔ تو', 'Stop sharing your screen') : T('اشتراک صفحه', 'Share the screen'), K.screen ? 'on' : '', K.screen, '⌃⌘T')}${loud ? round(K.sound ? SPEAKER : SPEAKER + OFF, 'callsound', K.sound ? T('قطع صدای مک', 'Stop sending the sound of the Mac') : T('فرستادن صدای مک', 'Send the sound of the Mac'), K.sound ? 'on' : '', K.sound) : ''}${all.length > 1 && !whole ? round(TIDY, 'calltidy', T('مرتب کردن پنجره‌ها', 'Put the windows in order')) : ''}${whole ? '' : round(K.win ? HOME : APART, 'callwin', K.win ? BACK() : T('باز کردن در پنجرهٔ جدا', 'Open in a window of its own'), '', undefined, '⇧M')}${hang()}${loud ? `<p class="callnote" aria-live="polite">${K.sound ? T('همهٔ صداهای این مک فرستاده می‌شود، جز صدای خود کندو', 'Every sound of this Mac is sent, except those of Kandoo') : T('صدای مک فرستاده نمی‌شود', 'The sound of the Mac is not sent')}</p>` : ''}</div></section>`;
+    <div class="callbtns">${micSet()}${round(K.cam ? CAM : CAM + OFF, 'callcam', K.cam ? T('خاموش کردن دوربین', 'Turn the camera off') : T('روشن کردن دوربین', 'Turn the camera on'), K.cam ? 'on' : '', K.cam, '⌘E')}${round(SCREEN, 'callshare', K.screen ? T('پایان اشتراک صفحهٔ تو', 'Stop sharing your screen') : T('اشتراک صفحه', 'Share the screen'), K.screen ? 'on' : '', K.screen, '⌃⌘T')}${loud ? round(K.sound ? SPEAKER : SPEAKER + OFF, 'callsound', K.sound ? T('قطع صدای مک', 'Stop sending the sound of the Mac') : T('فرستادن صدای مک', 'Send the sound of the Mac'), K.sound ? 'on' : '', K.sound) : ''}${all.length > 1 && !whole ? round(TIDY, 'calltidy', T('مرتب کردن پنجره‌ها', 'Put the windows in order')) : ''}${whole ? '' : round(K.win ? HOME : APART, 'callwin', K.win ? BACK() : T('باز کردن در پنجرهٔ جدا', 'Open in a window of its own'), '', undefined, '⇧M')}${hang()}${loud ? `<p class="callnote" aria-live="polite"><span>${K.sound ? T('همهٔ صداهای این مک فرستاده می‌شود، جز صدای خود کندو', 'Every sound of this Mac is sent, except those of Kandoo') : T('صدای مک فرستاده نمی‌شود', 'The sound of the Mac is not sent')}</span></p>` : ''}</div></section>`;
 }
 
 // callBar keeps the call at hand on every other page.
@@ -299,6 +303,8 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
   function settle(){
     if(!K) return;
     if(K.full && (S.modal && !K.win || !doc().querySelector(`.stage .tile.${K.full}:not([data-gone])`)) && part()) queueMicrotask(render); // it is over, or something asks for the user
+    const lies = laid() ? root() : null;
+    if(lain !== lies){ lain = lies; awake(); } // a screen came or went, or the call moved to another window
     const now = doc().querySelector('.stage .tiles');
     if(now !== tiles){ sized?.disconnect(); tiles = now; sized = now && new (now.ownerDocument.defaultView.ResizeObserver)(resized); sized?.observe(now); } // one of the same window, because that of a hidden window rests
     const mine = (key, track) => { if(K[key + 'Of'] !== track){ K[key + 'Of'] = track; K[key + 'Now'] = track && new MediaStream([track]); } return K[key + 'Now']; };
@@ -325,11 +331,12 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
   }
   /* moving the windows, and one on the whole screen */
   const root = () => doc().documentElement;
-  let still = 0, parted = 0;
-  // awake shows the buttons over a full screen until the pointer rests.
+  const laid = () => K && (K.full || shared());
+  let still = 0, parted = 0, lain = null;
+  // awake shows the buttons that lie over a picture until the pointer rests.
   function awake(){
     clearTimeout(still); delete root().dataset.still;
-    if(K?.full) still = setTimeout(() => { if(K?.full) root().dataset.still = ''; }, 3000);
+    if(laid()) still = setTimeout(() => { if(laid()) root().dataset.still = ''; }, 3000);
   }
   // part ends the full screen.
   function part(){
@@ -370,7 +377,7 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
       put(e.target, e.target.getBoundingClientRect(), e.shiftKey ? by[0] + by[1] : by[0], by[1], e.shiftKey);
       render();
     });
-    d.addEventListener('pointermove', () => K?.full && awake());
+    d.addEventListener('pointermove', e => laid() && e.target.closest?.('.stage') && awake());
     d.addEventListener('fullscreenchange', () => {
       if(!d.fullscreenElement){ if(part()) render(); }
       else if(!K?.full) d.exitFullscreen().catch(e => console.error('leave the full screen', e)); // it was over before it began

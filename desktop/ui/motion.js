@@ -60,6 +60,19 @@ function change(was, now, turned){
   if(was.localName === 'textarea'){ was.defaultValue = now.defaultValue; return; }
   inside(was, now, turned);
 }
+// here brings what is new from the template to the page. A video has to be made on the page itself: the first
+// macOS 27 never draws one that came from another document (WebKit bug 323213).
+function here(n){
+  document.adoptNode(n);
+  if(n.nodeType !== 1) return n;
+  for(const v of n.matches('video') ? [n] : n.querySelectorAll('video')){
+    const made = document.createElement('video');
+    for(const {name, value} of v.attributes) made.setAttribute(name, value);
+    if(v === n) return made;
+    v.replaceWith(made);
+  }
+  return n;
+}
 function inside(was, now, turned){
   const old = kids(was), next = kids(now), stays = new Map();
   for(const [key, n] of next) if(old.has(key) && !(turned && n.nodeType === 1 && n.matches(SWAP) && !n.dataset.key)) stays.set(key, old.get(key));
@@ -78,8 +91,9 @@ function inside(was, now, turned){
     if(o && o === at) spot = o.nextSibling;
     else {
       if(o?.nodeType === 1){ const ghost = o.cloneNode(true); o.before(ghost); leave(ghost); }
-      if(n.nodeType === 1) came.push(o || n); else if(n.data.trim()) says(was);
-      was.insertBefore(o || n, spot);
+      const it = o || here(n);
+      if(it.nodeType === 1) came.push(it); else if(it.data.trim()) says(was);
+      was.insertBefore(it, spot);
     }
     if(o){ alive.delete(o); change(o, n, turned); }
   }

@@ -476,6 +476,55 @@ body:has(>.splash:not(.off)) .shell{opacity:0} /* the page does not show through
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media (max-width:1000px){.side{width:196px;flex-basis:196px}.list{width:290px;flex-basis:290px}.people{width:220px;flex-basis:220px}}
 
+/* the board: columns side by side, and a drawer that stands beside them */
+.boardp{flex:1 1 400px;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+.boardp>.head,.boardp>.bbar{margin-inline:26px}
+.boardp>.head{padding-bottom:10px;flex-shrink:0}
+.boardp>.tabs{margin-inline:26px;flex-shrink:0}
+.bbar{padding:8px 0 12px;flex-shrink:0;min-height:38px}
+.bbar .chips{flex:1;min-width:0}
+.bbar .x{margin-inline-start:auto}
+.bwrap{flex:1;min-height:0;display:flex;border-top:1px solid var(--line);overflow:clip} /* not hidden: the focus on the drawer would scroll it while it comes in */
+.cols{flex:1;min-width:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(140px,270px);gap:8px;overflow:auto;padding:12px 26px 20px;outline:none}
+.jcol{min-width:0;background:var(--sel);border-radius:10px;padding:8px}
+.jcol h2{display:flex;justify-content:space-between;gap:6px;font-size:var(--t2);font-weight:600;color:var(--sub);position:sticky;top:-12px;z-index:1;background:linear-gradient(var(--sel),var(--sel)),var(--panel);border-radius:10px 10px 0 0;margin:-8px -8px 0;padding:8px 11px 2px}
+.jcol h2 .n{font-weight:400;font-variant-numeric:tabular-nums}
+.jcard{display:block;position:relative;width:100%;margin-top:8px;padding:10px;background:var(--panel);border:1px solid var(--line2);border-radius:8px;font-size:var(--t2);line-height:1.6;overflow-wrap:anywhere}
+.jcard:hover,.jcard.on{border-color:var(--tint)}
+.jt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.jf{display:flex;align-items:center;gap:6px;margin-top:7px;font-size:var(--t1);color:var(--sub)}
+.drawer{position:relative;flex:none;max-width:62%;display:flex;border-inline-start:1px solid var(--line);background:var(--panel);animation:drawer .22s var(--ease)}
+.drawer[data-gone]{animation:drawer .18s var(--ease) reverse both}
+@keyframes drawer{from{margin-inline-end:-340px;opacity:0}}
+.din{flex:1;min-width:0;overflow:auto;padding:16px 18px 20px}
+.grip{position:absolute;z-index:2;inset-block:0;inset-inline-start:-4px;width:8px;cursor:col-resize;touch-action:none}
+.grip:hover,.grip:focus-visible{background:var(--tint-soft)}
+.dh{display:flex;align-items:flex-start;gap:8px}
+.dh h2{flex:1;min-width:0;font-size:var(--t4);line-height:1.5;overflow-wrap:anywhere}
+.dh .btn{padding:5px 9px}
+.dmeta{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:6px 0 4px;font-size:var(--t1);color:var(--sub)}
+.din .btn{padding:6px 12px}
+.din .sect{padding-top:18px}
+.jask{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--accent-soft)}
+.jask p{font-size:var(--t2);font-weight:600;line-height:1.7;margin-bottom:9px;overflow-wrap:anywhere}
+.jask .btn:not(.pri){color:var(--ink)}
+.jword{flex:1 1 100%}
+.jword .field{width:100%}
+.checks{list-style:none;margin:0;padding:0;font-size:var(--t2);line-height:1.7}
+.checks li{display:flex;gap:8px;padding:2px 0}
+.checks li>span{min-width:0;overflow-wrap:anywhere}
+.checks i{flex:0 0 15px;height:15px;margin-top:4px;border-radius:50%;border:1.5px solid var(--mut);font:700 9px/12px var(--en);text-align:center}
+.checks .ok i{border-color:var(--good);color:var(--good)}
+.jl{color:var(--accent-ink);display:inline}
+.jl:hover{text-decoration:underline}
+.jsay{padding:8px 0;border-top:1px solid var(--line)}
+.jtext{white-space:pre-wrap;overflow-wrap:anywhere}
+.jrest{margin:12px -12px 0;gap:0}
+.jnote{margin-top:14px;flex-wrap:nowrap}
+.jnote .field{flex:1;min-width:0}
+.flab{display:block;margin:14px 0 5px;font-size:var(--t2);color:var(--sub)}
+.btn.on{background:var(--tint-soft);border-color:var(--tint);color:var(--ink)}
+
 /* calls: the stage in place of the chat is dark in both looks, like every picture on a screen */
 .callico{color:var(--accent-ink)}
 .callico[aria-disabled]{opacity:.4}

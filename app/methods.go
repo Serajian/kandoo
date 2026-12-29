@@ -175,8 +175,18 @@ func init() {
 		"device.join":   {run: act((*App).join)},
 		"device.remove": {run: act((*App).removeDevice)},
 
-		"message.send":    {about: "FromRole", run: do((*App).send)},
-		"message.approve": {about: "ID", late: true, run: act(func(a *A, ctx C, in byID) error { _, err := a.core.Approve(ctx, in.ID); return err })},
+		"message.send": {about: "FromRole", run: do((*App).send)},
+		"message.approve": {about: "ID", late: true, run: act(func(a *A, ctx C, in struct {
+			ID    string
+			Later bool // a task that stays on the board for now
+		}) error {
+			approve := a.core.Approve
+			if in.Later {
+				approve = a.core.ApproveLater
+			}
+			_, err := approve(ctx, in.ID)
+			return err
+		})},
 		"message.reject": {about: "ID", late: true, run: act(func(a *A, ctx C, in struct{ ID, Reason string }) error {
 			_, err := a.core.Reject(ctx, in.ID, in.Reason)
 			return err
@@ -185,6 +195,37 @@ func init() {
 		"message.remind": {about: "ID", run: act(func(a *A, ctx C, in struct{ ID, Role string }) error { return a.core.Remind(ctx, in.ID, in.Role, true) })},
 		"message.wipe":   {any: true, run: do((*App).wipe)},
 		"file.show":      {run: act((*App).showFile)},
+
+		"job.add": {about: "ProjectID", run: do(func(a *A, ctx C, in core.NewJob) (any, error) {
+			in.FromRole = "" // what the user makes is never the work of an agent
+			return a.core.AddJob(ctx, in)
+		})},
+		"job.edit": {about: "ID", run: act(func(a *A, ctx C, in struct {
+			ID string
+			core.JobEdit
+		}) error {
+			_, err := a.core.EditJob(ctx, in.ID, "", in.JobEdit)
+			return err
+		})},
+		"job.note": {about: "ID", run: act(func(a *A, ctx C, in struct{ ID, Text string }) error {
+			_, err := a.core.NoteJob(ctx, in.ID, "", in.Text)
+			return err
+		})},
+		"job.ask": {about: "ID", run: act(func(a *A, ctx C, in byID) error { _, err := a.core.AskJob(ctx, in.ID); return err })},
+		"job.move": {about: "ID", run: act(func(a *A, ctx C, in struct {
+			ID, Note string
+			To       core.JobState
+		}) error {
+			_, err := a.core.MoveJob(ctx, in.ID, "", in.To, in.Note, false)
+			return err
+		})},
+		"job.review": {about: "ID", run: act(func(a *A, ctx C, in struct {
+			ID, Note string
+			OK       bool
+		}) error {
+			_, err := a.core.ReviewJob(ctx, in.ID, "", in.OK, in.Note, nil)
+			return err
+		})},
 
 		"chat.list":    {run: do(func(a *A, ctx C, in byID) (any, error) { return a.chatTalk(ctx, in.ID) })},
 		"chat.topic":   {run: act(func(a *A, ctx C, in core.NewChatTopic) error { return a.core.StartTopic(ctx, in) })},
@@ -844,18 +885,28 @@ func (a *App) showFile(ctx context.Context, in byID) error {
 	if err != nil {
 		return err
 	}
+	jobs, err := a.core.Jobs(ctx)
+	if err != nil {
+		return err
+	}
+	var files []core.File
 	for _, m := range all {
-		for _, f := range m.Files {
-			if f.ID == in.ID && f.Here {
-				path, err := a.core.NamedFile(f)
-				if err != nil {
-					return err
-				}
-				return a.Shell.Reveal(path)
-			}
+		files = append(files, m.Files...)
+	}
+	for _, j := range jobs {
+		if j.DeviceID == "" {
+			files = append(files, j.Files...)
 		}
 	}
-	return fmt.Errorf("attachment: %w", core.ErrNotFound)
+	i := slices.IndexFunc(files, func(f core.File) bool { return f.ID == in.ID && f.Here })
+	if i < 0 {
+		return fmt.Errorf("attachment: %w", core.ErrNotFound)
+	}
+	path, err := a.core.NamedFile(files[i])
+	if err != nil {
+		return err
+	}
+	return a.Shell.Reveal(path)
 }
 
 func (a *App) putStore(ctx context.Context, in struct {

@@ -132,7 +132,7 @@ function bubble(m, hit, topic, over){
 function composer(room){
   const id = room.PeerID, to = C.reply[id] && C.all.find(m => m.ID === C.reply[id]), files = C.files[id] || [];
   if(!room.Open) return `<p class="hint cbar">${T('با این شخص کانال بازی نداری، پس نمی‌شود پیام فرستاد. گفتگو می‌ماند.', 'You have no open channel with this person, so nothing can be sent. The chat stays.')}</p>`;
-  if(C.picked) return `<div class="cbar" data-key="picks"><span aria-live="polite" style="flex:1">${C.picked.size ? T(`${fa(C.picked.size)} پیام انتخاب شده`, `${C.picked.size} selected`) : T('پیام‌ها را انتخاب کن', 'Pick the messages')}</span>${btn(t('cancel'), 'cpickmode', 'quiet')}${btn(t('handTo'), 'chand', 'pri', C.picked.size ? '' : 'disabled')}</div>`;
+  if(C.picked) return `<div class="cbar" data-key="picks"><span aria-live="polite" style="flex:1">${C.picked.size ? T(`${fa(C.picked.size)} پیام انتخاب شده`, `${C.picked.size} selected`) : T('پیام‌ها را انتخاب کن', 'Pick the messages')}</span>${btn(t('cancel'), 'cpickmode', 'quiet')}${btn(t('makeTask'), 'ctask', '', C.picked.size ? '' : 'disabled')}${btn(t('handTo'), 'chand', 'pri', C.picked.size ? '' : 'disabled')}</div>`;
   const live = C.topics.find(x => x.Open);
   return `${C.topic ? topicForm() : live ? `<div class="cbar" data-key="live"><span style="color:var(--tint)">${BOOK}</span><span class="cut">${T('موضوع باز: ', 'Open topic: ')}<bdi>${esc(live.Name)}</bdi></span>${btn(T('پایان موضوع', 'End the topic'), 'cend|' + live.ID, 'quiet')}</div>` : ''}${room.Old ? `<p class="note cnote">${T('کندوی این شخص هنوز گفتگو را نمی‌شناسد، یا از وقتی به‌روز شده به تو وصل نشده. پیام‌هایت در صف می‌مانند تا آن موقع.', 'Their Kandoo does not know the chat yet, or has not connected since its update. Your messages wait until then.')}</p>` : ''}
     ${to ? `<div class="cbar" data-key="reply"><span style="color:var(--tint)">${REPLY}</span><span class="cut">${quoted(to)}</span>${ico(CROSS, 'creply|', T('جواب نده', 'No reply'))}</div>` : ''}
@@ -166,7 +166,7 @@ export function vChats(){
 }
 
 /* ---------- behaviour ---------- */
-export function chatting({call, render, toast, open, close, install, pop}){
+export function chatting({call, render, toast, open, close, install, pop, make}){
   const $ = id => document.getElementById(id), talk = () => document.querySelector('.talk');
   const reach = id => { const i = C.all.findIndex(m => m.ID === id); if(i >= 0) C.shown = Math.max(C.shown, C.all.length - i + 20); C.goto = id; };
   const toHit = () => { const m = hits()[C.at]; if(m) reach(m.ID); };
@@ -364,6 +364,11 @@ export function chatting({call, render, toast, open, close, install, pop}){
       render();
     },
     chand:id => { const ids = id ? [id] : C.all.filter(m => C.picked.has(m.ID)).map(m => m.ID); open('hand', {ids, role:'', q:''}); },
+    ctask:() => {
+      const text = C.all.filter(m => C.picked.has(m.ID)).map(m => (m.Body || m.Heard || '').trim()).filter(Boolean).join('\n');
+      if(!text) return toast(T('در این پیام‌ها متنی نیست. پیام صوتی را اول با دکمهٔ کنارش بنویس', 'There is no text in these. Write a voice message down first, with the button beside it'), true);
+      C.picked = null; make(text);
+    },
     chandtopic:id => {
       const role = I.chan[topicOf(id).ChannelID]?.Sides[0].RoleID;
       open('hand', {topic:id, role:D.roles.some(r => r.ID === role && !r.DeviceID) ? role : '', q:''});

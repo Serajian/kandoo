@@ -160,7 +160,8 @@ func (c *Core) OwnerOf(ctx context.Context, id string) (string, error) {
 	all, err := list(ctx, c.db, scanString, `SELECT device_id FROM role WHERE id = ?1 UNION ALL SELECT device_id FROM project WHERE id = ?1
 		UNION ALL SELECT device_id FROM workspace WHERE id = ?1
 		UNION ALL SELECT r.device_id FROM side s JOIN role r ON r.id = s.role_id WHERE s.channel_id = ?1
-		UNION ALL SELECT r.device_id FROM message m JOIN side s ON s.channel_id = m.channel_id JOIN role r ON r.id = s.role_id WHERE m.id = ?1`, id)
+		UNION ALL SELECT r.device_id FROM message m JOIN side s ON s.channel_id = m.channel_id JOIN role r ON r.id = s.role_id WHERE m.id = ?1
+		UNION ALL SELECT device_id FROM job WHERE id = ?1`, id)
 	return one(all, err, "owner")
 }
 

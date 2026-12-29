@@ -14,6 +14,8 @@ import (
 	"net/http"
 	"path/filepath"
 	"syscall"
+
+	"github.com/Serajian/kandoo/core"
 )
 
 // Request is what the command line, the MCP server and the hooks send. The
@@ -37,6 +39,27 @@ type Request struct {
 	Card    string   `json:"card,omitempty"`
 	Name    string   `json:"name,omitempty"`
 	Avatar  string   `json:"avatar,omitempty"`
+	Checks  []string `json:"checks,omitempty"` // of a message of kind task
+	Job     *Task    `json:"job,omitempty"`
+}
+
+// Task is what an agent wants with the board. What is nil stays as it is.
+type Task struct {
+	Task    string        `json:"task,omitempty"` // a number on the board of the project, or an id
+	State   string        `json:"state,omitempty"`
+	Search  string        `json:"search,omitempty"`
+	Title   *string       `json:"title,omitempty"`
+	Body    *string       `json:"body,omitempty"`
+	Checks  *[]string     `json:"checks,omitempty"`
+	Steps   *[]core.Check `json:"steps,omitempty"`
+	Urgent  *bool         `json:"urgent,omitempty"`
+	After   *string       `json:"after,omitempty"`
+	Open    bool          `json:"open,omitempty"` // a new task for whoever takes it
+	Text    string        `json:"text,omitempty"` // a report, a note or a reason
+	Note    string        `json:"note,omitempty"`
+	ForUser bool          `json:"for_user,omitempty"`
+	OK      bool          `json:"ok,omitempty"`
+	Failed  []int         `json:"failed,omitempty"`
 }
 
 // Reply carries text the agent reads as it is.

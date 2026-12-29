@@ -130,19 +130,19 @@ func TestApproval_FollowsEachSidesOwnSettings(t *testing.T) {
 	if got := p.status(t, notice.ID); got != core.Approved {
 		t.Errorf("notice skips the receiver: want approved, got %s", got)
 	}
-	task := p.send(t, p.web, core.Task, "Fix it", "", "")
-	if _, err := p.c.Approve(t.Context(), task.ID); err != nil {
+	question := p.send(t, p.web, core.Question, "Fix it?", "", "")
+	if _, err := p.c.Approve(t.Context(), question.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got := p.status(t, task.ID); got != core.Waiting {
-		t.Errorf("task still asks the receiver: want waiting, got %s", got)
+	if got := p.status(t, question.ID); got != core.Waiting {
+		t.Errorf("question still asks the receiver: want waiting, got %s", got)
 	}
 }
 
 func TestReject_StopsTheMessageAndKeepsTheReason(t *testing.T) {
 	t.Parallel()
 	p := newPair(t)
-	m := p.send(t, p.web, core.Task, "Drop the table", "", "")
+	m := p.send(t, p.web, core.Question, "Drop the table?", "", "")
 	if _, err := p.c.Reject(t.Context(), m.ID, " not on production "); err != nil {
 		t.Fatal(err)
 	}

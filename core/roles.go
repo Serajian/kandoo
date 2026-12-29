@@ -454,6 +454,9 @@ func (c *Core) removeRole(ctx context.Context, tx *sql.Tx, id string) error {
 	if err := dropAsks(ctx, tx, `role_id = ?`, id); err != nil {
 		return err
 	}
+	if err := c.freeJobs(ctx, tx, id); err != nil {
+		return err
+	}
 	return mustAffect(tx.ExecContext(ctx, `UPDATE role SET removed = 1 WHERE id = ? AND NOT removed`, id))
 }
 

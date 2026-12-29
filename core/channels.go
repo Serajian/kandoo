@@ -304,6 +304,9 @@ func (c *Core) dropPending(ctx context.Context, tx *sql.Tx, channelID string) er
 	if _, err := tx.ExecContext(ctx, `DELETE FROM outbox WHERE channel_id = ? AND kind NOT IN (SELECT value FROM json_each(?))`, channelID, toJSON(chatKinds)); err != nil {
 		return err
 	}
+	if err := c.dropJobs(ctx, tx, channelID, Held, Sent, Waiting, Approved); err != nil {
+		return err
+	}
 	_, err := tx.ExecContext(ctx, `DELETE FROM message WHERE channel_id = ? AND status IN (?, ?, ?, ?)`,
 		channelID, Held, Sent, Waiting, Approved)
 	return err

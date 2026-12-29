@@ -7,6 +7,7 @@ import {vChats, chatting} from './chat.js';
 import {calls, callBar, ringCard} from './call.js';
 import {dictation} from './mic.js';
 import {speaking, speechBar} from './speech.js';
+import {vTasks, tasking, jobOf} from './tasks.js';
 import {morph, play, canMove} from './motion.js';
 import {modal, onboarding, paletteHits, spacePicked, first, homeOf} from './dialogs.js';
 
@@ -90,10 +91,10 @@ function arrived(){
 }
 
 /* ---------- drawing ---------- */
-const VIEW = {pending:vPending, all:vAll, chats:vChats, ws:vWs, project:vProject, role:vRole, prefs:vPrefs};
+const VIEW = {pending:vPending, all:vAll, tasks:vTasks, chats:vChats, ws:vWs, project:vProject, role:vRole, prefs:vPrefs};
 function crumb(){
   if(S.ob) return t('onboarding');
-  if(['pending', 'all', 'chats', 'prefs'].includes(S.view)) return t(S.view);
+  if(['pending', 'all', 'tasks', 'chats', 'prefs'].includes(S.view)) return t(S.view);
   if(S.view === 'ws') return I.ws[S.ws]?.Name || '';
   const p = I.proj[S.project];
   return names(I.ws[p?.WorkspaceID]?.Name, p?.Name, S.view === 'role' && I.role[S.role]?.Name);
@@ -138,7 +139,9 @@ function draw(moving){
   if(D.Settings.theme) root.dataset.theme = D.Settings.theme; else delete root.dataset.theme;
   document.title = t('brand') + ' · ' + crumb();
   const where = [S.view, S.ws, S.project, S.role, S.wsTab, S.pTab, S.prefTab, S.connTab, S.roleMsg, LANG, S.ob?.step, S.view === 'chats' && S.peer].join('|');
+  const fly = tasks.flights();
   paint('page', $('shell'), page(), where);
+  if(moving ?? canMove()) fly();
   paint('call', $('call'), ringCard(), D.Call?.ID || '');
   phone.settle();
   chat.settle();
@@ -167,7 +170,7 @@ function close(){
   if(back){ document.querySelector(`#shell [data-a="${CSS.escape(back)}"]`)?.focus({preventScroll:true}); back = null; }
 }
 function show(view, more = {}){
-  Object.assign(S, {view, modal:null, nodeMenu:null, cardEdit:false, editName:false, roleMsg:false, sel:'', rq:'', msg:{}}, more);
+  Object.assign(S, {view, modal:null, nodeMenu:null, cardEdit:false, editName:false, roleMsg:false, sel:'', rq:'', msg:{}, job:'', jobRole:'', jobWord:'', jobPast:false}, more);
   const p = view === 'project' || view === 'role' ? I.proj[S.project] : null;
   if(p?.WorkspaceID){ S.ws = p.WorkspaceID; S.open[S.ws] = true; }
   render();
@@ -200,8 +203,10 @@ async function move(ids, ws){
   if((await call('project.move', args)).ok) S.modal && close();
 }
 async function decide(yes, id){
+  const job = yes && jobOf(I.msg[id]);
   const r = await call(yes ? 'message.approve' : 'message.reject', yes ? {ID:id} : {ID:id, Reason:val('why-' + id)});
   if(r.ok && S.modal === 'msg') close();
+  if(r.ok && job && !POP) await tasks.wake(job.RoleID);
 }
 async function loadFolders(m){
   const r = await call('folders');
@@ -228,6 +233,7 @@ async function sideFor(m, id){
 const afterChange = async (key, promise, good) => { const r = await promise; note(key, r, good); render(); return r.ok; };
 
 const OPEN = { // what a dialog starts with
+  task:id => tasks.edit(id),
   addroles:id => { const m = {folders:null, agent:'claude', project:id}; loadFolders(m); return m; },
   newproj:() => { const ws = S.view === 'ws' ? S.ws : S.view === 'project' || S.view === 'role' ? I.proj[S.project]?.WorkspaceID : ''; return {ws:I.ws[ws] && !I.ws[ws].DeviceID ? ws : ''}; },
   askin:id => { const m = {id}; sideFor(m, D.asks.find(a => a.ID === id)?.RoleID).then(render); return m; },
@@ -242,7 +248,7 @@ const welcomed = async () => { await call('setting', {Key:'speech_told', Value:'
 
 const DO = {
   reload:() => load(), quit:() => go('Quit'), window:page => go('ShowWindow', page || ''),
-  close, open:(name, id) => open(name, OPEN[name]?.(id) || {id}), set:(k, v) => { S[k] = v; if(k === 'editName' && v) S.focus = 'pname'; if(k === 'cardEdit' && v) S.focus = 'card'; if(k.endsWith('Tab')){ S.msg = {}; S.sel = ''; S.rq = ''; } render(); },
+  close, open:(name, id) => open(name, OPEN[name]?.(id) || {id}), set:(k, v) => { S[k] = v; if(k === 'editName' && v) S.focus = 'pname'; if(k === 'cardEdit' && v) S.focus = 'card'; if(k.endsWith('Tab')){ S.msg = {}; S.sel = ''; S.rq = ''; S.job = ''; } render(); },
   m:(k, v) => { S.m[k] = v; if(k === 'chan') S.m.from = ''; if(S.ob && !S.modal) S.ob[k] = v; render(); },
   go:view => show(view), prefs:(a, b) => show('prefs', {prefTab:a, connTab:b}), sysview:() => show('all', {fDir:'sys'}),
   project:id => show('project', {project:id, pTab:!projRoles(id).length ? 'role' : S.view === 'project' ? S.pTab : 'msg', chan:chansOf(id)[0]?.ID || ''}),
@@ -495,9 +501,10 @@ const DO = {
   obdone:async next => { await welcomed(); S.ob = null; await load(); show(D.Projects[0] && next ? 'project' : 'all', {project:D.Projects[0]?.ID || ''}); if(next === 'wiz') DO.wiz(); if(next === 'invite') open('invite', {}); },
 };
 const speech = speaking({call, go, open, render, load, toast});
-const chat = chatting({call, render, toast, open, close, install:speech.ask, pop:POP});
+const chat = chatting({call, render, toast, open, close, install:speech.ask, pop:POP, make:text => DO.newtask('', '', text)});
+const tasks = tasking({call, render, toast, open, close, show});
 const phone = calls({call, render, toast, show, quiet:chat.quiet});
-Object.assign(DO, chat.DO, phone.DO, speech.DO);
+Object.assign(DO, chat.DO, phone.DO, speech.DO, tasks.DO);
 dictation({call, toast, install:speech.ask});
 // leftover offers to take the Tailscale access away once nothing with a person is open.
 async function leftover(id){
@@ -515,6 +522,7 @@ const SAVE = { // fields that save when the user leaves them
 };
 const CHANGE = {roleHome:v => setRole({Home:v}), folderHome:(v, i) => { const f = area().folders[i]; (f.home ||= {})[first(f)] = v; render(); },
   moveTo:v => move([S.project], v), chanStore:v => call('channel.store', {ID:S.m.id, StoreID:v}), lookStore:v => { S.m.store = v; render(); },
+  taskProj:v => { Object.assign(S.m, {...tasks.typed(), proj:v, role:undefined, after:''}); render(); }, taskAfter:v => { Object.assign(S.m, {...tasks.typed(), after:v}); render(); },
   speechPack:v => { S.m.pack = v; render(); }, heardAs:(v, id) => v && DO.chear(id, v)};
 
 // What was started and is not done yet, so that a second click does not do it
@@ -592,7 +600,7 @@ document.addEventListener('keydown', e => {
   if(!D) return;
   const cmd = e.metaKey || e.ctrlKey, key = e.key.toLowerCase(), typing = e.target.matches?.('input,textarea,select');
   if(e.key === 'Escape'){
-    if(pull?.line) letGo(); else if(S.modal) close(); else if(chat.back()); else if(S.nodeMenu){ S.nodeMenu = null; render(); } else if(S.q || S.qOpen){ S.q = ''; S.qOpen = false; render(); } else if(POP) go('HidePopover');
+    if(pull?.line) letGo(); else if(S.modal) close(); else if(chat.back() || tasks.back()); else if(S.nodeMenu){ S.nodeMenu = null; render(); } else if(S.q || S.qOpen){ S.q = ''; S.qOpen = false; render(); } else if(POP) go('HidePopover');
     return;
   }
   const step = cmd && !POP && ZOOM[e.code];
@@ -602,6 +610,7 @@ document.addEventListener('keydown', e => {
     if(key === 'k') open('palette', OPEN.palette()); else if(key === 'n') DO.compose(); else show('prefs');
     return;
   }
+  if(e.key === 'Enter' && e.target.dataset?.enter && !e.isComposing) return document.querySelector(`[data-a="${e.target.dataset.enter}"]`)?.click();
   if(S.modal){
     if(e.key === 'Tab') return trap(e);
     if(S.modal === 'palette' && ['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)){
@@ -706,7 +715,7 @@ if(window._wails) for(const [name, at] of [['handleDragOver', 0], ['handlePlatfo
   const was = _wails[name];
   _wails[name] = (...a) => { for(const i of [at, at + 1]) a[i] = Math.round(a[i] / (S.zoom || 1)); return was?.(...a); };
 }
-Events.On('page', e => { if(!POP && D && !S.ob){ const p = [].concat(e.data)[0]; if(I.msg[p]) DO.gomsg(p); else if(p?.startsWith('chat:')){ show('chats'); DO.chat(p.slice(5)); } else if(p === 'update') DO.prefs('gen'); else if(p === 'speech') DO.prefs('speech'); else if(p) show(p); } });
+Events.On('page', e => { if(!POP && D && !S.ob){ const p = [].concat(e.data)[0]; if(I.msg[p]) DO.gomsg(p); else if(p?.startsWith('chat:')){ show('chats'); DO.chat(p.slice(5)); } else if(p?.startsWith('job:')) DO.gojob(p.slice(4)); else if(p === 'update') DO.prefs('gen'); else if(p === 'speech') DO.prefs('speech'); else if(p) show(p); } });
 setInterval(() => document.hidden || render(), 60000); // “yesterday” and a snooze end by themselves
 document.addEventListener('visibilitychange', () => document.hidden || load());
 load();

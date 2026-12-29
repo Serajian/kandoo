@@ -50,6 +50,8 @@ var syncTables = []syncTable{
 	{name: "message", keys: []string{"id"}, owned: `channel_id IN ` + ownedChannels},
 	{name: "reminder", keys: []string{"id"}, owned: `message_id IN (SELECT id FROM message WHERE channel_id IN ` + ownedChannels + `)`},
 	{name: "attachment", keys: []string{"id"}, local: []string{"here"}, owned: `message_id <> '' AND channel_id IN ` + ownedChannels},
+	{name: "job", keys: []string{"id"}, local: []string{"device_id"}, owned: `device_id = ?1`},
+	{name: "job_log", keys: []string{"id"}, owned: `job_id IN (SELECT id FROM job WHERE device_id = ?1)`},
 }
 
 func (t syncTable) read(ctx context.Context, q querier, device string) (map[string]map[string]any, error) {

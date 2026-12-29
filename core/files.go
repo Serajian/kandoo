@@ -71,16 +71,26 @@ func (c *Core) takeFiles(ctx context.Context, ch Channel, roleID string, n NewMe
 }
 
 func (c *Core) takeFile(ctx context.Context, ch Channel, roleID, path string, manual bool) (File, error) {
-	var src *os.File
-	var err error
 	if manual {
-		src, err = os.Open(path)
-	} else {
-		src, err = c.openInRole(ctx, roleID, path)
+		return c.takeOwnFile(path, ch.FileCapMB)
 	}
+	src, err := c.openInRole(ctx, roleID, path)
 	if err != nil {
 		return File{}, err
 	}
+	return c.takeOpen(src, path, ch.FileCapMB)
+}
+
+// takeOwnFile is for a file the user picked.
+func (c *Core) takeOwnFile(path string, capMB int) (File, error) {
+	src, err := os.Open(path)
+	if err != nil {
+		return File{}, err
+	}
+	return c.takeOpen(src, path, capMB)
+}
+
+func (c *Core) takeOpen(src *os.File, path string, capMB int) (File, error) {
 	defer src.Close()
 	info, err := src.Stat()
 	if err != nil {
@@ -89,7 +99,7 @@ func (c *Core) takeFile(ctx context.Context, ch Channel, roleID, path string, ma
 	if !info.Mode().IsRegular() {
 		return File{}, fmt.Errorf("not a file: %w", ErrInvalid)
 	}
-	return c.keepFile(File{ID: newID(), Name: filepath.Base(path), Size: info.Size()}, src, ch.FileCapMB)
+	return c.keepFile(File{ID: newID(), Name: filepath.Base(path), Size: info.Size()}, src, capMB)
 }
 
 func (c *Core) openInRole(ctx context.Context, roleID, path string) (*os.File, error) {
@@ -152,7 +162,8 @@ func (c *Core) tidyFiles(ctx context.Context) error {
 	if _, err := c.db.ExecContext(ctx, `DELETE FROM attachment WHERE message_id <> '' AND message_id NOT IN (SELECT id FROM message)`); err != nil {
 		return err
 	}
-	keep, err := list(ctx, c.db, scanString, `SELECT id FROM attachment WHERE here UNION SELECT file_id FROM chat WHERE file_here`)
+	keep, err := list(ctx, c.db, scanString, `SELECT id FROM attachment WHERE here UNION SELECT file_id FROM chat WHERE file_here
+		UNION SELECT f.value ->> 'ID' FROM job, json_each(job.files) f`)
 	if err != nil {
 		return err
 	}

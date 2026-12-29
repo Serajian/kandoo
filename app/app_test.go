@@ -475,7 +475,11 @@ func TestLook_CountsEverythingThatWaitsForTheUser(t *testing.T) {
 		"an ask made here":           {mine, open, asked(core.Ask{RoleID: "r", RemoteID: "far", Status: core.Asked, Here: true}), 0},
 		"an ask that was answered":   {mine, open, asked(core.Ask{RoleID: "r", RemoteID: "far", Status: core.Declined}), 0},
 		"an ask of a role that left": {mine, open, asked(core.Ask{RoleID: "r", RemoteID: "gone", Status: core.Asked}), 0},
-		"a card, a skill and a cap":  {card, full, news{skills: map[string]bool{"r": true}}, 3},
+		"a task that asks the user":  {mine, open, news{jobs: []core.Job{{ID: "j", RoleID: "r", State: core.JobWaiting, ForUser: true}}}, 1},
+		"a task that waits so":       {mine, open, news{jobs: []core.Job{{ID: "j", RoleID: "r", State: core.JobWaiting}}}, 0},
+		"a task in the inbox": {mine, open, news{jobs: []core.Job{{ID: "j", RoleID: "r", MessageID: "m", State: core.JobInbox}},
+			messages: []core.Message{{ID: "m", ChannelID: "c", ToRole: "r", Status: core.Waiting}}}, 1},
+		"a card, a skill and a cap": {card, full, news{skills: map[string]bool{"r": true}}, 3},
 	} {
 		c.in.names = namesOf("en", []core.Role{c.role}, []core.Channel{c.channel}, nil)
 		c.in.projects = map[string]core.Project{"p": {ID: "p"}}
@@ -487,6 +491,50 @@ func TestLook_CountsEverythingThatWaitsForTheUser(t *testing.T) {
 		if _, _, got, _ := n.look(c.in); got != 0 {
 			t.Errorf("%s, held: %d waiting, want none", name, got)
 		}
+	}
+}
+
+func TestLook_TellsWhenAnAgentEndsATaskOfTheUserAndOnlyThen(t *testing.T) {
+	t.Parallel()
+	in := func(manual bool, state core.JobState, by string) news {
+		return news{names: namesOf("en", []core.Role{{ID: "r", ProjectID: "p", Name: "backend", DoneMessage: true}}, nil, nil), projects: map[string]core.Project{"p": {ID: "p"}},
+			jobs: []core.Job{{ID: "j", Num: 7, RoleID: "r", Title: "Fix it", Manual: manual, State: state, Log: []core.JobEntry{{Who: by}}}}}
+	}
+	for name, c := range map[string]struct {
+		manual bool
+		by     string
+		want   int
+	}{
+		"a task of the user":       {true, "r", 1},
+		"one the user closed":      {true, "", 0},
+		"a task of another agent ": {false, "web", 0},
+	} {
+		var n notifier
+		n.look(in(c.manual, core.JobDoing, c.by))
+		notes, _, _, _ := n.look(in(c.manual, core.JobDone, c.by))
+		if len(notes) != c.want || c.want > 0 && notes[0].Page != "job:j" {
+			t.Errorf("%s: %+v, want %d", name, notes, c.want)
+		}
+	}
+}
+
+func TestJob_GoesOverTheBoardOfTheInterface(t *testing.T) {
+	d := newDesk(t)
+	a, _, _ := d.twoRoles()
+	j := must[core.Job](d, "job.add", obj{"ProjectID": a.ProjectID, "RoleID": a.ID, "Title": "Fix it", "Checks": []string{"it runs"}, "FromRole": a.ID})
+	if !j.Manual || j.FromRole != "" {
+		t.Errorf("want a task of the user, got %+v", j)
+	}
+	must[any](d, "job.edit", obj{"ID": j.ID, "Body": "Now.", "Urgent": true})
+	must[any](d, "job.note", obj{"ID": j.ID, "Text": "Mind the cache."})
+	must[any](d, "job.ask", obj{"ID": j.ID})
+	must[any](d, "job.move", obj{"ID": j.ID, "To": "done"})
+	s := d.state()
+	if len(s.Jobs) != 1 || s.Jobs[0].Body != "Now." || !s.Jobs[0].Urgent || s.Jobs[0].State != core.JobDone || s.Jobs[0].Checks[0].Text != "it runs" {
+		t.Errorf("state = %+v", s.Jobs)
+	}
+	if _, err := call[any](d, "job.review", obj{"ID": j.ID, "OK": true}); !errors.Is(err, core.ErrWrongStatus) {
+		t.Errorf("check of what is done = %v, want ErrWrongStatus", err)
 	}
 }
 

@@ -70,7 +70,9 @@ type Message struct {
 	UpdatedAt   time.Time
 	Reminders   []time.Time
 	Files       []File
+	Checks      []string  // for a task: what must be true in the end
 	Chat        *Handover `json:",omitempty"` // for the kind FromChat
+	Job         *Job      `json:"-"`          // for the kinds FromBoard and FromNote, and for a result to check
 	Card        string    `json:"-"`          // of the sender, when the session that claims this has not read it
 }
 
@@ -85,6 +87,7 @@ type NewMessage struct {
 	ReplyTo   string
 	Session   string   // the agent session that writes it
 	Files     []string // absolute paths
+	Checks    []string // for a task, which an agent cannot send without
 }
 
 // Send puts a message on a channel. The caller learns from Status whether it
@@ -96,6 +99,11 @@ func (c *Core) Send(ctx context.Context, n NewMessage) (Message, error) {
 	}
 	if !slices.Contains(Kinds, n.Kind) {
 		return Message{}, fmt.Errorf("message kind %q: %w", n.Kind, ErrInvalid)
+	}
+	if n.Kind != Task {
+		n.Checks = nil
+	} else if len(checksOf(n.Checks)) == 0 && !n.Manual {
+		return Message{}, fmt.Errorf("a task needs conditions: what must be true when it is done, so that it can be checked: %w", ErrInvalid)
 	}
 	ch, err := c.Channel(ctx, n.ChannelID)
 	if err != nil {
@@ -111,7 +119,7 @@ func (c *Core) Send(ctx context.Context, n NewMessage) (Message, error) {
 	now := c.now()
 	m := Message{
 		ID: newID(), ChannelID: ch.ID, FromRole: from.RoleID, ToRole: ch.other(from.RoleID), Kind: n.Kind, Urgent: n.Urgent,
-		Manual: n.Manual, Title: n.Title, Body: n.Body, ReplyTo: n.ReplyTo, FromSession: n.Session,
+		Manual: n.Manual, Title: n.Title, Body: n.Body, ReplyTo: n.ReplyTo, FromSession: n.Session, Checks: n.Checks,
 		CreatedAt: now, UpdatedAt: now,
 	}
 	m.ThreadID = m.ID
@@ -148,10 +156,10 @@ func (c *Core) Send(ctx context.Context, n NewMessage) (Message, error) {
 
 func insertMessage(ctx context.Context, q querier, m Message) error {
 	_, err := q.ExecContext(ctx, `INSERT INTO message (id, channel_id, from_role, to_role, kind, urgent, manual,
-			title, body, reply_to, thread_id, status, from_session, store_id, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			title, body, reply_to, thread_id, status, from_session, store_id, created_at, updated_at, checks)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		m.ID, m.ChannelID, m.FromRole, m.ToRole, m.Kind, m.Urgent, m.Manual, m.Title, m.Body, m.ReplyTo,
-		m.ThreadID, m.Status, m.FromSession, m.StoreID, m.CreatedAt.UnixMilli(), m.UpdatedAt.UnixMilli())
+		m.ThreadID, m.Status, m.FromSession, m.StoreID, m.CreatedAt.UnixMilli(), m.UpdatedAt.UnixMilli(), toJSON(append([]string{}, m.Checks...)))
 	if err != nil {
 		return err
 	}
@@ -196,7 +204,7 @@ func link(ctx context.Context, q querier, m *Message) error {
 func (c *Core) place(ctx context.Context, tx *sql.Tx, ch Channel, m *Message) error {
 	if ch.PeerID != "" {
 		m.Status = Sent
-		w := wireMessage{Kind: m.Kind, Urgent: m.Urgent, Manual: m.Manual, Title: m.Title, Body: m.Body,
+		w := wireMessage{Kind: m.Kind, Urgent: m.Urgent, Manual: m.Manual, Title: m.Title, Body: m.Body + conditions(m.Checks),
 			ReplyTo: m.ReplyTo, ThreadID: m.ThreadID, CreatedAt: m.CreatedAt.UnixMilli()}
 		for _, f := range m.Files { // ahead of the message, so it arrives complete
 			if err := c.enqueue(ctx, tx, ch, f.ID, fileSent, f.wire(), f.ID); err != nil {
@@ -210,8 +218,35 @@ func (c *Core) place(ctx context.Context, tx *sql.Tx, ch Channel, m *Message) er
 	} else {
 		to, _ := ch.side(m.ToRole)
 		m.Status = arrival(to, m.Kind)
+		switch m.Kind {
+		case Task:
+			m.Status = Approved // it lies on the board until the user starts it
+			if err := c.openJob(ctx, tx, *m); err != nil {
+				return err
+			}
+		case Result:
+			_, ok, err := jobOf(ctx, tx, m.ReplyTo)
+			if err != nil {
+				return err
+			}
+			if ok {
+				m.Status = Approved // the check of the card is the only question
+			}
+		}
 	}
-	return c.settle(ctx, tx, *m)
+	return c.settle(ctx, tx, m)
+}
+
+// conditions writes them for a Kandoo that knows them only as text.
+func conditions(checks []string) string {
+	var b strings.Builder
+	for i, x := range checksOf(checks) {
+		if i == 0 {
+			b.WriteString("\n\nDone when:")
+		}
+		b.WriteString("\n- " + x.Text)
+	}
+	return b.String()
 }
 
 func arrival(to Side, k Kind) Status {
@@ -221,8 +256,17 @@ func arrival(to Side, k Kind) Status {
 	return Approved
 }
 
-// settle closes the question or task a message answers.
-func (c *Core) settle(ctx context.Context, tx *sql.Tx, m Message) error {
+// settle closes the question or task a message answers, and the job of a task.
+func (c *Core) settle(ctx context.Context, tx *sql.Tx, m *Message) error {
+	if m.Kind == Cancel || m.Kind == Result {
+		begun, err := c.jobAnswered(ctx, tx, *m)
+		if err != nil {
+			return err
+		}
+		if m.Kind == Cancel && !begun && m.Status == Approved {
+			m.Status = Done // no agent has heard of the task
+		}
+	}
 	if m.Kind != Answer && m.Kind != Result {
 		return nil
 	}
@@ -231,8 +275,17 @@ func (c *Core) settle(ctx context.Context, tx *sql.Tx, m Message) error {
 }
 
 // Approve lets a message pass the user it waits for: the sender's own first,
-// the receiver's after that.
+// the receiver's after that. A task goes to the agent at once.
 func (c *Core) Approve(ctx context.Context, id string) (Message, error) {
+	return c.approve(ctx, id, true)
+}
+
+// ApproveLater is Approve for a task that stays on the board until it is started.
+func (c *Core) ApproveLater(ctx context.Context, id string) (Message, error) {
+	return c.approve(ctx, id, false)
+}
+
+func (c *Core) approve(ctx context.Context, id string, start bool) (Message, error) {
 	return c.decide(ctx, id, c.deciding(ctx), func(tx *sql.Tx, ch Channel, m *Message) error {
 		switch m.Status {
 		case Held:
@@ -242,7 +295,7 @@ func (c *Core) Approve(ctx context.Context, id string) (Message, error) {
 			return c.place(ctx, tx, ch, m)
 		case Waiting:
 			m.Status = Approved
-			return nil
+			return c.jobFollows(ctx, tx, *m, start)
 		}
 		return ErrWrongStatus
 	})
@@ -250,23 +303,23 @@ func (c *Core) Approve(ctx context.Context, id string) (Message, error) {
 
 // Reject stops a message. The reason is optional and reaches the sender.
 func (c *Core) Reject(ctx context.Context, id, reason string) (Message, error) {
-	return c.decide(ctx, id, c.deciding(ctx), func(_ *sql.Tx, _ Channel, m *Message) error {
+	return c.decide(ctx, id, c.deciding(ctx), func(tx *sql.Tx, _ Channel, m *Message) error {
 		if m.Status != Held && m.Status != Waiting {
 			return ErrWrongStatus
 		}
 		m.Status, m.Reason = Rejected, strings.TrimSpace(reason)
-		return nil
+		return c.jobFollows(ctx, tx, *m, false)
 	})
 }
 
 // Reopen takes back a decision, as long as no agent has the message.
 func (c *Core) Reopen(ctx context.Context, id string) (Message, error) {
-	return c.decide(ctx, id, "", func(_ *sql.Tx, ch Channel, m *Message) error {
+	return c.decide(ctx, id, "", func(tx *sql.Tx, ch Channel, m *Message) error {
 		if _, mine := ch.side(m.ToRole); !mine || (m.Status != Approved && m.Status != Rejected) {
 			return ErrWrongStatus
 		}
 		m.Status, m.Reason = Waiting, ""
-		return nil
+		return c.jobFollows(ctx, tx, *m, false)
 	})
 }
 
@@ -367,14 +420,14 @@ func messages(ctx context.Context, q querier, where string, args ...any) ([]Mess
 	return list(ctx, q, func(scan func(...any) error) (Message, error) {
 		var m Message
 		var created, updated int64
-		var reminders, files string
+		var reminders, files, checks string
 		var ms []int64
 		if err := scan(&m.ID, &m.ChannelID, &m.FromRole, &m.ToRole, &m.Kind, &m.Urgent, &m.Manual, &m.Title,
 			&m.Body, &m.ReplyTo, &m.ThreadID, &m.Status, &m.Reason, &m.DecidedOn, &m.FromSession, &m.ToSession,
-			&m.StoreID, &m.Wiped, &created, &updated, &m.Error, &reminders, &files); err != nil {
+			&m.StoreID, &m.Wiped, &created, &updated, &m.Error, &reminders, &files, &checks); err != nil {
 			return m, err
 		}
-		if err := errors.Join(fromJSON(reminders, &ms), fromJSON(files, &m.Files)); err != nil {
+		if err := errors.Join(fromJSON(reminders, &ms), fromJSON(files, &m.Files), fromJSON(checks, &m.Checks)); err != nil {
 			return m, fmt.Errorf("read message %s: %w", m.ID, err)
 		}
 		for _, x := range ms {
@@ -388,7 +441,7 @@ func messages(ctx context.Context, q querier, where string, args ...any) ([]Mess
 			COALESCE((SELECT error FROM outbox o WHERE o.id = m.id AND o.tries >= 3), ''),
 			(SELECT json_group_array(at) FROM reminder r WHERE r.message_id = m.id),
 			(SELECT json_group_array(json_object('ID', a.id, 'Name', a.name, 'Size', a.size, 'SHA256', a.sha256,
-				'Here', json(iif(a.here, 'true', 'false')))) FROM attachment a WHERE a.message_id = m.id)
+				'Here', json(iif(a.here, 'true', 'false')))) FROM attachment a WHERE a.message_id = m.id), m.checks
 		FROM message m LEFT JOIN side s ON s.channel_id = m.channel_id AND s.role_id = m.to_role `+where+`
 		ORDER BY urgent DESC, m.id DESC`, args...)
 }

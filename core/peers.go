@@ -487,7 +487,20 @@ func (c *Core) receiveMessage(ctx context.Context, tx *sql.Tx, ch Channel, id st
 	if err := insertMessage(ctx, tx, m); err != nil {
 		return err
 	}
-	if m.Kind == Answer || m.Kind == Result {
+	switch m.Kind {
+	case Task:
+		if err := c.openJob(ctx, tx, m); err != nil {
+			return err
+		}
+	case Cancel:
+		if parent, err := message(ctx, tx, m.ReplyTo); err == nil && parent.ChannelID == ch.ID && parent.FromRole == m.FromRole {
+			if err := c.settle(ctx, tx, &m); err != nil {
+				return err
+			}
+		} else if err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+	case Answer, Result:
 		// Only what this side asked on this very channel can be answered here.
 		if _, err := tx.ExecContext(ctx, `UPDATE message SET status = ?, updated_at = ? WHERE id = ? AND channel_id = ? AND from_role = ?`,
 			Done, c.now().UnixMilli(), m.ReplyTo, ch.ID, me.RoleID); err != nil {

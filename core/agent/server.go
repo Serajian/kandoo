@@ -64,6 +64,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ops := map[string]func(context.Context, core.Role, Request) (string, error){
 		"/hook": s.hook, "/wait": s.wait, "/channels": s.channels, "/send": s.send, "/check": s.check,
 		"/read": s.read, "/remind": s.remind, "/card": s.card, "/role": s.look,
+		"/tasks": s.tasks, "/task": s.task, "/task_new": s.newTask, "/task_edit": s.editTask, "/task_move": s.moveTask,
+		"/task_finish": s.finishTask, "/task_review": s.reviewTask,
 	}
 	op, ok := ops[r.URL.Path]
 	if !ok {
@@ -116,7 +118,11 @@ func (s *Server) hook(ctx context.Context, role core.Role, r Request) (string, e
 				return "", err
 			}
 		}
-		return fmt.Sprintf("This folder has a Kandoo mailbox as the role %q. Your Kandoo session id is %q: give it as session in every Kandoo tool. The kandoo skill says how to work with messages.", role.Name, r.Session), nil
+		board, err := s.readyTasks(ctx, role)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("This folder has a Kandoo mailbox as the role %q. Your Kandoo session id is %q: give it as session in every Kandoo tool. The kandoo skill says how to work with messages and tasks.%s", role.Name, r.Session, board), nil
 	case "UserPromptSubmit":
 		if err := start(); err != nil { // Kandoo may have been started after the session
 			return "", err
@@ -127,8 +133,8 @@ func (s *Server) hook(ctx context.Context, role core.Role, r Request) (string, e
 		}
 		return "", s.core.SessionBusy(ctx, r.Session, firstLine(r.Prompt))
 	case "PostToolUse":
-		// Only a cancel may interrupt: after the work it would come too late.
-		return s.claim(ctx, r.Session, core.Cancel)
+		// Only what is about the work itself may interrupt: later it would be too late.
+		return s.claim(ctx, r.Session, core.Cancel, core.FromNote)
 	case "Stop":
 		if err := start(); err != nil {
 			return "", err
@@ -309,11 +315,15 @@ func (s *Server) send(ctx context.Context, role core.Role, r Request) (string, e
 			"If your message still fits, send it again. If not, change it or choose another channel", card)
 	}
 	m, err := s.core.Send(ctx, core.NewMessage{ChannelID: r.Channel, FromRole: role.ID, Kind: core.Kind(r.Kind), Urgent: r.Urgent,
-		Title: r.Title, Body: r.Body, ReplyTo: r.Message, Session: session, Files: r.Files})
+		Title: r.Title, Body: r.Body, ReplyTo: r.Message, Session: session, Files: r.Files, Checks: r.Checks})
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("Message %s: %s.", m.ID, statusText[m.Status]), nil
+	text := fmt.Sprintf("Message %s: %s.", m.ID, statusText[m.Status])
+	if m.Kind == core.Task && m.Status == core.Approved {
+		text = fmt.Sprintf("Message %s: it is a task on the board of the other role now, and starts when your user says so. The result comes to you for a check.", m.ID)
+	}
+	return text, nil
 }
 
 // check hands over what is ready and tells how things stand. It never shows
@@ -350,10 +360,14 @@ func (s *Server) check(ctx context.Context, role core.Role, r Request) (string, 
 	if err != nil {
 		return "", err
 	}
+	open, onBoard, err := s.openTasks(ctx, role)
+	if err != nil {
+		return "", err
+	}
 	waiting := 0
-	var open []string
 	for _, m := range all {
 		switch {
+		case onBoard[m.ID] && m.Status != core.Waiting && m.Status != core.Held:
 		case m.ToRole == role.ID && m.Status == core.Waiting:
 			waiting++
 		case m.ToRole == role.ID && m.Status == core.Delivered && (m.Kind == core.Question || m.Kind == core.Task):

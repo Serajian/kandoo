@@ -31,9 +31,22 @@ var usage = `kandoo lets the agent of this folder talk to other projects.
   kandoo read MESSAGE             the whole thread of a message
   kandoo remind MESSAGE           remind the other side of a message that waits
   kandoo card [TEXT]              show the role card of this folder, or propose a new one
+  kandoo tasks [-state STATE] [-search WORDS]   the board of this project
+  kandoo task show N              read a task in full
+  kandoo task new -title "…" [-body "…"] [-if "condition"]… [-urgent] [-after N] [-open]
+  kandoo task edit N [-step "…"]… [-done-step "…"]… [-report "…"] [-note "…"] [-title "…"] [-body "…"] [-if "…"]…
+  kandoo task start N             take a task, when your user says so
+  kandoo task wait N -reason "…" [-for-user]
+  kandoo task ready N [-reason "…"]
+  kandoo task drop N [-reason "…"]
+  kandoo task finish N -report "…"
+  kandoo task ok N                the result of a task you asked for is good
+  kandoo task back N -reason "…" [-failed NUMBER]…
   kandoo role [-name NAME] [-avatar AVATAR]   rename this role or change its avatar
 
 Kinds: question, answer, task, result, status, notice, cancel.
+A task needs at least one -if "condition": what must be true when it is done.
+States: inbox, ready, doing, waiting, review, done, dropped.
 Avatars: ` + strings.Join(core.Marks, ", ") + `, or auto.
 With "-body -" the text is read from standard input. The Kandoo app must be open.
 `
@@ -140,6 +153,7 @@ func parse(name string, args []string, e Env) (op string, r agent.Request, err e
 		fs.StringVar(&r.Title, "title", "", "")
 		fs.StringVar(&r.Body, "body", "", "")
 		fs.StringVar(&r.Session, "session", "", "")
+		fs.Func("if", "", func(s string) error { r.Checks = append(r.Checks, s); return nil })
 		fs.BoolVar(&r.Urgent, "urgent", false, "")
 		fs.Func("file", "", func(p string) error { r.Files = append(r.Files, inFolder(e.Folder, p)); return nil })
 		if err := fs.Parse(args); err != nil {
@@ -156,8 +170,96 @@ func parse(name string, args []string, e Env) (op string, r agent.Request, err e
 			r.Body = string(raw)
 		}
 		return name, r, nil
+	case "tasks":
+		r.Job = &agent.Task{}
+		fs := flag.NewFlagSet("tasks", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		fs.StringVar(&r.Job.State, "state", "", "")
+		fs.StringVar(&r.Job.Search, "search", "", "")
+		if err := fs.Parse(args); err != nil {
+			return "", r, err
+		}
+		if fs.NArg() > 0 {
+			return "", r, fmt.Errorf("unexpected argument %q", fs.Arg(0))
+		}
+		return name, r, nil
+	case "task":
+		return parseTask(args)
 	}
 	return "", r, fmt.Errorf("unknown command %q, see kandoo help", name)
+}
+
+// taskOps are the words after "kandoo task", with the operation and the state
+// each one stands for.
+var taskOps = map[string][2]string{
+	"show": {"task"}, "new": {"task_new"}, "edit": {"task_edit"}, "finish": {"task_finish"}, "ok": {"task_review"}, "back": {"task_review"},
+	"start": {"task_move", "start"}, "wait": {"task_move", "waiting"}, "ready": {"task_move", "ready"}, "drop": {"task_move", "drop"},
+}
+
+func parseTask(args []string) (op string, r agent.Request, err error) {
+	if len(args) == 0 {
+		return "", r, errors.New("task needs a word: show, new, edit, start, wait, ready, drop, finish, ok or back")
+	}
+	verb, args := args[0], args[1:]
+	what, ok := taskOps[verb]
+	if !ok {
+		return "", r, fmt.Errorf("unknown word %q after task, see kandoo help", verb)
+	}
+	t := &agent.Task{State: what[1], OK: verb == "ok"}
+	r.Job = t
+	if verb != "new" {
+		if len(args) == 0 {
+			return "", r, fmt.Errorf("task %s needs the number of a task", verb)
+		}
+		t.Task, args = args[0], args[1:]
+	}
+	fs := flag.NewFlagSet("task", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	text := func(name string, to **string) { fs.Func(name, "", func(s string) error { *to = &s; return nil }) }
+	text("title", &t.Title)
+	text("body", &t.Body)
+	text("after", &t.After)
+	fs.Func("if", "", func(s string) error {
+		if t.Checks == nil {
+			t.Checks = &[]string{}
+		}
+		*t.Checks = append(*t.Checks, s)
+		return nil
+	})
+	step := func(done bool) func(string) error {
+		return func(s string) error {
+			if t.Steps == nil {
+				t.Steps = &[]core.Check{}
+			}
+			*t.Steps = append(*t.Steps, core.Check{Text: s, Done: done})
+			return nil
+		}
+	}
+	fs.Func("step", "", step(false))
+	fs.Func("done-step", "", step(true))
+	fs.BoolFunc("urgent", "", func(s string) error {
+		on, err := strconv.ParseBool(s)
+		t.Urgent = &on
+		return err
+	})
+	fs.BoolVar(&t.Open, "open", false, "")
+	fs.BoolVar(&t.ForUser, "for-user", false, "")
+	fs.StringVar(&t.Text, "reason", "", "")
+	fs.StringVar(&t.Text, "report", "", "")
+	fs.StringVar(&t.Note, "note", "", "")
+	fs.StringVar(&r.Session, "session", "", "")
+	fs.Func("failed", "", func(s string) error {
+		n, err := strconv.Atoi(s)
+		t.Failed = append(t.Failed, n)
+		return err
+	})
+	if err := fs.Parse(args); err != nil {
+		return "", r, err
+	}
+	if fs.NArg() > 0 {
+		return "", r, fmt.Errorf("unexpected argument %q", fs.Arg(0))
+	}
+	return what[0], r, nil
 }
 
 // inFolder makes a path absolute. The app runs somewhere else, and the agent

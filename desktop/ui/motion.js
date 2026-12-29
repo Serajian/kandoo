@@ -1,6 +1,6 @@
 // Turns what is on the page into what it should be. What stays keeps its element, so CSS can move
 // a switch or a colour, and typed text, focus and scrolling stay too. What comes and goes moves here.
-const SWAP = '.pane,.list,.detail,.chatp,.ob,.modal', LAYER = SWAP + ',.body,.ovl,.c';
+const SWAP = '.pane,.boardp,.list,.detail,.chatp,.ob,.modal', LAYER = SWAP + ',.body,.ovl,.c';
 const IN = 220, OUT = 180, easing = 'cubic-bezier(.2,.7,.3,1)';
 const calmly = matchMedia('(prefers-reduced-motion: reduce)');
 export const canMove = () => !calmly.matches && !document.hidden;
@@ -36,7 +36,7 @@ function kids(parent){
 }
 
 /* ---------- the change itself ---------- */
-const HOOKS = ['id', 'data-a', 'data-msg', 'data-close', 'data-drop', 'data-join', 'data-save', 'data-live', 'data-chat', 'data-change', 'data-need', 'data-play'];
+const HOOKS = ['id', 'data-a', 'data-msg', 'data-close', 'data-drop', 'data-join', 'data-save', 'data-live', 'data-chat', 'data-change', 'data-need', 'data-play', 'data-enter'];
 // leave keeps an element for its last motion. Nothing finds it or can use it any more.
 function leave(n){
   if(n.nodeType !== 1) return n.remove();

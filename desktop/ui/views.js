@@ -2,9 +2,10 @@
 import {D, I, S, T, t, fa, esc, txt, count, kind, zero, when, exact, bytes, SEP, iso, names, KINDS, AGENTS, GITS, STORES, LANG,
   roleName, projOf, projRoles, wsProjects, chansOf, chansOfRole, sessions, deviceName, chKind, sideOf, otherEnd, endName, chTitle, chState, chBad,
   sharesOf, sharedWith, remotesOf, remoteName, theirRoles, between, linkedTo, peerName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, manualBy, statusText, statusClass, threads, threadOf, pending, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
-  snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, HUSH, HEX, TALK, homesOf, homeName, agentName, agentsOf, sessName, finds} from './data.js';
+  snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, HUSH, HEX, TALK, BOARD, homesOf, homeName, agentName, agentsOf, sessName, finds} from './data.js';
 import {mark} from './marks.js';
 import {speechPart} from './speech.js';
+import {mine, jobOf, projTasks} from './tasks.js';
 
 export const sw = (on, action, label, off) => `<button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" data-a="${action}" ${off ? 'disabled' : ''}><i></i></button>`;
 export const seg = (options, cur, action) => `<div class="seg">${options.map(([v, l]) =>
@@ -16,7 +17,7 @@ const addRow = (label, action, note = '') => `<button class="lrow" data-a="${act
 const said = key => S.msg[key] ? `<span class="path" role="status" style="direction:inherit;color:var(--${S.msg[key].bad ? 'bad' : 'good'})">${txt(S.msg[key].text)}</span>` : '';
 const empty = (text, button = '') => `<p class="quiet" style="padding:14px 0">${text}</p>${button ? `<div class="row2">${button}</div>` : ''}`;
 const inp = (id, value, o = {}) => `<input id="${id}" class="field ${o.ltr ? 'ltr' : ''} ${o.cls || ''}" value="${esc(value)}" type="${o.type || 'text'}" style="max-width:${o.w || '260px'}"
-  placeholder="${esc(o.ph || '')}" aria-label="${esc(o.label || '')}" autocomplete="off" spellcheck="false" ${o.save ? `data-save="${o.save}"` : ''}>`;
+  placeholder="${esc(o.ph || '')}" aria-label="${esc(o.label || '')}" autocomplete="off" spellcheck="false" ${o.save ? `data-save="${o.save}"` : ''} ${o.enter ? `data-enter="${o.enter}"` : ''}>`;
 export {inp};
 // finder is the search field above a list, once there is something to search.
 export const finder = (n, q, live, label) => n > 1 ? `<input id="find-${live}" class="srch" style="margin-top:12px" placeholder="${label}" aria-label="${label}" value="${esc(q || '')}" data-live="${live}" autocomplete="off" spellcheck="false">` : '';
@@ -59,6 +60,7 @@ export function sidebar(){
   return `<aside class="side">
     <button class="nav ${S.view === 'pending' ? 'on' : ''}" data-a="go|pending"><span class="bell ${np ? '' : 'off'}"></span><span class="l">${t('pending')}</span>${np ? `<span class="cnt">${fa(np)}</span>` : ''}</button>
     <button class="nav ${S.view === 'all' ? 'on' : ''}" data-a="go|all"><span class="pdot ${anyErr() ? 'err' : ''}"></span><span class="l">${t('all')}</span>${nAll ? `<span class="n">${fa(nAll)}</span>` : ''}</button>
+    <button class="nav ${S.view === 'tasks' ? 'on' : ''}" data-a="go|tasks"><span class="navico">${BOARD}</span><span class="l">${t('tasks')}</span>${mine() ? `<span class="cnt">${fa(mine())}</span>` : ''}</button>
     <button class="nav ${S.view === 'chats' ? 'on' : ''}" data-a="go|chats"><span class="navico">${TALK}</span><span class="l">${t('chats')}</span>${unread ? `<span class="cnt">${fa(unread)}</span>` : ''}</button>
     <div class="gl">${t('spaces')}</div>
     ${D.Workspaces.map(wsBlock).join('')}
@@ -101,12 +103,13 @@ function threadRow(th){
 export function decide(m, compact){
   const wait = I.wait[m.ID];
   if(wait) return `<p class="wait">${T('تصمیمت فرستاده می‌شود وقتی ', 'Your decision goes out once ')}<bdi>${esc(deviceName(wait.DeviceID))}</bdi>${T(' روشن شود', ' is on')}</p>`;
+  if(jobOf(m)?.State === 'inbox') return btn(T('الان انجام بده', 'Do it now') + ' <kbd>↵</kbd>', 'ok|' + m.ID, 'pri') + btn(T('برای بعد', 'For later'), 'later|' + m.ID) + btn(t('reject') + ' <kbd>⌫</kbd>', 'no|' + m.ID, 'quiet');
   const yes = compact ? t('approveShort') : m.Status === 'held' ? T('بگذار برود', 'Let it go') : t('approve');
   return btn(yes + ' <kbd>↵</kbd>', 'ok|' + m.ID, 'pri') + btn(t('reject') + ' <kbd>⌫</kbd>', 'no|' + m.ID, 'quiet');
 }
 const reason = m => I.wait[m.ID] ? '' : `<input id="why-${m.ID}" class="field" style="margin-top:12px" placeholder="${t('reasonPh')}" aria-label="${t('reasonPh')}">`;
 
-function fileList(m){
+export function fileList(m){
   if(!m.Files.length) return '';
   const gone = f => m.Wiped ? t('cleared') : I.role[m.ToRole]?.DeviceID || I.role[m.FromRole]?.DeviceID ? T('روی دستگاه دیگر', 'on another device') : T('در راه', 'on its way');
   return `<div class="sect">${t('attachments')}</div>` + m.Files.map(f => `<div class="att"><span style="color:var(--mut)">${CLIP}</span><span class="n"><bdi>${esc(f.Name)}</bdi></span>
@@ -119,11 +122,12 @@ const signedOut = (r, agents) => r?.DeviceID || !r ? '' : agents.map(a => [a, a 
 const openAgent = r => r.DeviceID ? '' : btn(T('باز کردن ایجنت', 'Open the agent'), 'openrole|' + r.ID);
 
 export function trail(m){
-  const c = I.chan[m.ChannelID], to = I.role[m.ToRole], out = [];
+  const c = I.chan[m.ChannelID], to = I.role[m.ToRole], j = jobOf(m), out = [];
   if(to && ['approved', 'delivered'].includes(m.Status)) out.push(signedOut(to, [to.DefaultAgent]));
   if(m.Error) out.push(`<p class="errbox">${t('errRetry')}<br><bdi>${esc(m.Error)}</bdi></p>`);
   else if(m.Status === 'sent' && c && !c.Online) out.push(`<p class="hint">${esc(chState(c))}</p>`);
-  if(m.Status === 'approved' && to && !sessions(m.ToRole).length) out.push(`<p class="hint">${to.OpenSession
+  if(m.Status === 'approved' && j && !j.Asked) out.push(`<p class="hint">${T('این کار روی تخته است و هنوز شروع نشده.', 'This task is on the board and has not started yet.')}</p><div class="row2" style="margin:10px 0">${btn(T('دیدن کار', 'Look at the task'), 'gojob|' + j.ID)}</div>`);
+  else if(m.Status === 'approved' && to && !sessions(m.ToRole).length) out.push(`<p class="hint">${to.OpenSession
     ? T('سشنی باز نیست. کندو یک پنجرهٔ ترمینال برایش باز می‌کند.', 'No session is open. Kandoo opens a Terminal window for it.')
     : T('سشنی در این پوشه باز نیست. پیام در صندوق می‌ماند تا ایجنت را باز کنی.', 'No session is open in this folder. The message stays in the mailbox until you open the agent.')}</p>${to.OpenSession ? '' : `<div class="row2" style="margin:10px 0">${openAgent(to)}</div>`}`);
   if(m.Status === 'rejected' && m.Reason) out.push(`<p class="hint">${T('دلیل رد: ', 'Reason: ')}${txt(m.Reason)}</p>`);
@@ -412,12 +416,13 @@ export function vProject(){
   if(!p) return vAll();
   const w = I.ws[p.WorkspaceID], cs = chansOf(p.ID), rs = projRoles(p.ID);
   const near = w ? wsProjects(w.ID).filter(q => q.ID !== p.ID && q.DeviceID === p.DeviceID) : [];
-  const tabs = `<div class="tabs">${[['msg', 'tabMsgs'], ['role', 'tabRoles'], ['chan', 'tabChans'], ['prefs', 'tabPrefs']].map(([k, l]) => `<button class="${S.pTab === k ? 'on' : ''}" data-a="set|pTab|${k}">${t(l)}</button>`).join('')}</div>`;
+  const tabs = `<div class="tabs">${[['msg', 'tabMsgs'], ['job', 'tasks'], ['role', 'tabRoles'], ['chan', 'tabChans'], ['prefs', 'tabPrefs']].map(([k, l]) => `<button class="${S.pTab === k ? 'on' : ''}" data-a="set|pTab|${k}">${t(l)}</button>`).join('')}</div>`;
   const head = spaceHead(p, 'project', (w ? iso(esc(w.Name)) : t('noSpace')) + SEP() + rolesIn(p.ID) + SEP() + chans(cs.length) + (p.DeviceID ? SEP() + esc(elsewhere(p)) : '')) + tabs;
   if(S.pTab === 'msg'){
     const [rows, side] = listOf(msgsOf(p.ID), !rs.length ? noRoles(p) : empty(t('emptyInbox'), cs.length ? btn(t('newMsg'), 'compose|' + cs[0].ID, 'pri') : btn(t('newChannel'), 'wiz', 'pri')));
     return `<section class="list">${head}<div class="rows" style="margin-top:8px">${rows}</div></section>${side}`;
   }
+  if(S.pTab === 'job') return projTasks(p, head);
   let inner;
   const far = remotesOf(p.ID), hits = rs.filter(r => finds(S.rq, r.Name, r.Folder, ...r.Agents.map(a => AGENTS[a]), r.Home && homeName(r.DefaultAgent, r.Home), ...sessions(r.ID).flatMap(s => [s.Name, s.Topic])));
   if(S.pTab === 'role') inner = `${finder(rs.length + far.length, S.rq, 'rq', t('searchRoles'))}<div class="rows" style="margin-top:12px">

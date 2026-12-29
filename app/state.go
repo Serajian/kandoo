@@ -42,6 +42,7 @@ type State struct {
 	Channels   []ChannelView
 	Shares     []ShareView
 	Messages   []core.Message
+	Jobs       []core.Job // the board, without what ended long ago
 	Sessions   []core.Session
 	Events     []EventView
 	Devices    []DeviceView // the user's own others
@@ -111,7 +112,10 @@ type DeviceView struct {
 
 // publicSettings are what the interface may read and set.
 var publicSettings = []string{"theme", "language", "badge", "notify_mac", "notify_agents", "notify_devices", "notify_repo", "notify_channels", "chat_notify", core.SettingChatSeen,
-	"auto_update", settingLogin, core.SettingAutoDelete, "device_name", "welcomed", "zoom", "speech_lang", "speech_told"}
+	"auto_update", settingLogin, core.SettingAutoDelete, "device_name", "welcomed", "zoom", "speech_lang", "speech_told", "drawer"}
+
+// boardKeeps is how long a task that ended stays on the board.
+const boardKeeps = 7 * 24 * time.Hour
 
 const settingLogin = "open_at_login"
 
@@ -127,6 +131,7 @@ func (a *App) State(ctx context.Context) (State, error) {
 		Me: load(&l, c.Profile), Workspaces: load(&l, c.Workspaces), Projects: load(&l, c.Projects), Links: load(&l, c.ProjectLinks), Messages: load(&l, c.Messages),
 		Sessions: load(&l, c.Sessions), Peers: load(&l, c.Peers), Stores: load(&l, c.Stores), Kept: load(&l, c.Kept),
 		Snoozes: load(&l, c.Snoozes), Commands: load(&l, c.Commands), Chats: load(&l, c.ChatRooms), Settings: map[string]string{}, Git: map[string]bool{}}
+	s.Jobs = slices.DeleteFunc(load(&l, c.Jobs), func(j core.Job) bool { return j.Over() && time.Since(j.DoneAt) > boardKeeps })
 	roles, channels, devices, shares := load(&l, c.Roles), load(&l, c.Channels), load(&l, c.Devices), load(&l, c.Shares)
 	events := load(&l, func(ctx context.Context) ([]core.Event, error) { return c.Events(ctx, 500) })
 	if l.err != nil {

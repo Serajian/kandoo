@@ -331,6 +331,50 @@ var migrations = []string{
 	ALTER TABLE role ADD COLUMN default_pid INTEGER NOT NULL DEFAULT 0;`,
 	`ALTER TABLE chat ADD COLUMN call TEXT NOT NULL DEFAULT '';
 	ALTER TABLE chat ADD COLUMN call_secs INTEGER NOT NULL DEFAULT 0;`,
+	`-- The board: work for the agents, each on the device of the role that does it.
+	ALTER TABLE message ADD COLUMN checks TEXT NOT NULL DEFAULT '[]';
+	CREATE TABLE job (
+		id         TEXT PRIMARY KEY,
+		num        INTEGER NOT NULL,
+		project_id TEXT NOT NULL REFERENCES project(id),
+		role_id    TEXT NOT NULL,
+		from_role  TEXT NOT NULL,
+		manual     INTEGER NOT NULL,
+		message_id TEXT NOT NULL,
+		title      TEXT NOT NULL,
+		body       TEXT NOT NULL,
+		checks     TEXT NOT NULL,
+		steps      TEXT NOT NULL DEFAULT '[]',
+		files      TEXT NOT NULL,
+		urgent     INTEGER NOT NULL,
+		after_id   TEXT NOT NULL,
+		state      TEXT NOT NULL,
+		reason     TEXT NOT NULL DEFAULT '',
+		for_user   INTEGER NOT NULL DEFAULT 0,
+		asked      INTEGER NOT NULL DEFAULT 0,
+		session    TEXT NOT NULL DEFAULT '',
+		rounds     INTEGER NOT NULL DEFAULT 0,
+		worked     INTEGER NOT NULL DEFAULT 0,
+		since      INTEGER NOT NULL,
+		created_at INTEGER NOT NULL,
+		started_at INTEGER NOT NULL DEFAULT 0,
+		done_at    INTEGER NOT NULL DEFAULT 0,
+		device_id  TEXT NOT NULL DEFAULT ''
+	);
+	CREATE INDEX job_by_project ON job (project_id, num);
+	CREATE INDEX job_by_message ON job (message_id);
+	-- The talk and the history of a job. tell is the session that has to hear a line.
+	CREATE TABLE job_log (
+		id     TEXT PRIMARY KEY,
+		job_id TEXT NOT NULL REFERENCES job(id) ON DELETE CASCADE,
+		at     INTEGER NOT NULL,
+		who    TEXT NOT NULL,
+		kind   TEXT NOT NULL,
+		state  TEXT NOT NULL,
+		text   TEXT NOT NULL,
+		tell   TEXT NOT NULL DEFAULT ''
+	);
+	CREATE INDEX job_log_by_job ON job_log (job_id, id);`,
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

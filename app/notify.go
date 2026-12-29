@@ -23,6 +23,7 @@ type notifier struct {
 	app    *App
 	ready  bool // the first look is no news
 	status map[string]core.Status
+	jobs   map[string]core.JobState
 	event  string // the newest one that was told
 	asks   map[string]bool
 	shown  map[string]bool
@@ -36,6 +37,7 @@ type news struct {
 	projects map[string]core.Project
 	spaces   map[string]core.Workspace
 	messages []core.Message
+	jobs     []core.Job
 	events   []core.Event // newest first
 	held     map[string]bool
 	chats    []core.ChatRoom
@@ -49,7 +51,7 @@ func (n *notifier) step(ctx context.Context) error {
 	c := n.app.core
 	l := loader{ctx: ctx}
 	roles, channels, peers := load(&l, c.Roles), load(&l, c.Channels), load(&l, c.Peers)
-	in := news{settings: load(&l, c.Settings), messages: load(&l, c.Messages), projects: map[string]core.Project{}, spaces: map[string]core.Workspace{}, held: map[string]bool{}, skills: map[string]bool{}}
+	in := news{settings: load(&l, c.Settings), messages: load(&l, c.Messages), jobs: load(&l, c.Jobs), projects: map[string]core.Project{}, spaces: map[string]core.Workspace{}, held: map[string]bool{}, skills: map[string]bool{}}
 	in.events = load(&l, func(ctx context.Context) ([]core.Event, error) { return c.Events(ctx, 200) })
 	for _, p := range load(&l, c.Projects) {
 		in.projects[p.ID] = p
@@ -102,6 +104,11 @@ func (n *notifier) record(ctx context.Context, in news) {
 			n.app.Log.InfoContext(ctx, "message", "id", m.ID, "kind", m.Kind, "status", m.Status, "to_role", m.ToRole)
 		}
 	}
+	for _, j := range in.jobs {
+		if n.jobs[j.ID] != j.State {
+			n.app.Log.InfoContext(ctx, "task", "id", j.ID, "state", j.State, "role", j.RoleID)
+		}
+	}
 	for _, e := range in.events {
 		if e.ID == n.event {
 			break
@@ -138,6 +145,29 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 		return notify, in.held[core.SnoozeAll] || in.held[core.SnoozeProject(p.ID)] || in.held[core.SnoozeChannel(channelID)]
 	}
 
+	onBoard := map[string]bool{}
+	jobs := make(map[string]core.JobState, len(in.jobs))
+	for _, j := range in.jobs {
+		onBoard[j.MessageID], jobs[j.ID] = true, j.State
+		// What waits for a yes is counted with its message.
+		stuck := j.State == core.JobWaiting && j.ForUser
+		notify, held := place("", j.RoleID)
+		if stuck && !held {
+			waiting++
+		}
+		// The user hears of the end of their own tasks. Agents tell each other.
+		ended := j.State == core.JobDone && j.Manual && len(j.Log) > 0 && j.Log[len(j.Log)-1].Who != "" && words.roles[j.RoleID].DoneMessage
+		if first || held || !notify || j.DeviceID != "" || n.jobs[j.ID] == j.State || !stuck && !ended || !on(in.settings, "notify_mac") {
+			continue
+		}
+		title := words.say("کار %d منتظر توست", "Task %d waits for you", j.Num)
+		if ended {
+			title = words.say("کار %d انجام شد", "Task %d is done", j.Num)
+		}
+		notes = append(notes, Note{ID: "job:" + j.ID, Title: title, Subtitle: words.role(j.RoleID), Body: j.Title, Page: "job:" + j.ID})
+	}
+	n.jobs = jobs
+
 	status := make(map[string]core.Status, len(in.messages))
 	for _, m := range in.messages {
 		status[m.ID] = m.Status
@@ -173,7 +203,7 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 			delete(n.shown, m.ID)
 			gone = append(gone, m.ID)
 		}
-		if !first && known && before != core.Done && m.Status == core.Done && words.roles[m.ToRole].DoneMessage && words.roles[m.ToRole].DeviceID == "" && !held {
+		if !first && known && !onBoard[m.ID] && before != core.Done && m.Status == core.Done && words.roles[m.ToRole].DoneMessage && words.roles[m.ToRole].DeviceID == "" && !held {
 			notes = append(notes, Note{ID: "done:" + m.ID, Title: words.say("درخواست %s انجام شد", "The request of %s is done", words.sender(m)), Subtitle: words.role(m.ToRole), Body: m.Title})
 		}
 	}

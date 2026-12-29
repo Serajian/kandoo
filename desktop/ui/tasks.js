@@ -194,7 +194,9 @@ function acts(j){
   const go = l => j.RoleID ? btn(l, 'jobgo|' + j.ID, 'pri') : '';
   switch(j.State){
     case 'inbox': return I.msg[j.MessageID] ? btn(T('الان انجام بده', 'Do it now'), 'ok|' + j.MessageID, 'pri') + btn(T('برای بعد', 'For later'), 'later|' + j.MessageID) + ask('no') : j.MessageID ? '' : go(T('الان انجام بده', 'Do it now')) + btn(T('برای بعد', 'For later'), `jobmove|${j.ID}|ready`) + ask('no');
-    case 'ready': return j.Asked ? '' : go(T('شروع', 'Start'));
+    // A role that works without stopping would take it again at once. "Hold" is for that.
+    case 'ready': return !j.Asked ? go(T('شروع', 'Start')) : (sessions(j.RoleID).length ? '' : btn(T('باز کردن ایجنت', 'Open the agent'), 'openrole|' + j.RoleID, 'pri'))
+      + (I.role[j.RoleID]?.Nonstop ? '' : btn(T('فعلاً شروع نکن', 'Do not start yet'), `jobmove|${j.ID}|ready`));
     case 'doing': return left(j) ? go(T('از همان‌جا ادامه بده', 'Go on from there')) + btn(T('برگردان به آماده', 'Back to Ready'), `jobmove|${j.ID}|ready`) : '';
     case 'waiting': if(open(j).length && !j.ForUser) return '';
       return go(started(j) ? T('ادامه بده', 'Go on') : T('شروع', 'Start')) + btn(T('به صف برگردد', 'Back in line'), `jobmove|${j.ID}|ready`, 'quiet');
@@ -210,9 +212,12 @@ function rest(j){
   return (j.State === 'ready' || j.State === 'doing' ? btn(T('نگه دار', 'Hold'), `jobmove|${j.ID}|waiting`, 'quiet') : '')
     + (j.State !== 'review' && (j.Manual || !j.FromRole || I.role[j.FromRole]) ? btn(T('انجام شده', 'It is done'), `jobmove|${j.ID}|done`, 'quiet') : '') + btn(T('لغو', 'Cancel it'), 'jobask|drop', 'quiet');
 }
+// due is a task that the user started and no agent has taken yet.
+const due = j => !j.PeerID && j.State === 'ready' && j.Asked;
 function asks(j){
   if(j.Ended) return ending(j);
   if(j.PeerID) return '';
+  if(due(j)) return (resumes(j) ? '' : T('شروع را زده‌ای. ', 'You pressed start. ')) + news(j);
   if(j.State === 'inbox' && !j.MessageID) return T(`${iso(esc(asker(j)))} این کار را برای نقش تو فرستاده. تا قبول نکنی، ایجنت آن را نمی‌بیند.`, `${iso(esc(asker(j)))} sent this for your role. Your agent does not see it before you accept.`);
   if(j.State === 'inbox') return T(`${iso(esc(asker(j)))} این کار را از نقش تو خواسته`, `${iso(esc(asker(j)))} asks your role for this`);
   if(left(j)){
@@ -222,15 +227,17 @@ function asks(j){
   }
   return j.State === 'waiting' && j.ForUser ? reason(j) : '';
 }
+// resumes is a task that goes on by itself, in the session that worked on it.
+const resumes = j => working(j) && (j.Log || []).findLast(e => e.Kind === 'free' || e.Kind === 'ask')?.Kind === 'free';
 export function news(j){
   if(j.PeerID) return about(j, working(j));
   if(j.State === 'review' && j.AskedBy) return canCheck(j) ? T(`منتظر بررسی ${iso(esc(asker(j)))} است.`, `Waits for the check of ${iso(esc(asker(j)))}.`) : T('کسی که این کار را خواسته دیگر این تخته را نمی‌بیند، پس تو ببندش.', 'Whoever asked for this does not see the board any more, so you close it.');
   if(j.State === 'waiting' && !j.ForUser && j.Reason) return reason(j);
   if(j.State === 'ready' && !j.RoleID) return T('تا نقش نگیرد شروع نمی‌شود. از «ویرایش» انتخابش کن.', 'It does not start without a role. Choose one under “Edit”.');
   if(!j.Asked) return j.State === 'ready' ? seenBy(j) : '';
-  if(working(j) && (j.Log || []).findLast(e => e.Kind === 'free' || e.Kind === 'ask')?.Kind === 'free') return T('همان سشن که رویش کار می‌کرد، همین که آزاد شود ادامه می‌دهد.', 'The session that worked on it goes on as soon as it is free.');
+  if(resumes(j)) return T('همان سشن که رویش کار می‌کرد، همین که آزاد شود ادامه می‌دهد.', 'The session that worked on it goes on as soon as it is free.');
   const all = sessions(j.RoleID);
-  return !all.length ? T('منتظر باز شدن سشن این نقش است.', 'Waits for a session of this role to open.') : all.every(s => s.Busy) ? T('همهٔ سشن‌های این نقش مشغول‌اند. اولین سشن آزاد برش می‌دارد.', 'All sessions of this role are busy. The first free one takes it.') : '';
+  return !all.length ? T('منتظر باز شدن سشن این نقش است.', 'Waits for a session of this role to open.') : all.every(s => s.Busy) ? T('منتظر آزاد شدن ایجنت است. اولین سشن آزاد برش می‌دارد.', 'It waits until the agent is free. The first free session takes it.') : T('ایجنت همین الان برش می‌دارد.', 'The agent takes it now.');
 }
 
 const SAID = {__proto__:null, made:['ساخت', 'made it'], edit:['متن را عوض کرد', 'changed the text'], ask:['گفت شروع شود', 'said to start'], note:['یادداشت گذاشت', 'left a note'], report:['گزارش داد', 'reported'],
@@ -240,13 +247,13 @@ const step = e => e.Kind === 'move' ? T('برد به «' + stateName(e.State) + 
 // What Kandoo writes when another task ended is a number and a state.
 const words = e => { const m = e.Who === 'kandoo' && /^#(\d+): (\w+)$/.exec(e.Text); return m ? T(`کار ${fa(m[1])}: ${stateName(m[2])}`, `Task ${m[1]}: ${stateName(m[2])}`) : e.Text; };
 function drawer(j){
-  const log = j.Log || [], talk = log.filter(e => e.Text && e.Kind !== 'edit'), q = asks(j), row = acts(j), n = news(j), a = asking(j), wait = j.State === 'waiting' && j.Waits?.length ? waits(j) : '', far = j.PeerID ? !j.Direct || !!j.AskedBy || !j.Num || j.State === 'review' : I.proj[j.ProjectID]?.DeviceID, bar = steps(j);
+  const log = j.Log || [], talk = log.filter(e => e.Text && e.Kind !== 'edit'), q = asks(j), row = acts(j), n = due(j) ? '' : news(j), a = asking(j), wait = j.State === 'waiting' && j.Waits?.length ? waits(j) : '', far = j.PeerID ? !j.Direct || !!j.AskedBy || !j.Num || j.State === 'review' : I.proj[j.ProjectID]?.DeviceID, bar = steps(j);
   const noted = j.PeerID ? T('یادداشت برای ' + iso(j.Owner) + ' و ایجنتش', 'A note for ' + iso(j.Owner) + ' and their agent') : T('یادداشت برای ایجنت', 'A note for the agent');
   return `<aside class="drawer" id="drawer" aria-label="${esc(j.Title)}">${grip('drawer')}
     <div class="din" data-key="in ${j.ID}"><div class="dh">${mixed() ? picture(j) : ''}<h2>${txt(j.Title)}</h2>${btn('✕', 'job|', 'quiet', `id="job-x" aria-label="${T('بستن', 'Close')}"`)}</div>
     <div class="dmeta"><span class="tagm">${stateName(j.State)}</span>${j.Urgent && !['done', 'dropped'].includes(j.State) ? `<span class="flag">${t('urgent')}</span>` : ''}<span>${j.PeerID ? num(j) : fa(j.Num)} · <bdi>${esc(I.proj[j.ProjectID]?.Name)}</bdi> · ${time(j)}</span></div>
     <p class="hint">${T('انجام‌دهنده: ', 'Does it: ')}<bdi>${esc(j.RoleID ? who(j, j.RoleID) : T('معلوم نشده', 'not chosen'))}</bdi> · ${T('درخواست‌دهنده: ', 'Asked by: ')}<bdi>${esc(asker(j))}</bdi></p>
-    ${a ? `<div class="jask" data-key="${a.ID}">${question(j, a)}</div>` : q ? `<div class="jask" role="status"><p>${q}</p><div class="row2">${row}</div></div>` : row ? `<div class="row2" style="margin-top:12px">${row}</div>` : ''}
+    ${a ? `<div class="jask" data-key="${a.ID}">${question(j, a)}</div>` : q ? `<div class="jask" role="status"><p>${q}</p>${row ? `<div class="row2">${row}</div>` : ''}</div>` : row ? `<div class="row2" style="margin-top:12px">${row}</div>` : ''}
     ${wishBox(j, who)}${onWay(j)}
     ${j.State === 'doing' && bar.bar ? `<div style="margin-top:12px">${bar.bar}<span class="hint">${bar.line}</span></div>` : ''}
     ${wait ? part(T('تا همهٔ این‌ها باز نشود شروع نمی‌شود:', 'It does not start before all of this is over:'), wait) : ''}

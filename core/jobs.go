@@ -896,6 +896,13 @@ func (c *Core) MoveJob(ctx context.Context, id, who string, to JobState, note st
 
 func (c *Core) move(ctx context.Context, tx *sql.Tx, j *Job, who string, to JobState, note string) error {
 	note = strings.TrimSpace(note)
+	if j.State == JobReady && to == JobReady && j.Asked && who == "" { // the user takes the start back
+		j.Asked = false
+		if err := saveJob(ctx, tx, *j); err != nil {
+			return err
+		}
+		return c.logJob(ctx, tx, *j, who, "move", note, false)
+	}
 	if j.State == to {
 		return ErrWrongStatus
 	}

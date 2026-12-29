@@ -150,6 +150,29 @@ func TestReview_SendsWorkBackTwiceAndThenAsksAPerson(t *testing.T) {
 	}
 }
 
+func TestMoveJob_TakesBackAStartThatNoAgentHasYet(t *testing.T) {
+	t.Parallel()
+	p := newPair(t)
+	p.session(t, p.api, "s1")
+	j := done(t)(p.c.AddJob(t.Context(), core.NewJob{RoleID: p.api.ID, Title: "a", Start: true}))
+	if _, err := p.c.MoveJob(t.Context(), j.ID, p.api.ID, core.JobReady, ""); !errors.Is(err, core.ErrWrongStatus) {
+		t.Errorf("by an agent: want ErrWrongStatus, got %v", err)
+	}
+	if j = done(t)(p.c.MoveJob(t.Context(), j.ID, "", core.JobReady, "")); j.State != core.JobReady || j.Asked {
+		t.Fatalf("want it ready and not started, got %s, asked %v", j.State, j.Asked)
+	}
+	if m, err := p.c.Claim(t.Context(), "s1"); !errors.Is(err, core.ErrNotFound) {
+		t.Errorf("want nothing for the agent, got %q, %v", m.Title, err)
+	}
+	if _, err := p.c.MoveJob(t.Context(), j.ID, "", core.JobReady, ""); !errors.Is(err, core.ErrWrongStatus) {
+		t.Errorf("without a start: want ErrWrongStatus, got %v", err)
+	}
+	done(t)(p.c.AskJob(t.Context(), j.ID))
+	if m, err := p.c.Claim(t.Context(), "s1"); err != nil || m.ID != j.ID {
+		t.Errorf("want it handed over after another start, got %q, %v", m.Title, err)
+	}
+}
+
 func TestAddJob_OfTheUserIsDoneWithoutACheck(t *testing.T) {
 	t.Parallel()
 	p := newPair(t)

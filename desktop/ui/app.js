@@ -100,7 +100,8 @@ function arrived(){
 const VIEW = {pending:vPending, all:vAll, tasks:vTasks, chats:vChats, ws:vWs, project:vProject, role:vRole, prefs:vPrefs};
 function crumb(){
   if(S.ob) return t('onboarding');
-  if(['pending', 'all', 'tasks', 'chats', 'prefs'].includes(S.view)) return t(S.view);
+  if(S.view === 'tasks') return t('taskBoard');
+  if(['pending', 'all', 'chats', 'prefs'].includes(S.view)) return t(S.view);
   if(S.view === 'ws') return I.ws[S.ws]?.Name || '';
   const p = I.proj[S.project];
   return names(I.ws[p?.WorkspaceID]?.Name, p?.Name, S.view === 'role' && I.role[S.role]?.Name);

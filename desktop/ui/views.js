@@ -66,7 +66,7 @@ export function sidebar(){
   return `<aside class="side">
     <button class="nav ${S.view === 'pending' ? 'on' : ''}" data-a="go|pending"><span class="bell ${np ? '' : 'off'}"></span><span class="l">${t('pending')}</span>${np ? `<span class="cnt">${fa(np)}</span>` : ''}</button>
     <button class="nav ${S.view === 'all' ? 'on' : ''}" data-a="go|all"><span class="pdot ${anyErr() ? 'err' : ''}"></span><span class="l">${t('all')}</span>${nAll ? `<span class="n">${fa(nAll)}</span>` : ''}</button>
-    <button class="nav ${S.view === 'tasks' ? 'on' : ''}" data-a="go|tasks"><span class="navico">${BOARD}</span><span class="l">${t('tasks')}</span>${mine() ? `<span class="cnt">${fa(mine())}</span>` : ''}</button>
+    <button class="nav ${S.view === 'tasks' ? 'on' : ''}" data-a="go|tasks"><span class="navico">${BOARD}</span><span class="l">${t('taskBoard')}</span>${mine() ? `<span class="cnt">${fa(mine())}</span>` : ''}</button>
     <button class="nav ${S.view === 'chats' ? 'on' : ''}" data-a="go|chats"><span class="navico">${TALK}</span><span class="l">${t('chats')}</span>${unread ? `<span class="cnt">${fa(unread)}</span>` : ''}</button>
     <div class="gl">${t('spaces')}</div>
     ${D.Workspaces.map(wsBlock).join('')}

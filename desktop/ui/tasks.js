@@ -131,7 +131,7 @@ function barOf(first, of, hint, p, r){
 
 export function vTasks(){
   const of = j => j.ProjectID, [bar, jobs, at] = barOf({key:'jobProj', name:T('پروژه', 'Projects'), one:['پروژه', 'project', 'projects'], all:lately(D.Projects, of)}, of, T('نام پروژه یا آدم', 'Name of a project or person'), '');
-  return `<section class="boardp"><div class="head"><h1>${t('tasks')}</h1></div>${bar}${above(at)}${board(jobs)}</section>`;
+  return `<section class="boardp"><div class="head"><h1>${t('taskBoard')}</h1></div>${bar}${above(at)}${board(jobs)}</section>`;
 }
 // projTasks is the board of one project, under its head.
 export function projTasks(p, head){

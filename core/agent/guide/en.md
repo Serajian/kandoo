@@ -143,7 +143,7 @@ There you can also turn on “Clear a thread once it is closed”. The copy your
 
 ## Tasks
 ### board | tasks project | How does the board of tasks work?
-> go|tasks | Tasks
+> go|tasks | Task board
 Every task that is asked of one of your roles becomes a card by itself, and the agents move it on. In a shared project the tasks of your colleague are here too.
 - Inbox: work you have not allowed yet.
 - Ready: it waits to be started. “In line” means that it was started, or that its role works without stopping, and its turn is coming. “Not started” means that you have to press “Start” or tell the agent to do it. Once started, it waits until the agent is free, and “Do not start yet” takes that back. If no agent is open, press “Open the agent”.
@@ -155,7 +155,7 @@ To change the order, take a card with the mouse and move it up or down in its co
 To see the tasks of some projects or people, type their name in the line above the board and choose them. Several at once are fine, and × takes one out. “Me” stands for your own tasks. A column shows 50 cards at first, the button below them brings the rest.
 Press a card and everything about it opens beside the board. The board of one project is also under its own “Tasks” tab.
 ### sharedboard | tasks project ws | How does a board shared with a colleague work?
-> go|tasks | Tasks
+> go|tasks | Task board
 In a project that you share with a colleague, the tasks of both of you are on one board. The coloured circle on a card says whose role does it, and the buttons above the board show the tasks of one person only.
 - Your colleague sees the text of tasks, reports, notes and attachments. They do not see the folder of the project, messages, and what an agent asks or runs.
 - You can leave a note on a card of a colleague. Changing the text, cancelling, and “It is good” or “Send back” are only for work that you or your role asked for.
@@ -191,7 +191,7 @@ Tell the agent in the folder of that role, in plain words:
 Work you give the agent right there comes on the board too: it makes the card itself and puts it under “In progress”. A question or something very small gets no card.
 The agent reads the card, writes its steps on it and reports the result at the end. If it asks something or wants permission on the way, you can answer in Kandoo as well.
 ### review | tasks prefs | Who checks finished work?
-> go|tasks | Tasks
+> go|tasks | Task board
 Work that one of your own roles asked of another goes to “Review” when it is finished, and the agent that asked for it checks it. You can also open the card and press “It is good” or “Send back”.
 Work that a colleague or their role asked for stays in “Review” too, until they answer. If the board is not shared with them, the result goes to them and the card is “Done”.
 Work you gave by hand has no review either: it goes straight to “Done” and you are told.
@@ -202,7 +202,7 @@ If you want to see the end of all your tasks yourself, press the gear above the 
 - Tasks that waited for it do not start before your yes.
 - What a colleague asked for does not change: they check it.
 ### stuck | tasks | A task is stuck or left unfinished. What can I do?
-> go|tasks | Tasks
+> go|tasks | Task board
 Open the card. At the top it says what it waits for.
 - Asks you: choose one of the answers or write your own, and press “Answer”.
 - Wants permission: the agent wants to run a command. Read all of it, then press “Allow it this once” or “Say no”.
@@ -210,7 +210,7 @@ Open the card. At the top it says what it waits for.
 - Left unfinished: its session was closed. “Go on from there” hands it to the agent again.
 - You do not need it any more: press “Cancel it”.
 ### permission | tasks | How do I give an agent permission from Kandoo?
-> go|tasks | Tasks
+> go|tasks | Task board
 When Claude Code works on a task of the board and wants permission to run something, its card comes to the top of “Waiting” after a few seconds and you are told.
 - “Allow it this once” really runs that command on your Mac. Kandoo has no permission that lasts.
 - The window in the terminal stays open too. Whichever you answer first counts.

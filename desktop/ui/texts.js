@@ -1,7 +1,7 @@
 // Every text that is used more than once, in Persian and English.
 export const L = {
  brand:['کندو','Kandoo'],
- tasks:['کارها','Tasks'], newTask:['کار تازه','New task'], makeTask:['کار بساز','Make a task'],
+ tasks:['کارها','Tasks'], taskBoard:['تختهٔ کارها','Task board'], newTask:['کار تازه','New task'], makeTask:['کار بساز','Make a task'],
  pending:['منتظر تأیید','Needs you'], all:['همهٔ پیام‌ها','All messages'],
  spaces:['فضاهای کاری','Workspaces'], newSpace:['فضای کاری تازه','New workspace'],
  noSpace:['بدون فضای کاری','No workspace'], dragHint:['پروژه‌ای اینجا نیست. یکی را از بالا بکش و اینجا بینداز.','Nothing here. Drag a project onto this group.'],

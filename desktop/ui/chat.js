@@ -147,6 +147,7 @@ export function vChats(){
       <span class="l"><b><bdi>${esc(roomName(r.PeerID))}</bdi></b><span class="cut mt" dir="auto">${r.Last ? esc((r.Last.Mine ? T('تو: ', 'You: ') : '') + snippet(r.Last)) : T('هنوز پیامی نیست', 'No messages yet')}</span></span>
       <span class="pr"><span class="rwhen">${r.Last ? when(r.Last.CreatedAt) : ''}</span>${r.Unread ? `<span class="new">${fa(r.Unread)}</span>` : ''}</span></button>`).join('') || `<p class="quiet" style="padding:10px 0" role="status">${all.length ? T('کسی پیدا نشد', 'Nobody found') : ''}</p>`}</div></section>`;
   const room = I.room[S.peer];
+  if(!room && all.length) return people + `<section class="chatp" data-key="nobody"><p class="quiet" style="margin:auto">${T('یک نفر را برای گفتگو انتخاب کن', 'Choose somebody to chat with')}</p></section>`;
   if(!room) return people + `<section class="detail"><div class="head"><h1>${T('هنوز کسی نیست', 'Nobody here yet')}</h1></div><p class="quiet">${T('با هر کسی که کانال باز داشته باشی، اینجا می‌توانی گفتگو کنی.', 'You can chat here with everybody you have an open channel with.')}</p><div class="row2" style="margin-top:14px">${btn(t('newChannel'), 'wiz', 'pri')}</div></section>`;
   const c = line(S.peer), found = hits(), hit = found[C.at]?.ID, here = C.peer === S.peer ? C.all : [];
   const n = found.length ? T(`${fa(C.at + 1)} از ${fa(found.length)}`, `${C.at + 1} of ${found.length}`) : (C.find || '').trim() ? t('noHit') : '';
@@ -221,7 +222,7 @@ export function chatting({call, render, toast, open, close, pop}){
 
   // settle puts the messages where they were, or where the user wants to go.
   function settle(){
-    if(S.view === 'chats' && !I.room[S.peer] && D.Chats.length) enter(rooms()[0].PeerID);
+    if(S.view === 'chats' && S.peer !== null && !I.room[S.peer] && D.Chats.length) enter(rooms()[0].PeerID);
     if(C.rec && (S.view !== 'chats' || onStage() || S.peer !== C.rec.peer)) drop();
     if(S.view !== 'chats' || onStage()) quiet();
     look();
@@ -405,8 +406,9 @@ export function chatting({call, render, toast, open, close, pop}){
   }
   // back leaves what is open inside the page, and says whether there was something.
   function back(){
-    if(S.view !== 'chats' || !C.picked && !C.topic && C.find === null && !C.list && !C.reply[S.peer]) return false;
-    if(C.picked) C.picked = null; else if(C.topic) C.topic = null; else if(C.find !== null) C.find = null; else if(C.list) C.list = false; else delete C.reply[S.peer];
+    if(S.view !== 'chats' || !I.room[S.peer]) return false;
+    if(onStage()) enter(null); // the call goes on in its bar
+    else if(C.rec) drop(); else if(C.picked) C.picked = null; else if(C.topic) C.topic = null; else if(C.find !== null) C.find = null; else if(C.list) C.list = false; else if(C.reply[S.peer]) delete C.reply[S.peer]; else enter(null); // null is a chat the user closed, and no other one opens in its place
     render();
     return true;
   }

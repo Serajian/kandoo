@@ -93,6 +93,24 @@ func TestSeeChat_KeepsItToItselfWhenTheUserWantsThat(t *testing.T) {
 	}
 }
 
+func TestSeeChat_SendsNothingWhenOnlyAMissedCallIsUnread(t *testing.T) {
+	t.Parallel()
+	x := chatting(t)
+	peer := x.ali.Identity().ID()
+	if err := x.sara.NoteCall(t.Context(), peer, core.VoiceCall, false, 0, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.sara.SeeChat(t.Context(), peer); err != nil {
+		t.Fatal(err)
+	}
+	if got := room(t, x.sara).Unread; got != 0 {
+		t.Errorf("want nothing unread, got %d", got)
+	}
+	if out, err := x.sara.Outbox(t.Context(), x.ali.DeviceID()); err != nil || len(out) != 0 {
+		t.Errorf("want nothing to send, got %+v, %v", out, err)
+	}
+}
+
 func TestChat_WaitsForAPeerWhoseKandooDoesNotKnowIt(t *testing.T) {
 	t.Parallel()
 	x := newTwo(t)

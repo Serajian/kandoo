@@ -249,8 +249,8 @@ const SAID = {__proto__:null, made:['ساخت', 'made it'], edit:['متن را �
 const step = e => e.Kind === 'move' ? T('برد به «' + stateName(e.State) + '»', 'moved it to “' + stateName(e.State) + '”') : T(...(SAID[e.Kind] || [esc(e.Kind), esc(e.Kind)]));
 // What Kandoo writes when another task ended is a number and a state.
 const words = e => { const m = e.Who === 'kandoo' && /^#(\d+): (\w+)$/.exec(e.Text); return m ? T(`کار ${fa(m[1])}: ${stateName(m[2])}`, `Task ${m[1]}: ${stateName(m[2])}`) : e.Text; };
-// missing says why a file of a card is not on this Mac.
-const missing = j => I.proj[j.ProjectID]?.DeviceID || I.role[j.RoleID]?.DeviceID ? T('روی دستگاه دیگر', 'on another device') : ['done', 'dropped'].includes(j.State) ? T('روی این مک نیست', 'not on this Mac') : T('در راه', 'on its way');
+// absent says why a file of a card is not on this Mac.
+const absent = j => I.proj[j.ProjectID]?.DeviceID || I.role[j.RoleID]?.DeviceID ? T('روی دستگاه دیگر', 'on another device') : ['done', 'dropped'].includes(j.State) ? T('روی این مک نیست', 'not on this Mac') : T('در راه', 'on its way');
 function drawer(j){
   const log = j.Log || [], talk = log.filter(e => e.Text && e.Kind !== 'edit'), q = asks(j), row = acts(j), n = due(j) ? '' : news(j), a = asking(j), wait = j.State === 'waiting' && j.Waits?.length ? waits(j) : '', far = j.PeerID ? !j.Direct || !!j.AskedBy || !j.Num || j.State === 'review' : I.proj[j.ProjectID]?.DeviceID, bar = steps(j);
   const noted = j.PeerID ? T('یادداشت برای ' + iso(j.Owner) + ' و ایجنتش', 'A note for ' + iso(j.Owner) + ' and their agent') : T('یادداشت برای ایجنت', 'A note for the agent');
@@ -265,7 +265,7 @@ function drawer(j){
     ${n ? `<p class="hint" role="status" style="margin-top:8px">${n}</p>` : ''}
     ${j.Body ? part(T('شرح', 'Description'), `<p class="quiet jtext">${txt(j.Body)}</p>`) : ''}
     ${j.Checks?.length ? part(T('شرط تمام شدن', 'Done when'), checks(j.Checks)) : ''}${j.Steps?.length ? part(T('مرحله‌ها', 'Steps'), checks(j.Steps)) : ''}
-    ${j.Files?.length ? part(t('attachments'), attached(j.Files, missing(j))) : ''}
+    ${j.Files?.length ? part(t('attachments'), attached(j.Files, absent(j))) : ''}
     ${talk.length ? part(T('گفتگوی کار', 'Talk'), talk.map(e => `<div class="jsay" data-key="${esc(e.ID)}"><span class="mt"><bdi>${esc(who(j, e.Who))}</bdi> · ${step(e)} · ${when(e.At)}</span><p class="quiet jtext">${txt(words(e))}</p></div>`).join('')) : ''}
     ${j.State === 'dropped' || j.PeerID && (!j.Direct || !j.Num) ? '' : `<div class="row2 jnote">${inp('jnote-' + j.ID, '', {w:'none', label:noted, ph:noted, enter:'jobnote'})}${btn(t('send'), 'jobnote', 'quiet')}</div>`}
     <div class="row2 jrest">${['done', 'dropped'].includes(j.State) || far ? '' : btn(T('ویرایش', 'Edit'), 'open|task|' + j.ID, 'quiet')}${rest(j)}${btn(T('تاریخچه', 'History'), 'jobpast', 'quiet', `aria-expanded="${!!S.jobPast}"`)}</div>
@@ -273,19 +273,24 @@ function drawer(j){
 }
 
 /* ---------- a new task, or another text for one ---------- */
-// doer is who gets the task: '' is nobody yet, and without a choice the first role of the project.
-const doer = (m, p) => { const rs = projRoles(p.ID).filter(r => !r.DeviceID); return m.role === '' ? '' : theirs(p.ID).find(r => r.RoleID === m.role)?.RoleID || (rs.find(r => r.ID === m.role) || rs[0])?.ID || ''; };
+// doer is who gets the task: '' is nobody yet, and undefined is not chosen. The only role of a project needs no choice.
+const doer = (m, p) => {
+  if(!p || m.role === '') return m.role;
+  const all = [...projRoles(p.ID).filter(r => !r.DeviceID).map(r => r.ID), ...theirs(p.ID).map(r => r.RoleID)];
+  return all.includes(m.role) ? m.role : m.id || all.length > 1 ? undefined : all[0] || '';
+};
+const projOf = m => D.Projects.find(p => p.ID === m.proj && !p.DeviceID);
 // theirs are the roles of colleagues who take tasks from this board.
 const theirs = p => remotesOf(p).filter(r => r.shares.some(s => s.TheirBoard === 'on'));
 export function taskForm(m, box, cancel){
   const j = I.job[m.id];
   if(m.id && !j) return '';
-  const own = D.Projects.filter(p => !p.DeviceID), p = own.find(x => x.ID === m.proj) || own[0];
-  if(!p) return box(t('newTask'), `<p class="quiet" style="margin-top:8px">${T('اول یک پروژه بساز. هر کار در تختهٔ یک پروژه است.', 'Make a project first. Every task is on the board of a project.')}</p><div class="row2" style="margin-top:16px">${btn(t('newProject'), 'open|newproj', 'pri')}${cancel()}</div>`, {w:480});
-  const rs = projRoles(p.ID).filter(r => !r.DeviceID), role = doer(m, p);
+  const own = D.Projects.filter(p => !p.DeviceID), p = projOf(m);
+  if(!own.length) return box(t('newTask'), `<p class="quiet" style="margin-top:8px">${T('اول یک پروژه بساز. هر کار در تختهٔ یک پروژه است.', 'Make a project first. Every task is on the board of a project.')}</p><div class="row2" style="margin-top:16px">${btn(t('newProject'), 'open|newproj', 'pri')}${cancel()}</div>`, {w:480});
+  const rs = p ? projRoles(p.ID).filter(r => !r.DeviceID) : [], role = doer(m, p);
   const far = !j && I.remote[role], to = far && iso(esc(I.peer[far.peer]?.Name || '?'));
   const free = !j || !j.PeerID && !j.MessageID && ['ready', 'waiting'].includes(j.State), row = !far && (!j || !j.PeerID && ['ready', 'waiting'].includes(j.State));
-  const before = D.Jobs.filter(x => x.ProjectID === p.ID && x.ID !== m.id && x.Num && !['done', 'dropped'].includes(x.State));
+  const before = D.Jobs.filter(x => x.ProjectID === p?.ID && x.ID !== m.id && x.Num && !['done', 'dropped'].includes(x.State));
   const pick = (all, attr) => `<div class="chips" role="group" ${attr}>${all.map(([id, l]) => `<button class="chip ${role === id ? 'on' : ''}" aria-pressed="${role === id}" data-a="m|role|${id}">${l}</button>`).join('')}</div>`;
   // whom lists the own roles, and those of each colleague under their name.
   const whom = others => {
@@ -294,23 +299,24 @@ export function taskForm(m, box, cancel){
     return [[T('نقش‌های تو', 'Your roles'), own], ...[...new Set(others.map(r => r.peer))].map(id => [T('نقش‌های ', 'Roles of ') + iso(esc(I.peer[id]?.Name || '?')), others.filter(r => r.peer === id).map(r => [r.RoleID, `<bdi>${esc(r.Role)}</bdi>`])])]
       .map(([l, all]) => `<div class="hint" style="margin:6px 0 4px">${l}</div>${pick(all, `aria-label="${l}"`)}`).join('');
   };
-  const files = m.files.map(x => (m.had || []).find(f => f.ID === x) || fileAt(x)), old = m.files.length && (far ? I.share[far.share]?.OldFiles : j?.PeerID && D.Shares.some(s => s.PeerID === j.PeerID && s.OldFiles)), seers = !far && !j?.PeerID && m.files.length ? watchers(p.ID) : [];
+  const files = m.files.map(x => (m.had || []).find(f => f.ID === x) || fileAt(x)), old = m.files.length && (far ? I.share[far.share]?.OldFiles : j?.PeerID && D.Shares.some(s => s.PeerID === j.PeerID && s.OldFiles)), seers = p && !far && !j?.PeerID && m.files.length ? watchers(p.ID) : [];
+  const wrong = (id, on, l) => `<p id="${id}" class="badtxt" role="alert" style="font-size:var(--t2)">${on ? l : ''}</p>`;
   const lbl = (id, l) => `<label class="flab" for="${id}">${l}</label>`;
   return box(j ? T('ویرایش کار', 'Edit the task') : t('newTask'), `<div class="tform" data-file-drop-target="${T('فایل را اینجا رها کن', 'Let go of the file here')}">
     ${lbl('t-text', T('چه کاری انجام شود؟', 'What is to be done?'))}<textarea id="t-text" class="field" style="max-width:none" dir="auto" aria-label="${T('چه کاری انجام شود؟', 'What is to be done?')}" aria-describedby="t-bad" placeholder="${T('خط اول عنوان کار می‌شود، بقیه شرح آن', 'The first line is the title, the rest describes it')}">${esc(m.text || '')}</textarea>
-    <p id="t-bad" class="badtxt" role="alert" style="font-size:var(--t2)">${m.bad ? T('اول بنویس چه کاری انجام شود', 'First write what is to be done') : ''}</p>
+    ${wrong('t-bad', m.bad === 'text', T('اول بنویس چه کاری انجام شود', 'First write what is to be done'))}
     ${chosen(files)}
     <div class="row2" style="margin-top:8px">${btn(CLIP + ' ' + t('attach'), 'pickfiles', 'quiet')}<span class="hint">${T('عکس یا فایل را بچسبان <bdi dir="ltr">(⌘V)</bdi> یا اینجا رها کن.', 'Paste a picture or a file (⌘V), or let go of it here.')}</span></div>
     ${old ? `<p class="hint" role="status">${T('کندوی این همکار قدیمی است. پیوست‌ها به او نمی‌رسد تا به‌روزش کند.', 'The Kandoo of this colleague is old. The attachments do not reach them before they update.')}</p>` : ''}
     ${seers.length ? `<p class="hint" role="status">${T(`${seers.join(' و ')} هم پیوست‌ها را ${seers.length > 1 ? 'می‌بینند' : 'می‌بیند'}.`, `${seers.join(' and ')} can see the attachments too.`)}</p>` : ''}
-    ${j ? '' : `${lbl('t-proj', t('project'))}<select id="t-proj" class="field" data-change="taskProj">${own.map(x => `<option value="${x.ID}" ${x === p ? 'selected' : ''}>${esc(x.Name)}</option>`).join('')}</select>`}
-    ${free ? `<div class="flab" id="t-who">${T('چه کسی انجام دهد؟', 'Who does it?')}</div>${whom(j ? [] : theirs(p.ID))}` : ''}
+    ${j ? '' : `${lbl('t-proj', t('project'))}<select id="t-proj" class="field" data-change="taskProj" aria-describedby="t-noproj">${p ? '' : `<option value="" selected disabled>${T('پروژه را انتخاب کن', 'Choose the project')}</option>`}${own.map(x => `<option value="${x.ID}" ${x === p ? 'selected' : ''}>${esc(x.Name)}</option>`).join('')}</select>${wrong('t-noproj', m.bad === 'proj' && !p, T('بگو کار برای کدام پروژه است', 'Say which project it is for'))}`}
+    ${free && p ? `<div class="flab" id="t-who" tabindex="-1">${T('چه کسی انجام دهد؟', 'Who does it?')}</div>${whom(j ? [] : theirs(p.ID))}${wrong('t-nobody', m.bad === 'who' && role === undefined, T('بگو چه کسی انجامش دهد', 'Say who does it'))}` : ''}
     <div class="row2" style="margin-top:14px">${btn(t('urgent'), 'm|urgent|' + (m.urgent ? '' : 1), m.urgent ? 'on' : '', `aria-pressed="${!!m.urgent}"`)}${btn(m.more ? T('کمتر', 'Less') : T('بیشتر', 'More'), 'm|more|' + (m.more ? '' : 1), 'quiet', `aria-expanded="${!!m.more}"`)}</div>
     <div ${m.more ? '' : 'hidden'}>${lbl('t-checks', T('شرط تمام شدن، هر خط یکی', 'Done when, one on each line'))}<textarea id="t-checks" class="field" style="max-width:none;min-height:70px" dir="auto" aria-label="${T('شرط تمام شدن', 'Done when')}">${esc(m.checks || '')}</textarea>
       ${row && before.length ? `${lbl('t-after', T('بعد از کدام کار شروع شود؟', 'Which task comes first?'))}<select id="t-after" class="field" style="max-width:100%" data-change="taskAfter"><option value="">${T('هیچ‌کدام', 'None')}</option>${before.map(x => `<option value="${x.ID}" ${x.ID === m.after ? 'selected' : ''}>${x.PeerID ? num(x) : fa(x.Num)} · ${esc(x.Title)}</option>`).join('')}</select>` : ''}</div>
-    ${free && !role ? `<p class="hint" style="margin-top:14px">${T('در «آماده» می‌ماند و تا نقش نگیرد شروع نمی‌شود.', 'It stays under “Ready” and does not start without a role.')}</p>` : ''}
+    ${free && role === '' ? `<p class="hint" style="margin-top:14px">${T('در «آماده» می‌ماند و تا نقش نگیرد شروع نمی‌شود.', 'It stays under “Ready” and does not start without a role.')}</p>` : ''}
     ${far ? `<p class="hint" style="margin-top:14px" role="status">${T(`اول در «ورودی» ${to} می‌نشیند. تا ${to} قبول نکند شروع نمی‌شود.`, `It goes to the inbox of ${to} first, and does not start before they accept.`)}</p>` : ''}
-    <div class="row2" style="margin-top:16px">${far ? btn(T(`بفرست برای ${to}`, `Send to ${to}`), 'mktask|', 'pri') : j ? btn(T('ذخیره', 'Save'), 'savetask', 'pri') : !role ? btn(t('make'), 'mktask|', 'pri') : m.after ? btn(T('بگذار در صف', 'Put it in line'), 'mktask|', 'pri') : btn(T('همین الان شروع کن', 'Start right now'), 'mktask|1', 'pri') + btn(T('بگذار در صف', 'Put it in line'), 'mktask|')}${cancel()}</div></div>`, {w:500});
+    <div class="row2" style="margin-top:16px">${far ? btn(T(`بفرست برای ${to}`, `Send to ${to}`), 'mktask|', 'pri') : j ? btn(T('ذخیره', 'Save'), 'savetask', 'pri') : role === '' ? btn(t('make'), 'mktask|', 'pri') : m.after ? btn(T('بگذار در صف', 'Put it in line'), 'mktask|', 'pri') : btn(T('همین الان شروع کن', 'Start right now'), 'mktask|1', 'pri') + btn(T('بگذار در صف', 'Put it in line'), 'mktask|')}${cancel()}</div></div>`, {w:500});
 }
 
 /* ---------- what clicks do ---------- */
@@ -321,7 +327,9 @@ export function tasking({call, render, toast, open:dialog, close, show, setRole}
   const wake = id => { const r = I.role[id]; if(r && !r.DeviceID && !r.OpenSession && !sessions(id).length) return call('role.open', {ID:id}); };
   const parts = () => { const [title, ...rest] = val('t-text').split('\n'); return {Title:title.trim(), Body:rest.join('\n').trim()}; };
   const lines = id => val(id).split('\n').map(x => x.trim()).filter(Boolean);
-  const missing = m => { if(val('t-text')) return false; m.bad = true; S.focus = 't-text'; render(); return true; };
+  // lacks points at what the form still needs.
+  const lacks = (what, id) => { S.m.bad = what; S.focus = id; render(); return true; };
+  const missing = () => !val('t-text') && lacks('text', 't-text');
 
   // sent says what becomes of a word about a card that a colleague has.
   const sent = j => { if(j?.PeerID) toast(off(j) ? T(`ثبت شد. وقتی مک ${iso(j.Owner)} روشن شود می‌رسد`, `Saved. It arrives once the Mac of ${iso(j.Owner)} is on`) : T(`برای ${iso(j.Owner)} فرستاده شد`, `Sent to ${iso(j.Owner)}`)); };
@@ -420,9 +428,9 @@ export function tasking({call, render, toast, open:dialog, close, show, setRole}
     later:async id => { if((await call('message.approve', {ID:id, Later:true})).ok && S.modal === 'msg') close(); },
     newtask:(proj, role, text) => dialog('task', {proj:proj || '', role:role || undefined, text:text || '', files:[]}),
     mktask:async start => {
-      const m = S.m, p = D.Projects.find(x => x.ID === m.proj) || D.Projects.find(x => !x.DeviceID);
-      if(missing(m)) return;
-      const role = doer(m, p), far = I.remote[role];
+      const m = S.m, p = projOf(m), role = doer(m, p);
+      if(missing() || !p && lacks('proj', 't-proj') || role === undefined && lacks('who', 't-who')) return;
+      const far = I.remote[role];
       const r = await call('job.add', {...parts(), ProjectID:p.ID, RoleID:role, Checks:lines('t-checks'), Urgent:!!m.urgent, After:m.after && !far ? [m.after] : [], Files:m.files, Start:!!start}, true);
       if(!r.ok) return failed(r);
       close();
@@ -432,7 +440,7 @@ export function tasking({call, render, toast, open:dialog, close, show, setRole}
     },
     savetask:async () => {
       const m = S.m, j = I.job[m.id];
-      if(missing(m)) return;
+      if(missing()) return;
       const free = !j.MessageID && ['ready', 'waiting'].includes(j.State);
       const r = await call('job.edit', {ID:j.ID, ...parts(), Checks:lines('t-checks'), Urgent:!!m.urgent, ...(free && m.role !== j.RoleID ? {RoleID:m.role} : {}), ...((m.after || '') !== first(j) ? {After:m.after ? [m.after] : []} : {}), ...(m.files.join() !== m.had.map(f => f.ID).join() ? {Files:m.files} : {})}, true);
       if(!r.ok) return failed(r);
@@ -447,7 +455,7 @@ export function tasking({call, render, toast, open:dialog, close, show, setRole}
     return {id, proj:j.ProjectID, role:j.RoleID, text:[w.Title ?? j.Title, w.Body ?? j.Body].filter(Boolean).join('\n'), checks:checks.join('\n'), urgent:w.Urgent ?? j.Urgent ? 1 : '', after:first(j), more:checks.length || first(j) ? 1 : '', had, files:had.map(f => f.ID)};
   };
 
-  document.addEventListener('input', e => { if(e.target.id === 't-text' && S.m.bad){ S.m.bad = false; render(); } });
+  document.addEventListener('input', e => { if(e.target.id === 't-text' && S.m.bad === 'text'){ S.m.bad = ''; render(); } });
 
   // flights remembers where each card of the page is. What it returns lets the ones that changed the column travel there.
   function flights(){

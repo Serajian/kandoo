@@ -52,6 +52,21 @@ const form = taskForm({id:'0c', role:'0b', text:'a', files:['0p', '/tmp/a.txt'],
 safe('form of a task', form);
 want(form.includes('unfile|0') && form.includes('unfile|1') && form.includes('a.txt') && !form.includes('/tmp/a.txt<'), 'form: want both files, each with a way to take it away');
 
+// A new task chooses no project, and a role only where there is just one.
+const blank = (more, ids, m) => {
+  show(own, {Projects:[{ID:'0a', Name:'P'}, {ID:'1a', Name:'Q'}], Roles:ids.map(ID => ({ID, ProjectID:'0a', Name:'r' + ID, Agents:[]})), ...more});
+  return taskForm({role:undefined, text:'', files:[], ...m}, (_, body) => body, () => '');
+};
+const picked = out => out.match(/aria-pressed="true" data-a="m\|role\|(\w*)"/)?.[1];
+let empty = blank({}, ['0b'], {proj:'', bad:'proj'});
+want(empty.includes('Choose the project</option>') && !empty.includes('m|role|') && empty.includes('Say which project'), 'new task: a project is chosen from the start');
+want(picked(blank({}, ['0b'], {proj:'0a'})) === '0b', 'new task: the only role is not chosen');
+empty = blank({}, ['0b', '1b'], {proj:'0a', bad:'who'});
+want(picked(empty) === undefined && empty.includes('Say who does it'), 'new task: one of several roles is chosen');
+want(picked(blank({}, ['0b', '1b'], {proj:'0a', role:'1b'})) === '1b', 'new task: the role it was opened from is not chosen');
+want(picked(blank({}, [], {proj:'0a'})) === '', 'new task: a project without roles asks for one');
+want(picked(blank({}, ['1b'], {id:'0c', proj:'0a', role:'0b'})) === undefined, 'edit: another role looks chosen');
+
 show(own, {Messages:[msg]});
 const thread = threadBody({id:'0m', root:msg, last:msg, ask:msg, all:[msg]});
 safe('message', thread);

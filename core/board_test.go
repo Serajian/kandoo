@@ -644,6 +644,41 @@ func TestMoveJob_BringsTheReasonOfACancelAsANoteThatNeedsAYes(t *testing.T) {
 	}
 }
 
+func TestMoveJob_LeavesNoEditWaitingOnATaskThatIsOver(t *testing.T) {
+	t.Parallel()
+	x := newShared(t)
+	_, r := x.channel()
+	title := "b"
+	edited := func() string {
+		t.Helper()
+		id := done(t)(x.ali.AddJob(t.Context(), core.NewJob{RoleID: r.ID, Title: "a"})).ID
+		x.sync()
+		done(t)(x.ali.EditJob(t.Context(), id, "", core.JobEdit{Title: &title}))
+		x.sync()
+		if at := wantState(t, x.sara, id, core.JobInbox); len(at.Wishes) != 1 {
+			t.Fatalf("want the edit to wait for sara, got %+v", at.Wishes)
+		}
+		return id
+	}
+	taken := edited()
+	done(t)(x.ali.MoveJob(t.Context(), taken, "", core.JobDropped, ""))
+	x.sync()
+	for _, c := range []*core.Core{x.sara, x.ali} {
+		if at := wantState(t, c, taken, core.JobDropped); len(at.Wishes) != 0 {
+			t.Errorf("want the edit gone with the task ali took back, got %+v", at.Wishes)
+		}
+	}
+	refused := edited()
+	done(t)(x.sara.MoveJob(t.Context(), refused, "", core.JobDropped, ""))
+	if at := wantState(t, x.sara, refused, core.JobDropped); len(at.Wishes) != 0 {
+		t.Errorf("want nothing left for sara to answer, got %+v", at.Wishes)
+	}
+	x.sync()
+	if w := wantState(t, x.ali, refused, core.JobDropped).Wishes; len(w) != 1 || w[0].Status != core.WishRefused || w[0].Reason != core.RefusedLate {
+		t.Errorf("want ali to hear that the edit came too late, got %+v", w)
+	}
+}
+
 func TestEditJob_RefusesToTakeAllConditionsFromWorkThatIsChecked(t *testing.T) {
 	t.Parallel()
 	x := newShared(t)

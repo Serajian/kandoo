@@ -247,6 +247,12 @@ func saveJob(ctx context.Context, tx *sql.Tx, j Job) error {
 		}
 		return t.UnixMilli()
 	}
+	if j.Over() {
+		// A yes could not change it any more. Notes can still be read.
+		if _, err := tx.ExecContext(ctx, `UPDATE job_wish SET status = ?, reason = ? WHERE NOT here AND job_id = ? AND status = ? AND kind <> ?`, WishRefused, RefusedLate, j.ID, WishWaits, WishNote); err != nil {
+			return err
+		}
+	}
 	return mustAffect(tx.ExecContext(ctx, `UPDATE job SET role_id = ?, title = ?, body = ?, checks = ?, steps = ?, files = ?, urgent = ?, rank = ?, waits = ?, ask = ?, state = ?, reason = ?, for_user = ?,
 			asked = ?, session = ?, rounds = ?, worked = ?, since = ?, started_at = ?, done_at = ? WHERE id = ? AND device_id = ''`,
 		j.RoleID, j.Title, j.Body, toJSON(j.Checks), toJSON(j.Steps), toJSON(j.Files), j.Urgent, j.Rank, waitsJSON(&j), toJSON(j.Ask), j.State, j.Reason, j.ForUser,

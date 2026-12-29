@@ -125,6 +125,12 @@ func (c *Core) wish(ctx context.Context, j Job, who, kind string, b WishBody) (J
 			return err
 		}
 		w := Wish{ID: newID(), Here: true, Kind: kind, Who: who, At: c.now(), WishBody: b, share: id, job: j.ID}
+		if kind == WishDrop {
+			// Nobody has to answer any more what was wanted of this task before.
+			if _, err := tx.ExecContext(ctx, `DELETE FROM job_wish WHERE here AND job_id = ? AND kind IN (?, ?) AND status <> ?`, j.ID, WishEdit, WishReview, WishRefused); err != nil {
+				return err
+			}
+		}
 		if kind == WishDrop && b.Text != "" {
 			// The end of a task needs no yes, the words about it do.
 			why := w

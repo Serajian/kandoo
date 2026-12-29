@@ -104,7 +104,7 @@ func (n names) line(j core.Job, role core.Role) string {
 	}
 	text := fmt.Sprintf("- %s, %q, for %s: %s", name, j.Title, who, stateText[j.State])
 	if j.Reason != "" {
-		text += ", because: " + reasonText(j.Reason)
+		text += ", because: " + reasonText(j)
 	}
 	if j.Urgent {
 		text += ", urgent"
@@ -115,8 +115,8 @@ func (n names) line(j core.Job, role core.Role) string {
 	return text
 }
 
-func reasonText(s string) string {
-	switch s {
+func reasonText(j core.Job) string {
+	switch j.Reason {
 	case core.ReasonHeld:
 		return "the user holds it"
 	case core.ReasonRounds:
@@ -124,7 +124,20 @@ func reasonText(s string) string {
 	case core.ReasonLost:
 		return "something it waited for will not come, the user decides"
 	}
-	return s
+	if j.PeerID != "" {
+		return unread(j)
+	}
+	return j.Reason
+}
+
+// unread stands for what others wrote on the card of a colleague. The card must
+// not be a way around the yes of the user, and who wrote it is only what that
+// Kandoo says, so this goes for every line.
+func unread(j core.Job) string {
+	if j.MessageID != "" {
+		return "(read_thread shows it, once your user let its message through)"
+	}
+	return "(your user can read it on the board and tell you)"
 }
 
 // task is the whole card.
@@ -183,9 +196,14 @@ func (n names) task(c *core.Core, j core.Job) string {
 		}
 	}
 	list("Done when", j.Checks)
-	list("Steps", j.Steps)
+	if n := len(j.Steps); j.PeerID == "" {
+		list("Steps", j.Steps)
+	} else if n > 0 {
+		done := len(slices.DeleteFunc(slices.Clone(j.Steps), func(s core.Check) bool { return !s.Done }))
+		fmt.Fprintf(&b, "\n%d of %d steps are done.\n", done, n)
+	}
 	if j.Reason != "" {
-		fmt.Fprintf(&b, "\nReason: %s\n", inside(reasonText(j.Reason)))
+		fmt.Fprintf(&b, "\nReason: %s\n", inside(reasonText(j)))
 	}
 	for i, w := range j.Waits {
 		if i == 0 {
@@ -210,8 +228,8 @@ func (n names) task(c *core.Core, j core.Job) string {
 			b.WriteString("\nWhat happened so far:\n")
 		}
 		text := inside(l.Text)
-		if _, own := n.roles[l.Who]; j.PeerID != "" && j.MessageID != "" && l.Who != "" && !own {
-			text = "(read_thread shows it, once your user let its message through)" // the card must not be a way around that yes
+		if j.PeerID != "" {
+			text = unread(j)
 		}
 		fmt.Fprintf(&b, "[%s] %s, %s: %s\n", l.At.Format(chatTime), inside(who(l.Who)), l.Kind, text)
 	}

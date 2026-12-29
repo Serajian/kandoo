@@ -115,7 +115,16 @@ func (c *Core) wish(ctx context.Context, j Job, who, kind string, b WishBody) (J
 		if err != nil {
 			return err
 		}
-		return c.insertWish(ctx, tx, Wish{ID: newID(), Here: true, Kind: kind, Who: who, At: c.now(), WishBody: b, share: id, job: j.ID})
+		w := Wish{ID: newID(), Here: true, Kind: kind, Who: who, At: c.now(), WishBody: b, share: id, job: j.ID}
+		if kind == WishDrop && b.Text != "" {
+			// The end of a task needs no yes, the words about it do.
+			why := w
+			why.ID, why.Kind, w.Text = newID(), WishNote, ""
+			if err := c.insertWish(ctx, tx, why); err != nil {
+				return err
+			}
+		}
+		return c.insertWish(ctx, tx, w)
 	})
 	if err != nil {
 		return Job{}, err
@@ -124,8 +133,12 @@ func (c *Core) wish(ctx context.Context, j Job, who, kind string, b WishBody) (J
 }
 
 func (c *Core) insertWish(ctx context.Context, tx *sql.Tx, w Wish) error {
+	body := toJSON(w.WishBody)
+	if w.Here && len(body) > maxCard {
+		return fmt.Errorf("this text is too long to send: %w", ErrInvalid)
+	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO job_wish (id, share_id, job_id, here, kind, who, body, status, reason, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		w.ID, w.share, w.job, w.Here, w.Kind, cmp.Or(w.Who, c.Identity().ID()), toJSON(w.WishBody), w.Status, w.Reason, w.At.UnixMilli())
+		w.ID, w.share, w.job, w.Here, w.Kind, cmp.Or(w.Who, c.Identity().ID()), body, w.Status, w.Reason, w.At.UnixMilli())
 	return err
 }
 
@@ -269,6 +282,9 @@ func (c *Core) takeWish(ctx context.Context, tx *sql.Tx, s Share, x wireWish) er
 	var known bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM job_wish WHERE id = ?)`, x.ID).Scan(&known); err != nil || known {
 		return err
+	}
+	if s.Board != BoardOn {
+		return ErrNotAllowed // the peer has not heard yet that it is hidden
 	}
 	if _, theirs := s.Theirs.role(x.Who); !theirs && x.Who != s.PeerID {
 		return ErrNotAllowed

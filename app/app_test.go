@@ -746,3 +746,41 @@ func TestAskSignIns_AsksTheClaudeThatTheRoleUses(t *testing.T) {
 		t.Errorf("want it called by its name, got %q", got)
 	}
 }
+
+func TestLook_TellsHowAColleagueEndedATaskOfTheUser(t *testing.T) {
+	t.Parallel()
+	in := func(jobs ...core.Job) news {
+		return news{names: namesOf("en", nil, nil, []core.Peer{{ID: "sara", Name: "Sara"}}), jobs: jobs}
+	}
+	card := func(state core.JobState, ended, reason string) core.Job {
+		return core.Job{ID: "a", Num: 3, RoleID: "far", PeerID: "sara", Owner: "Sara", Direct: true, Manual: true, Title: "Cart", State: state, Ended: ended, Reason: reason,
+			Names: map[string]string{"far": "Mobile"}, Log: []core.JobEntry{{Who: "sara", State: state}}}
+	}
+	for _, c := range []struct {
+		name string
+		to   core.Job
+		want Note
+	}{
+		{"done", card(core.JobDone, "", ""), Note{Title: "Sara did your task", Subtitle: "Mobile", Body: "Cart"}},
+		{"refused with a reason", card(core.JobDropped, core.EndRefused, "no time"), Note{Title: "Sara did not accept your task", Subtitle: "Cart", Body: "no time"}},
+		{"dropped", card(core.JobDropped, core.EndDropped, ""), Note{Title: "Sara cancelled your task", Subtitle: "Mobile", Body: "Cart"}},
+		{"closed", card(core.JobDropped, core.EndClosed, ""), Note{Title: "Your task ended with its channel", Subtitle: "Mobile", Body: "Cart"}},
+	} {
+		var n notifier
+		n.look(in(card(core.JobInbox, "", "")))
+		c.want.ID, c.want.Page = "job:a", "job:a"
+		if notes, _, _, _ := n.look(in(c.to)); len(notes) != 1 || notes[0] != c.want {
+			t.Errorf("%s: got %+v, want %+v", c.name, notes, c.want)
+		}
+		if notes, _, _, _ := n.look(in(c.to)); len(notes) != 0 {
+			t.Errorf("%s: told twice: %+v", c.name, notes)
+		}
+	}
+	for name, old := range map[string]core.Job{"done long ago": card(core.JobDone, "", ""), "dropped by the user": card(core.JobDropped, "", "")} {
+		var n notifier
+		n.look(in())
+		if notes, _, _, _ := n.look(in(old)); len(notes) != 0 {
+			t.Errorf("a board that arrives with a task %s: want no word, got %+v", name, notes)
+		}
+	}
+}

@@ -227,7 +227,7 @@ func (c *Core) MoveProjects(ctx context.Context, projects []string, workspaceID 
 				return err
 			}
 		}
-		if err := dropLinks(ctx, tx); err != nil {
+		if err := errors.Join(c.dropFarOutside(ctx, tx), dropLinks(ctx, tx)); err != nil {
 			return err
 		}
 		if keep {
@@ -477,6 +477,9 @@ func (c *Core) RemoveProject(ctx context.Context, id string) error {
 			return err
 		}
 		if err := mustAffect(tx.ExecContext(ctx, `UPDATE project SET removed = 1 WHERE id = ? AND NOT removed`, id)); err != nil {
+			return err
+		}
+		if err := c.dropFarOutside(ctx, tx); err != nil {
 			return err
 		}
 		return dropLinks(ctx, tx)

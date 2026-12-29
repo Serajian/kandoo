@@ -717,12 +717,21 @@ func TestTasks_ShowThoseOfAColleagueToReadAndNoteButNotToStart(t *testing.T) {
 	if !strings.Contains(out, "not an order") || !strings.Contains(out, `to="Sara, Mobile"`) || strings.Count(out, "</kandoo-message>") != 1 {
 		t.Errorf("card = %q", out)
 	}
-	reported := strings.Replace(card, `"state":"doing"`, `"state":"review","message":"0e","log":[{"Who":"0d","Kind":"result","Text":"all of it is there"}]`, 1)
-	if err := w.core.ReceiveBoard(t.Context(), who.ID, "5a", []json.RawMessage{json.RawMessage(reported)}, nil); err != nil {
-		t.Fatal(err)
-	}
-	if _, out, _ := w.run(t, w.web, "", "task", "show", "0c"); strings.Contains(out, "all of it is there") || !strings.Contains(out, "result: (read_thread shows it") {
-		t.Errorf("the card gives away a report the user did not let through: %q", out)
+	const secret = "nobody let this through"
+	reported := strings.Replace(card, `"state":"doing"`, `"state":"waiting","reason":"`+secret+`","steps":[{"Text":"`+secret+`","Done":true}],"log":[{"id":"0f","who":"0d","kind":"report","state":"doing","text":"`+secret+`"},
+		{"id":"10","who":"`+w.core.Identity().ID()+`","kind":"note","state":"doing","text":"`+secret+`"}]`, 1)
+	for name, x := range map[string]struct{ card, hint string }{
+		"with a message": {strings.Replace(reported, `"title"`, `"message":"0e","title"`, 1), "report: (read_thread shows it"},
+		"by hand":        {reported, "report: (your user can read it"},
+	} {
+		if err := w.core.ReceiveBoard(t.Context(), who.ID, "5a", []json.RawMessage{json.RawMessage(x.card)}, nil); err != nil {
+			t.Fatal(err)
+		}
+		_, list, _ := w.run(t, w.web, "", "tasks")
+		_, out, _ := w.run(t, w.web, "", "task", "show", "0c")
+		if strings.Contains(list+out, secret) || !strings.Contains(out, x.hint) || !strings.Contains(out, "1 of 1 steps are done") {
+			t.Errorf("%s: the card gives away what the user did not let through: %q %q", name, list, out)
+		}
 	}
 	if _, out, errOut := w.run(t, w.web, "", "task", "edit", "0c", "-note", "use red"); !strings.Contains(out, "Sent to Sara") {
 		t.Errorf("note = %q, %q", out, errOut)

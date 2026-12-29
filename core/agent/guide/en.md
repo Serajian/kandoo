@@ -85,7 +85,7 @@ If the link does not work, it is probably too old or used already. Ask for a new
 2. Press “Share” at the top of the page.
 3. Press “Make the invite link” and send them the link.
 4. They get the project without a role, add their own role and ask your roles for a channel.
-You see the names and cards of each other’s roles, and each other’s tasks on one board. Files, folders and messages stay hidden.
+You see the names and cards of each other’s roles, and each other’s tasks on one board. Files, folders and messages stay hidden. If the project is shared with another colleague too, they see your tasks as well.
 ### closechan | chan project | How do I close a channel or block somebody?
 1. Open the project and go to the “Channels” tab.
 2. Choose the channel.
@@ -104,7 +104,7 @@ To send one by hand:
 > go|pending | Needs you
 Because that channel is set to “Ask me”: a message does not reach your agent until you accept it. Something your own agent wrote may also wait for your permission to leave.
 1. Open “Needs you” at the top of the menu.
-2. Read the message and press “Approve” or “Reject”. For a task you see “Do it now” or “For later”, and for a message that leaves you “Let it go”. A reason is optional.
+2. Read the message and press “Approve” or “Reject”. For a task you see “Do it now” or “For later”, and for a message that leaves you “Let it go”. The conditions of a task are listed under its text. A reason is optional.
 You can also approve from the Kandoo icon in the menu bar of the Mac.
 ### direct | chan pending project | How do messages arrive without my approval?
 1. Open the project, choose the channel under the “Channels” tab and press “Channel settings”.
@@ -147,6 +147,8 @@ In a project that you share with a colleague, the tasks of both of you are on on
 - Your colleague sees the text of tasks, reports and notes. They do not see files, messages, and what an agent asks or runs.
 - You can leave a note on a card of a colleague. Changing the text, cancelling, and “It is good” or “Send back” are only for work that you or your role asked for.
 - Starting a task and the order of the line always belong to the owner of the role.
+- When your colleague does not accept a task you gave them by hand, or cancels it, you are told, and the card stays at the top of “Waiting” until you press “Got it”.
+- If the project is shared with another colleague too, they see your tasks as well, only to look at.
 - When the channel needs approval, a note or a change of your colleague first waits on the card for your “Accept”. The agent does not see it before that.
 - While the Mac of a colleague is off, their tasks have a dashed edge and are shown as they were last. What you do is saved and arrives later.
 - Both of you need Kandoo 1.0.9 or newer.

@@ -40,6 +40,8 @@ const maxRounds = 3
 // maxJobFileMB is the cap of a file the user puts on a job.
 const maxJobFileMB = 100
 
+var errNoChecks = fmt.Errorf("the role that asked needs conditions to check the work by: %w", ErrInvalid)
+
 // ByKandoo is who changed a job when neither a person nor a role did.
 const ByKandoo = "kandoo"
 
@@ -104,6 +106,7 @@ type Job struct {
 	Owner  string            `json:",omitempty"` // their name
 	Direct bool              `json:",omitempty"` // this user shares the project with them, and not only through somebody
 	Live   bool              `json:",omitempty"` // its session is open
+	Ended  string            `json:",omitempty"` // how it ended against the wish of this user, until they have seen it
 	Names  map[string]string `json:",omitempty"` // of the people and roles in it
 }
 
@@ -402,7 +405,8 @@ func (c *Core) dropJobs(ctx context.Context, tx *sql.Tx, channelID string, gone 
 	return nil
 }
 
-// freeJobs takes the open jobs of a role that goes away back to nobody.
+// freeJobs takes the open jobs of a role that goes away back to nobody. What the
+// user has not allowed yet still needs their yes.
 func (c *Core) freeJobs(ctx context.Context, tx *sql.Tx, roleID string) error {
 	all, err := jobs(ctx, tx, `WHERE j.role_id = ? AND j.state NOT IN (?, ?)`, roleID, JobDone, JobDropped)
 	if err != nil {
@@ -410,7 +414,7 @@ func (c *Core) freeJobs(ctx context.Context, tx *sql.Tx, roleID string) error {
 	}
 	for _, j := range all {
 		to := j.State
-		if to != JobWaiting {
+		if to != JobWaiting && to != JobInbox || j.Ask != nil && j.Ask.Hook { // the window of its question closes
 			to = JobReady
 		}
 		j.RoleID, j.Session = "", ""
@@ -536,6 +540,8 @@ func (c *Core) EditJob(ctx context.Context, id, who string, e JobEdit) (Job, err
 			return Job{}, ErrWrongStatus
 		case e.Title != nil && (strings.TrimSpace(*e.Title) == "" || strings.ContainsAny(strings.TrimSpace(*e.Title), "\r\n")):
 			return Job{}, fmt.Errorf("a task needs a title of one line: %w", ErrInvalid)
+		case e.Checks != nil && len(checksOf(*e.Checks)) == 0 && !j.Manual && j.FromRole != "" && j.FromRole != j.RoleID:
+			return Job{}, errNoChecks
 		}
 		return c.wish(ctx, j, who, WishEdit, WishBody{Title: e.Title, Body: e.Body, Checks: e.Checks, Urgent: e.Urgent})
 	}
@@ -565,7 +571,7 @@ func (c *Core) edit(ctx context.Context, tx *sql.Tx, j *Job, who string, e JobEd
 		if check, err := checked(ctx, tx, *j); err != nil {
 			return err
 		} else if check && len(j.Checks) == 0 {
-			return fmt.Errorf("the role that asked needs conditions to check the work by: %w", ErrInvalid)
+			return errNoChecks
 		}
 	}
 	if e.Steps != nil {
@@ -883,7 +889,7 @@ func (c *Core) MoveJob(ctx context.Context, id, who string, to JobState, note st
 		if j.Over() {
 			return Job{}, ErrWrongStatus
 		}
-		return c.wish(ctx, j, who, WishDrop, WishBody{})
+		return c.wish(ctx, j, who, WishDrop, WishBody{Text: strings.TrimSpace(note)})
 	}
 	return c.change(ctx, id, func(tx *sql.Tx, j *Job) error { return c.move(ctx, tx, j, who, to, note) })
 }

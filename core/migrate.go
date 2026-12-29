@@ -377,7 +377,8 @@ var migrations = []string{
 	CREATE INDEX job_log_by_job ON job_log (job_id, id);`,
 	`-- A job can wait for several things; after_id stays empty from here on.
 	ALTER TABLE job ADD COLUMN waits TEXT NOT NULL DEFAULT '[]';
-	UPDATE job SET waits = json_array(json_object('Job', after_id, 'Message', '', 'Over', '',
+	UPDATE job SET waits = json_array(json_object('Job', after_id, 'Message', '',
+		'Over', CASE WHEN EXISTS (SELECT 1 FROM job b WHERE b.id = job.after_id AND b.state NOT IN ('done', 'dropped')) THEN '' ELSE 'ok' END,
 		'Name', COALESCE((SELECT '#' || b.num || ' ' || b.title FROM job b WHERE b.id = job.after_id), ''))) WHERE after_id <> '';
 	UPDATE job SET after_id = '';
 	-- What the session that works on it asks the user, null for nothing.
@@ -400,6 +401,7 @@ var migrations = []string{
 		project_id TEXT NOT NULL,
 		message_id TEXT NOT NULL,
 		data       TEXT NOT NULL,
+		seen       INTEGER NOT NULL, -- the user knows that it was dropped
 		PRIMARY KEY (share_id, id)
 	);
 	CREATE INDEX far_job_by_message ON far_job (message_id);

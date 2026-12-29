@@ -8,7 +8,7 @@ import {MARKS, markName, mark} from './marks.js';
 import {speechAsk, speechTitle} from './speech.js';
 import {taskForm} from './tasks.js';
 import {farWay} from './way.js';
-import {boardAsk, boardSwitch, boardTitle} from './far.js';
+import {boardAsk, boardSwitch, boardTitle, third} from './far.js';
 
 const close = () => btn(T('بستن', 'Close'), 'close', 'quiet');
 const cancel = () => btn(t('cancel'), 'close', 'quiet');
@@ -94,7 +94,7 @@ function share(m){
   const what = ws ? T(`همکارت فضای کاری «${name}» و پروژه‌هایش را بدون نقش می‌گیرد و نقش خودش را اضافه می‌کند. پروژه‌هایی که هر کدام از شما بعداً بسازد هم برای دیگری می‌آید.`, `Your colleague gets the workspace “${name}” and its projects without a role, and adds their own. Projects that either of you adds later reach the other one too.`)
     : T(`همکارت پروژهٔ «${name}» را بدون نقش می‌گیرد و نقش خودش را در آن اضافه می‌کند.`, `Your colleague gets the project “${name}” without a role, and adds their own to it.`);
   return box(T('اشتراک ', 'Share ') + x.Name, `<p class="quiet" style="margin-top:8px">${what}</p>
-    <p class="hint" style="margin-top:8px">${T('هر دو نام و کارت نقش‌های هم و تختهٔ کارها را می‌بینید: متن کارها، گزارش‌ها و یادداشت‌ها. فایل‌ها، پوشه‌ها و پیام‌ها دیده نمی‌شوند و هر کانالی قبول صاحب نقش را می‌خواهد.', 'You see the names and cards of each other’s roles and one board of tasks: their text, reports and notes. Files, folders and messages stay hidden, and every channel needs the yes of the one who owns the role.')}</p>
+    <p class="hint" style="margin-top:8px">${T('هر دو نام و کارت نقش‌های هم و تختهٔ کارها را می‌بینید: متن کارها، گزارش‌ها و یادداشت‌ها. فایل‌ها، پوشه‌ها و پیام‌ها دیده نمی‌شوند و هر کانالی قبول صاحب نقش را می‌خواهد.', 'You see the names and cards of each other’s roles and one board of tasks: their text, reports and notes. Files, folders and messages stay hidden, and every channel needs the yes of the one who owns the role.')} ${third(ws)}</p>
     ${all.length ? `<div class="sect">${T('مشترک با', 'Shared with')}</div><div class="rows">${all.map(s => `<div class="lrow">${face(I.peer[s.PeerID])}<span class="l"><b>${esc(I.peer[s.PeerID]?.Name || '?')}</b><span class="path" style="direction:inherit">${txt(chState(s))}${!ws && s.WorkspaceID ? SEP() + T('با همهٔ فضای کاری', 'with the whole workspace') : ''}</span></span>${btn(T('پایان اشتراک', 'Stop sharing'), 'open|endshare|' + s.ID, 'quiet')}</div>${boardSwitch(s)}`).join('')}</div>` : ''}
     <div class="sect">${all.length ? T('یک همکار دیگر', 'Another colleague') : T('دعوت همکار', 'Invite a colleague')}</div>
     ${m.link ? `<p class="hint">${T('این لینک را برایش بفرست تا در کندوی خودش باز کند. کندوی هر دو باید نسخهٔ 1.0.2 یا تازه‌تر باشد، و برای تختهٔ مشترک 1.0.9.', 'Send them this link to open in their own Kandoo. Both of you need Kandoo 1.0.2 or newer, and 1.0.9 for the shared board.')}</p>${linkBox(m.link)}<p class="wait" style="margin-top:12px">${T('منتظر قبول کردن طرف مقابل', 'Waiting for them to accept')}</p>` : reachForm(m) + row2(linkBtn(m, 'mkshare'))}`);
@@ -174,7 +174,7 @@ function newChannel(m){
 
 const spaceInvite = v => { const ws = v.Space.n, list = v.Space.l.map(n => iso(esc(n))).join(SEP());
   return `<h1 style="font-size:22px;margin-top:14px">${ws ? T(`${esc(v.Name)} یک فضای کاری را با تو به اشتراک گذاشته`, `${esc(v.Name)} shares a workspace with you`) : T(`${esc(v.Name)} یک پروژه را با تو به اشتراک گذاشته`, `${esc(v.Name)} shares a project with you`)}</h1>
-    <p class="quiet" style="margin-top:6px">${T('در کندوی تو هم ساخته می‌شود، بدون نقش. بعد نقش خودت را در پروژه اضافه می‌کنی. هر دو در این پروژه‌ها نام و کارت نقش‌ها و کارهای هم را روی یک تخته می‌بینید: متن کارها، گزارش‌ها و یادداشت‌ها. فایل‌ها، پوشه‌ها و پیام‌ها دیده نمی‌شوند.', 'It is created in your Kandoo too, without a role. You add your own to the project afterwards. In these projects the two of you see the names and cards of each other’s roles, and each other’s tasks on one board: their text, reports and notes. Files, folders and messages stay hidden.')}</p>
+    <p class="quiet" style="margin-top:6px">${T('در کندوی تو هم ساخته می‌شود، بدون نقش. بعد نقش خودت را در پروژه اضافه می‌کنی. هر دو در این پروژه‌ها نام و کارت نقش‌ها و کارهای هم را روی یک تخته می‌بینید: متن کارها، گزارش‌ها و یادداشت‌ها. فایل‌ها، پوشه‌ها و پیام‌ها دیده نمی‌شوند.', 'It is created in your Kandoo too, without a role. You add your own to the project afterwards. In these projects the two of you see the names and cards of each other’s roles, and each other’s tasks on one board: their text, reports and notes. Files, folders and messages stay hidden.')} ${third(ws)}</p>
     <div class="rows" style="margin-top:14px">${ws ? lrow(T('فضای کاری', 'Workspace'), '', `<span class="v">${esc(ws)}</span>`) : ''}${lrow(ws ? T('پروژه‌ها', 'Projects') : t('project'), '', `<span class="v">${list || T('هنوز ندارد', 'None yet')}</span>`)}</div>`; };
 function invite(m){
   const v = m.info;

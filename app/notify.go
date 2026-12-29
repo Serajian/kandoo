@@ -170,9 +170,11 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 		} else if _, was := n.stuck[j.ID]; was {
 			gone = append(gone, "job:"+j.ID)
 		}
-		same := n.jobs[j.ID] == j.State && n.stuck[j.ID] == stuckOn[j.ID]
+		before, known := n.jobs[j.ID]
+		same := before == j.State && n.stuck[j.ID] == stuckOn[j.ID] || j.PeerID != "" && !known // a board that arrives is full of old tasks
 		// The user hears of the end of their own tasks. Agents tell each other.
 		ended := j.State == core.JobDone && j.Manual && j.AskedBy == "" && len(j.Log) > 0 && j.Log[len(j.Log)-1].Who != "" && (j.PeerID != "" || words.roles[j.RoleID].DoneMessage)
+		ended = ended || j.Ended != ""
 		if first || held || !notify || j.DeviceID != "" || same || !stuck && !ended || !on(in.settings, "notify_mac") {
 			continue
 		}
@@ -183,7 +185,18 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 				title = words.say("%s کارت را انجام داد", "%s did your task", j.Owner)
 			}
 		}
-		body := j.Title
+		subtitle, body := cmp.Or(words.role(j.RoleID), j.Names[j.RoleID]), j.Title
+		switch j.Ended {
+		case core.EndRefused:
+			title = words.say("%s کارت را قبول نکرد", "%s did not accept your task", j.Owner)
+		case core.EndDropped:
+			title = words.say("%s کارت را لغو کرد", "%s cancelled your task", j.Owner)
+		case core.EndClosed:
+			title = words.say("کارت با بسته شدن کانال تمام شد", "Your task ended with its channel")
+		}
+		if j.Ended != "" && j.Reason != "" {
+			subtitle, body = j.Title, j.Reason
+		}
 		if stuck && j.Ask != nil {
 			if len(j.Ask.Questions) > 0 {
 				body = j.Ask.Questions[0].Text
@@ -191,7 +204,7 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 				body = words.say("می‌خواهد %s را اجرا کند. در کندو ببین و جواب بده.", "It wants to run %s. See it in Kandoo and answer.", j.Ask.Tool)
 			}
 		}
-		notes = append(notes, Note{ID: "job:" + j.ID, Title: title, Subtitle: cmp.Or(words.role(j.RoleID), j.Names[j.RoleID]), Body: body, Page: "job:" + j.ID})
+		notes = append(notes, Note{ID: "job:" + j.ID, Title: title, Subtitle: subtitle, Body: body, Page: "job:" + j.ID})
 	}
 	n.jobs, n.stuck = jobs, stuckOn
 

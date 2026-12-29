@@ -7,7 +7,7 @@ import {D, I, S, T, t, fa, esc, txt, count, kind, zero, when, exact, bytes, SEP,
 import {helpOpen} from './help.js';
 import {mark} from './marks.js';
 import {speechPart} from './speech.js';
-import {mine, jobOf, projTasks, who} from './tasks.js';
+import {checks, mine, jobOf, projTasks, who} from './tasks.js';
 import {undecided, wants} from './far.js';
 import {way} from './way.js';
 
@@ -162,6 +162,8 @@ export function storeLine(ms){
     ${ms.some(canWipe) ? btn(TRASH + ' ' + t('delHere'), 'open|wipe|' + ms[0].ThreadID, 'del', 'style="padding:5px 12px"') : ''}</div>`;
 }
 
+// conditions belong to what the user says yes to, like the text itself.
+const conditions = m => m.Checks?.length ? `<div class="sect">${T('شرط تمام شدن', 'Done when')}</div>${checks(m.Checks.map(Text => ({Text})))}` : '';
 export function threadBody(th, title = 'h1'){
   const m = th.root, focus = th.err || th.ask || th.last;
   const steps = ['stepSent', 'stepGot', 'stepWait', 'stepHand', 'stepDone'];
@@ -172,11 +174,11 @@ export function threadBody(th, title = 'h1'){
           <div class="hint">${kind(m.Kind)} · ${route(m)} · <time datetime="${m.CreatedAt}" data-tip="${exact(m.CreatedAt)}">${when(m.CreatedAt)}</time></div></div>
         ${th.urgent ? `<span style="margin-inline-start:auto">${urgentFlag()}</span>` : ''}${I.chan[m.ChannelID]?.Test ? `<span class="tagm">${t('testLabel')}</span>` : ''}</div>
       <${title} style="margin-top:14px">${txt(m.Title)}</${title}></div>
-    ${cleared(m)}<p class="p" dir="auto">${esc(m.Body)}</p>${fileList(m)}${trail(m)}${acts(m)}
+    ${cleared(m)}<p class="p" dir="auto">${esc(m.Body)}</p>${conditions(m)}${fileList(m)}${trail(m)}${acts(m)}
     ${th.all.slice(1).map(r => `<div class="reply ${isOut(r) ? 'me' : ''}">
       <div class="hint"><bdi>${esc(whoWrote(r))}</bdi>${r.Manual ? ' · ' + manualBy(r) : ''} · ${kind(r.Kind)} · <span data-tip="${exact(r.CreatedAt)}">${when(r.CreatedAt)}</span> · <span class="${needsMe(r) ? 'cnt' : ''}">${statusText(r)}</span></div>
       ${r.Title && r.Title !== m.Title ? `<div style="font-weight:600;margin-top:5px">${txt(r.Title)}</div>` : ''}
-      ${cleared(r)}<p class="quiet body" dir="auto" style="margin-top:5px">${esc(r.Body)}</p>${fileList(r)}${trail(r)}${acts(r)}</div>`).join('')}
+      ${cleared(r)}<p class="quiet body" dir="auto" style="margin-top:5px">${esc(r.Body)}</p>${conditions(r)}${fileList(r)}${trail(r)}${acts(r)}</div>`).join('')}
     <div class="steps">${steps.map((o, i) => `<span class="${i === at ? 'now' : ''}">${focus.Status === 'rejected' && i === 2 ? t('stRej') : t(o)}</span>`).join('')}</div>
     ${storeLine(th.all)}`;
 }

@@ -507,6 +507,12 @@ body:has(>.splash:not(.off)) .shell{opacity:0} /* the page does not show through
 .dh :is(.mk,.av){width:26px;height:26px;flex-basis:26px;margin-top:1px}
 .boardp>:is(.bask,.bnote){margin:0 26px 10px;flex-shrink:0}
 .boardp>.bask{max-width:560px}
+.jend{position:relative}
+.jend .jcard{padding-bottom:44px}
+.jend>.btn{position:absolute;inset-inline-start:10px;bottom:9px;padding:3px 12px;font-size:var(--t1)}
+.jwhy.bad{color:var(--bad)}
+.jwhy svg{width:12px;height:12px;vertical-align:-1px}
+.jless{margin-top:6px;font-size:var(--t2);line-height:1.7;color:var(--bad);overflow-wrap:anywhere}
 .jwish{display:flex;align-items:center;gap:8px;margin-top:10px;padding:8px 12px;border-radius:10px;background:var(--sel);font-size:var(--t2);line-height:1.7}
 .jwish>span{flex:1;min-width:0;overflow-wrap:anywhere}
 .jwish .jtext{display:block}

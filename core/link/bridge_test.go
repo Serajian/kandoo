@@ -58,10 +58,14 @@ func TestBridge_CarriesBothWaysAndTakesPacketsOnlyFromTheOtherBridge(t *testing.
 	ends[1].Reach(ends[0].Port())
 	ali, sara, stranger := udp(t), udp(t), udp(t)
 	post(t, sara, ends[1].Addr(), "lost") // makes the page of sara known, and nobody listens yet
-	post(t, ali, ends[0].Addr(), "salam")
-	if got := next(t, sara); got != "salam" {
-		t.Errorf("want salam, got %q", got)
-	}
+	// The bridges work side by side: what comes before the page is known is lost.
+	eventually(t, "sara hears salam", func() bool {
+		post(t, ali, ends[0].Addr(), "salam")
+		sara.SetReadDeadline(time.Now().Add(20 * time.Millisecond))
+		b := make([]byte, 100)
+		n, _, _ := sara.ReadFrom(b)
+		return string(b[:n]) == "salam"
+	})
 	post(t, stranger, fars[0].LocalAddr().String(), "I am sara")
 	post(t, sara, ends[1].Addr(), "aleyk")
 	if got := next(t, ali); got != "aleyk" && got != "lost" {

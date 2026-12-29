@@ -23,6 +23,9 @@ import (
 // what they have not seen yet if that is ever missed.
 const farKeeps = 30 * 24 * time.Hour
 
+// maxCard keeps a card, and what is said about one, within a frame of the link.
+const maxCard = 4 << 20
+
 // BoardChoice is whether the tasks of a share are shown to the peer.
 type BoardChoice string
 
@@ -162,7 +165,16 @@ func (c *Core) fillBoard(ctx context.Context, w *cardWriter, s Share, all []Shar
 		if err != nil {
 			return err
 		}
-		to[j.ID] = json.RawMessage(toJSON(x))
+		if card := toJSON(x); len(card) > maxCard {
+			for i := range x.Log {
+				x.Log[i].Text = ""
+			}
+		}
+		// shortcut: a task whose own text is larger than that is not shown to
+		// others at all, cut it once they can tell that it is cut.
+		if card := toJSON(x); len(card) <= maxCard {
+			to[j.ID] = json.RawMessage(card)
+		}
 	}
 	if !s.Own {
 		return nil
@@ -264,7 +276,7 @@ func (w *cardWriter) write(ctx context.Context, j Job, peerID string, in []strin
 	who := []string{j.RoleID, j.FromRole, x.By}
 	for _, l := range j.Log {
 		e := wireEntry{ID: l.ID, At: l.At.UnixMilli(), Who: cmp.Or(l.Who, w.me), Kind: l.Kind, State: l.State, Text: l.Text}
-		if slices.Contains(atHome, l.Kind) {
+		if slices.Contains(atHome, l.Kind) || l.Kind == "edit" { // the text before an edit is shown nowhere
 			e.Text = ""
 		}
 		x.Log, who = append(x.Log, e), append(who, e.Who)
@@ -278,6 +290,34 @@ func (w *cardWriter) write(ctx context.Context, j Job, peerID string, in []strin
 }
 
 /* ---------- on the way in ---------- */
+
+var (
+	jobStates = []JobState{JobInbox, JobReady, JobDoing, JobWaiting, JobReview, JobDone, JobDropped}
+	// entryKinds are those of JobEntry.
+	entryKinds = []string{"made", "move", "edit", "ask", "note", "report", "result", "back", "ok", "cancel", "question", "command", "answer", "allow", "deny", "free", "lost", "left"}
+)
+
+// parseJob is the one gate for a card of somebody else. The interface and the
+// agents take everything that is not a text for what it says it is.
+func parseJob(data []byte) (wireJob, error) {
+	var x wireJob
+	if err := json.Unmarshal(data, &x); err != nil {
+		return x, fmt.Errorf("card: %w", errors.Join(ErrInvalid, err))
+	}
+	x.Log = slices.DeleteFunc(x.Log, func(l wireEntry) bool { return !slices.Contains(entryKinds, l.Kind) }) // a newer Kandoo may know more
+	orNone := func(id string) bool { return id == "" || validID(id) }
+	person := func(id string) bool { _, err := PublicKey(id); return err == nil }
+	ok := validID(x.ID) && strings.TrimSpace(x.Title) != "" && slices.Contains(jobStates, x.State) && person(x.By) && (x.Owner == "" || person(x.Owner)) &&
+		orNone(x.RoleID) && orNone(x.FromRole) && orNone(x.MessageID) &&
+		!slices.ContainsFunc(x.Waits, func(w Wait) bool { return !orNone(w.Job) || !orNone(w.Message) }) &&
+		!slices.ContainsFunc(x.Log, func(l wireEntry) bool {
+			return !validID(l.ID) || !slices.Contains(jobStates, l.State) || l.Who != ByKandoo && !validID(l.Who) && !person(l.Who)
+		})
+	if !ok {
+		return x, fmt.Errorf("card: %w", ErrInvalid)
+	}
+	return x, nil
+}
 
 // ReceiveBoard takes cards of a peer. all names every card there is, so that
 // the others go away; it is nil while more are on their way.
@@ -293,19 +333,18 @@ func (c *Core) ReceiveBoard(ctx context.Context, peerID, shareID string, cards [
 		}
 		var over []string
 		for _, data := range cards {
-			var x wireJob
-			if err := json.Unmarshal(data, &x); err != nil {
-				return fmt.Errorf("card: %w", errors.Join(ErrInvalid, err))
-			}
-			if !validID(x.ID) || strings.TrimSpace(x.Title) == "" || x.By == "" {
-				return fmt.Errorf("card: %w", ErrInvalid)
+			x, err := parseJob(data)
+			if err != nil {
+				return err
 			}
 			if _, ok := mine.project(x.ProjectID); !ok {
 				continue // the user took that project out
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO far_job (share_id, id, project_id, message_id, data) VALUES (?, ?, ?, ?, ?)
-				ON CONFLICT (share_id, id) DO UPDATE SET project_id = excluded.project_id, message_id = excluded.message_id, data = excluded.data`,
-				shareID, x.ID, x.ProjectID, x.MessageID, string(data)); err != nil {
+			// One that was over before it was ever here is no news, unless it was asked for from here.
+			if _, err := tx.ExecContext(ctx, `INSERT INTO far_job (share_id, id, project_id, message_id, data, seen)
+				VALUES (?1, ?2, ?3, ?4, ?5, ?6 AND NOT EXISTS (SELECT 1 FROM job_wish WHERE here AND job_id = ?2))
+				ON CONFLICT (share_id, id) DO UPDATE SET project_id = excluded.project_id, message_id = excluded.message_id, data = excluded.data, seen = seen AND ?6`,
+				shareID, x.ID, x.ProjectID, x.MessageID, toJSON(x), x.State == JobDropped); err != nil {
 				return err
 			}
 			if x.State == JobDone || x.State == JobDropped {
@@ -343,7 +382,8 @@ func (c *Core) farJobs(ctx context.Context, q querier, where string, args ...any
 	rows, err := list(ctx, q, func(scan func(...any) error) (row, error) {
 		var r row
 		var data, peer, name string
-		if err := scan(&r.share, &data, &peer, &name); err != nil {
+		var seen bool
+		if err := scan(&r.share, &data, &seen, &peer, &name); err != nil {
 			return r, err
 		}
 		var x wireJob
@@ -352,8 +392,11 @@ func (c *Core) farJobs(ctx context.Context, q querier, where string, args ...any
 		}
 		r.job = x.job(me)
 		r.job.PeerID, r.job.Owner, r.job.Direct = cmp.Or(x.Owner, peer), cmp.Or(x.OwnerName, name), x.Owner == ""
+		if !seen && r.job.Direct && r.job.Manual && r.job.AskedBy == "" {
+			r.job.Ended = r.job.ended()
+		}
 		return r, nil
-	}, `SELECT f.share_id, f.data, s.peer_id, p.name FROM far_job f JOIN share s ON s.id = f.share_id JOIN peer p ON p.id = s.peer_id `+where, args...)
+	}, `SELECT f.share_id, f.data, f.seen, s.peer_id, p.name FROM far_job f JOIN share s ON s.id = f.share_id JOIN peer p ON p.id = s.peer_id `+where, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -373,6 +416,31 @@ func (c *Core) farJobs(ctx context.Context, q querier, where string, args ...any
 		}
 	}
 	return out, nil
+}
+
+// How a task ended that somebody else dropped.
+const (
+	EndRefused = "refused" // it was never allowed
+	EndDropped = "dropped"
+	EndClosed  = "closed" // it went with its channel
+)
+
+func (j Job) ended() string {
+	n := len(j.Log)
+	switch {
+	case j.State != JobDropped || n == 0 || j.Log[n-1].Who == "":
+		return ""
+	case j.Log[n-1].Who == ByKandoo:
+		return EndClosed
+	case n > 1 && j.Log[n-2].State == JobInbox:
+		return EndRefused
+	}
+	return EndDropped
+}
+
+// SeeJob puts a card away that a colleague dropped.
+func (c *Core) SeeJob(ctx context.Context, id string) error {
+	return c.update(ctx, `UPDATE far_job SET seen = 1 WHERE id = ? AND data ->> 'state' = ?`, id, JobDropped)
 }
 
 // job is the card as the one who looks at it sees it: "" stands for them.
@@ -490,6 +558,39 @@ func (c *Core) Job(ctx context.Context, id string) (Job, error) {
 		return all[i], nil
 	}
 	return Job{}, err
+}
+
+// dropFarOutside forgets what others have in projects that this user took out of
+// a share, and what is still to be asked of their roles there.
+func (c *Core) dropFarOutside(ctx context.Context, tx *sql.Tx) error {
+	all, err := shares(ctx, tx, `WHERE NOT ended`)
+	if err != nil {
+		return err
+	}
+	for _, s := range all {
+		mine, err := partOf(ctx, tx, s.WorkspaceID, s.ProjectID)
+		if err != nil {
+			return err
+		}
+		roles := []string{}
+		for _, p := range s.Theirs.Projects {
+			if _, ok := mine.project(p.ID); !ok {
+				for _, r := range p.Roles {
+					roles = append(roles, r.RoleID)
+				}
+			}
+		}
+		in := toJSON(projectsOf(mine))
+		if _, err := tx.ExecContext(ctx, `DELETE FROM job_wish WHERE here AND share_id = ?1 AND (kind = ?2 AND body ->> 'RoleID' IN (SELECT value FROM json_each(?3))
+				OR job_id IN (SELECT id FROM far_job WHERE share_id = ?1 AND project_id NOT IN (SELECT value FROM json_each(?4))))`,
+			s.ID, WishNew, toJSON(roles), in); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM far_job WHERE share_id = ? AND project_id NOT IN (SELECT value FROM json_each(?))`, s.ID, in); err != nil {
+			return err
+		}
+	}
+	return c.waitsOver(ctx, tx, "")
 }
 
 // dropFar forgets what came with shares that ended.

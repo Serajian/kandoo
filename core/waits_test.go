@@ -1,7 +1,9 @@
 package core_test
 
 import (
+	"database/sql"
 	"errors"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -266,5 +268,61 @@ func TestEndSession_LeavesItsCardInWork(t *testing.T) {
 	p.endSession(t, "s")
 	if j = wantState(t, p.c, j.ID, core.JobDoing); j.Ask != nil || j.Log[len(j.Log)-1].Kind != "left" {
 		t.Errorf("want the question gone and the card left behind, got %+v, %+v", j.Ask, j.Log)
+	}
+}
+
+func TestRemoveRole_FreesTheTaskWhoseAgentAsksForPermission(t *testing.T) {
+	t.Parallel()
+	p := newPair(t)
+	j := p.working(t, "pay", "s")
+	_, ask, err := p.c.PutAsk(t.Context(), core.JobAsk{Session: "s", Tool: "Bash", Text: "rm x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.c.RemoveRole(t.Context(), j.RoleID); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.c.EndAsk(t.Context(), j.ID, ask); err != nil { // the window closes with its session
+		t.Fatal(err)
+	}
+	if got := wantState(t, p.c, j.ID, core.JobReady); got.Ask != nil || got.RoleID != "" {
+		t.Errorf("want nobody on it and nothing asked, got %+v", got)
+	}
+}
+
+func TestOpen_KnowsWhatIsOverOfTheOrderThatVersion108Kept(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	c := open(t, dir)
+	r := addRole(t, c, "api")
+	add := func(title string) core.Job {
+		t.Helper()
+		return done(t)(c.AddJob(t.Context(), core.NewJob{RoleID: r.ID, Title: title}))
+	}
+	over, still, free, held := add("over"), add("still"), add("free"), add("held")
+	done(t)(c.MoveJob(t.Context(), over.ID, "", core.JobDone, ""))
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", filepath.Join(dir, "kandoo.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(t.Context(), `UPDATE job SET after_id = ?1 WHERE id = ?2; UPDATE job SET after_id = ?3, state = 'waiting' WHERE id = ?4;
+		DROP TABLE far_job; DROP TABLE job_wish; ALTER TABLE share DROP COLUMN board; ALTER TABLE share DROP COLUMN their_board; ALTER TABLE job DROP COLUMN from_peer;
+		ALTER TABLE job DROP COLUMN rank; ALTER TABLE role DROP COLUMN nonstop; ALTER TABLE job DROP COLUMN waits; ALTER TABLE job DROP COLUMN ask; PRAGMA user_version = 12`,
+		over.ID, free.ID, still.ID, held.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	c = open(t, dir)
+	openSession(t, c, "s", r)
+	if _, err := c.StartJob(t.Context(), held.ID, r.ID, "s"); !errors.Is(err, core.ErrNotAllowed) {
+		t.Errorf("a task behind an open one: want ErrNotAllowed, got %v", err)
+	}
+	if _, err := c.StartJob(t.Context(), free.ID, r.ID, "s"); err != nil {
+		t.Errorf("a task behind one that is done: %v", err)
 	}
 }

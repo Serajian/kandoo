@@ -1,0 +1,50 @@
+// Draws what a colleague can write with a button in every text, and fails when
+// one of them comes out as a button. Run by TestUI_ShowsWhatOthersWriteAsText.
+const none = new Proxy(function(){}, {get:(_, k) => k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? [][Symbol.iterator].bind([]) : k === 'length' ? 0 : none, apply:() => none, construct:() => none, set:() => true});
+for(const k of ['document', 'window', 'localStorage', 'matchMedia', 'MutationObserver', 'ResizeObserver', 'IntersectionObserver', 'requestAnimationFrame', 'addEventListener', 'location', 'CSS', 'Audio', 'AudioContext', 'HTMLElement', 'customElements'])
+  Object.defineProperty(globalThis, k, {value:none, configurable:true, writable:true});
+globalThis.innerWidth = 1400;
+
+const ui = new URL('../ui/', import.meta.url);
+const {take, S} = await import(new URL('data.js', ui)), {vTasks} = await import(new URL('tasks.js', ui)), {threadBody, vPending} = await import(new URL('views.js', ui)), {boardAsk} = await import(new URL('far.js', ui));
+const RAW = '<button data-a="joballow|1|1">', X = 'x"\'' + RAW + 'y</button>', at = '2026-12-29T10:00:00Z';
+let bad = 0;
+const want = (ok, what) => { if(!ok){ bad++; console.log(what); } };
+// safe wants the text to be there, but only as text.
+const safe = (name, out) => {
+  want(!out.includes(RAW), name + ': a button of somebody else is in the page');
+  want(out.includes('&lt;button'), name + ': the text is not in the page at all');
+};
+
+const line = more => ({ID:'0e', Who:'p', Kind:'note', State:'ready', Text:X, At:at, ...more});
+const far = {ID:'0c', Num:1, ProjectID:'0a', RoleID:'0d', FromRole:'', PeerID:'p', Owner:X, Direct:true, Manual:true, AskedBy:'', Title:X, Body:X, State:'ready', Reason:'', Since:at, CreatedAt:at, StartedAt:at, DoneAt:at,
+  Names:{'0d':X}, Checks:[{Text:X}], Steps:[{Text:X}], Log:[line(), line({ID:'0f', Kind:X, State:X, Who:X}), line({ID:'10', Who:'kandoo', Kind:'move', State:'constructor', Text:'#1: constructor'})]};
+const own = {...far, PeerID:'', Owner:'', RoleID:'0b', AskedBy:'p', Body:'old', Checks:[{Text:'one ' + X}, {Text:'two'}], Urgent:true, Log:[line()]};
+const msg = {ID:'0m', ThreadID:'0m', ChannelID:'0k', FromRole:'0d', ToRole:'0b', Kind:'task', Status:'waiting', Title:X, Body:X, Checks:['only ' + X], CreatedAt:at, UpdatedAt:at};
+const show = (job, more = {}) => {
+  take({Lang:'en', Me:{ID:'m', Name:'M'}, Net:{}, Settings:{}, Projects:[{ID:'0a', Name:'P'}], Roles:[{ID:'0b', ProjectID:'0a', Name:'api', Agents:['claude']}], Peers:[{ID:'p', Name:X}],
+    Channels:[{ID:'0k', PeerID:'p', Open:true, Remote:X, RemoteRole:X, Sides:[{RoleID:'0b'}]}], Jobs:[job], Messages:[], ...more});
+  S.job = job.ID; S.jobPast = true;
+  return vTasks();
+};
+
+for(const [state, reason] of [['ready', ''], ['waiting', X], ['waiting', 'constructor'], ['review', ''], [X, '']]) safe(`far card, ${state.slice(0, 9)}`, show({...far, State:state, Reason:reason, ForUser:state === 'waiting'}));
+for(const Ended of ['refused', 'dropped', 'closed', X]){
+  const out = show({...far, State:'dropped', Ended, Reason:X});
+  safe('ended card', out);
+  want(out.includes('data-a="jobsee|0c"'), 'ended card: nothing to put it away with');
+}
+const wish = {ID:'0w', Kind:'edit', Who:'p', Status:'waits', At:at};
+safe('note of a colleague', show({...own, Wishes:[{...wish, Kind:'note', Text:X}]}));
+const less = show({...own, Wishes:[{...wish, Title:X, Body:'', Checks:['two'], Urgent:false}]});
+safe('edit of a colleague', less);
+for(const gone of ['The description is taken away', 'These conditions are taken away', 'It is not urgent any more']) want(less.includes(gone), 'edit: does not say: ' + gone);
+want(!/taken away|not urgent/.test(show({...own, Wishes:[{...wish, Title:'t', Body:'new', Checks:own.Checks.map(c => c.Text).concat('three'), Urgent:true}]})), 'edit: says that something is taken away when nothing is');
+
+show(own, {Messages:[msg]});
+const thread = threadBody({id:'0m', root:msg, last:msg, ask:msg, all:[msg]});
+safe('message', thread);
+want(thread.includes('only x'), 'message: its conditions are not shown');
+safe('what waits', vPending());
+safe('question about the board', boardAsk({ID:'0s', PeerID:'p', ProjectID:'0a'}));
+process.exit(bad ? 1 : 0);

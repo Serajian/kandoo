@@ -246,6 +246,7 @@ func init() {
 		}) error {
 			return a.core.AnswerWish(ctx, in.ID, in.OK, in.Reason)
 		})},
+		"job.see":     {run: act(func(a *A, ctx C, in byID) error { return a.core.SeeJob(ctx, in.ID) })},
 		"wish.forget": {run: act(func(a *A, ctx C, in byID) error { return a.core.ForgetWish(ctx, in.ID) })},
 
 		"chat.list":    {run: do(func(a *A, ctx C, in byID) (any, error) { return a.chatTalk(ctx, in.ID) })},

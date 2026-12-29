@@ -6,9 +6,9 @@ import {unseen, steps} from './way.js';
 import {above, about, checks as canCheck, doing, off, onWay, owner, people, picture, seenBy, wants, wishBox} from './far.js';
 
 const COLS = ['inbox', 'ready', 'doing', 'waiting', 'review', 'done'];
-const STATE = {inbox:['ورودی', 'Inbox'], ready:['آماده', 'Ready'], doing:['در حال انجام', 'In progress'], waiting:['منتظر', 'Waiting'], review:['بررسی', 'Review'],
+const STATE = {__proto__:null, inbox:['ورودی', 'Inbox'], ready:['آماده', 'Ready'], doing:['در حال انجام', 'In progress'], waiting:['منتظر', 'Waiting'], review:['بررسی', 'Review'],
   done:['انجام شد', 'Done'], dropped:['لغو شد', 'Cancelled']};
-const stateName = s => T(...(STATE[s] || [s, s]));
+const stateName = s => T(...(STATE[s] || [esc(s), esc(s)]));
 
 export const working = j => j.PeerID ? j.Live : D.Sessions.some(s => s.ID === j.Session);
 // left is work whose session was closed before the end.
@@ -82,19 +82,25 @@ export function flags(j){
   return j.Reason ? [CLOCK, '', reason(j)] : null;
 }
 
+// ending says how a colleague ended a task of the user.
+const ending = j => ({refused:T(`${owner(j)} قبول نکرد`, `${owner(j)} did not accept it`), closed:T('با بسته شدن کانال تمام شد', 'It ended with its channel')}[j.Ended] || T(`${owner(j)} لغو کرد`, `${owner(j)} cancelled it`)) + (j.Reason ? `: <bdi>${txt(j.Reason)}</bdi>` : '');
+const seen = (j, cls) => btn(T('دیدم', 'Got it'), 'jobsee|' + j.ID, cls);
+
 /* ---------- the board ---------- */
 function flagged(j){
+  if(j.Ended) return `<span class="jwhy bad">${CROSS} ${ending(j)}</span>`;
   const f = flags(j), w = j.Wishes?.[0], tag = !w ? '' : !w.Here ? T('منتظر جواب تو', 'Waits for your answer') : w.Status === 'refused' ? T('انجام نشد', 'Not done') : w.Status === 'waits' ? T('منتظر تأیید ', 'To be allowed by ') + owner(j) : T('در راه', 'On its way');
   return (tag ? `<span class="jflag">${TALK}<span>${tag}</span></span>` : '') + (f ? `${f[1] ? `<span class="jflag">${f[0]}<span>${f[1]}</span></span>` : ''}${f[2] ? `<span class="jwhy">${f[2]}</span>` : ''}` : '');
 }
 const mixed = () => D.Jobs.some(j => j.PeerID); // without a colleague the pictures say nothing new
-const card = j => `<button class="jcard ${S.job === j.ID ? 'on' : ''} ${needs(j) || left(j) && !j.PeerID || wants(j).length ? 'calls' : ''} ${off(j) ? 'old' : ''}" data-key="${j.ID}" data-job="${j.State}" data-a="job|${j.ID}" aria-expanded="${S.job === j.ID}">
+const card = j => j.Ended ? `<div class="jend" data-key="end ${j.ID}">${face(j)}${seen(j)}</div>` : face(j);
+const face = j => `<button class="jcard ${S.job === j.ID ? 'on' : ''} ${needs(j) || left(j) && !j.PeerID || wants(j).length ? 'calls' : ''} ${off(j) ? 'old' : ''}" data-key="${j.ID}" data-job="${j.State}" data-a="job|${j.ID}" aria-expanded="${S.job === j.ID}">
     <span class="jt">${txt(j.Title)}</span>${flagged(j)}<span class="jf">${mixed() ? picture(j) : ''}<span class="cut">${j.RoleID ? `<bdi>${esc(doing(j))}</bdi>` : T('بدون نقش', 'No role')}${j.PeerID ? `<span class="vh"> · ${T('نقش ', 'role of ')}${owner(j)}</span>` : ''}</span>${calls(j) ? `<i class="bell" role="img" aria-label="${T('منتظر تو', 'Waits for you')}"></i>` : ''}</span></button>`;
-const SORT = {waiting:(a, b) => needs(b) - needs(a) || (a.Since < b.Since ? -1 : 1), done:(a, b) => a.DoneAt < b.DoneAt ? 1 : -1}; // the others keep the order in which agents take them
+const SORT = {waiting:(a, b) => !!b.Ended - !!a.Ended || needs(b) - needs(a) || (a.Since < b.Since ? -1 : 1), done:(a, b) => a.DoneAt < b.DoneAt ? 1 : -1}; // the others keep the order in which agents take them
 function board(jobs){
   const shown = jobs.find(j => j.ID === S.job);
   return `<div class="bwrap"><div class="cols" tabindex="-1">${COLS.map(s => {
-    const js = jobs.filter(j => j.State === s).sort(SORT[s] || (() => 0));
+    const js = jobs.filter(j => (j.Ended ? 'waiting' : j.State) === s).sort(SORT[s] || (() => 0));
     return `<section class="jcol" data-key="${s}" aria-label="${stateName(s)}"><h2><span>${stateName(s)}</span>${js.length ? `<span class="n">${fa(js.length)}</span>` : ''}</h2>${js.map(card).join('')}</section>`;
   }).join('')}</div>${shown ? drawer(shown) : ''}</div>`;
 }
@@ -124,7 +130,7 @@ export function projTasks(p, head){
 
 /* ---------- the drawer ---------- */
 const part = (title, body) => `<div class="sect">${title}</div>${body}`;
-const checks = l => `<ul class="checks">${l.map(c => `<li class="${c.Done ? 'ok' : ''}"><i role="img" aria-label="${c.Done ? T('انجام شده', 'Done') : T('مانده', 'Open')}">${c.Done ? '✓' : ''}</i><span>${txt(c.Text)}</span></li>`).join('')}</ul>`;
+export const checks = l => `<ul class="checks">${l.map(c => `<li class="${c.Done ? 'ok' : ''}"><i role="img" aria-label="${c.Done ? T('انجام شده', 'Done') : T('مانده', 'Open')}">${c.Done ? '✓' : ''}</i><span>${txt(c.Text)}</span></li>`).join('')}</ul>`;
 
 // waits lists everything a task waited or waits for, and who holds up the ones that are open.
 function waits(j){
@@ -143,9 +149,9 @@ function waits(j){
   return `<ul class="jwaits">${list.join('')}</ul>${on ? `<div class="row2" style="margin-top:10px">${end ? btn(T('باز کردن ', 'Open ') + num(end), 'gojob|' + end.ID) : ''}${j.PeerID ? '' : btn(T('دیگر منتظر نمان', 'Stop waiting'), started(j) && j.RoleID ? 'jobgo|' + j.ID : `jobmove|${j.ID}|ready`, 'quiet')}</div>` : ''}`;
 }
 const started = j => j.StartedAt && !j.StartedAt.startsWith('0001-');
-const REASON = {held:['خودت نگهش داشته‌ای', 'You put it on hold'], rounds:['سه بار از بررسی برگشته. تصمیم با توست', 'It came back from the check three times. You decide'],
+const REASON = {__proto__:null, held:['خودت نگهش داشته‌ای', 'You put it on hold'], rounds:['سه بار از بررسی برگشته. تصمیم با توست', 'It came back from the check three times. You decide'],
   lost:['چیزی که منتظرش بود دیگر نمی‌آید. تصمیم با توست', 'What it waited for will not come. You decide']};
-const THEIRS = {held:['نگه داشته شده', 'On hold'], rounds:['سه بار از بررسی برگشته', 'It came back from the check three times'], lost:['چیزی که منتظرش بود دیگر نمی‌آید', 'What it waited for will not come']};
+const THEIRS = {__proto__:null, held:['نگه داشته شده', 'On hold'], rounds:['سه بار از بررسی برگشته', 'It came back from the check three times'], lost:['چیزی که منتظرش بود دیگر نمی‌آید', 'What it waited for will not come']};
 const reason = j => j.PeerID && THEIRS[j.Reason] ? T(...THEIRS[j.Reason]) : REASON[j.Reason] ? T(...REASON[j.Reason]) : txt(j.Reason);
 
 // Moves that need a word first: what the button says, what is asked, and whether it may stay empty.
@@ -183,10 +189,11 @@ function acts(j){
   if(word) return `<div class="jword">${inp('jword-' + j.ID, '', {w:'none', label:T(...word[1]), ph:T(...word[1]), enter:'jobword'})}<div class="row2" style="margin-top:8px">${btn(T(...word[0]), 'jobword', S.jobWord === 'no' || S.jobWord === 'drop' ? 'del' : 'pri')}${btn(t('cancel'), 'jobask|', 'quiet')}</div></div>`;
   const ask = k => btn(T(...WORD[k][0]), 'jobask|' + k, 'quiet');
   if(asking(j)) return '';
+  if(j.Ended) return seen(j, 'pri');
   if(j.PeerID) return j.State === 'review' && j.Direct && !j.AskedBy && !(j.Wishes || []).some(w => w.Kind === 'review' && w.Status !== 'refused') ? btn(T('درست است', 'It is good'), 'jobok|' + j.ID, 'pri') + ask('back') : '';
   const go = l => j.RoleID ? btn(l, 'jobgo|' + j.ID, 'pri') : '';
   switch(j.State){
-    case 'inbox': return I.msg[j.MessageID] ? btn(T('الان انجام بده', 'Do it now'), 'ok|' + j.MessageID, 'pri') + btn(T('برای بعد', 'For later'), 'later|' + j.MessageID) + ask('no') : j.MessageID ? '' : btn(T('الان انجام بده', 'Do it now'), 'jobgo|' + j.ID, 'pri') + btn(T('برای بعد', 'For later'), `jobmove|${j.ID}|ready`) + ask('no');
+    case 'inbox': return I.msg[j.MessageID] ? btn(T('الان انجام بده', 'Do it now'), 'ok|' + j.MessageID, 'pri') + btn(T('برای بعد', 'For later'), 'later|' + j.MessageID) + ask('no') : j.MessageID ? '' : go(T('الان انجام بده', 'Do it now')) + btn(T('برای بعد', 'For later'), `jobmove|${j.ID}|ready`) + ask('no');
     case 'ready': return j.Asked ? '' : go(T('شروع', 'Start'));
     case 'doing': return left(j) ? go(T('از همان‌جا ادامه بده', 'Go on from there')) + btn(T('برگردان به آماده', 'Back to Ready'), `jobmove|${j.ID}|ready`) : '';
     case 'waiting': if(open(j).length && !j.ForUser) return '';
@@ -204,6 +211,7 @@ function rest(j){
     + (j.State !== 'review' && (j.Manual || !j.FromRole || I.role[j.FromRole]) ? btn(T('انجام شده', 'It is done'), `jobmove|${j.ID}|done`, 'quiet') : '') + btn(T('لغو', 'Cancel it'), 'jobask|drop', 'quiet');
 }
 function asks(j){
+  if(j.Ended) return ending(j);
   if(j.PeerID) return '';
   if(j.State === 'inbox' && !j.MessageID) return T(`${iso(esc(asker(j)))} این کار را برای نقش تو فرستاده. تا قبول نکنی، ایجنت آن را نمی‌بیند.`, `${iso(esc(asker(j)))} sent this for your role. Your agent does not see it before you accept.`);
   if(j.State === 'inbox') return T(`${iso(esc(asker(j)))} این کار را از نقش تو خواسته`, `${iso(esc(asker(j)))} asks your role for this`);
@@ -225,10 +233,10 @@ export function news(j){
   return !all.length ? T('منتظر باز شدن سشن این نقش است.', 'Waits for a session of this role to open.') : all.every(s => s.Busy) ? T('همهٔ سشن‌های این نقش مشغول‌اند. اولین سشن آزاد برش می‌دارد.', 'All sessions of this role are busy. The first free one takes it.') : '';
 }
 
-const SAID = {made:['ساخت', 'made it'], edit:['متن را عوض کرد', 'changed the text'], ask:['گفت شروع شود', 'said to start'], note:['یادداشت گذاشت', 'left a note'], report:['گزارش داد', 'reported'],
+const SAID = {__proto__:null, made:['ساخت', 'made it'], edit:['متن را عوض کرد', 'changed the text'], ask:['گفت شروع شود', 'said to start'], note:['یادداشت گذاشت', 'left a note'], report:['گزارش داد', 'reported'],
   result:['نتیجه داد', 'gave the result'], back:['برگرداند', 'sent it back'], ok:['تأیید کرد', 'approved it'], cancel:['لغو کرد', 'cancelled it'], question:['پرسید', 'asked'], command:['اجازه خواست', 'asked for permission'], answer:['جواب داد', 'answered'], allow:['اجازه داد', 'allowed it'],
   deny:['اجازه نداد', 'said no'], free:['گره را باز کرد', 'saw that nothing holds it up'], lost:['خبر داد که این نمی‌آید', 'said that this will not come'], left:['دید که سشن بسته شد', 'saw its session close']};
-const step = e => e.Kind === 'move' ? T('برد به «' + stateName(e.State) + '»', 'moved it to “' + stateName(e.State) + '”') : T(...(SAID[e.Kind] || [e.Kind, e.Kind]));
+const step = e => e.Kind === 'move' ? T('برد به «' + stateName(e.State) + '»', 'moved it to “' + stateName(e.State) + '”') : T(...(SAID[e.Kind] || [esc(e.Kind), esc(e.Kind)]));
 // What Kandoo writes when another task ended is a number and a state.
 const words = e => { const m = e.Who === 'kandoo' && /^#(\d+): (\w+)$/.exec(e.Text); return m ? T(`کار ${fa(m[1])}: ${stateName(m[2])}`, `Task ${m[1]}: ${stateName(m[2])}`) : e.Text; };
 function drawer(j){
@@ -246,7 +254,7 @@ function drawer(j){
     ${j.Body ? part(T('شرح', 'Description'), `<p class="quiet jtext">${txt(j.Body)}</p>`) : ''}
     ${j.Checks?.length ? part(T('شرط تمام شدن', 'Done when'), checks(j.Checks)) : ''}${j.Steps?.length ? part(T('مرحله‌ها', 'Steps'), checks(j.Steps)) : ''}
     ${j.Files?.length ? fileList({Files:j.Files, ToRole:j.RoleID}) : ''}
-    ${talk.length ? part(T('گفتگوی کار', 'Talk'), talk.map(e => `<div class="jsay" data-key="${e.ID}"><span class="mt"><bdi>${esc(who(j, e.Who))}</bdi> · ${step(e)} · ${when(e.At)}</span><p class="quiet jtext">${txt(words(e))}</p></div>`).join('')) : ''}
+    ${talk.length ? part(T('گفتگوی کار', 'Talk'), talk.map(e => `<div class="jsay" data-key="${esc(e.ID)}"><span class="mt"><bdi>${esc(who(j, e.Who))}</bdi> · ${step(e)} · ${when(e.At)}</span><p class="quiet jtext">${txt(words(e))}</p></div>`).join('')) : ''}
     ${j.State === 'dropped' || j.PeerID && (!j.Direct || !j.Num) ? '' : `<div class="row2 jnote">${inp('jnote-' + j.ID, '', {w:'none', label:noted, ph:noted, enter:'jobnote'})}${btn(t('send'), 'jobnote', 'quiet')}</div>`}
     <div class="row2 jrest">${['done', 'dropped'].includes(j.State) || far ? '' : btn(T('ویرایش', 'Edit'), 'open|task|' + j.ID, 'quiet')}${rest(j)}${btn(T('تاریخچه', 'History'), 'jobpast', 'quiet', `aria-expanded="${!!S.jobPast}"`)}</div>
     ${S.jobPast ? `<div class="hint" data-key="past">${log.map(e => `<p><bdi>${esc(who(j, e.Who))}</bdi> ${step(e)} · ${when(e.At)}</p>`).join('')}</div>` : ''}</div></aside>`;
@@ -355,6 +363,7 @@ export function tasking({call, render, toast, open:dialog, close, show, setRole}
     joballow:(id, yes) => call('job.answer', {ID:id, Ask:asking(I.job[id]).ID, OK:!!yes}),
     jobok:async id => { const j = I.job[id]; if((await call('job.review', {ID:id, OK:true})).ok) sent(j); },
     wish:(id, yes) => call('wish.answer', {ID:id, OK:!!yes}),
+    jobsee:async id => { if((await call('job.see', {ID:id})).ok && S.job === id) shut(); },
     wishforget:id => call('wish.forget', {ID:id}),
     shareboard:async (id, yes) => { if((await call('share.board', {ID:id, On:!!yes})).ok && S.modal === 'boardask') close(); },
     jobword:async () => {

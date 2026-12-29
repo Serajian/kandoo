@@ -67,6 +67,15 @@ want(picked(blank({}, ['0b', '1b'], {proj:'0a', role:'1b'})) === '1b', 'new task
 want(picked(blank({}, [], {proj:'0a'})) === '', 'new task: a project without roles asks for one');
 want(picked(blank({}, ['1b'], {id:'0c', proj:'0a', role:'0b'})) === undefined, 'edit: another role looks chosen');
 
+// A card that is ready says whether its turn is coming.
+const says = (more, role = {}, Sessions = []) => {
+  const out = show({...own, Num:4, Log:[], ...more}, {Roles:[{ID:'0b', ProjectID:'0a', Name:'api', Agents:['claude'], ...role}], Sessions});
+  return out.match(/class="jflag (?:next|idle)">.*?<\/span>/)?.[0].replace(/<svg.*?<\/svg>|<[^>]*>|^class[^>]*>/g, '');
+};
+for(const [got, wanted] of [[says({}), 'Not started'], [says({RoleID:''}), 'Not started'], [says({Asked:true}), 'In line · no agent is open'], [says({Asked:true}, {}, [{ID:'s', RoleID:'0b'}]), 'In line'],
+  [says({}, {Nonstop:true}, [{ID:'s', RoleID:'0b'}]), 'In line'], [says({...far, Asked:true}), 'In line'], [says({State:'doing', Asked:true}), undefined]])
+  want(got === wanted, `ready card: got ${got}, want ${wanted}`);
+
 show(own, {Messages:[msg]});
 const thread = threadBody({id:'0m', root:msg, last:msg, ask:msg, all:[msg]});
 safe('message', thread);

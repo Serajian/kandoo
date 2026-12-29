@@ -518,6 +518,10 @@ body:has(>.splash:not(.off)) .shell{opacity:0} /* the page does not show through
 .jcard:hover,.jcard.on{border-color:var(--tint)}
 .jflag{display:inline-flex;align-items:center;gap:4px;margin-top:7px;padding:1px 6px;border-radius:99px;font-size:var(--t1);color:var(--sub);background:var(--sel2)}
 .calls .jflag{color:var(--accent-ink);background:var(--accent-soft)}
+.jcard .jflag.next{color:var(--ink);background:color-mix(in srgb,var(--good) 18%,transparent)}
+.jflag.next svg{width:11px;height:11px;color:var(--good)}
+.jcard .jflag.idle{color:var(--sub);background:none;box-shadow:inset 0 0 0 1px var(--line2)}
+.jflag + .jflag{margin-inline-start:4px}
 .jflag svg,.jwaits svg{flex:none;width:14px;height:14px}
 .jwhy{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:5px;font-size:var(--t1);color:var(--sub)}
 .jt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}

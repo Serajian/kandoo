@@ -142,7 +142,7 @@ There you can also turn on “Clear a thread once it is closed”. The copy your
 > go|tasks | Tasks
 Every task that is asked of one of your roles becomes a card by itself, and the agents move it on. In a shared project the tasks of your colleague are here too.
 - Inbox: work you have not allowed yet.
-- Ready: it waits to be started. Press “Start” or tell the agent to do it. Once started, it waits until the agent is free, and “Do not start yet” takes that back. If no agent is open, press “Open the agent”.
+- Ready: it waits to be started. “In line” means that it was started, or that its role works without stopping, and its turn is coming. “Not started” means that you have to press “Start” or tell the agent to do it. Once started, it waits until the agent is free, and “Do not start yet” takes that back. If no agent is open, press “Open the agent”.
 - In progress: an agent works on it.
 - Waiting: something holds it up, and the card says what. Cards with a coloured edge wait for you and come first.
 - Review: it is finished and has to be checked.

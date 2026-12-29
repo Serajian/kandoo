@@ -51,7 +51,7 @@ export function time(j){
 
 /* ---------- what a task waits for ---------- */
 const svg = d => `<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-const CLOCK = svg('<circle cx="10" cy="10" r="7.2"/><path d="M10 6v4.2l2.7 1.8"/>'), SHELL = svg('<rect x="2.4" y="3.6" width="15.2" height="12.8" rx="2.4"/><path d="m5.8 7.6 2.6 2.4-2.6 2.4M10.6 12.6h3.6"/>'), TICK = svg('<path d="m4.4 10.6 3.8 3.8 7.4-8.4"/>'), CROSS = svg('<path d="m5.4 5.4 9.2 9.2M14.6 5.4l-9.2 9.2"/>');
+const CLOCK = svg('<circle cx="10" cy="10" r="7.2"/><path d="M10 6v4.2l2.7 1.8"/>'), SHELL = svg('<rect x="2.4" y="3.6" width="15.2" height="12.8" rx="2.4"/><path d="m5.8 7.6 2.6 2.4-2.6 2.4M10.6 12.6h3.6"/>'), TICK = svg('<path d="m4.4 10.6 3.8 3.8 7.4-8.4"/>'), CROSS = svg('<path d="m5.4 5.4 9.2 9.2M14.6 5.4l-9.2 9.2"/>'), GO = svg('<path d="m6.5 4.5 8.5 5.5-8.5 5.5z" fill="currentColor"/>');
 export const asking = j => j.State === 'waiting' && j.Ask && !j.Ask.Answer ? j.Ask : null;
 export const open = j => (j.Waits || []).filter(w => !w.Over);
 // cardOf is the task behind something that is waited for. What another role was asked for lies on the board as well.
@@ -89,6 +89,13 @@ const ending = j => ({refused:T(`${owner(j)} قبول نکرد`, `${owner(j)} di
 const seen = (j, cls) => btn(T('دیدم', 'Got it'), 'jobsee|' + j.ID, cls);
 
 /* ---------- the board ---------- */
+// lined says whether a task that is ready has its turn coming, or still has to be started. A role that works nonstop takes all of its own.
+function lined(j){
+  if(j.State !== 'ready') return '';
+  const r = I.remote[j.RoleID] || I.role[j.RoleID];
+  if(!j.Asked && !r?.Nonstop) return `<span class="jflag idle">${T('شروع نشده', 'Not started')}</span>`;
+  return `<span class="jflag next">${GO}<span>${T('در صف', 'In line')}${j.PeerID || r?.DeviceID || sessions(j.RoleID).length ? '' : T(' · ایجنت باز نیست', ' · no agent is open')}</span></span>`;
+}
 function flagged(j){
   if(j.Ended) return `<span class="jwhy bad">${CROSS} ${ending(j)}</span>`;
   const f = flags(j), w = j.Wishes?.[0], tag = !w ? '' : !w.Here ? T('منتظر جواب تو', 'Waits for your answer') : w.Status === 'refused' ? T('انجام نشد', 'Not done') : w.Status === 'waits' ? T('منتظر تأیید ', 'To be allowed by ') + owner(j) : T('در راه', 'On its way');
@@ -97,7 +104,7 @@ function flagged(j){
 const mixed = () => D.Jobs.some(j => j.PeerID); // without a colleague the pictures say nothing new
 const card = j => j.Ended ? `<div class="jend" data-key="end ${j.ID}">${face(j)}${seen(j)}</div>` : face(j);
 const face = j => `<button class="jcard ${S.job === j.ID ? 'on' : ''} ${needs(j) || left(j) && !j.PeerID || wants(j).length ? 'calls' : ''} ${off(j) ? 'old' : ''}" data-key="${j.ID}" data-job="${j.State}" ${movable(j) ? 'data-move="1" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' : ''} data-a="job|${j.ID}" aria-expanded="${S.job === j.ID}">
-    <span class="jt">${txt(j.Title)}</span>${flagged(j)}<span class="jf">${mixed() ? picture(j) : ''}<span class="cut">${j.RoleID ? `<bdi>${esc(doing(j))}</bdi>` : T('بدون نقش', 'No role')}${j.PeerID ? `<span class="vh"> · ${T('نقش ', 'role of ')}${owner(j)}</span>` : ''}</span>${calls(j) ? `<i class="bell" role="img" aria-label="${T('منتظر تو', 'Waits for you')}"></i>` : ''}</span></button>`;
+    <span class="jt">${txt(j.Title)}</span>${j.Ended ? '' : lined(j)}${flagged(j)}<span class="jf">${mixed() ? picture(j) : ''}<span class="cut">${j.RoleID ? `<bdi>${esc(doing(j))}</bdi>` : T('بدون نقش', 'No role')}${j.PeerID ? `<span class="vh"> · ${T('نقش ', 'role of ')}${owner(j)}</span>` : ''}</span>${calls(j) ? `<i class="bell" role="img" aria-label="${T('منتظر تو', 'Waits for you')}"></i>` : ''}</span></button>`;
 const SORT = {waiting:(a, b) => needs(b) - needs(a) || (a.Since < b.Since ? -1 : 1), done:(a, b) => a.DoneAt < b.DoneAt ? 1 : -1}; // the others keep the order in which agents take them
 const inColumn = (jobs, s) => { const place = byPlace(s); return jobs.filter(j => (j.Ended ? 'waiting' : j.State) === s).sort((a, b) => !!b.Ended - !!a.Ended || place(a, b) || (SORT[s]?.(a, b) ?? 0)); };
 function board(jobs){

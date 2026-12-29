@@ -100,12 +100,13 @@ export function calls({call, render, toast, show, quiet}){
   }
   // report puts in the log what became of the pictures, in numbers. Nobody can see that of the other end.
   async function report(k){
-    const camera = !!k.cam, lines = [], all = await k.pc.getStats();
+    const camera = !!k.cam, v = document.getElementById('v-them'); // before the page is drawn anew
+    const shown = {Shown:!!v && !v.paused, ShownWidth:v?.videoWidth || 0}, lines = [], all = await k.pc.getStats();
     for(const x of all.values()) if(x.type === 'inbound-rtp' || x.type === 'outbound-rtp'){
       const into = x.type === 'inbound-rtp';
-      lines.push({In:into, Kind:x.kind, Codec:all.get(x.codecId)?.mimeType || '', Packets:(into ? x.packetsReceived : x.packetsSent) || 0, Lost:Math.max(0, x.packetsLost || 0), Frames:(into ? x.framesDecoded : x.framesEncoded) || 0, Width:x.frameWidth || 0});
+      lines.push({In:into, Kind:x.kind, Codec:[all.get(x.codecId)?.mimeType, x.decoderImplementation || x.encoderImplementation].filter(Boolean).join(' '), Packets:(into ? x.packetsReceived : x.packetsSent) || 0, Lost:Math.max(0, x.packetsLost || 0), Frames:(into ? x.framesDecoded : x.framesEncoded) || 0, Width:x.frameWidth || 0});
     }
-    await call('call.report', {Camera:camera, TheirCamera:!!k.them.cam, Trouble:k.trouble || '', Lines:lines}, true);
+    await call('call.report', {Camera:camera, TheirCamera:!!k.them.cam, Trouble:k.trouble || '', ...shown, Lines:lines}, true);
   }
   // over leaves nothing of the call but the sound of its end.
   function over(last = ''){
@@ -208,7 +209,7 @@ export function calls({call, render, toast, show, quiet}){
       const v = document.getElementById(id);
       if(!v || !stream || v.srcObject === stream) continue;
       v.muted = true; v.srcObject = stream;
-      v.play().catch(e => e.name === 'AbortError' || console.error('picture of the call', e));
+      v.play().catch(e => { if(e.name === 'AbortError') return; if(K) K.trouble = id + ' ' + e.name; console.error('picture of the call', e); });
     }
   }
   if(!POP) setInterval(() => K && document.querySelectorAll('.calltime').forEach(x => { const now = state(); if(x.textContent !== now) x.textContent = now; }), 500);

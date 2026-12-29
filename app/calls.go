@@ -239,7 +239,9 @@ func (a *App) endCall(_ context.Context, in struct{ ID, Why string }) error {
 // callReport is how the sound and the pictures of a call went at this end.
 type callReport struct {
 	Camera, TheirCamera bool
-	Trouble             string // why there was no microphone or camera
+	Shown               bool // the picture of the other one was playing
+	ShownWidth          int
+	Trouble             string // why there was no microphone, camera or picture
 	Lines               []callLine
 }
 
@@ -255,7 +257,7 @@ func (a *App) reportCall(ctx context.Context, in callReport) error {
 	if long || len(in.Trouble) > 60 || len(in.Lines) > 12 {
 		return core.ErrInvalid
 	}
-	a.Log.InfoContext(ctx, "call carried", "camera", in.Camera, "their_camera", in.TheirCamera, "trouble", in.Trouble, "lines", in.Lines)
+	a.Log.InfoContext(ctx, "call carried", "camera", in.Camera, "their_camera", in.TheirCamera, "shown", in.Shown, "shown_width", in.ShownWidth, "trouble", in.Trouble, "lines", in.Lines)
 	return nil
 }
 

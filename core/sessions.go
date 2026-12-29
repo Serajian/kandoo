@@ -96,6 +96,9 @@ func (c *Core) EndSession(ctx context.Context, id string) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM session WHERE id = ?`, id); err != nil {
 			return err
 		}
+		if err := c.leaveJobs(ctx, tx, id); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM card_read WHERE session <> '' AND session NOT IN (SELECT id FROM session)`); err != nil {
 			return err
 		}
@@ -286,6 +289,12 @@ func (c *Core) ready(ctx context.Context, q querier, roleID string) ([]Message, 
 	})
 	slices.SortFunc(all, func(a, b Message) int {
 		if x, y := a.Kind == FromCard, b.Kind == FromCard; x != y { // a question may bring that card with it
+			if x {
+				return 1
+			}
+			return -1
+		}
+		if x, y := a.Job != nil && a.Job.goesOn(), b.Job != nil && b.Job.goesOn(); x != y { // first the answer it waited for
 			if x {
 				return 1
 			}

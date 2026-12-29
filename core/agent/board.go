@@ -16,7 +16,7 @@ import (
 const (
 	howToWork = "Read all of it before you start. Ask your user when something is unclear or missing, do not guess. " +
 		"Then write your steps on the task with update_task and tick them off as you go, with a short report when something important is done. " +
-		"Other work you come across becomes a task of its own with create_task. If you cannot go on, use move_task to let it wait, with the reason. " +
+		"Other work you come across becomes a task of its own with create_task. If you cannot go on, use move_task to let it wait: with a question to your user and answers to choose from, with the tasks or the replies it needs, or with another reason. " +
 		"At the end call finish_task with a report: what was done, how to try it, and what was not done."
 	howToCheck = "This is the result of a task you asked for. Try it yourself against every condition of the task (read_task %q), then call review_task: ok, or back with the reason and the numbers of the conditions that are not met. " +
 		"Check only what was asked; a new wish is a new task."
@@ -99,6 +99,8 @@ func reasonText(s string) string {
 		return "the user holds it"
 	case core.ReasonRounds:
 		return "it came back too often, the user decides"
+	case core.ReasonLost:
+		return "something it waited for will not come, the user decides"
 	}
 	return s
 }
@@ -150,6 +152,17 @@ func (n names) task(c *core.Core, j core.Job) string {
 	if j.Reason != "" {
 		fmt.Fprintf(&b, "\nReason: %s\n", inside(reasonText(j.Reason)))
 	}
+	for i, w := range j.Waits {
+		if i == 0 {
+			b.WriteString("\nIt waits or waited for:\n")
+		}
+		what, over := "task", map[string]string{"": "not over yet", core.WaitOK: "done, read_task shows the report", core.WaitLost: "dropped, it will not come"}[w.Over]
+		if w.Message != "" {
+			what = "the reply to message " + w.Message
+			over = map[string]string{"": "not there yet", core.WaitOK: "it is there, read_thread shows it", core.WaitLost: "it will not come"}[w.Over]
+		}
+		fmt.Fprintf(&b, "- %s, %s: %s\n", what, inside(w.Name), over)
+	}
 	for _, f := range j.Files {
 		path, err := c.NamedFile(f)
 		if err != nil {
@@ -181,6 +194,9 @@ func (n names) taskNews(c *core.Core, m core.Message) string {
 	switch m.Title {
 	case "note":
 		return fmt.Sprintf("There is a note on task %d, which you work on:\n\n%s\n\nTake it into account and go on.", j.Num, words(m.Body))
+	case "lost":
+		return fmt.Sprintf("Task %d of yours waits for something that will not come any more: it was dropped, refused or its channel is closed.\n\n%s\n\n"+
+			"Decide how it goes on: start it without that with move_task, let it wait for something else, or ask your user with for_user. Tell your user in one line.", j.Num, words(m.Body))
 	case "edit":
 		return fmt.Sprintf("The text of task %d, which you work on, was changed. This is how it reads now:\n\n%s\n\nTell your user in one line what this changes for your work, then go on.", j.Num, n.task(c, j))
 	}
@@ -284,7 +300,24 @@ func (s *Server) task(ctx context.Context, role core.Role, r Request) (string, e
 		return "", err
 	}
 	n, err := readNames(ctx, s.core)
-	return n.task(s.core, j), err
+	text := n.task(s.core, j)
+	if j.RoleID == role.ID && (j.State == core.JobReady || j.State == core.JobWaiting) {
+		// Without this an agent works from what it read, and nobody sees it or its questions on the board.
+		text += "\n\nThis is only the text of the task. Before you work on it or ask your user about it, take it with move_task to start."
+	}
+	return text, err
+}
+
+func (s *Server) taskIDs(ctx context.Context, role core.Role, tasks []string) ([]string, error) {
+	ids := []string{}
+	for _, name := range tasks {
+		j, err := s.taskFor(ctx, role, name)
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, j.ID)
+	}
+	return ids, nil
 }
 
 func (s *Server) newTask(ctx context.Context, role core.Role, r Request) (string, error) {
@@ -305,12 +338,11 @@ func (s *Server) newTask(ctx context.Context, role core.Role, r Request) (string
 	if t.Urgent != nil {
 		n.Urgent = *t.Urgent
 	}
-	if t.After != nil && *t.After != "" {
-		after, err := s.taskFor(ctx, role, *t.After)
-		if err != nil {
+	if t.After != nil {
+		var err error
+		if n.After, err = s.taskIDs(ctx, role, *t.After); err != nil {
 			return "", err
 		}
-		n.AfterID = after.ID
 	}
 	j, err := s.core.AddJob(ctx, n)
 	if err != nil {
@@ -327,15 +359,11 @@ func (s *Server) editTask(ctx context.Context, role core.Role, r Request) (strin
 	}
 	e := core.JobEdit{Title: t.Title, Body: t.Body, Checks: t.Checks, Steps: t.Steps, Urgent: t.Urgent, Report: t.Text}
 	if t.After != nil {
-		id := ""
-		if *t.After != "" {
-			after, err := s.taskFor(ctx, role, *t.After)
-			if err != nil {
-				return "", err
-			}
-			id = after.ID
+		ids, err := s.taskIDs(ctx, role, *t.After)
+		if err != nil {
+			return "", err
 		}
-		e.AfterID = &id
+		e.After = &ids
 	}
 	if j, err = s.core.EditJob(ctx, j.ID, role.ID, e); err != nil {
 		return "", err
@@ -372,7 +400,26 @@ func (s *Server) moveTask(ctx context.Context, role core.Role, r Request) (strin
 		n, err := readNames(ctx, s.core)
 		return "The task is yours.\n\n" + n.task(s.core, j) + "\n\n" + howToWork, err
 	}
-	if j, err = s.core.MoveJob(ctx, j.ID, role.ID, to, t.Text, t.ForUser); err != nil {
+	if to == core.JobWaiting {
+		h := core.Hold{Text: t.Text, ForUser: t.ForUser, Options: t.Options, Replies: t.Replies}
+		if t.After != nil {
+			if h.After, err = s.taskIDs(ctx, role, *t.After); err != nil {
+				return "", err
+			}
+		}
+		if j, err = s.core.HoldJob(ctx, j.ID, role.ID, h); err != nil {
+			return "", err
+		}
+		text := fmt.Sprintf("Task %d waits. Tell your user in one line what for, and end your turn.", j.Num)
+		if j.Ask != nil {
+			return text + " They can answer in Kandoo, and the answer comes to this session. If they answer you here instead, take the task again with move_task to start.", nil
+		}
+		if len(j.Waits) > 0 {
+			return text + " Kandoo wakes this session when all of it is over.", nil
+		}
+		return text, nil
+	}
+	if j, err = s.core.MoveJob(ctx, j.ID, role.ID, to, t.Text); err != nil {
 		return "", err
 	}
 	return fmt.Sprintf("Task %d: %s.", j.Num, stateText[j.State]), nil

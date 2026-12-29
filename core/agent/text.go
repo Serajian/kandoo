@@ -192,7 +192,11 @@ func (n names) deliver(c *core.Core, m core.Message) string {
 	}
 	switch m.Kind {
 	case core.FromBoard:
-		return "Your user started a task from the board in Kandoo. It is yours now.\n\n" + n.task(c, *m.Job) + "\n\n" + howToWork
+		why := "Your user started a task from the board in Kandoo. It is yours now."
+		if m.Job.GoesOn() {
+			why = "All that a task of yours waited for is over, or your user has answered. Go on with it now."
+		}
+		return why + "\n\n" + n.task(c, *m.Job) + "\n\n" + howToWork
 	case core.FromNote:
 		return n.taskNews(c, m)
 	}

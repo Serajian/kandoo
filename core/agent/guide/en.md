@@ -137,7 +137,7 @@ Every task that is asked of one of your roles becomes a card by itself, and the 
 - Inbox: work you have not allowed yet.
 - Ready: it waits to be started. Press “Start” or tell the agent to do it.
 - In progress: an agent works on it.
-- Waiting: something holds it up. A coloured dot means that it waits for you.
+- Waiting: something holds it up, and the card says what. Cards with a coloured edge wait for you and come first.
 - Review: it is finished and has to be checked.
 - Done: it is finished.
 Press a card and everything about it opens beside the board. The board of one project is also under its own “Tasks” tab.
@@ -152,7 +152,7 @@ Tell the agent in the folder of that role, in plain words:
 - read your tasks
 - do task 12
 - put this on the board
-The agent reads the card, writes its steps on it and reports the result at the end.
+The agent reads the card, writes its steps on it and reports the result at the end. If it asks something or wants permission on the way, you can answer in Kandoo as well.
 ### review | tasks | Who checks finished work?
 > go|tasks | Tasks
 Work that one of your own roles asked of another goes to “Review” when it is finished, and the agent that asked for it checks it. You can also open the card and press “It is good” or “Send back”.
@@ -160,10 +160,19 @@ Work that a colleague’s role asked for has no review: the result goes to them 
 Work you gave by hand has no review either: it goes straight to “Done” and you are told.
 ### stuck | tasks | A task is stuck or left unfinished. What can I do?
 > go|tasks | Tasks
-1. Open the card. At the top it says what it waits for.
-2. If the agent needs something from you, write it under “A note for the agent” and press “Send”. Then press “Go on”.
-3. If it says “Left unfinished”, its session was closed. “Go on” hands it to the agent again.
-4. If you do not need it any more, press “Cancel it”.
+Open the card. At the top it says what it waits for.
+- Asks you: choose one of the answers or write your own, and press “Answer”.
+- Wants permission: the agent wants to run a command. Read all of it, then press “Allow it this once” or “Say no”.
+- Waits for another task or reply: it goes on by itself when all of them are over. “Stop waiting” starts it earlier.
+- Left unfinished: its session was closed. “Go on from there” hands it to the agent again.
+- You do not need it any more: press “Cancel it”.
+### permission | tasks | How do I give an agent permission from Kandoo?
+> go|tasks | Tasks
+When Claude Code works on a task of the board and wants permission to run something, its card comes to the top of “Waiting” after a few seconds and you are told.
+- “Allow it this once” really runs that command on your Mac. Kandoo has no permission that lasts.
+- The window in the terminal stays open too. Whichever you answer first counts.
+- A colleague can never give your agent permission.
+Permissions of a session that has taken no task from the board, and those of Codex, are only in the terminal.
 
 ## Chat and calls
 ### chat | chats | How do I chat with my colleague?

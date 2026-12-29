@@ -375,6 +375,13 @@ var migrations = []string{
 		tell   TEXT NOT NULL DEFAULT ''
 	);
 	CREATE INDEX job_log_by_job ON job_log (job_id, id);`,
+	`-- A job can wait for several things; after_id stays empty from here on.
+	ALTER TABLE job ADD COLUMN waits TEXT NOT NULL DEFAULT '[]';
+	UPDATE job SET waits = json_array(json_object('Job', after_id, 'Message', '', 'Over', '',
+		'Name', COALESCE((SELECT '#' || b.num || ' ' || b.title FROM job b WHERE b.id = job.after_id), ''))) WHERE after_id <> '';
+	UPDATE job SET after_id = '';
+	-- What the session that works on it asks the user, null for nothing.
+	ALTER TABLE job ADD COLUMN ask TEXT NOT NULL DEFAULT 'null';`,
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

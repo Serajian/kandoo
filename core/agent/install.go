@@ -123,8 +123,10 @@ func (i Installer) claudeHooks(r core.Role) error {
 	now := map[string]any{"type": "command", "command": i.hookCommand(core.Claude, false), "timeout": 5}
 	// A week: an idle session may stay open over a weekend.
 	later := map[string]any{"type": "command", "command": i.hookCommand(core.Claude, true), "asyncRewake": true, "timeout": 7 * 24 * 3600}
+	// This one waits for a person as well, beside the window it can answer.
+	ask := map[string]any{"type": "command", "command": i.hookCommand(core.Claude, false), "timeout": 7 * 24 * 3600}
 	return setHooks(claudeSettings(r), core.Claude, []hookEntry{
-		{"SessionStart", now}, {"SessionStart", later}, {"UserPromptSubmit", now}, {"PostToolUse", now}, {"Stop", later}, {"SessionEnd", now},
+		{"SessionStart", now}, {"SessionStart", later}, {"UserPromptSubmit", now}, {"PostToolUse", now}, {"PostToolUseFailure", now}, {"PermissionRequest", ask}, {"Stop", later}, {"SessionEnd", now},
 	})
 }
 

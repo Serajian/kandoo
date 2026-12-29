@@ -52,7 +52,7 @@ type newTaskArgs struct {
 	Body   string   `json:"body,omitempty" jsonschema:"everything a new session needs to do it from this text alone"`
 	Checks []string `json:"conditions,omitempty" jsonschema:"what must be true when it is done, one per item"`
 	Urgent bool     `json:"urgent,omitempty"`
-	After  string   `json:"after,omitempty" jsonschema:"task that has to end first"`
+	After  []string `json:"after,omitempty" jsonschema:"tasks that have to end first"`
 	Open   bool     `json:"open,omitempty" jsonschema:"true when it is not for this role; it then waits until somebody is chosen"`
 }
 
@@ -70,15 +70,23 @@ type editTaskArgs struct {
 	Body   *string     `json:"body,omitempty"`
 	Checks *[]string   `json:"conditions,omitempty" jsonschema:"replaces the conditions"`
 	Urgent *bool       `json:"urgent,omitempty"`
-	After  *string     `json:"after,omitempty" jsonschema:"task that has to end first, or an empty text for none"`
+	After  *[]string   `json:"after,omitempty" jsonschema:"tasks that have to end first; replaces the ones before, an empty list for none"`
+}
+
+type optionArgs struct {
+	Label string `json:"label" jsonschema:"the answer in a few words"`
+	Note  string `json:"note,omitempty" jsonschema:"what it means, in half a sentence"`
 }
 
 type moveTaskArgs struct {
-	Task    string `json:"task" jsonschema:"number of the task on the board of this project, or its id"`
-	To      string `json:"to" jsonschema:"start, waiting, ready or drop"`
-	Reason  string `json:"reason,omitempty" jsonschema:"required for waiting: what it waits for; also for a task that is opened again"`
-	ForUser bool   `json:"for_user,omitempty" jsonschema:"true when it waits for your user"`
-	Session string `json:"session,omitempty" jsonschema:"your Kandoo session id, as told at the start of the session"`
+	Task    string       `json:"task" jsonschema:"number of the task on the board of this project, or its id"`
+	To      string       `json:"to" jsonschema:"start, waiting, ready or drop"`
+	Reason  string       `json:"reason,omitempty" jsonschema:"for waiting: what it waits for, or the question to your user; also for a task that is opened again"`
+	ForUser bool         `json:"for_user,omitempty" jsonschema:"true when reason is a question that your user has to answer"`
+	Options []optionArgs `json:"options,omitempty" jsonschema:"with for_user: the answers to choose from, the one you recommend first; your user can always write another"`
+	After   []string     `json:"after,omitempty" jsonschema:"for waiting: tasks that have to end first"`
+	Replies []string     `json:"for_reply,omitempty" jsonschema:"for waiting: ids of the questions and tasks you sent whose reply you need"`
+	Session string       `json:"session,omitempty" jsonschema:"your Kandoo session id, as told at the start of the session"`
 }
 
 type finishTaskArgs struct {
@@ -161,9 +169,13 @@ func serveMCP(ctx context.Context, client *agent.Client, folder string, t mcp.Tr
 			}
 			return run(ctx, "task_edit", agent.Request{Job: &e})
 		})
-	mcp.AddTool(s, &mcp.Tool{Name: "move_task", Description: "Start a task, let it wait with a reason, put it back to ready, or drop it. Start one only when your user or Kandoo says so. One task for a session at a time."},
+	mcp.AddTool(s, &mcp.Tool{Name: "move_task", Description: "Start a task, let it wait, put it back to ready, or drop it. Start one only when your user or Kandoo says so. One task for a session at a time. A task that waits for your user, for tasks or for replies comes back to this session by itself; so end your turn."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, a moveTaskArgs) (*mcp.CallToolResult, any, error) {
-			return run(ctx, "task_move", agent.Request{Session: a.Session, Job: &agent.Task{Task: a.Task, State: a.To, Text: a.Reason, ForUser: a.ForUser}})
+			t := agent.Task{Task: a.Task, State: a.To, Text: a.Reason, ForUser: a.ForUser, After: &a.After, Replies: a.Replies}
+			for _, o := range a.Options {
+				t.Options = append(t.Options, core.Option{Label: o.Label, Note: o.Note})
+			}
+			return run(ctx, "task_move", agent.Request{Session: a.Session, Job: &t})
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "finish_task", Description: "End your work on a task with a report. When another role asked for it, the report goes to that role by itself and it checks the work."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, a finishTaskArgs) (*mcp.CallToolResult, any, error) {

@@ -1,6 +1,6 @@
 // The board: the tasks of the agents as cards in columns, and the drawer with everything about one of them.
 import {grip} from './widths.js';
-import {D, I, S, T, t, fa, esc, txt, when, names, iso, CLIP, roleName, projRoles, otherEnd, sessions} from './data.js';
+import {D, I, S, T, t, fa, esc, txt, when, names, iso, CLIP, HELP, TALK, roleName, projRoles, otherEnd, sessions} from './data.js';
 import {btn, inp, fileList} from './views.js';
 
 const COLS = ['inbox', 'ready', 'doing', 'waiting', 'review', 'done'];
@@ -43,16 +43,55 @@ function time(j){
   return when(j.DoneAt);
 }
 
+/* ---------- what a task waits for ---------- */
+const svg = d => `<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const CLOCK = svg('<circle cx="10" cy="10" r="7.2"/><path d="M10 6v4.2l2.7 1.8"/>'), SHELL = svg('<rect x="2.4" y="3.6" width="15.2" height="12.8" rx="2.4"/><path d="m5.8 7.6 2.6 2.4-2.6 2.4M10.6 12.6h3.6"/>'), TICK = svg('<path d="m4.4 10.6 3.8 3.8 7.4-8.4"/>'), CROSS = svg('<path d="m5.4 5.4 9.2 9.2M14.6 5.4l-9.2 9.2"/>');
+const asking = j => j.State === 'waiting' && j.Ask && !j.Ask.Answer ? j.Ask : null;
+const open = j => (j.Waits || []).filter(w => !w.Over);
+// cardOf is the task behind something that is waited for. What another role was asked for lies on the board as well.
+const cardOf = w => w.Job ? I.job[w.Job] : D.Jobs.find(j => j.MessageID === w.Message);
+// knot is the last task of the chain, the one that holds up all the others.
+function knot(j){
+  for(let n = 0; n < 20; n++){
+    const next = !asking(j) && j.State === 'waiting' && open(j).map(cardOf).find(Boolean);
+    if(!next) break;
+    j = next;
+  }
+  return j;
+}
+const num = j => T('کار #', 'task #') + fa(j.Num);
+function whose(w){
+  const m = I.msg[w.Message], c = m && I.chan[m.ChannelID], o = c && otherEnd(c, m.FromRole);
+  return o ? names(o.role, o.who) : T('نقش دیگر', 'another role');
+}
+const waitsFor = w => w.Job ? (I.job[w.Job] ? num(I.job[w.Job]) : esc(w.Name)) : T('جواب ', 'the reply of ') + whose(w);
+const doingWhat = a => a.Tool === 'Bash' ? T('اجرای یک دستور', 'Run a command') : T('استفاده از ', 'Use ') + `<bdi>${esc(a.Tool)}</bdi>`;
+
+// flags is what a card says at a glance: a word, and the line that explains it.
+function flags(j){
+  const a = asking(j), w = open(j), lines = list => list.map(waitsFor).join(T(' و ', ' and '));
+  if(a) return a.Questions?.length ? [HELP, T('از تو می‌پرسد', 'Asks you'), txt(a.Questions[0].Text)] : [SHELL, T('اجازه می‌خواهد', 'Wants permission'), doingWhat(a)];
+  if(left(j)) return [CLOCK, T('رها شده', 'Left unfinished'), ''];
+  if(j.State !== 'waiting') return null;
+  if(j.ForUser) return [HELP, T('منتظر تو', 'Waits for you'), reason(j)];
+  if(w.length) return [CLOCK, w.length > 1 ? T(`منتظر ${fa(w.length)} چیز`, `Waits for ${w.length} things`) : T('منتظر', 'Waiting'), lines(w)];
+  return j.Reason ? [CLOCK, '', reason(j)] : null;
+}
+
 /* ---------- the board ---------- */
-const card = j => `<button class="jcard ${S.job === j.ID ? 'on' : ''}" data-key="${j.ID}" data-job="${j.State}" data-a="job|${j.ID}" aria-expanded="${S.job === j.ID}">
-    <span class="jt">${txt(j.Title)}</span><span class="jf"><span class="cut">${j.RoleID ? `<bdi>${esc(roleName(j.RoleID))}</bdi>` : T('بدون نقش', 'No role')}</span>${calls(j) ? `<i class="bell" role="img" aria-label="${T('منتظر تو', 'Waits for you')}"></i>` : ''}</span></button>`;
-const SORT = {waiting:(a, b) => b.ForUser - a.ForUser, done:(a, b) => a.DoneAt < b.DoneAt ? 1 : -1}; // the others keep the order in which agents take them
+function flagged(j){
+  const f = flags(j);
+  return f ? `${f[1] ? `<span class="jflag">${f[0]}<span>${f[1]}</span></span>` : ''}${f[2] ? `<span class="jwhy">${f[2]}</span>` : ''}` : '';
+}
+const card = j => `<button class="jcard ${S.job === j.ID ? 'on' : ''} ${j.State === 'waiting' && j.ForUser || left(j) ? 'calls' : ''}" data-key="${j.ID}" data-job="${j.State}" data-a="job|${j.ID}" aria-expanded="${S.job === j.ID}">
+    <span class="jt">${txt(j.Title)}</span>${flagged(j)}<span class="jf"><span class="cut">${j.RoleID ? `<bdi>${esc(roleName(j.RoleID))}</bdi>` : T('بدون نقش', 'No role')}</span>${calls(j) ? `<i class="bell" role="img" aria-label="${T('منتظر تو', 'Waits for you')}"></i>` : ''}</span></button>`;
+const SORT = {waiting:(a, b) => b.ForUser - a.ForUser || (a.Since < b.Since ? -1 : 1), done:(a, b) => a.DoneAt < b.DoneAt ? 1 : -1}; // the others keep the order in which agents take them
 function board(jobs){
-  const open = jobs.find(j => j.ID === S.job);
+  const shown = jobs.find(j => j.ID === S.job);
   return `<div class="bwrap"><div class="cols" tabindex="-1">${COLS.map(s => {
     const js = jobs.filter(j => j.State === s).sort(SORT[s] || (() => 0));
     return `<section class="jcol" data-key="${s}" aria-label="${stateName(s)}"><h2><span>${stateName(s)}</span>${js.length ? `<span class="n">${fa(js.length)}</span>` : ''}</h2>${js.map(card).join('')}</section>`;
-  }).join('')}</div>${open ? drawer(open) : ''}</div>`;
+  }).join('')}</div>${shown ? drawer(shown) : ''}</div>`;
 }
 const chips = (all, items, cur, key) => items.length > 1 ? `<div class="chips">${[['', all], ...items.map(x => [x.ID, `<bdi>${esc(x.Name)}</bdi>`])].map(([id, l]) => `<button class="chip ${cur === id ? 'on' : ''}" aria-pressed="${cur === id}" data-a="jobfilter|${key}|${id}">${l}</button>`).join('')}</div>` : '';
 const newBtn = (p, r) => btn('+ ' + t('newTask'), `newtask|${p}|${r}`, 'pri');
@@ -74,17 +113,26 @@ export function projTasks(p, head){
 /* ---------- the drawer ---------- */
 const part = (title, body) => `<div class="sect">${title}</div>${body}`;
 const checks = l => `<ul class="checks">${l.map(c => `<li class="${c.Done ? 'ok' : ''}"><i role="img" aria-label="${c.Done ? T('انجام شده', 'Done') : T('مانده', 'Open')}">${c.Done ? '✓' : ''}</i><span>${txt(c.Text)}</span></li>`).join('')}</ul>`;
-const named = j => `<button class="jl" data-a="gojob|${j.ID}">${fa(j.Num)} · ${txt(j.Title)}</button>`;
 
-// chain follows what a task waits for, down to the one that holds up all of them.
-function chain(j){
-  const out = [];
-  for(let x = I.job[j.AfterID]; x && x.State !== 'done' && x.State !== 'dropped' && out.length < 20; x = I.job[x.AfterID]) out.push(x);
-  if(!out.length) return '';
-  const end = out.at(-1);
-  return out.map((x, i) => `<p>${i ? T('آن هم منتظر ', 'which waits for ') : T('منتظر ', 'Waits for ')}${named(x)}</p>`).join('') + (end.State === 'waiting' && end.ForUser ? `<p>${T('آن هم منتظر تو', 'which waits for you')}</p>` : '');
+// waits lists everything a task waited or waits for, and who holds up the ones that are open.
+function waits(j){
+  const line = (icon, cls, body) => `<li class="${cls}">${icon}<span>${body}</span></li>`;
+  let end = null;
+  const list = j.Waits.map(w => {
+    const x = cardOf(w), title = w.Job ? (x ? `${num(x)} · ${txt(x.Title)}` : esc(w.Name)) : T('جواب ', 'The reply of ') + whose(w);
+    if(w.Over === 'ok') return line(TICK, 'ok', `${title} · ${w.Job ? T('انجام شد', 'done') : T('آمد', 'it is there')}`);
+    if(w.Over) return line(CROSS, 'lost', `${title} · ${T('دیگر نمی‌آید', 'it will not come')}`);
+    const k = x && knot(x), you = k && (k.State === 'waiting' && k.ForUser || k.State === 'inbox');
+    if(k && (!end || you)) end = k;
+    if(w.Message && k === x && !you) return line(TALK, '', `${title} · ${I.msg[w.Message]?.Kind === 'task' ? T('کار فرستاده شده، هنوز نتیجه نیامده', 'the task is sent, no result yet') : T('سؤال فرستاده شده، هنوز جواب نیامده', 'the question is sent, no answer yet')}`);
+    return line(w.Message ? TALK : CLOCK, '', title + ' · ' + (k !== x ? T(`خودش منتظر ${num(k)} است؛ گره اصلی: `, `waits for ${num(k)} itself; what holds up all: `) + (you ? T('جواب تو', 'your answer') : txt(k.Title)) : you ? T('منتظر جواب تو', 'waits for your answer') : stateName(x.State)));
+  });
+  const on = open(j).length && !j.ForUser && !asking(j);
+  return `<ul class="jwaits">${list.join('')}</ul>${on ? `<div class="row2" style="margin-top:10px">${end ? btn(T('باز کردن ', 'Open ') + num(end), 'gojob|' + end.ID) : ''}${btn(T('دیگر منتظر نمان', 'Stop waiting'), started(j) && j.RoleID ? 'jobgo|' + j.ID : `jobmove|${j.ID}|ready`, 'quiet')}</div>` : ''}`;
 }
-const REASON = {held:['خودت نگهش داشته‌ای', 'You put it on hold'], rounds:['سه بار از بررسی برگشته. تصمیم با توست', 'It came back from the check three times. You decide']};
+const started = j => j.StartedAt && !j.StartedAt.startsWith('0001-');
+const REASON = {held:['خودت نگهش داشته‌ای', 'You put it on hold'], rounds:['سه بار از بررسی برگشته. تصمیم با توست', 'It came back from the check three times. You decide'],
+  lost:['چیزی که منتظرش بود دیگر نمی‌آید. تصمیم با توست', 'What it waited for will not come. You decide']};
 const reason = j => REASON[j.Reason] ? T(...REASON[j.Reason]) : txt(j.Reason);
 
 // Moves that need a word first: what the button says, what is asked, and whether it may stay empty.
@@ -94,17 +142,41 @@ const WORD = {
   back:[['برگردان', 'Send back'], ['چه چیزی درست نیست؟', 'What is not right?']],
   again:[['دوباره باز کن', 'Open again'], ['چرا دوباره باز می‌شود؟', 'Why is it open again?']],
 };
+// bare shows the characters nobody sees, some of which turn the order of a text around: what is allowed has to be what is read.
+const bare = s => s.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+
+// question is what the session on a task asks, with everything that is needed to answer.
+function question(j, a){
+  const terminal = T('در ترمینال هم می‌توانی جواب بدهی؛ هر کدام زودتر باشد.', 'You can answer in the terminal as well, whichever comes first.');
+  if(!a.Questions?.length) return `<p>${a.Tool === 'Bash' ? T('می‌خواهد این دستور را اجرا کند:', 'It wants to run this command:') : T('می‌خواهد از این ابزار استفاده کند: ', 'It wants to use this tool: ') + `<bdi>${esc(a.Tool)}</bdi>`}</p>
+    <pre class="jcode" dir="ltr" tabindex="0" aria-label="${T('همهٔ آنچه اجرا می‌شود', 'All that will run')}">${esc(bare(a.Text))}</pre>
+    <span class="hint">${T('پوشه: ', 'Folder: ')}<bdi>${esc(I.proj[j.ProjectID]?.Name)}</bdi> / <bdi>${esc(roleName(j.RoleID))}</bdi>${a.Folder ? `<span class="path">${esc(a.Folder)}</span>` : ''}</span>
+    <div class="row2" style="margin-top:10px">${btn(T('همین یک بار اجازه بده', 'Allow it this once'), `joballow|${j.ID}|1`, 'pri')}${btn(T('رد کن', 'Say no'), `joballow|${j.ID}|`)}</div><span class="hint">${terminal}</span>`;
+  const at = picks(a);
+  return a.Questions.map((q, i) => `<div data-key="q${i}" role="group" aria-label="${esc(q.Text)}"><p>${txt(q.Text)}</p>
+      ${(q.Options || []).map((o, k) => `<button class="jopt" aria-pressed="${at[i].includes(k)}" data-a="jobpick|${i}|${k}"><b>${txt(o.Label)}</b>${o.Note ? ` · ${txt(o.Note)}` : ''}</button>`).join('')}
+      <label class="flab" for="jans-${a.ID}-${i}">${q.Options?.length ? T('یا جواب خودت', 'Or your own answer') : T('جواب تو', 'Your answer')}</label>${inp(`jans-${a.ID}-${i}`, '', {w:'none', label:T('جواب خودت', 'Your own answer'), ph:T('بنویس یا بگو', 'Write or say it'), enter:'jobanswer'})}</div>`).join('')
+    + `<div class="row2" style="margin-top:10px">${btn(T('جواب بده', 'Answer'), 'jobanswer', 'pri')}</div><span class="hint">${a.Hook ? terminal : working(j) ? T('سشن باز است و همان‌جا ادامه می‌دهد.', 'The session is open and goes on right there.') : T('سشنش بسته است. جواب روی کارت می‌ماند و سشن بعدی آن را می‌خواند.', 'Its session is closed. The answer stays on the card for the next one.')}</span>`;
+}
+// picks is what the user has pressed so far, one list for each question.
+function picks(a){
+  if(S.jobPick?.id !== a.ID) S.jobPick = {id:a.ID, at:a.Questions.map(() => [])};
+  return S.jobPick.at;
+}
+
 // acts is what the user is most likely to do now, rest the other moves.
 function acts(j){
   const word = WORD[S.jobWord];
   if(word) return `<div class="jword">${inp('jword-' + j.ID, '', {w:'none', label:T(...word[1]), ph:T(...word[1]), enter:'jobword'})}<div class="row2" style="margin-top:8px">${btn(T(...word[0]), 'jobword', S.jobWord === 'no' || S.jobWord === 'drop' ? 'del' : 'pri')}${btn(t('cancel'), 'jobask|', 'quiet')}</div></div>`;
   const ask = k => btn(T(...WORD[k][0]), 'jobask|' + k, 'quiet');
+  if(asking(j)) return '';
   const go = l => j.RoleID ? btn(l, 'jobgo|' + j.ID, 'pri') : '';
   switch(j.State){
     case 'inbox': return I.msg[j.MessageID] ? btn(T('الان انجام بده', 'Do it now'), 'ok|' + j.MessageID, 'pri') + btn(T('برای بعد', 'For later'), 'later|' + j.MessageID) + ask('no') : '';
     case 'ready': return j.Asked ? '' : go(T('شروع', 'Start'));
-    case 'doing': return left(j) ? go(T('ادامه بده', 'Go on')) : '';
-    case 'waiting': return go(j.StartedAt && !j.StartedAt.startsWith('0001-') ? T('ادامه بده', 'Go on') : T('شروع', 'Start')) + btn(T('به صف برگردد', 'Back in line'), `jobmove|${j.ID}|ready`, 'quiet');
+    case 'doing': return left(j) ? go(T('از همان‌جا ادامه بده', 'Go on from there')) + btn(T('برگردان به آماده', 'Back to Ready'), `jobmove|${j.ID}|ready`) : '';
+    case 'waiting': if(open(j).length && !j.ForUser) return '';
+      return go(started(j) ? T('ادامه بده', 'Go on') : T('شروع', 'Start')) + btn(T('به صف برگردد', 'Back in line'), `jobmove|${j.ID}|ready`, 'quiet');
     case 'review': return btn(T('درست است', 'It is good'), 'jobok|' + j.ID, 'pri') + ask('back');
   }
   return ask('again');
@@ -117,33 +189,39 @@ function rest(j){
 }
 function asks(j){
   if(j.State === 'inbox') return T(`${iso(esc(asker(j)))} این کار را از نقش تو خواسته`, `${iso(esc(asker(j)))} asks your role for this`);
-  if(left(j)) return T('سشن بسته شده و کار نیمه‌تمام است', 'The session was closed and the work is not finished');
+  if(left(j)){
+    const at = (j.Log || []).findLast(e => e.Kind === 'left')?.At, all = j.Steps || [], n = all.filter(s => s.Done).length;
+    return (at ? T(`سشنش ${span(new Date() - new Date(at))} پیش بسته شد.`, `Its session was closed ${span(new Date() - new Date(at))} ago.`) : T('سشنش بسته شده و کار نیمه‌تمام است.', 'Its session was closed and the work is not finished.'))
+      + (all.length ? ' ' + T(`${fa(n)} قدم از ${fa(all.length)} قدم انجام شده.`, `${n} of ${all.length} steps are done.`) : '');
+  }
   return j.State === 'waiting' && j.ForUser ? reason(j) : '';
 }
 function news(j){
   if(j.State === 'waiting' && !j.ForUser && j.Reason) return reason(j);
   if(j.State === 'ready' && !j.RoleID) return T('تا نقش نگیرد شروع نمی‌شود. از «ویرایش» انتخابش کن.', 'It does not start without a role. Choose one under “Edit”.');
   if(!j.Asked) return '';
+  if(working(j) && (j.Log || []).findLast(e => e.Kind === 'free' || e.Kind === 'ask')?.Kind === 'free') return T('همان سشن که رویش کار می‌کرد، همین که آزاد شود ادامه می‌دهد.', 'The session that worked on it goes on as soon as it is free.');
   const all = sessions(j.RoleID);
   return !all.length ? T('منتظر باز شدن سشن این نقش است.', 'Waits for a session of this role to open.') : all.every(s => s.Busy) ? T('همهٔ سشن‌های این نقش مشغول‌اند. اولین سشن آزاد برش می‌دارد.', 'All sessions of this role are busy. The first free one takes it.') : '';
 }
 
 const SAID = {made:['ساخت', 'made it'], edit:['متن را عوض کرد', 'changed the text'], ask:['گفت شروع شود', 'said to start'], note:['یادداشت گذاشت', 'left a note'], report:['گزارش داد', 'reported'],
-  result:['نتیجه داد', 'gave the result'], back:['برگرداند', 'sent it back'], ok:['تأیید کرد', 'approved it'], cancel:['لغو کرد', 'cancelled it']};
+  result:['نتیجه داد', 'gave the result'], back:['برگرداند', 'sent it back'], ok:['تأیید کرد', 'approved it'], cancel:['لغو کرد', 'cancelled it'], question:['پرسید', 'asked'], command:['اجازه خواست', 'asked for permission'], answer:['جواب داد', 'answered'], allow:['اجازه داد', 'allowed it'],
+  deny:['اجازه نداد', 'said no'], free:['گره را باز کرد', 'saw that nothing holds it up'], lost:['خبر داد که این نمی‌آید', 'said that this will not come'], left:['دید که سشن بسته شد', 'saw its session close']};
 const step = e => e.Kind === 'move' ? T('برد به «' + stateName(e.State) + '»', 'moved it to “' + stateName(e.State) + '”') : T(...(SAID[e.Kind] || [e.Kind, e.Kind]));
 // What Kandoo writes when another task ended is a number and a state.
 const words = e => { const m = e.Who === 'kandoo' && /^#(\d+): (\w+)$/.exec(e.Text); return m ? T(`کار ${fa(m[1])}: ${stateName(m[2])}`, `Task ${m[1]}: ${stateName(m[2])}`) : e.Text; };
 function drawer(j){
-  const log = j.Log || [], talk = log.filter(e => e.Text && e.Kind !== 'edit'), q = asks(j), row = acts(j), n = news(j), wait = j.State === 'waiting' ? chain(j) : '', far = I.proj[j.ProjectID]?.DeviceID;
+  const log = j.Log || [], talk = log.filter(e => e.Text && e.Kind !== 'edit'), q = asks(j), row = acts(j), n = news(j), a = asking(j), wait = j.State === 'waiting' && j.Waits?.length ? waits(j) : '', far = I.proj[j.ProjectID]?.DeviceID;
   return `<aside class="drawer" id="drawer" aria-label="${esc(j.Title)}">${grip('drawer')}
     <div class="din" data-key="in ${j.ID}"><div class="dh"><h2>${txt(j.Title)}</h2>${btn('✕', 'job|', 'quiet', `id="job-x" aria-label="${T('بستن', 'Close')}"`)}</div>
     <div class="dmeta"><span class="tagm">${stateName(j.State)}</span>${j.Urgent && !['done', 'dropped'].includes(j.State) ? `<span class="flag">${t('urgent')}</span>` : ''}<span>${fa(j.Num)} · <bdi>${esc(I.proj[j.ProjectID]?.Name)}</bdi> · ${time(j)}</span></div>
     <p class="hint">${T('انجام‌دهنده: ', 'Does it: ')}<bdi>${esc(j.RoleID ? roleName(j.RoleID) : T('معلوم نشده', 'not chosen'))}</bdi> · ${T('درخواست‌دهنده: ', 'Asked by: ')}<bdi>${esc(asker(j))}</bdi></p>
-    ${q ? `<div class="jask" role="status"><p>${q}</p><div class="row2">${row}</div></div>` : row ? `<div class="row2" style="margin-top:12px">${row}</div>` : ''}
+    ${a ? `<div class="jask" data-key="${a.ID}">${question(j, a)}</div>` : q ? `<div class="jask" role="status"><p>${q}</p><div class="row2">${row}</div></div>` : row ? `<div class="row2" style="margin-top:12px">${row}</div>` : ''}
+    ${wait ? part(T('تا همهٔ این‌ها باز نشود شروع نمی‌شود:', 'It does not start before all of this is over:'), wait) : ''}
     ${n ? `<p class="hint" role="status" style="margin-top:8px">${n}</p>` : ''}
     ${j.Body ? part(T('شرح', 'Description'), `<p class="quiet jtext">${txt(j.Body)}</p>`) : ''}
     ${j.Checks?.length ? part(T('شرط تمام شدن', 'Done when'), checks(j.Checks)) : ''}${j.Steps?.length ? part(T('مرحله‌ها', 'Steps'), checks(j.Steps)) : ''}
-    ${wait ? part(T('زنجیرهٔ انتظار', 'What holds it up'), `<div class="quiet">${wait}</div>`) : ''}
     ${j.Files?.length ? fileList({Files:j.Files, ToRole:j.RoleID}) : ''}
     ${talk.length ? part(T('گفتگوی کار', 'Talk'), talk.map(e => `<div class="jsay" data-key="${e.ID}"><span class="mt"><bdi>${esc(who(j, e.Who))}</bdi> · ${step(e)} · ${when(e.At)}</span><p class="quiet jtext">${txt(words(e))}</p></div>`).join('')) : ''}
     ${j.State === 'dropped' ? '' : `<div class="row2 jnote">${inp('jnote-' + j.ID, '', {w:'none', label:T('یادداشت برای ایجنت', 'A note for the agent'), ph:T('یادداشت برای ایجنت', 'A note for the agent'), enter:'jobnote'})}${btn(t('send'), 'jobnote', 'quiet')}</div>`}
@@ -178,7 +256,7 @@ export function taskForm(m, box, cancel){
 }
 
 /* ---------- what clicks do ---------- */
-export function tasking({call, render, toast, open, close, show}){
+export function tasking({call, render, toast, open:dialog, close, show}){
   const val = id => document.getElementById(id)?.value.trim() ?? '';
   const byKey = id => document.querySelector(`[data-key="${CSS.escape(id)}"][data-job]:not([data-gone])`);
   // wake opens the agent of a role that has no session, unless Kandoo does that by itself for this role.
@@ -211,6 +289,23 @@ export function tasking({call, render, toast, open, close, show}){
     jobpast:() => { S.jobPast = !S.jobPast; render(); },
     jobgo:async id => { const j = I.job[id]; if((await call('job.ask', {ID:id})).ok) await wake(j.RoleID); },
     jobmove:(id, to) => call('job.move', {ID:id, To:to}),
+    jobpick:(i, k) => {
+      const a = asking(I.job[S.job]), at = picks(a), q = a.Questions[i], had = at[i].includes(+k);
+      at[i] = q.Multi ? had ? at[i].filter(x => x !== +k) : [...at[i], +k] : had ? [] : [+k];
+      if(!q.Multi && !had) document.getElementById(`jans-${a.ID}-${i}`).value = '';
+      render();
+    },
+    // What is written counts more than what is pressed. Where several can be pressed it is one more.
+    jobanswer:() => {
+      const j = I.job[S.job], a = asking(j), at = picks(a), texts = a.Questions.map((q, i) => {
+        const own = val(`jans-${a.ID}-${i}`), on = [...at[i]].sort((x, y) => x - y).map(k => q.Options[k].Label);
+        return (own && !q.Multi ? [own] : [...on, own]).filter(Boolean).join(', ');
+      });
+      const miss = texts.findIndex(x => !x);
+      if(miss >= 0){ toast(T('یکی را انتخاب کن یا جواب خودت را بنویس', 'Choose one or write your own answer')); document.getElementById(`jans-${a.ID}-${miss}`)?.focus(); return; }
+      return call('job.answer', {ID:j.ID, Ask:a.ID, Texts:texts});
+    },
+    joballow:(id, yes) => call('job.answer', {ID:id, Ask:asking(I.job[id]).ID, OK:!!yes}),
     jobok:id => call('job.review', {ID:id, OK:true}),
     jobword:async () => {
       const j = I.job[S.job], k = S.jobWord, id = 'jword-' + S.job, text = val(id);
@@ -223,12 +318,12 @@ export function tasking({call, render, toast, open, close, show}){
       if(text && (await call('job.note', {ID:S.job, Text:text})).ok) x.value = '';
     },
     later:async id => { if((await call('message.approve', {ID:id, Later:true})).ok && S.modal === 'msg') close(); },
-    newtask:(proj, role, text) => open('task', {proj:proj || '', role:role || undefined, text:text || '', files:[]}),
+    newtask:(proj, role, text) => dialog('task', {proj:proj || '', role:role || undefined, text:text || '', files:[]}),
     mktask:async start => {
       const m = S.m, p = D.Projects.find(x => x.ID === m.proj) || D.Projects.find(x => !x.DeviceID);
       if(missing(m)) return;
       const role = doer(m, p);
-      const r = await call('job.add', {...parts(), ProjectID:p.ID, RoleID:role, Checks:lines('t-checks'), Urgent:!!m.urgent, AfterID:m.after || '', Files:m.files, Start:!!start});
+      const r = await call('job.add', {...parts(), ProjectID:p.ID, RoleID:role, Checks:lines('t-checks'), Urgent:!!m.urgent, After:m.after ? [m.after] : [], Files:m.files, Start:!!start});
       if(!r.ok) return;
       close();
       toast(start ? T('کار به ایجنت ' + roleName(role) + ' سپرده شد', 'The task goes to the agent of ' + roleName(role)) : T('کار روی تخته گذاشته شد', 'The task is on the board'));
@@ -238,12 +333,14 @@ export function tasking({call, render, toast, open, close, show}){
       const m = S.m, j = I.job[m.id];
       if(missing(m)) return;
       const free = !j.MessageID && ['ready', 'waiting'].includes(j.State);
-      const r = await call('job.edit', {ID:j.ID, ...parts(), Checks:lines('t-checks'), Urgent:!!m.urgent, ...(free && m.role !== j.RoleID ? {RoleID:m.role} : {}), ...((m.after || '') !== (j.AfterID || '') ? {AfterID:m.after || ''} : {})});
+      const r = await call('job.edit', {ID:j.ID, ...parts(), Checks:lines('t-checks'), Urgent:!!m.urgent, ...(free && m.role !== j.RoleID ? {RoleID:m.role} : {}), ...((m.after || '') !== first(j) ? {After:m.after ? [m.after] : []} : {})});
       if(r.ok) close();
     },
   };
+  // first is the task the form shows as the one that comes before. Agents can name more; those stay until this one is changed.
+  const first = j => open(j).find(w => w.Job)?.Job || '';
   // edit is what the form starts with for a task that is there.
-  const edit = id => { const j = I.job[id]; return {id, proj:j.ProjectID, role:j.RoleID, text:[j.Title, j.Body].filter(Boolean).join('\n'), checks:(j.Checks || []).map(c => c.Text).join('\n'), urgent:j.Urgent ? 1 : '', after:j.AfterID || '', more:j.Checks?.length || j.AfterID ? 1 : '', files:[]}; };
+  const edit = id => { const j = I.job[id]; return {id, proj:j.ProjectID, role:j.RoleID, text:[j.Title, j.Body].filter(Boolean).join('\n'), checks:(j.Checks || []).map(c => c.Text).join('\n'), urgent:j.Urgent ? 1 : '', after:first(j), more:j.Checks?.length || first(j) ? 1 : '', files:[]}; };
 
   document.addEventListener('input', e => { if(e.target.id === 't-text' && S.m.bad){ S.m.bad = false; render(); } });
 

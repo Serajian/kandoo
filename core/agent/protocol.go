@@ -21,26 +21,29 @@ import (
 // Request is what the command line, the MCP server and the hooks send. The
 // folder says which role is speaking.
 type Request struct {
-	Folder  string   `json:"folder"`
-	Session string   `json:"session,omitempty"`
-	Agent   string   `json:"agent,omitempty"`
-	Home    string   `json:"home,omitempty"` // the config folder of the agent, when it is not the usual one
-	Event   string   `json:"event,omitempty"`
-	Prompt  string   `json:"prompt,omitempty"`
-	Title   string   `json:"title,omitempty"` // of a message, or the name of the session in a hook
-	Source  string   `json:"source,omitempty"`
-	PID     int      `json:"pid,omitempty"`
-	Channel string   `json:"channel,omitempty"`
-	Message string   `json:"message,omitempty"`
-	Kind    string   `json:"kind,omitempty"`
-	Urgent  bool     `json:"urgent,omitempty"`
-	Body    string   `json:"body,omitempty"`
-	Files   []string `json:"files,omitempty"`
-	Card    string   `json:"card,omitempty"`
-	Name    string   `json:"name,omitempty"`
-	Avatar  string   `json:"avatar,omitempty"`
-	Checks  []string `json:"checks,omitempty"` // of a message of kind task
-	Job     *Task    `json:"job,omitempty"`
+	Folder  string          `json:"folder"`
+	Session string          `json:"session,omitempty"`
+	Agent   string          `json:"agent,omitempty"`
+	Home    string          `json:"home,omitempty"` // the config folder of the agent, when it is not the usual one
+	Event   string          `json:"event,omitempty"`
+	Prompt  string          `json:"prompt,omitempty"`
+	Title   string          `json:"title,omitempty"` // of a message, or the name of the session in a hook
+	Source  string          `json:"source,omitempty"`
+	Tool    string          `json:"tool,omitempty"` // of a hook, with what it is given
+	Input   json.RawMessage `json:"input,omitempty"`
+	Cwd     string          `json:"cwd,omitempty"` // where the agent stands, when that matters
+	PID     int             `json:"pid,omitempty"`
+	Channel string          `json:"channel,omitempty"`
+	Message string          `json:"message,omitempty"`
+	Kind    string          `json:"kind,omitempty"`
+	Urgent  bool            `json:"urgent,omitempty"`
+	Body    string          `json:"body,omitempty"`
+	Files   []string        `json:"files,omitempty"`
+	Card    string          `json:"card,omitempty"`
+	Name    string          `json:"name,omitempty"`
+	Avatar  string          `json:"avatar,omitempty"`
+	Checks  []string        `json:"checks,omitempty"` // of a message of kind task
+	Job     *Task           `json:"job,omitempty"`
 }
 
 // Task is what an agent wants with the board. What is nil stays as it is.
@@ -53,9 +56,11 @@ type Task struct {
 	Checks  *[]string     `json:"checks,omitempty"`
 	Steps   *[]core.Check `json:"steps,omitempty"`
 	Urgent  *bool         `json:"urgent,omitempty"`
-	After   *string       `json:"after,omitempty"`
-	Open    bool          `json:"open,omitempty"` // a new task for whoever takes it
-	Text    string        `json:"text,omitempty"` // a report, a note or a reason
+	After   *[]string     `json:"after,omitempty"`
+	Replies []string      `json:"replies,omitempty"` // messages whose reply it waits for
+	Options []core.Option `json:"options,omitempty"` // answers the user can choose
+	Open    bool          `json:"open,omitempty"`    // a new task for whoever takes it
+	Text    string        `json:"text,omitempty"`    // a report, a note or a reason
 	Note    string        `json:"note,omitempty"`
 	ForUser bool          `json:"for_user,omitempty"`
 	OK      bool          `json:"ok,omitempty"`
@@ -88,11 +93,13 @@ func NewClient(dir string) *Client {
 
 // Do runs one operation and returns its text.
 func (c *Client) Do(ctx context.Context, op string, r Request) (string, error) {
-	body, err := json.Marshal(r)
-	if err != nil {
+	var body bytes.Buffer
+	enc := json.NewEncoder(&body)
+	enc.SetEscapeHTML(false) // the user reads the input of a tool as it is
+	if err := enc.Encode(r); err != nil {
 		return "", err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://kandoo/"+op, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://kandoo/"+op, &body)
 	if err != nil {
 		return "", err
 	}

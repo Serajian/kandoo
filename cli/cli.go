@@ -33,10 +33,12 @@ var usage = `kandoo lets the agent of this folder talk to other projects.
   kandoo card [TEXT]              show the role card of this folder, or propose a new one
   kandoo tasks [-state STATE] [-search WORDS]   the board of this project
   kandoo task show N              read a task in full
-  kandoo task new -title "…" [-body "…"] [-if "condition"]… [-urgent] [-after N] [-open]
+  kandoo task new -title "…" [-body "…"] [-if "condition"]… [-urgent] [-after N]… [-open]
   kandoo task edit N [-step "…"]… [-done-step "…"]… [-report "…"] [-note "…"] [-title "…"] [-body "…"] [-if "…"]…
   kandoo task start N             take a task, when your user says so
-  kandoo task wait N -reason "…" [-for-user]
+  kandoo task wait N -reason "…"                       something outside Kandoo holds it up
+  kandoo task wait N -after N… -for-reply MESSAGE…      goes on when those tasks are done and the replies there
+  kandoo task wait N -for-user -reason "question" [-option "answer | what it means"]…
   kandoo task ready N [-reason "…"]
   kandoo task drop N [-reason "…"]
   kandoo task finish N -report "…"
@@ -218,7 +220,19 @@ func parseTask(args []string) (op string, r agent.Request, err error) {
 	text := func(name string, to **string) { fs.Func(name, "", func(s string) error { *to = &s; return nil }) }
 	text("title", &t.Title)
 	text("body", &t.Body)
-	text("after", &t.After)
+	fs.Func("after", "", func(s string) error {
+		if t.After == nil {
+			t.After = &[]string{}
+		}
+		*t.After = append(*t.After, strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' })...) // "" clears it
+		return nil
+	})
+	fs.Func("for-reply", "", func(s string) error { t.Replies = append(t.Replies, s); return nil })
+	fs.Func("option", "", func(s string) error {
+		label, note, _ := strings.Cut(s, "|")
+		t.Options = append(t.Options, core.Option{Label: strings.TrimSpace(label), Note: strings.TrimSpace(note)})
+		return nil
+	})
 	fs.Func("if", "", func(s string) error {
 		if t.Checks == nil {
 			t.Checks = &[]string{}
@@ -273,12 +287,14 @@ func inFolder(folder, path string) string {
 
 // hookInput is what Claude Code and Codex both write to a hook.
 type hookInput struct {
-	SessionID string `json:"session_id"`
-	Folder    string `json:"cwd"`
-	Event     string `json:"hook_event_name"`
-	Prompt    string `json:"prompt"`
-	Source    string `json:"source"`
-	Title     string `json:"session_title"` // only a name somebody gave it
+	SessionID string          `json:"session_id"`
+	Folder    string          `json:"cwd"`
+	Event     string          `json:"hook_event_name"`
+	Prompt    string          `json:"prompt"`
+	Source    string          `json:"source"`
+	Title     string          `json:"session_title"` // only a name somebody gave it
+	Tool      string          `json:"tool_name"`
+	Input     json.RawMessage `json:"tool_input"`
 }
 
 // hook runs inside every turn of an agent, so nothing it meets may disturb the
@@ -296,9 +312,15 @@ func hook(ctx context.Context, client *agent.Client, e Env, args []string) int {
 	if p := os.Getenv("CLAUDE_PROJECT_DIR"); p != "" {
 		folder = p
 	}
-	r := agent.Request{Folder: folder, Session: in.SessionID, Agent: args[0], Home: agentHome(core.Agent(args[0])), Event: in.Event, Prompt: in.Prompt, Source: in.Source, Title: in.Title}
+	r := agent.Request{Folder: folder, Session: in.SessionID, Agent: args[0], Home: agentHome(core.Agent(args[0])), Event: in.Event, Prompt: in.Prompt, Source: in.Source, Title: in.Title, Tool: in.Tool, Input: in.Input, Cwd: in.Folder}
+	if len(r.Input) > maxInput {
+		r.Input = nil // Kandoo shows nothing that long
+	}
 	if slices.Contains(args[1:], "wait") {
 		return wait(ctx, client, e, r)
+	}
+	if in.Event == "PermissionRequest" {
+		return ask(ctx, client, e, r)
 	}
 	if in.Event == "SessionStart" {
 		r.PID = agentPID(args[0])
@@ -312,6 +334,32 @@ func hook(ctx context.Context, client *agent.Client, e Env, args []string) int {
 	json.NewEncoder(e.Stdout).Encode(map[string]any{
 		"hookSpecificOutput": map[string]string{"hookEventName": in.Event, "additionalContext": text},
 	})
+	return 0
+}
+
+// maxInput is above what Kandoo takes for a question.
+const maxInput = 1 << 20
+
+// ask stays beside a window of the agent until the user answers it in Kandoo.
+// Silence leaves the answer to the terminal.
+func ask(ctx context.Context, client *agent.Client, e Env, r agent.Request) int {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() { // an agent that is gone leaves its hooks behind
+		tick := time.NewTicker(5 * time.Second)
+		defer tick.Stop()
+		for parent := os.Getppid(); os.Getppid() == parent; {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			}
+		}
+		cancel()
+	}()
+	if text, err := client.Do(ctx, "ask", r); err == nil && text != "" {
+		fmt.Fprintln(e.Stdout, text)
+	}
 	return 0
 }
 

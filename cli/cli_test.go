@@ -55,7 +55,9 @@ func newWorld(t *testing.T) world {
 	w.ch = ch.ID
 	ctx, stop := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- agent.NewServer(c).Serve(ctx) }()
+	server := agent.NewServer(c)
+	server.AskDelay = 0
+	go func() { done <- server.Serve(ctx) }()
 	t.Cleanup(func() {
 		stop()
 		if err := <-done; err != nil {
@@ -634,7 +636,7 @@ func TestTaskOfTheUser_ReachesTheAgentAndSoDoesANoteWhileItWorks(t *testing.T) {
 	if _, out, _ = w.hook(t, w.api, "s-api", "PostToolUse", ""); !strings.Contains(out, "Only today's.") {
 		t.Errorf("want the note in the middle of the work, got %q", out)
 	}
-	if _, err := w.core.MoveJob(t.Context(), j.ID, "", core.JobWaiting, "", false); err != nil {
+	if _, err := w.core.MoveJob(t.Context(), j.ID, "", core.JobWaiting, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, out, _ = w.hook(t, w.api, "s-api", "PostToolUse", ""); !strings.Contains(out, "put on hold by your user") {

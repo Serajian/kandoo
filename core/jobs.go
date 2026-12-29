@@ -30,6 +30,7 @@ const (
 const (
 	ReasonHeld   = "held"   // the user stopped it
 	ReasonRounds = "rounds" // it came back from the check too often
+	ReasonLost   = "lost"   // what it waited for will not come
 )
 
 // maxRounds is how often a job may come back before a person has to decide.
@@ -59,7 +60,7 @@ type JobEntry struct {
 	ID    string
 	At    time.Time
 	Who   string   // a role, ByKandoo, or "" for the user
-	Kind  string   // made, move, edit, ask, note, report, result, back, ok or cancel
+	Kind  string   // made, move, edit, ask, note, report, result, back, ok, cancel, question, command, answer, allow, deny, free, lost or left
 	State JobState // where the job stood after it
 	Text  string   // for an edit the text before it
 }
@@ -78,7 +79,8 @@ type Job struct {
 	Steps     []Check // how the agent goes about it
 	Files     []File
 	Urgent    bool
-	AfterID   string // the job that has to end first
+	Waits     []Wait  // what had or has to end first
+	Ask       *JobAsk // what its session asks the user
 	State     JobState
 	Reason    string // why it waits or was dropped
 	ForUser   bool   // it waits for the user
@@ -105,19 +107,20 @@ type NewJob struct {
 	Body      string
 	Checks    []string
 	Urgent    bool
-	AfterID   string
+	After     []string // the jobs that have to end first
 	Files     []string // absolute paths, from the user only
 	Start     bool     // hand it to the agent now
 }
 
 // JobEdit changes what is not nil.
 type JobEdit struct {
-	Title, Body     *string
-	Checks          *[]string
-	Steps           *[]Check
-	Urgent          *bool
-	RoleID, AfterID *string
-	Report          string // what the agent says about its work
+	Title, Body *string
+	Checks      *[]string
+	Steps       *[]Check
+	Urgent      *bool
+	RoleID      *string
+	After       *[]string
+	Report      string // what the agent says about its work
 }
 
 func checksOf(lines []string) []Check {
@@ -133,15 +136,15 @@ func checksOf(lines []string) []Check {
 /* ---------- reading ---------- */
 
 const jobColumns = `j.id, j.num, j.project_id, j.role_id, j.from_role, j.manual, j.message_id, j.title, j.body, j.checks, j.steps, j.files,
-	j.urgent, j.after_id, j.state, j.reason, j.for_user, j.asked, j.session, j.rounds, j.worked, j.since, j.created_at, j.started_at, j.done_at, j.device_id`
+	j.urgent, j.waits, j.ask, j.state, j.reason, j.for_user, j.asked, j.session, j.rounds, j.worked, j.since, j.created_at, j.started_at, j.done_at, j.device_id`
 
 func jobs(ctx context.Context, q querier, where string, args ...any) ([]Job, error) {
 	return list(ctx, q, func(scan func(...any) error) (Job, error) {
 		var j Job
-		var checks, steps, files, log string
+		var checks, steps, files, waits, ask, log string
 		var since, created, started, done int64
 		if err := scan(&j.ID, &j.Num, &j.ProjectID, &j.RoleID, &j.FromRole, &j.Manual, &j.MessageID, &j.Title, &j.Body, &checks, &steps, &files,
-			&j.Urgent, &j.AfterID, &j.State, &j.Reason, &j.ForUser, &j.Asked, &j.Session, &j.Rounds, &j.Worked, &since, &created, &started, &done, &j.DeviceID, &log); err != nil {
+			&j.Urgent, &waits, &ask, &j.State, &j.Reason, &j.ForUser, &j.Asked, &j.Session, &j.Rounds, &j.Worked, &since, &created, &started, &done, &j.DeviceID, &log); err != nil {
 			return j, err
 		}
 		var lines []struct {
@@ -149,7 +152,7 @@ func jobs(ctx context.Context, q querier, where string, args ...any) ([]Job, err
 			State               JobState
 			At                  int64
 		}
-		if err := errors.Join(fromJSON(checks, &j.Checks), fromJSON(steps, &j.Steps), fromJSON(files, &j.Files), fromJSON(log, &lines)); err != nil {
+		if err := errors.Join(fromJSON(checks, &j.Checks), fromJSON(steps, &j.Steps), fromJSON(files, &j.Files), fromJSON(waits, &j.Waits), fromJSON(ask, &j.Ask), fromJSON(log, &lines)); err != nil {
 			return j, fmt.Errorf("read job %s: %w", j.ID, err)
 		}
 		for _, l := range lines {
@@ -165,7 +168,7 @@ func jobs(ctx context.Context, q querier, where string, args ...any) ([]Job, err
 		return j, nil
 	}, `SELECT `+jobColumns+`, (SELECT json_group_array(json_object('ID', l.id, 'At', l.at, 'Who', l.who, 'Kind', l.kind, 'State', l.state, 'Text', l.text) ORDER BY l.id)
 			FROM job_log l WHERE l.job_id = j.id)
-		FROM job j `+where+` ORDER BY j.urgent DESC, j.after_id <> '' DESC, j.rounds > 0 DESC, j.id`, args...)
+		FROM job j `+where+` ORDER BY j.urgent DESC, j.waits <> '[]' DESC, j.rounds > 0 DESC, j.id`, args...)
 }
 
 // Jobs lists every job in the order in which they should be done: urgent ones,
@@ -196,15 +199,6 @@ func sessionOpen(ctx context.Context, q querier, id string) (open bool, err erro
 	return open, err
 }
 
-// blocked says whether the job that has to end first is still open.
-func blocked(ctx context.Context, q querier, j Job) (by Job, yes bool, err error) {
-	if j.AfterID == "" {
-		return by, false, nil
-	}
-	by, err = job(ctx, q, j.AfterID)
-	return by, err == nil && !by.Over(), err
-}
-
 // checked says whether the role that asked for a job looks at the result. Only
 // a role of this Kandoo can, and never the one that did the work.
 //
@@ -230,9 +224,9 @@ func (c *Core) insertJob(ctx context.Context, tx *sql.Tx, j *Job, who string) er
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(num), 0) + 1 FROM job WHERE project_id = ?`, j.ProjectID).Scan(&j.Num); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO job (id, num, project_id, role_id, from_role, manual, message_id, title, body, checks, files, urgent, after_id, state, asked, since, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, j.ID, j.Num, j.ProjectID, j.RoleID, j.FromRole, j.Manual, j.MessageID, j.Title, j.Body,
-		toJSON(j.Checks), toJSON(j.Files), j.Urgent, j.AfterID, j.State, j.Asked, now.UnixMilli(), now.UnixMilli()); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO job (id, num, project_id, role_id, from_role, manual, message_id, title, body, checks, files, urgent, after_id, waits, state, asked, since, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?)`, j.ID, j.Num, j.ProjectID, j.RoleID, j.FromRole, j.Manual, j.MessageID, j.Title, j.Body,
+		toJSON(j.Checks), toJSON(j.Files), j.Urgent, waitsJSON(j), j.State, j.Asked, now.UnixMilli(), now.UnixMilli()); err != nil {
 		return err
 	}
 	return c.logJob(ctx, tx, *j, who, "made", "", false)
@@ -245,9 +239,9 @@ func saveJob(ctx context.Context, tx *sql.Tx, j Job) error {
 		}
 		return t.UnixMilli()
 	}
-	return mustAffect(tx.ExecContext(ctx, `UPDATE job SET role_id = ?, title = ?, body = ?, checks = ?, steps = ?, urgent = ?, after_id = ?, state = ?, reason = ?, for_user = ?,
+	return mustAffect(tx.ExecContext(ctx, `UPDATE job SET role_id = ?, title = ?, body = ?, checks = ?, steps = ?, urgent = ?, waits = ?, ask = ?, state = ?, reason = ?, for_user = ?,
 			asked = ?, session = ?, rounds = ?, worked = ?, since = ?, started_at = ?, done_at = ? WHERE id = ? AND device_id = ''`,
-		j.RoleID, j.Title, j.Body, toJSON(j.Checks), toJSON(j.Steps), j.Urgent, j.AfterID, j.State, j.Reason, j.ForUser,
+		j.RoleID, j.Title, j.Body, toJSON(j.Checks), toJSON(j.Steps), j.Urgent, waitsJSON(&j), toJSON(j.Ask), j.State, j.Reason, j.ForUser,
 		j.Asked, j.Session, j.Rounds, j.Worked, at(j.Since), at(j.StartedAt), at(j.DoneAt), j.ID))
 }
 
@@ -279,7 +273,7 @@ func (c *Core) turn(ctx context.Context, tx *sql.Tx, j *Job, to JobState, who, k
 		j.DoneAt = now
 	}
 	if to != JobWaiting {
-		j.Reason, j.ForUser = "", false
+		j.Reason, j.ForUser, j.Ask = "", false, nil
 	}
 	if to == JobDropped {
 		j.Reason, j.DoneAt = text, now
@@ -291,17 +285,7 @@ func (c *Core) turn(ctx context.Context, tx *sql.Tx, j *Job, to JobState, who, k
 	if err := c.logJob(ctx, tx, *j, who, kind, text, wasDoing && kind != "cancel"); err != nil || !j.Over() {
 		return err
 	}
-	next, err := jobs(ctx, tx, `WHERE j.after_id = ? AND j.state = ? AND j.reason = '' AND j.device_id = ''`, j.ID, JobWaiting)
-	if err != nil {
-		return err
-	}
-	for _, n := range next {
-		// Whoever starts it reads there how the other one ended.
-		if err := c.turn(ctx, tx, &n, JobReady, ByKandoo, "move", fmt.Sprintf("#%d: %s", j.Num, j.State)); err != nil {
-			return err
-		}
-	}
-	return nil
+	return c.waitsOver(ctx, tx, j.ID)
 }
 
 // turnBoth is turn, and the message the job came with follows.
@@ -440,7 +424,7 @@ func (c *Core) AddJob(ctx context.Context, n NewJob) (Job, error) {
 		return Job{}, err
 	}
 	j := Job{ProjectID: n.ProjectID, RoleID: n.RoleID, FromRole: n.FromRole, Manual: n.FromRole == "", Title: n.Title, Body: strings.TrimSpace(n.Body), Checks: checksOf(n.Checks), Files: files,
-		Urgent: n.Urgent, AfterID: n.AfterID, State: JobReady, Asked: n.Start && n.RoleID != ""}
+		Urgent: n.Urgent, State: JobReady, Asked: n.Start && n.RoleID != ""}
 	err = c.inTx(ctx, func(tx *sql.Tx) error {
 		if n.RoleID != "" {
 			r, err := hereRole(ctx, tx, n.RoleID)
@@ -456,9 +440,9 @@ func (c *Core) AddJob(ctx context.Context, n NewJob) (Job, error) {
 		if !known {
 			return fmt.Errorf("project: %w", ErrNotFound)
 		}
-		if _, wait, err := blocked(ctx, tx, j); err != nil {
+		if err := setAfter(ctx, tx, &j, n.After); err != nil {
 			return err
-		} else if wait {
+		} else if j.blocked() {
 			j.State, j.Asked = JobWaiting, false
 		}
 		return c.insertJob(ctx, tx, &j, n.FromRole)
@@ -554,8 +538,8 @@ func (c *Core) EditJob(ctx context.Context, id, who string, e JobEdit) (Job, err
 				return err
 			}
 		}
-		if e.AfterID != nil && *e.AfterID != j.AfterID {
-			if err := c.putAfter(ctx, tx, j, *e.AfterID, who); err != nil {
+		if e.After != nil {
+			if err := c.putAfter(ctx, tx, j, *e.After, who); err != nil {
 				return err
 			}
 		}
@@ -610,30 +594,19 @@ func giveJob(ctx context.Context, tx *sql.Tx, j *Job, roleID string) error {
 	return nil
 }
 
-// putAfter lets a job wait for another one, never in a circle.
-func (c *Core) putAfter(ctx context.Context, tx *sql.Tx, j *Job, after, who string) error {
-	if j.State != JobReady && j.State != JobWaiting {
-		return ErrWrongStatus
-	}
-	for id := after; id != ""; {
-		if id == j.ID {
-			return fmt.Errorf("the two would wait for each other: %w", ErrInvalid)
-		}
-		next, err := job(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		id = next.AfterID
-	}
-	j.AfterID = after
-	_, wait, err := blocked(ctx, tx, *j)
-	switch {
-	case err != nil:
+// putAfter lets a job wait for other ones instead of those it waited for.
+func (c *Core) putAfter(ctx context.Context, tx *sql.Tx, j *Job, after []string, who string) error {
+	before := j.Waits
+	if err := setAfter(ctx, tx, j, after); err != nil || slices.Equal(before, j.Waits) {
 		return err
-	case wait && j.State == JobReady:
+	}
+	switch {
+	case j.State != JobReady && j.State != JobWaiting:
+		return ErrWrongStatus
+	case j.State == JobWaiting:
+		return c.goOn(ctx, tx, j)
+	case j.blocked():
 		return c.turn(ctx, tx, j, JobWaiting, who, "move", "")
-	case !wait && j.State == JobWaiting && j.Reason == "":
-		return c.turn(ctx, tx, j, JobReady, who, "move", "")
 	}
 	return nil
 }
@@ -693,10 +666,8 @@ func (c *Core) StartJob(ctx context.Context, id, roleID, session string) (Job, e
 		}
 		switch j.State {
 		case JobReady, JobWaiting:
-			if by, wait, err := blocked(ctx, tx, *j); err != nil {
-				return err
-			} else if wait {
-				return fmt.Errorf("it waits for task %d, %q: %w", by.Num, by.Title, ErrNotAllowed)
+			if i := slices.IndexFunc(j.Waits, func(w Wait) bool { return w.Over == "" }); i >= 0 {
+				return fmt.Errorf("it waits for %q: %w", j.Waits[i].Name, ErrNotAllowed)
 			}
 		case JobDoing:
 			if j.Session == session {
@@ -796,7 +767,7 @@ func (c *Core) ReviewJob(ctx context.Context, id, who string, ok bool, note stri
 
 // MoveJob puts a job elsewhere by hand. An agent ends its own work with
 // FinishJob; who asked for work closes it with ReviewJob.
-func (c *Core) MoveJob(ctx context.Context, id, who string, to JobState, note string, forUser bool) (Job, error) {
+func (c *Core) MoveJob(ctx context.Context, id, who string, to JobState, note string) (Job, error) {
 	note = strings.TrimSpace(note)
 	return c.change(ctx, id, func(tx *sql.Tx, j *Job) error {
 		if j.State == JobInbox || j.State == to {
@@ -812,16 +783,7 @@ func (c *Core) MoveJob(ctx context.Context, id, who string, to JobState, note st
 			}
 			return c.toReady(ctx, tx, j, who, note)
 		case JobWaiting:
-			if j.State != JobReady && j.State != JobDoing {
-				return ErrWrongStatus
-			}
-			if note == "" && who != "" {
-				return fmt.Errorf("say what it waits for: %w", ErrInvalid)
-			}
-			if j.Reason, j.ForUser = note, forUser; note == "" {
-				j.Reason = ReasonHeld
-			}
-			return c.turnBoth(ctx, tx, j, JobWaiting, who, "move", note)
+			return c.hold(ctx, tx, j, who, Hold{Text: note})
 		case JobDone:
 			if who != "" {
 				return fmt.Errorf("an agent finishes a task with a report: %w", ErrNotAllowed)
@@ -847,13 +809,9 @@ func (c *Core) MoveJob(ctx context.Context, id, who string, to JobState, note st
 	})
 }
 
-// toReady also takes the job out of the row behind one that is still open.
+// toReady also stops waiting for what is still open.
 func (c *Core) toReady(ctx context.Context, tx *sql.Tx, j *Job, who, note string) error {
-	if _, wait, err := blocked(ctx, tx, *j); err != nil {
-		return err
-	} else if wait {
-		j.AfterID = ""
-	}
+	j.Waits = slices.DeleteFunc(j.Waits, func(w Wait) bool { return w.Over == "" })
 	if j.Reason == ReasonRounds {
 		j.Rounds = 0 // a person decided to go on
 	}
@@ -895,6 +853,9 @@ func boardWork(ctx context.Context, q querier, roleID string) ([]Message, error)
 func boardFor(ctx context.Context, q querier, m Message, sessionID, chosen string, open []Session) (bool, error) {
 	if m.Kind == FromNote {
 		return m.ToSession == sessionID, nil
+	}
+	if m.Job.goesOn() && m.Job.Session != sessionID {
+		return false, nil
 	}
 	var free []Session // one job for a session at a time
 	for _, s := range open {

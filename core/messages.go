@@ -145,7 +145,10 @@ func (c *Core) Send(ctx context.Context, n NewMessage) (Message, error) {
 				return err
 			}
 		}
-		return insertMessage(ctx, tx, m)
+		if err := insertMessage(ctx, tx, m); err != nil {
+			return err
+		}
+		return c.heard(ctx, tx, m)
 	})
 	if err != nil {
 		c.removeFiles(m.Files)
@@ -350,6 +353,9 @@ func (c *Core) decide(ctx context.Context, id, device string, change func(*sql.T
 func (c *Core) saveStatus(ctx context.Context, tx *sql.Tx, ch Channel, m Message) error {
 	if err := mustAffect(tx.ExecContext(ctx, `UPDATE message SET status = ?, reason = ?, decided_on = ?, to_session = ?, updated_at = ? WHERE id = ?`,
 		m.Status, m.Reason, m.DecidedOn, m.ToSession, c.now().UnixMilli(), m.ID)); err != nil {
+		return err
+	}
+	if err := c.heard(ctx, tx, m); err != nil {
 		return err
 	}
 	if ch.PeerID != "" && m.FromRole == ch.Remote.RoleID {

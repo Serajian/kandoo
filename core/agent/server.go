@@ -22,15 +22,18 @@ type Server struct {
 
 	// SetAvatar lets the app also clean up the photo that was there before.
 	SetAvatar func(ctx context.Context, roleID, avatar string) error
+	// AskDelay is how long the terminal has a question for itself.
+	AskDelay time.Duration
 
 	mu      sync.Mutex
 	waiting map[string]*waiter // by session
+	asks    []*pending
 }
 
 type waiter struct{ stop context.CancelFunc }
 
 func NewServer(c *core.Core) *Server {
-	return &Server{core: c, waiting: map[string]*waiter{}, SetAvatar: func(ctx context.Context, roleID, avatar string) error {
+	return &Server{core: c, waiting: map[string]*waiter{}, AskDelay: 5 * time.Second, SetAvatar: func(ctx context.Context, roleID, avatar string) error {
 		_, err := c.SetAvatar(ctx, roleID, avatar, "")
 		return err
 	}}
@@ -52,6 +55,9 @@ func (s *Server) Serve(ctx context.Context) error {
 	}
 	// No write timeout: a waiting hook gets its answer hours later.
 	srv := &http.Server{Handler: s, ReadHeaderTimeout: 5 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
+	if err := s.core.EndAsks(ctx); err != nil { // their hooks went with the last Kandoo
+		return errors.Join(err, ln.Close())
+	}
 	stop := context.AfterFunc(ctx, func() { srv.Close() })
 	defer stop()
 	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
@@ -62,7 +68,7 @@ func (s *Server) Serve(ctx context.Context) error {
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ops := map[string]func(context.Context, core.Role, Request) (string, error){
-		"/hook": s.hook, "/wait": s.wait, "/channels": s.channels, "/send": s.send, "/check": s.check,
+		"/hook": s.hook, "/wait": s.wait, "/ask": s.ask, "/channels": s.channels, "/send": s.send, "/check": s.check,
 		"/read": s.read, "/remind": s.remind, "/card": s.card, "/role": s.look,
 		"/tasks": s.tasks, "/task": s.task, "/task_new": s.newTask, "/task_edit": s.editTask, "/task_move": s.moveTask,
 		"/task_finish": s.finishTask, "/task_review": s.reviewTask,
@@ -107,6 +113,12 @@ func (s *Server) hook(ctx context.Context, role core.Role, r Request) (string, e
 	}
 	start := func() error {
 		return s.core.StartSession(ctx, core.Session{ID: r.Session, RoleID: role.ID, Agent: core.Agent(r.Agent), Home: r.Home, Name: firstLine(r.Title), PID: r.PID})
+	}
+	switch r.Event {
+	case "PostToolUse", "PostToolUseFailure":
+		s.asksOver(r.Session, r.Tool, r.Input)
+	default:
+		s.asksOver(r.Session, "", nil)
 	}
 	switch r.Event {
 	case "SessionStart":

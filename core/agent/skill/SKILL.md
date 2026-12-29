@@ -51,7 +51,11 @@ Every project has a board of tasks. A task you ask of another role with `send_me
 - **Read before you begin.** Ask your user when something is unclear. Do not guess.
 - **While you work**, write your steps with `update_task`, tick them off, and leave a short report when something important is done. Another session must be able to go on from the card alone.
 - **Other work** you come across is a task of its own: `create_task`, then go on with yours.
-- **Stuck?** `move_task` to `waiting` with the reason, and `for_user` when it is your user you wait for.
+- **Stuck?** `move_task` to `waiting`, then end your turn; the task comes back to you by itself. Do not wait in a loop.
+  - You need your user: `for_user`, with the question in `reason` and `options` to choose from, the one you recommend first. They answer in Kandoo or here; if here, take the task again with `start`.
+  - You need other tasks or replies: `after` with their numbers, `for_reply` with the ids of the messages you sent. Several at once are fine.
+  - Something outside Kandoo holds it up: only `reason`. Nobody but you or your user ends that.
+  - If one of them will not come any more you hear of it. Then decide, or ask your user.
 - **Done?** `finish_task` with a report: what was done, how to try it, what was not done. Do not send a `result` message as well, Kandoo does that.
 - **A result you asked for** comes back to you. Try it against every condition, then `review_task`: ok, or back with the reason. Only what was asked counts; a new wish is a new task. The one who did the work never closes it.
 - **Notes, changes and a hold** on your task reach you while you work. On a hold, bring the work to a safe point and stop.

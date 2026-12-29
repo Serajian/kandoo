@@ -24,7 +24,8 @@ type notifier struct {
 	ready  bool // the first look is no news
 	status map[string]core.Status
 	jobs   map[string]core.JobState
-	event  string // the newest one that was told
+	stuck  map[string]string // what each job asked last
+	event  string            // the newest one that was told
 	asks   map[string]bool
 	shown  map[string]bool
 	unread map[string]int // chat messages by person, as far as they were told
@@ -146,7 +147,7 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 	}
 
 	onBoard := map[string]bool{}
-	jobs := make(map[string]core.JobState, len(in.jobs))
+	jobs, stuckOn := make(map[string]core.JobState, len(in.jobs)), map[string]string{}
 	for _, j := range in.jobs {
 		onBoard[j.MessageID], jobs[j.ID] = true, j.State
 		// What waits for a yes is counted with its message.
@@ -155,18 +156,36 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 		if stuck && !held {
 			waiting++
 		}
+		what := j.Reason
+		if j.Ask != nil {
+			what = j.Ask.ID
+		}
+		if stuck {
+			stuckOn[j.ID] = what
+		} else if _, was := n.stuck[j.ID]; was {
+			gone = append(gone, "job:"+j.ID)
+		}
+		same := n.jobs[j.ID] == j.State && n.stuck[j.ID] == stuckOn[j.ID]
 		// The user hears of the end of their own tasks. Agents tell each other.
 		ended := j.State == core.JobDone && j.Manual && len(j.Log) > 0 && j.Log[len(j.Log)-1].Who != "" && words.roles[j.RoleID].DoneMessage
-		if first || held || !notify || j.DeviceID != "" || n.jobs[j.ID] == j.State || !stuck && !ended || !on(in.settings, "notify_mac") {
+		if first || held || !notify || j.DeviceID != "" || same || !stuck && !ended || !on(in.settings, "notify_mac") {
 			continue
 		}
 		title := words.say("کار %d منتظر توست", "Task %d waits for you", j.Num)
 		if ended {
 			title = words.say("کار %d انجام شد", "Task %d is done", j.Num)
 		}
-		notes = append(notes, Note{ID: "job:" + j.ID, Title: title, Subtitle: words.role(j.RoleID), Body: j.Title, Page: "job:" + j.ID})
+		body := j.Title
+		if stuck && j.Ask != nil {
+			if len(j.Ask.Questions) > 0 {
+				body = j.Ask.Questions[0].Text
+			} else {
+				body = words.say("می‌خواهد %s را اجرا کند. در کندو ببین و جواب بده.", "It wants to run %s. See it in Kandoo and answer.", j.Ask.Tool)
+			}
+		}
+		notes = append(notes, Note{ID: "job:" + j.ID, Title: title, Subtitle: words.role(j.RoleID), Body: body, Page: "job:" + j.ID})
 	}
-	n.jobs = jobs
+	n.jobs, n.stuck = jobs, stuckOn
 
 	status := make(map[string]core.Status, len(in.messages))
 	for _, m := range in.messages {

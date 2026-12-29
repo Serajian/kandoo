@@ -216,7 +216,14 @@ func init() {
 			ID, Note string
 			To       core.JobState
 		}) error {
-			_, err := a.core.MoveJob(ctx, in.ID, "", in.To, in.Note, false)
+			_, err := a.core.MoveJob(ctx, in.ID, "", in.To, in.Note)
+			return err
+		})},
+		"job.answer": {about: "ID", run: act(func(a *A, ctx C, in struct {
+			ID, Ask string
+			core.AskAnswer
+		}) error {
+			_, err := a.core.AnswerJob(ctx, in.ID, in.Ask, in.AskAnswer)
 			return err
 		})},
 		"job.review": {about: "ID", run: act(func(a *A, ctx C, in struct {

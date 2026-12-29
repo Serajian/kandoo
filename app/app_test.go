@@ -524,6 +524,33 @@ func TestLook_TellsWhenAnAgentEndsATaskOfTheUserAndOnlyThen(t *testing.T) {
 	}
 }
 
+func TestLook_TellsOfEachQuestionOnceAndTakesItBackWhenItIsAnswered(t *testing.T) {
+	t.Parallel()
+	in := func(state core.JobState, ask *core.JobAsk) news {
+		return news{names: namesOf("en", []core.Role{{ID: "r", ProjectID: "p", Name: "backend"}}, nil, nil), projects: map[string]core.Project{"p": {ID: "p"}},
+			jobs: []core.Job{{ID: "j", Num: 7, RoleID: "r", Title: "Fix it", State: state, ForUser: ask != nil, Ask: ask}}}
+	}
+	which := &core.JobAsk{ID: "1", Questions: []core.AskQuestion{{Text: "Which port?"}}}
+	run := &core.JobAsk{ID: "2", Hook: true, Tool: "Bash", Text: "rm -rf build"}
+	var n notifier
+	n.look(in(core.JobDoing, nil))
+	for i, c := range []struct {
+		in         news
+		note, gone int
+		body       string
+	}{
+		{in(core.JobWaiting, which), 1, 0, "Which port?"},
+		{in(core.JobWaiting, which), 0, 0, ""},
+		{in(core.JobWaiting, run), 1, 0, "It wants to run Bash. See it in Kandoo and answer."}, // another question of the same task
+		{in(core.JobDoing, nil), 0, 1, ""},
+	} {
+		notes, gone, _, _ := n.look(c.in)
+		if len(notes) != c.note || len(gone) != c.gone || c.note > 0 && notes[0].Body != c.body {
+			t.Errorf("look %d: notes %+v, gone %v, want %d and %d", i, notes, gone, c.note, c.gone)
+		}
+	}
+}
+
 func TestJob_GoesOverTheBoardOfTheInterface(t *testing.T) {
 	d := newDesk(t)
 	a, _, _ := d.twoRoles()
@@ -538,6 +565,13 @@ func TestJob_GoesOverTheBoardOfTheInterface(t *testing.T) {
 	s := d.state()
 	if len(s.Jobs) != 1 || s.Jobs[0].Body != "Now." || !s.Jobs[0].Urgent || s.Jobs[0].State != core.JobDone || s.Jobs[0].Checks[0].Text != "it runs" {
 		t.Errorf("state = %+v", s.Jobs)
+	}
+	next := must[core.Job](d, "job.add", obj{"ProjectID": a.ProjectID, "RoleID": a.ID, "Title": "Then this", "After": []string{must[core.Job](d, "job.add", obj{"ProjectID": a.ProjectID, "Title": "First"}).ID}})
+	if len(next.Waits) != 1 || next.State != core.JobWaiting {
+		t.Errorf("want a task that waits for one, got %+v", next)
+	}
+	if _, err := call[any](d, "job.answer", obj{"ID": next.ID, "Ask": "gone", "Texts": []string{"yes"}}); !errors.Is(err, core.ErrWrongStatus) {
+		t.Errorf("answer to nothing = %v, want ErrWrongStatus", err)
 	}
 	if _, err := call[any](d, "job.review", obj{"ID": j.ID, "OK": true}); !errors.Is(err, core.ErrWrongStatus) {
 		t.Errorf("check of what is done = %v, want ErrWrongStatus", err)

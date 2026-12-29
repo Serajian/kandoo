@@ -291,6 +291,9 @@ func (c *Core) closeChannel(ctx context.Context, tx *sql.Tx, id string, drop boo
 			return err
 		}
 	}
+	if err := c.waitsOver(ctx, tx, ""); err != nil {
+		return err
+	}
 	if err := c.record(ctx, tx, ChannelTopic, "channel.closed", ch.Sides[0].RoleID, id); err != nil {
 		return err
 	}

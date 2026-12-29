@@ -101,7 +101,7 @@ func TestReview_BelongsToTheRoleThatAsked(t *testing.T) {
 	p.session(t, p.web, "s-web")
 	j := p.ask(t, "Make it fast")
 	done(t)(p.c.StartJob(t.Context(), j.ID, p.api.ID, "s-api"))
-	if _, err := p.c.MoveJob(t.Context(), j.ID, p.api.ID, core.JobDone, "", false); !errors.Is(err, core.ErrNotAllowed) {
+	if _, err := p.c.MoveJob(t.Context(), j.ID, p.api.ID, core.JobDone, ""); !errors.Is(err, core.ErrNotAllowed) {
 		t.Errorf("the doer moves it to done: want ErrNotAllowed, got %v", err)
 	}
 	done(t)(p.c.FinishJob(t.Context(), j.ID, p.api.ID, "s-api", "An index was missing."))
@@ -195,7 +195,7 @@ func TestAddJob_RefusesWhatIsNoCard(t *testing.T) {
 		"no project":              {core.NewJob{Title: "a"}, core.ErrNotFound},
 		"unknown role":            {core.NewJob{RoleID: "none", Title: "a"}, core.ErrNotFound},
 		"unknown file":            {core.NewJob{RoleID: p.api.ID, Title: "a", Files: []string{"/none"}}, os.ErrNotExist},
-		"after nothing":           {core.NewJob{RoleID: p.api.ID, Title: "a", AfterID: "none"}, core.ErrNotFound},
+		"after nothing":           {core.NewJob{RoleID: p.api.ID, Title: "a", After: []string{"none"}}, core.ErrNotFound},
 		"agent for another role":  {core.NewJob{FromRole: p.web.ID, RoleID: p.api.ID, Title: "a"}, core.ErrNotAllowed},
 		"agent with a loose file": {core.NewJob{FromRole: p.web.ID, RoleID: p.web.ID, Title: "a", Files: []string{"/etc/hosts"}}, core.ErrNotAllowed},
 	} {
@@ -233,7 +233,7 @@ func TestStartJob_GivesACardToOneSessionAndASessionOneCard(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantState(t, p.c, a.ID, core.JobDoing)
-	done(t)(p.c.MoveJob(t.Context(), b.ID, p.api.ID, core.JobWaiting, "The server is down.", false))
+	done(t)(p.c.MoveJob(t.Context(), b.ID, p.api.ID, core.JobWaiting, "The server is down."))
 	if a = done(t)(p.c.StartJob(t.Context(), a.ID, p.api.ID, "s2")); a.Session != "s2" {
 		t.Errorf("want the next session to go on with a card left behind, got %q", a.Session)
 	}
@@ -244,18 +244,21 @@ func TestAfter_HoldsACardUntilTheOtherEnds(t *testing.T) {
 	p := newPair(t)
 	p.session(t, p.api, "s")
 	first := done(t)(p.c.AddJob(t.Context(), core.NewJob{RoleID: p.api.ID, Title: "first"}))
-	then := done(t)(p.c.AddJob(t.Context(), core.NewJob{RoleID: p.api.ID, Title: "then", AfterID: first.ID, Start: true}))
+	then := done(t)(p.c.AddJob(t.Context(), core.NewJob{RoleID: p.api.ID, Title: "then", After: []string{first.ID}, Start: true}))
 	if then.State != core.JobWaiting || then.Asked {
 		t.Fatalf("want it to wait and not to start, got %+v", then)
 	}
 	if _, err := p.c.StartJob(t.Context(), then.ID, p.api.ID, "s"); !errors.Is(err, core.ErrNotAllowed) {
 		t.Errorf("start too early: want ErrNotAllowed, got %v", err)
 	}
-	if _, err := p.c.EditJob(t.Context(), first.ID, "", core.JobEdit{AfterID: &then.ID}); !errors.Is(err, core.ErrInvalid) {
+	if _, err := p.c.EditJob(t.Context(), first.ID, "", core.JobEdit{After: &[]string{then.ID}}); !errors.Is(err, core.ErrInvalid) {
 		t.Errorf("a circle: want ErrInvalid, got %v", err)
 	}
-	done(t)(p.c.MoveJob(t.Context(), first.ID, "", core.JobDropped, "", false))
-	wantState(t, p.c, then.ID, core.JobReady)
+	done(t)(p.c.StartJob(t.Context(), first.ID, p.api.ID, "s"))
+	done(t)(p.c.FinishJob(t.Context(), first.ID, p.api.ID, "s", "It works."))
+	if then = wantState(t, p.c, then.ID, core.JobReady); then.Asked {
+		t.Error("want a card nobody has started to stay ready, but it is on its way to a session")
+	}
 }
 
 func TestJob_InWorkTellsItsSessionWhatChanges(t *testing.T) {
@@ -271,7 +274,7 @@ func TestJob_InWorkTellsItsSessionWhatChanges(t *testing.T) {
 	done(t)(p.c.EditJob(t.Context(), j.ID, p.api.ID, core.JobEdit{Steps: &steps, Report: "Half way."}))
 	body = "newer"
 	done(t)(p.c.EditJob(t.Context(), j.ID, "", core.JobEdit{Body: &body}))
-	done(t)(p.c.MoveJob(t.Context(), j.ID, "", core.JobWaiting, "", false))
+	done(t)(p.c.MoveJob(t.Context(), j.ID, "", core.JobWaiting, ""))
 	var got []string
 	for {
 		m, err := p.c.Claim(t.Context(), "s", core.FromNote)
@@ -340,7 +343,7 @@ func TestTask_OfAColleagueNeedsAYesAndEndsWithItsResult(t *testing.T) {
 	if j = wantState(t, x.ali, j.ID, core.JobReady); j.Asked {
 		t.Error("for later: want it not started")
 	}
-	if _, err := x.ali.MoveJob(t.Context(), j.ID, "", core.JobDone, "", false); !errors.Is(err, core.ErrNotAllowed) {
+	if _, err := x.ali.MoveJob(t.Context(), j.ID, "", core.JobDone, ""); !errors.Is(err, core.ErrNotAllowed) {
 		t.Errorf("done by hand without a result: want ErrNotAllowed, got %v", err)
 	}
 	done(t)(x.ali.StartJob(t.Context(), j.ID, x.aliRole.ID, "s"))

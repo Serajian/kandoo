@@ -1,0 +1,205 @@
+package cli_test
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Serajian/kandoo/core"
+)
+
+const askInput = `{"questions":[{"question":"Which gateway?","header":"Gateway","multiSelect":false,"options":[{"label":"One","description":"the old one"},{"label":"Two","description":""}]}]}`
+
+// tool runs a hook that is about a tool.
+func (w world) tool(t *testing.T, session, event, tool, input string) string {
+	t.Helper()
+	in := fmt.Sprintf(`{"session_id":%q,"cwd":%q,"hook_event_name":%q,"tool_name":%q,"tool_input":%s}`, session, w.api.Folder, event, tool, input)
+	status, out, errOut := w.run(t, w.api, in, "hook", "claude")
+	if status != 0 || errOut != "" {
+		t.Errorf("%s: want a hook that never disturbs, got %d, %q", event, status, errOut)
+	}
+	return out
+}
+
+// window opens one beside the session and returns where its answer comes out.
+func (w world) window(t *testing.T, session, tool, input string) <-chan string {
+	out := make(chan string, 1)
+	go func() { out <- w.tool(t, session, "PermissionRequest", tool, input) }()
+	return out
+}
+
+// until waits for a state of a card.
+func (w world) until(t *testing.T, id string, ok func(core.Job) bool) core.Job {
+	t.Helper()
+	for range 300 {
+		j, err := w.core.Job(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ok(j) {
+			return j
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("the card does not get there")
+	return core.Job{}
+}
+
+func asks(j core.Job) bool    { return j.State == core.JobWaiting && j.Ask != nil }
+func working(j core.Job) bool { return j.State == core.JobDoing && j.Ask == nil }
+
+func (w world) working(t *testing.T, session string) core.Job {
+	t.Helper()
+	w.hook(t, w.api, session, "SessionStart", "")
+	j, err := w.core.AddJob(t.Context(), core.NewJob{RoleID: w.api.ID, Title: "Pay"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j, err = w.core.StartJob(t.Context(), j.ID, w.api.ID, session); err != nil {
+		t.Fatal(err)
+	}
+	return j
+}
+
+func read(t *testing.T, out <-chan string) string {
+	t.Helper()
+	select {
+	case s := <-out:
+		return strings.TrimSpace(s)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the hook does not end")
+		return ""
+	}
+}
+
+func TestWindow_GetsTheAnswerTheUserGivesInKandoo(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		tool, input string
+		answer      core.AskAnswer
+		want        string
+	}{
+		"question": {"AskUserQuestion", askInput, core.AskAnswer{Texts: []string{"Two"}},
+			`{"behavior":"allow","updatedInput":{"answers":{"Which gateway?":"Two"},"questions":[{"header":"Gateway","multiSelect":false,"options":[{"description":"the old one","label":"One"},{"description":"","label":"Two"}],"question":"Which gateway?"}]}}`},
+		"yes": {"Bash", `{"command":"make","description":"Build it"}`, core.AskAnswer{OK: true}, `{"behavior":"allow"}`},
+		"no":  {"Bash", `{"command":"make"}`, core.AskAnswer{Note: "Later."}, `{"behavior":"deny","message":"Your user said no to this in Kandoo: Later."}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			j := w.working(t, "s")
+			out := w.window(t, "s", tt.tool, tt.input)
+			j = w.until(t, j.ID, asks)
+			if _, err := w.core.AnswerJob(t.Context(), j.ID, j.Ask.ID, tt.answer); err != nil {
+				t.Fatal(err)
+			}
+			if got, want := read(t, out), `{"hookSpecificOutput":{"decision":`+tt.want+`,"hookEventName":"PermissionRequest"}}`; got != want {
+				t.Errorf("want %s\ngot  %s", want, got)
+			}
+			w.until(t, j.ID, working)
+		})
+	}
+}
+
+func TestWindow_ShowsAllOfWhatAToolWillDo(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	j := w.working(t, "s")
+	for _, tt := range []struct{ tool, input, want string }{
+		{"Bash", `{"command":"make\nmake install","description":"Build it"}`, "make\nmake install"},
+		{"Bash", `{"command":"make","dangerouslyDisableSandbox":true}`, "make\n\n{\n  \"dangerouslyDisableSandbox\": true\n}"},
+		{"Write", `{"file_path":"/x","content":"<b>"}`, "{\n  \"file_path\": \"/x\",\n  \"content\": \"<b>\"\n}"},
+	} {
+		out := w.window(t, "s", tt.tool, tt.input)
+		got := w.until(t, j.ID, asks)
+		if got.Ask.Tool != tt.tool || got.Ask.Text != tt.want {
+			t.Errorf("want %s with %q, got %s with %q", tt.tool, tt.want, got.Ask.Tool, got.Ask.Text)
+		}
+		w.tool(t, "s", "PostToolUse", tt.tool, tt.input)
+		read(t, out)
+		w.until(t, j.ID, working)
+	}
+}
+
+func TestWindow_LeavesTheBoardOnceItIsAnsweredInTheTerminal(t *testing.T) {
+	t.Parallel()
+	const build = `{"command":"make","description":"Build it"}`
+	for name, tt := range map[string]struct{ event, tool, input string }{
+		"the tool ran":     {"PostToolUse", "Bash", `{"description":"Build it","command":"make"}`},
+		"the tool failed":  {"PostToolUseFailure", "Bash", build},
+		"the turn is over": {"UserPromptSubmit", "", `null`},
+		"the session too":  {"SessionEnd", "", `null`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			j := w.working(t, "s")
+			out := w.window(t, "s", "Bash", build)
+			w.until(t, j.ID, asks)
+			w.tool(t, "s", "PostToolUse", "Bash", `{"command":"ls"}`) // another one beside it
+			if j := w.until(t, j.ID, asks); j.Ask.Text != "make" {
+				t.Errorf("want the question to stay, got %+v", j.Ask)
+			}
+			w.tool(t, "s", tt.event, tt.tool, tt.input)
+			if got := read(t, out); got != "" {
+				t.Errorf("want no answer to a window that is gone, got %q", got)
+			}
+			w.until(t, j.ID, working)
+		})
+	}
+}
+
+func TestWindow_WaitsItsTurnBehindAnother(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	j := w.working(t, "s")
+	first := w.window(t, "s", "Bash", `{"command":"one"}`)
+	w.until(t, j.ID, asks)
+	second := w.window(t, "s", "Bash", `{"command":"two"}`)
+	for i, out := range []<-chan string{first, second} {
+		want := []string{"one", "two"}[i]
+		got := w.until(t, j.ID, func(j core.Job) bool { return asks(j) && j.Ask.Text == want })
+		if _, err := w.core.AnswerJob(t.Context(), j.ID, got.Ask.ID, core.AskAnswer{OK: true}); err != nil {
+			t.Fatal(err)
+		}
+		if s := read(t, out); !strings.Contains(s, "allow") {
+			t.Errorf("%s: want a yes, got %q", want, s)
+		}
+	}
+	w.until(t, j.ID, working)
+}
+
+func TestWindow_OfASessionWithoutACardStaysInTheTerminal(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.hook(t, w.api, "s", "SessionStart", "")
+	if got := read(t, w.window(t, "s", "Bash", `{"command":"make"}`)); got != "" {
+		t.Errorf("want silence, got %q", got)
+	}
+}
+
+func TestTaskWait_AsksTheUserAndComesBackWithTheAnswer(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	j := w.working(t, "s")
+	status, out, errOut := w.run(t, w.api, "", "task", "wait", "1", "-for-user", "-reason", "Which gateway?", "-option", "One | the old one", "-option", "Two")
+	if status != 0 || !strings.Contains(out, "answer in Kandoo") {
+		t.Fatalf("want it to wait for the user, got %d, %q, %q", status, out, errOut)
+	}
+	j = w.until(t, j.ID, asks)
+	if o := j.Ask.Questions[0].Options; len(o) != 2 || o[0] != (core.Option{Label: "One", Note: "the old one"}) {
+		t.Errorf("want two options, got %+v", o)
+	}
+	w.hook(t, w.api, "s", "Stop", "")
+	if _, err := w.core.AnswerJob(t.Context(), j.ID, j.Ask.ID, core.AskAnswer{Texts: []string{"Two"}}); err != nil {
+		t.Fatal(err)
+	}
+	status, _, told := w.hook(t, w.api, "s", "Stop", "", "wait")
+	for _, want := range []string{"Go on with it now", "your user, answer: Two"} {
+		if !strings.Contains(told, want) {
+			t.Errorf("want the session woken with %q, got %d, %q", want, status, told)
+		}
+	}
+	w.until(t, j.ID, working)
+}

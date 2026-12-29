@@ -354,7 +354,10 @@ func (c *Core) Refused(ctx context.Context, envelopeID, reason string) error {
 		}
 		_, err := tx.ExecContext(ctx, `UPDATE message SET status = ?, reason = ?, updated_at = ? WHERE id = ? AND status = ?`,
 			Rejected, reason, c.now().UnixMilli(), envelopeID, Sent)
-		return err
+		if err != nil {
+			return err
+		}
+		return c.waitsOver(ctx, tx, envelopeID)
 	})
 }
 
@@ -521,7 +524,10 @@ func (c *Core) receiveStatus(ctx context.Context, tx *sql.Tx, ch Channel, rev st
 	_, err := tx.ExecContext(ctx, `UPDATE message SET status = ?1, reason = ?2, decided_on = ?3, status_rev = ?4, updated_at = ?5
 		WHERE id = ?6 AND channel_id = ?7 AND from_role = ?8 AND status_rev < ?4 AND status <> ?9`,
 		w.Status, w.Reason, w.Device, rev, c.now().UnixMilli(), w.MessageID, ch.ID, ch.Sides[0].RoleID, Done)
-	return err
+	if err != nil {
+		return err
+	}
+	return c.waitsOver(ctx, tx, w.MessageID)
 }
 
 func (c *Core) receiveClose(ctx context.Context, tx *sql.Tx, ch Channel, w wireClose) error {
@@ -535,6 +541,9 @@ func (c *Core) receiveClose(ctx context.Context, tx *sql.Tx, ch Channel, w wireC
 		if err := c.dropPending(ctx, tx, ch.ID); err != nil {
 			return err
 		}
+	}
+	if err := c.waitsOver(ctx, tx, ""); err != nil {
+		return err
 	}
 	return c.record(ctx, tx, ChannelTopic, "channel.closed.peer", ch.Sides[0].RoleID, ch.ID)
 }

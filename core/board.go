@@ -252,8 +252,11 @@ func nameBook(ctx context.Context, q querier) (map[string]string, error) {
 
 func (w *cardWriter) write(ctx context.Context, j Job, peerID string, in []string) (wireJob, error) {
 	x := wireJob{ID: j.ID, Num: j.Num, ProjectID: j.ProjectID, RoleID: j.RoleID, FromRole: j.FromRole, By: cmp.Or(j.AskedBy, w.me), Manual: j.Manual, MessageID: j.MessageID,
-		Title: j.Title, Body: j.Body, Checks: j.Checks, Steps: j.Steps, Urgent: j.Urgent, Rank: j.Rank, State: j.State, Reason: j.Reason, ForUser: j.ForUser,
+		Title: j.Title, Body: j.Body, Checks: j.Checks, Steps: j.Steps, Urgent: j.Urgent, State: j.State, Reason: j.Reason, ForUser: j.ForUser,
 		Asked: j.Asked, Live: w.open[j.Session], Rounds: j.Rounds, Worked: j.Worked, Since: j.Since.UnixMilli(), CreatedAt: j.CreatedAt.UnixMilli(), Names: map[string]string{}}
+	if j.State == JobReady {
+		x.Rank = j.Rank // elsewhere it only says how this user likes the column
+	}
 	if !j.StartedAt.IsZero() {
 		x.StartedAt = j.StartedAt.UnixMilli()
 	}

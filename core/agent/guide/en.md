@@ -146,6 +146,7 @@ Every task that is asked of one of your roles becomes a card by itself, and the 
 - Waiting: something holds it up, and the card says what. Cards with a coloured edge wait for you and come first.
 - Review: it is finished and has to be checked.
 - Done: it is finished.
+To change the order, take a card with the mouse and move it up or down in its column. With the keyboard, go to a card and press ⌥↑ or ⌥↓. Under “Ready” the agent of a role takes the higher card first. In the other columns only the arrangement changes. The order of a colleague’s cards is up to them.
 Press a card and everything about it opens beside the board. The board of one project is also under its own “Tasks” tab.
 ### sharedboard | tasks project ws | How does a board shared with a colleague work?
 > go|tasks | Tasks

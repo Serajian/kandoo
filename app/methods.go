@@ -219,6 +219,12 @@ func init() {
 		})},
 		"job.ask":   {about: "ID", run: act(func(a *A, ctx C, in byID) error { _, err := a.core.AskJob(ctx, in.ID); return err })},
 		"job.raise": {about: "ID", run: act(func(a *A, ctx C, in byID) error { _, err := a.core.RaiseJob(ctx, in.ID); return err })},
+		"job.order": {run: act(func(a *A, ctx C, in struct {
+			State core.JobState
+			IDs   []string
+		}) error {
+			return a.core.OrderJobs(ctx, in.State, in.IDs)
+		})},
 		"job.move": {about: "ID", run: act(func(a *A, ctx C, in struct {
 			ID, Note string
 			To       core.JobState

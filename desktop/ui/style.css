@@ -501,6 +501,9 @@ body:has(>.splash:not(.off)) .shell{opacity:0} /* the page does not show through
 .jcol h2{display:flex;justify-content:space-between;gap:6px;font-size:var(--t2);font-weight:600;color:var(--sub);position:sticky;top:-12px;z-index:1;background:linear-gradient(var(--sel),var(--sel)),var(--panel);border-radius:10px 10px 0 0;margin:-8px -8px 0;padding:8px 11px 2px}
 .jcol h2 .n{font-weight:400;font-variant-numeric:tabular-nums}
 .jcard{display:block;position:relative;width:100%;margin-top:8px;padding:10px;background:var(--panel);border:1px solid var(--line2);border-radius:8px;font-size:var(--t2);line-height:1.6;overflow-wrap:anywhere}
+.jcard[data-move]{touch-action:none}
+[data-sorting] :is(.jcard,.jend){cursor:grabbing;transition:transform .18s var(--ease)}
+[data-sorting] .jcard.held{z-index:2;border-color:var(--tint);box-shadow:0 8px 22px rgba(0,0,0,.2);transition:none}
 .jcard.calls{border-color:var(--accent)}
 .jcard.old{border-style:dashed;border-color:var(--mut)}
 .jcard:hover,.jcard.on{border-color:var(--tint)}

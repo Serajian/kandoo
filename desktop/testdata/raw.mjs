@@ -6,7 +6,7 @@ for(const k of ['document', 'window', 'localStorage', 'matchMedia', 'MutationObs
 globalThis.innerWidth = 1400;
 
 const ui = new URL('../ui/', import.meta.url);
-const {take, S} = await import(new URL('data.js', ui)), {vTasks} = await import(new URL('tasks.js', ui)), {threadBody, vPending} = await import(new URL('views.js', ui)), {boardAsk} = await import(new URL('far.js', ui)), {nearer} = await import(new URL('call.js', ui));
+const {take, S} = await import(new URL('data.js', ui)), {vTasks} = await import(new URL('tasks.js', ui)), {threadBody, vPending} = await import(new URL('views.js', ui)), {boardAsk} = await import(new URL('far.js', ui)), {nearer} = await import(new URL('call.js', ui)), {placed, byPlace} = await import(new URL('sort.js', ui));
 const RAW = '<button data-a="joballow|1|1">', X = 'x"\'' + RAW + 'y</button>', at = '2026-12-29T10:00:00Z';
 let bad = 0;
 const want = (ok, what) => { if(!ok){ bad++; console.log(what); } };
@@ -57,4 +57,13 @@ z = nearer(z, 1, 0, 0, 3, -3);
 want(z.x === 0 && z.y === -1, 'zoom: a gap at the edge: ' + JSON.stringify(z));
 z = nearer(nearer(z, 100, .9, .1), .001, .5, .5);
 want(z.s === 1 && !z.x && !z.y, 'zoom: not whole again: ' + JSON.stringify(z));
+
+// A card gets its place. In line, an urgent task still comes before what stood behind it.
+const js = ['a', 'b', 'c', 'd'].map(ID => ({ID, Rank:0})), order = (...x) => placed(js, ...x).join('');
+want(order('ready', 'c', 'b') === 'ac', 'place: up: ' + order('ready', 'c', 'b'));
+want(order('ready', 'a', 'd') === 'bca', 'place: down: ' + order('ready', 'a', 'd'));
+want(order('ready', 'a', '') === 'bcda', 'place: to the end: ' + order('ready', 'a', ''));
+want(order('done', 'c', 'b') === 'acbd', 'place: done: ' + order('done', 'c', 'b'));
+const sorted = state => [{ID:'new', Rank:0}, {ID:'2', Rank:2}, {ID:'1', Rank:1}].sort(byPlace(state)).map(j => j.ID).join(' ');
+want(sorted('ready') === '1 2 new' && sorted('done') === 'new 1 2', 'place: the newest: ' + sorted('ready') + ', ' + sorted('done'));
 process.exit(bad ? 1 : 0);

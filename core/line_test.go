@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -118,5 +119,31 @@ func TestRaiseJob_LeavesTheRestOfTheLineToItsOwnOrder(t *testing.T) {
 	done(t)(p.c.RaiseJob(t.Context(), js[2].ID)) // it is the first already
 	if got, want := p.ready(t), []string{"c", "a", "now", "b", "d"}; !slices.Equal(got, want) {
 		t.Errorf("c to the front: want %v, got %v", want, got)
+	}
+}
+
+func TestOrderJobs_PutsTheNamedFirstAndForgetsThePlaceWithTheState(t *testing.T) {
+	t.Parallel()
+	p := newPair(t)
+	js := p.line(t, "a", "b", "c", "d")
+	order := func(ids ...string) {
+		t.Helper()
+		if err := p.c.OrderJobs(t.Context(), core.JobReady, ids); err != nil {
+			t.Fatal(err)
+		}
+	}
+	order(js[3].ID, js[1].ID)
+	order(js[3].ID, js[0].ID, "gone")
+	if got, want := p.ready(t), []string{"d", "a", "b", "c"}; !slices.Equal(got, want) {
+		t.Errorf("want %v, got %v", want, got)
+	}
+	for _, to := range []core.JobState{core.JobWaiting, core.JobReady} {
+		if err := p.c.OrderJobs(t.Context(), core.JobWaiting, []string{js[3].ID}); err != nil && !errors.Is(err, core.ErrNotFound) {
+			t.Fatal(err)
+		}
+		done(t)(p.c.MoveJob(t.Context(), js[3].ID, "", to, ""))
+	}
+	if got, want := p.ready(t), []string{"a", "b", "c", "d"}; !slices.Equal(got, want) {
+		t.Errorf("back in line: want %v, got %v", want, got)
 	}
 }

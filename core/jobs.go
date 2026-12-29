@@ -83,7 +83,7 @@ type Job struct {
 	Steps     []Check // how the agent goes about it
 	Files     []File
 	Urgent    bool
-	Rank      int     // its place at the front of the line, from the user, 0 for none
+	Rank      int     // its place in its column, from the user, 0 for none. Among those that are ready it is the front of the line
 	Waits     []Wait  // what had or has to end first
 	Ask       *JobAsk // what its session asks the user
 	State     JobState
@@ -269,6 +269,9 @@ func (c *Core) logJob(ctx context.Context, tx *sql.Tx, j Job, who, kind, text st
 // jobs that waited for its end. The message it came with is left alone.
 func (c *Core) turn(ctx context.Context, tx *sql.Tx, j *Job, to JobState, who, kind, text string) error {
 	now, wasDoing := c.now(), j.State == JobDoing
+	if to != JobReady || j.State != JobReady {
+		j.Rank = 0 // a place counts in one column, and what asks the user comes up again
+	}
 	if wasDoing {
 		j.Worked += now.Sub(j.Since).Milliseconds()
 	}
@@ -280,9 +283,6 @@ func (c *Core) turn(ctx context.Context, tx *sql.Tx, j *Job, to JobState, who, k
 		}
 	case JobDone:
 		j.DoneAt = now
-	}
-	if to != JobReady {
-		j.Rank = 0
 	}
 	if to != JobWaiting {
 		j.Reason, j.ForUser, j.Ask = "", false, nil
@@ -746,6 +746,12 @@ func (c *Core) RaiseJob(ctx context.Context, id string) (Job, error) {
 		}
 		return nil
 	})
+}
+
+// OrderJobs gives the jobs of this device in one state their places, in the
+// order of ids. Those that are not named, or left the state meanwhile, get none.
+func (c *Core) OrderJobs(ctx context.Context, state JobState, ids []string) error {
+	return c.update(ctx, `UPDATE job SET rank = COALESCE((SELECT key + 1 FROM json_each(?) WHERE value = job.id), 0) WHERE state = ? AND device_id = ''`, toJSON(ids), state)
 }
 
 // StartJob is an agent that takes a job. A job without a role becomes its own.

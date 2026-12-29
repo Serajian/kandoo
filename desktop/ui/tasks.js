@@ -3,6 +3,7 @@ import {grip} from './widths.js';
 import {D, I, S, T, t, fa, esc, txt, when, names, iso, CLIP, HELP, TALK, roleName, projRoles, otherEnd, remotesOf, sessions} from './data.js';
 import {btn, inp, fileList} from './views.js';
 import {unseen, steps} from './way.js';
+import {byPlace, movable, sorting} from './sort.js';
 import {above, about, checks as canCheck, doing, off, onWay, owner, people, picture, seenBy, wants, wishBox} from './far.js';
 
 const COLS = ['inbox', 'ready', 'doing', 'waiting', 'review', 'done'];
@@ -94,15 +95,16 @@ function flagged(j){
 }
 const mixed = () => D.Jobs.some(j => j.PeerID); // without a colleague the pictures say nothing new
 const card = j => j.Ended ? `<div class="jend" data-key="end ${j.ID}">${face(j)}${seen(j)}</div>` : face(j);
-const face = j => `<button class="jcard ${S.job === j.ID ? 'on' : ''} ${needs(j) || left(j) && !j.PeerID || wants(j).length ? 'calls' : ''} ${off(j) ? 'old' : ''}" data-key="${j.ID}" data-job="${j.State}" data-a="job|${j.ID}" aria-expanded="${S.job === j.ID}">
+const face = j => `<button class="jcard ${S.job === j.ID ? 'on' : ''} ${needs(j) || left(j) && !j.PeerID || wants(j).length ? 'calls' : ''} ${off(j) ? 'old' : ''}" data-key="${j.ID}" data-job="${j.State}" ${movable(j) ? 'data-move="1" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' : ''} data-a="job|${j.ID}" aria-expanded="${S.job === j.ID}">
     <span class="jt">${txt(j.Title)}</span>${flagged(j)}<span class="jf">${mixed() ? picture(j) : ''}<span class="cut">${j.RoleID ? `<bdi>${esc(doing(j))}</bdi>` : T('بدون نقش', 'No role')}${j.PeerID ? `<span class="vh"> · ${T('نقش ', 'role of ')}${owner(j)}</span>` : ''}</span>${calls(j) ? `<i class="bell" role="img" aria-label="${T('منتظر تو', 'Waits for you')}"></i>` : ''}</span></button>`;
-const SORT = {waiting:(a, b) => !!b.Ended - !!a.Ended || needs(b) - needs(a) || (a.Since < b.Since ? -1 : 1), done:(a, b) => a.DoneAt < b.DoneAt ? 1 : -1}; // the others keep the order in which agents take them
+const SORT = {waiting:(a, b) => needs(b) - needs(a) || (a.Since < b.Since ? -1 : 1), done:(a, b) => a.DoneAt < b.DoneAt ? 1 : -1}; // the others keep the order in which agents take them
+const inColumn = (jobs, s) => { const place = byPlace(s); return jobs.filter(j => (j.Ended ? 'waiting' : j.State) === s).sort((a, b) => !!b.Ended - !!a.Ended || place(a, b) || (SORT[s]?.(a, b) ?? 0)); };
 function board(jobs){
   const shown = jobs.find(j => j.ID === S.job);
   return `<div class="bwrap"><div class="cols" tabindex="-1">${COLS.map(s => {
-    const js = jobs.filter(j => (j.Ended ? 'waiting' : j.State) === s).sort(SORT[s] || (() => 0));
+    const js = inColumn(jobs, s);
     return `<section class="jcol" data-key="${s}" aria-label="${stateName(s)}"><h2><span>${stateName(s)}</span>${js.length ? `<span class="n">${fa(js.length)}</span>` : ''}</h2>${js.map(card).join('')}</section>`;
-  }).join('')}</div>${shown ? drawer(shown) : ''}</div>`;
+  }).join('')}</div>${shown ? drawer(shown) : ''}<p id="sorted" class="vh" role="status"></p></div>`;
 }
 const chips = (all, items, cur, key) => items.length > 1 ? `<div class="chips">${[['', all], ...items.map(x => [x.ID, `<bdi>${esc(x.Name)}</bdi>`])].map(([id, l]) => `<button class="chip ${cur === id ? 'on' : ''}" aria-pressed="${cur === id}" data-a="jobfilter|${key}|${id}">${l}</button>`).join('')}</div>` : '';
 export const newBtn = (p, r) => btn('+ ' + t('newTask'), `newtask|${p}|${r}`, 'pri');
@@ -426,7 +428,8 @@ export function tasking({call, render, toast, open:dialog, close, show, setRole}
       n.animate({transform:[`translate(${r.left - to.left}px,${r.top - to.top}px)`, 'none']}, {duration:320, easing:'cubic-bezier(.2,.7,.3,1)'}).onfinish = () => n.style.zIndex = '';
     });
   }
+  const sorts = sorting({call, render, column:s => inColumn(D.Jobs.filter(movable), s)});
   // typed is what the form holds, for a redraw that would lose it.
   const typed = () => ({text:document.getElementById('t-text').value, checks:document.getElementById('t-checks').value});
-  return {DO, edit, wake, flights, typed, back:() => !!S.job && (S.jobWord ? (S.jobWord = '', render()) : shut(), true)};
+  return {DO, edit, wake, flights, typed, ...sorts, back:() => !!S.job && (S.jobWord ? (S.jobWord = '', render()) : shut(), true)};
 }

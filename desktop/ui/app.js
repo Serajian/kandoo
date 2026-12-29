@@ -130,7 +130,7 @@ function paint(part, el, html, sig){
 
 let drawn = '';
 function render(){
-  if(!D || pull?.line) return; // a new page would take the node out of the hand
+  if(!D || pull?.line || tasks.holding()) return; // a new page would take the node or card out of the hand
   const now = LANG + '|' + (D.Settings.theme || ''), other = drawn && now !== drawn;
   drawn = now;
   // Other colours or another language change everything, so the window as a whole fades into its new look.
@@ -622,7 +622,7 @@ document.addEventListener('keydown', e => {
   if(!D) return;
   const cmd = e.metaKey || e.ctrlKey, key = e.key.toLowerCase(), typing = e.target.matches?.('input,textarea,select');
   if(e.key === 'Escape'){
-    if(pull?.line) letGo(); else if(S.modal) close(); else if(S.no) keep(); else if(help.back() || phone.back() || chat.back() || tasks.back()); else if(S.nodeMenu){ S.nodeMenu = null; render(); } else if(S.q || S.qOpen){ S.q = ''; S.qOpen = false; render(); } else if(POP) go('HidePopover'); else help.back(true);
+    if(pull?.line) letGo(); else if(tasks.letGo()); else if(S.modal) close(); else if(S.no) keep(); else if(help.back() || phone.back() || chat.back() || tasks.back()); else if(S.nodeMenu){ S.nodeMenu = null; render(); } else if(S.q || S.qOpen){ S.q = ''; S.qOpen = false; render(); } else if(POP) go('HidePopover'); else help.back(true);
     return;
   }
   const step = cmd && !POP && ZOOM[e.code];

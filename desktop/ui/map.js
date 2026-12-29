@@ -103,7 +103,6 @@ export function moving({call, render, draw, pairs, join}){
   });
   document.addEventListener('pointermove', e => {
     if(!held) return;
-    if(!(e.buttons & 1)) return void letGo(); // it was let go where nobody saw it
     if(!held.on && Math.hypot(e.clientX - held.fromX, e.clientY - held.fromY) < 6) return; // a click that shook
     if(!shown.at[held.id] || !held.box.isConnected) return void letGo(); // it is gone meanwhile
     held.x = e.clientX; held.y = e.clientY;

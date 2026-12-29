@@ -41,6 +41,9 @@ var updateURL = "https://github.com/Serajian/homebrew-tap/releases/latest/downlo
 //go:embed icons/update.pub
 var updateKey string
 
+//go:embed sounds/ring.m4a
+var ringing []byte
+
 //go:embed icons/tray.png
 var trayIcon []byte
 

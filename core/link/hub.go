@@ -22,7 +22,7 @@ import (
 // What this version speaks. A newer one keeps minProtocol low enough to talk to
 // the versions before it.
 const (
-	protocol    = core.ProtocolCalls
+	protocol    = core.ProtocolRings
 	minProtocol = 1
 )
 
@@ -86,6 +86,14 @@ func (h *Hub) Lines(personID string) map[string]netip.Addr {
 		}
 	}
 	return out
+}
+
+// TellsRinging says whether a device will tell that a call has reached it.
+func (h *Hub) TellsRinging(deviceID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	c := h.conns[deviceID]
+	return c != nil && c.protocol >= core.ProtocolRings
 }
 
 // Signal says something about a call to a device, now or never.

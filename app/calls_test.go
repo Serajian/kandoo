@@ -59,6 +59,7 @@ func TestCall_RingsCarriesThePacketsAndStaysInBothChats(t *testing.T) {
 	id := sara.ring(true)
 	eventually(t, "it rings", func() bool { c := ali.state().Call; return c.rings() && c.ID == id && c.Video && ali.rung() })
 	eventually(t, "a note outside of the window", func() bool { return ali.shell.noted("call:" + id) })
+	eventually(t, "the caller hears that it rings", func() bool { return sara.state().Call.Reached })
 	if _, err := call[any](sara, "call.start", obj{"PeerID": sara.person()}); codeOf(err) != "in_call" {
 		t.Errorf("second call: want in_call, got %v", err)
 	}

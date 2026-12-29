@@ -45,13 +45,14 @@ type liveCall struct {
 
 // CallView is a call as the page needs it.
 type CallView struct {
-	ID     string
-	PeerID string
-	Video  bool
-	Mine   bool      // the user called
-	Since  time.Time // zero while it rings
-	Bridge string    // where the packets go
-	Said   []string  // what the page at the other end said, in its order
+	ID      string
+	PeerID  string
+	Video   bool
+	Mine    bool      // the user called
+	Reached bool      // a call of the user rings over there
+	Since   time.Time // zero while it rings
+	Bridge  string    // where the packets go
+	Said    []string  // what the page at the other end said, in its order
 }
 
 // CallOver is the last call that ended.
@@ -60,7 +61,7 @@ type CallOver struct{ ID, Why string }
 // callSignal is what two Kandoos say about a call. An open with a port is also
 // the answer to a ring.
 type callSignal struct {
-	Kind  string `json:"kind"` // ring, open, say, end
+	Kind  string `json:"kind"` // ring, rings, open, say, end
 	ID    string `json:"id"`
 	Video bool   `json:"video,omitempty"`
 	Port  uint16 `json:"port,omitempty"`
@@ -145,6 +146,8 @@ func (a *App) startCall(ctx context.Context, in struct {
 		return nil, link.ErrDeviceOff
 	}
 	v := CallView{ID: rand.Text(), PeerID: in.PeerID, Video: in.Video, Mine: true}
+	// An older Kandoo does not tell, so nobody would ever know.
+	v.Reached = slices.ContainsFunc(devices, func(d string) bool { return !a.hub.TellsRinging(d) })
 	a.mu.Lock()
 	if a.calling != nil {
 		a.mu.Unlock()
@@ -313,6 +316,13 @@ func (a *App) hear(ctx context.Context, personID, deviceID string, body json.Raw
 		return
 	}
 	switch s.Kind {
+	case "rings":
+		if c.Mine && c.Since.IsZero() && !c.Reached {
+			c.Reached = true
+			a.mu.Unlock()
+			a.callChanged(ctx)
+			return
+		}
 	case "open":
 		var err error
 		if c.Since.IsZero() {
@@ -406,6 +416,7 @@ func (a *App) ring(ctx context.Context, personID, deviceID string, s callSignal)
 	}
 	// A little longer than there, so that the end comes from the one who calls.
 	a.calling = a.newCall(CallView{ID: s.ID, PeerID: personID, Video: s.Video}, []string{deviceID}, ringFor+5*time.Second)
+	a.calling.tell(callSignal{Kind: "rings"})
 	a.mu.Unlock()
 	a.callChanged(ctx)
 	return nil

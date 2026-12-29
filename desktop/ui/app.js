@@ -496,7 +496,7 @@ const DO = {
 };
 const speech = speaking({call, go, open, render, load, toast});
 const chat = chatting({call, render, toast, open, close, install:speech.ask, pop:POP});
-const phone = calls({call, render, toast, show});
+const phone = calls({call, render, toast, show, quiet:chat.quiet});
 Object.assign(DO, chat.DO, phone.DO, speech.DO);
 dictation({call, toast, install:speech.ask});
 // leftover offers to take the Tailscale access away once nothing with a person is open.

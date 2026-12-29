@@ -175,13 +175,18 @@ func (s *shell) Calling(rings, busy bool) {
 }
 
 func (s *shell) ring(ctx context.Context) {
+	sound := filepath.Join(filepath.Dir(s.quietly), "ring.m4a") // afplay needs a file
+	if err := os.WriteFile(sound, ringing, 0o600); err != nil {
+		s.log.Warn("write the ring", "error", err)
+		sound = "/System/Library/Sounds/Submarine.aiff"
+	}
 	for ctx.Err() == nil {
-		if err := exec.CommandContext(ctx, "/usr/bin/afplay", "/System/Library/Sounds/Submarine.aiff").Run(); err != nil && ctx.Err() == nil {
+		if err := exec.CommandContext(ctx, "/usr/bin/afplay", sound).Run(); err != nil && ctx.Err() == nil {
 			s.log.Warn("ring", "error", err)
 		}
 		select {
 		case <-ctx.Done():
-		case <-time.After(1500 * time.Millisecond):
+		case <-time.After(300 * time.Millisecond): // afplay adds a second of its own
 		}
 	}
 }

@@ -419,5 +419,5 @@ export function chatting({call, render, toast, open, close, install, pop}){
     render();
     return true;
   }
-  return {DO, refresh, settle, back, dropped};
+  return {DO, refresh, settle, back, dropped, quiet};
 }

@@ -2,6 +2,7 @@
 // Go rings and carries the packets. The two pages agree on the rest with each other.
 import {D, I, S, POP, T, fa, esc, zero, when, exact, clock} from './data.js';
 import {btn, face} from './views.js';
+import {play} from './sounds.js';
 
 const svg = (d, size = 16) => `<svg viewBox="0 0 20 20" width="${size}" height="${size}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const OFF = '<path d="m3.4 3.4 13.2 13.2"/>';
@@ -15,7 +16,7 @@ const HEARD = 30e3; // after this without a connection the call is over
 const name = id => I.peer[id]?.Name || '?';
 
 // K is the call of this page: from the first click until somebody hangs up.
-let K = null, gone = '';
+let K = null, gone = '', known = '';
 const sound = POP ? null : document.body.appendChild(Object.assign(document.createElement('audio'), {autoplay:true, hidden:true}));
 
 /* ---------- what the user sees ---------- */
@@ -32,7 +33,7 @@ export function callButtons(room, online){
     `<button class="ico callico" data-a="callgo|${video}" ${why ? 'aria-disabled="true"' : ''} title="${esc(why || label)}" aria-label="${esc(why ? label + '. ' + why : label)}">${svg(icon)}</button>`).join('');
 }
 
-const state = () => !K.since ? K.mine ? T('در حال زنگ زدن…', 'Ringing…') : T('در حال وصل شدن…', 'Connecting…') : !K.up ? T('در حال وصل شدن…', 'Connecting…') : K.weak ? T('ارتباط قطع و وصل می‌شود…', 'The connection is weak…') : clock((Date.now() - Date.parse(K.since)) / 1000);
+const state = () => !K.since ? K.mine ? K.reached ? T('زنگ می‌خورد…', 'Ringing…') : T('در حال تماس…', 'Calling…') : T('در حال وصل شدن…', 'Connecting…') : !K.up ? T('در حال وصل شدن…', 'Connecting…') : K.weak ? T('ارتباط قطع و وصل می‌شود…', 'The connection is weak…') : clock((Date.now() - Date.parse(K.since)) / 1000);
 const time = () => `<span class="calltime" role="timer" data-calm>${state()}</span>`;
 const round = (icon, action, label, cls = '', on) => `<button class="cb ${cls}" data-a="${action}" title="${esc(label)}" aria-label="${esc(label)}" ${on === undefined ? '' : `aria-pressed="${!!on}"`}>${svg(icon, 18)}</button>`;
 const mic = () => round(K.muted ? MIC + OFF : MIC, 'callmic', K.muted ? T('روشن کردن میکروفون', 'Turn the microphone on') : T('بستن میکروفون', 'Mute the microphone'), '', K.muted);
@@ -69,7 +70,7 @@ export const callName = m => !m.CallSecs ? T('تماس بی‌پاسخ', 'Missed
 export const callLine = m => `<div class="callline ${m.CallSecs ? '' : 'badtxt'}" data-key="cl-${m.ID}">${svg(m.Call === 'video' ? CAM : PHONE, 14)}<span>${callName(m)}${m.CallSecs ? ' · ' + length(m.CallSecs) : ''} · <time datetime="${m.CreatedAt}" title="${exact(m.CreatedAt)}">${when(m.CreatedAt)}</time></span></div>`;
 
 /* ---------- the call itself ---------- */
-export function calls({call, render, toast, show}){
+export function calls({call, render, toast, show, quiet}){
   const settings = {Microphone:T => T('میکروفون', 'Microphone'), Camera:T => T('دوربین', 'Camera')};
   // source asks for the microphone or the camera, or says why there is none.
   async function source(what, wants){
@@ -96,8 +97,10 @@ export function calls({call, render, toast, show}){
     if(K === k) over();
     return null;
   }
-  function over(){
+  // over leaves nothing of the call but the sound of its end.
+  function over(last = ''){
     const k = K;
+    play(last);
     K = null; gone = k.id || gone;
     clearTimeout(k.limit);
     k.pc?.close();
@@ -107,7 +110,7 @@ export function calls({call, render, toast, show}){
   }
   function end(why = ''){
     const id = K ? K.id : D.Call?.ID;
-    if(K) over(); else { gone = id; render(); }
+    if(K) over(K.since ? 'down' : ''); else { gone = id; render(); }
     return id && call('call.end', {ID:id, Why:why}, true); // without an id it ends as soon as Go has given it one
   }
   const lost = k => { if(K !== k) return; toast(T('ارتباط تماس قطع شد', 'The connection of the call was lost'), true); return end('lost'); };
@@ -131,7 +134,7 @@ export function calls({call, render, toast, show}){
     pc.onconnectionstatechange = () => {
       if(K !== k) return;
       if(pc.connectionState === 'failed') return lost(k);
-      k.up ||= pc.connectionState === 'connected';
+      if(!k.up && pc.connectionState === 'connected'){ k.up = true; play('up'); }
       k.weak = pc.connectionState === 'disconnected';
       render();
     };
@@ -167,6 +170,7 @@ export function calls({call, render, toast, show}){
   function follow(){
     if(POP) return;
     const c = D.Call, k = K;
+    if(c && c.ID !== known){ known = c.ID; quiet(); } // a voice message gives way
     if(!k){
       // This page knows nothing of a call that goes on: it was loaded anew.
       if(c && c.ID !== gone && (c.Mine || !zero(c.Since))) end('lost');
@@ -174,6 +178,8 @@ export function calls({call, render, toast, show}){
     }
     if(c && c.ID === k.id){
       k.seen = true; k.since = zero(c.Since) ? '' : c.Since; k.bridge = c.Bridge;
+      if(k.mine && c.Reached && !k.reached){ k.reached = true; if(!k.since) play('ringing'); }
+      if(k.since && !k.answered){ k.answered = true; play(''); }
       if(k.bridge && !k.pc && !k.began){ k.began = true; next(k, connect); }
       for(const all = c.Said || []; k.began && k.read < all.length; k.read++){ const text = all[k.read]; next(k, k => heard(k, text)); }
       return;
@@ -181,7 +187,7 @@ export function calls({call, render, toast, show}){
     if(!k.id || !k.seen && D.CallOver.ID !== k.id) return; // Go has not heard of it yet
     const {ID, Why} = D.CallOver;
     if(ID === k.id && k.mine && WHY[Why]) toast(WHY[Why](name(k.peer)), Why === 'lost');
-    over();
+    over(k.mine && {declined:'busy', busy:'busy', nobody:'nobody'}[Why] || (k.since ? 'down' : ''));
   }
 
   // settle gives the pictures on the page their streams. They are properties, so a redraw keeps them.

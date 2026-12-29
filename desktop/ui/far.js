@@ -2,6 +2,7 @@
 import {D, I, S, T, t, fa, esc, txt, when, iso, zero, sharesOf} from './data.js';
 import {btn, face, theirFace, tog} from './views.js';
 import {mark} from './marks.js';
+import {attached} from './pics.js';
 
 const plain = p => iso(p?.Name || '?'), name = p => esc(plain(p));
 export const owner = j => esc(iso(j.Owner || '?'));
@@ -30,7 +31,7 @@ export const third = ws => ws ? T('اگر این فضای کاری با همکا
 export function boardAsk(s){
   const who = name(I.peer[s.PeerID]), ws = !!s.WorkspaceID;
   return `<p class="quiet" style="margin-top:8px">${ws ? T(`این فضای کاری را قبلاً با ${who} شریک شده‌ای.`, `You share this workspace with ${who} already.`) : T(`این پروژه را قبلاً با ${who} شریک شده‌ای.`, `You share this project with ${who} already.`)} ${T('از این نسخه، هر دو می‌توانید کارهای هم را روی یک تخته ببینید.', 'From this version on, the two of you can see each other’s tasks on one board.')}</p>
-    <p class="hint" style="margin-top:8px">${T(`${who} می‌بیند: متن کارها، گزارش‌ها و یادداشت‌ها، کارهای قبلی هم.`, `${who} sees: the text of tasks, reports and notes, also of earlier tasks.`)}<br>${T(`${who} نمی‌بیند: فایل‌ها، پیام‌ها، سؤال‌ها و دستورهای ایجنت.`, `${who} does not see: files, messages, and what an agent asks or runs.`)}<br>${third(ws)}</p>
+    <p class="hint" style="margin-top:8px">${T(`${who} می‌بیند: متن کارها، گزارش‌ها، یادداشت‌ها و پیوست‌ها، کارهای قبلی هم.`, `${who} sees: the text of tasks, reports, notes and attachments, also of earlier tasks.`)}<br>${T(`${who} نمی‌بیند: پوشهٔ پروژه، پیام‌ها، سؤال‌ها و دستورهای ایجنت.`, `${who} does not see: the folder of the project, messages, and what an agent asks or runs.`)}<br>${third(ws)}</p>
     <div class="row2" style="margin-top:14px">${btn(T('ببیند', 'Yes'), `shareboard|${s.ID}|1`, 'pri')}${btn(T('فعلاً نه', 'Not now'), `shareboard|${s.ID}|`)}</div>`;
 }
 export function above(p){
@@ -45,12 +46,14 @@ export function above(p){
     + [...new Set(said)].filter(Boolean).map(x => `<p class="note bnote" role="status">${x}</p>`).join('');
 }
 export const boardSwitch = s => tog(T('تختهٔ کارها را ببیند', 'May see the board'), s.Board === 'on', `shareboard|${s.ID}|${s.Board === 'on' ? '' : 1}`,
-  T('متن کارها، گزارش‌ها و یادداشت‌ها. نه فایل‌ها، نه پیام‌ها', 'The text of tasks, reports and notes. No files, no messages'));
+  T('متن کارها، گزارش‌ها، یادداشت‌ها و پیوست‌ها. نه پوشهٔ پروژه، نه پیام‌ها', 'The text of tasks, reports, notes and attachments. Not the folder of the project, no messages'));
 
 /* ---------- in the drawer ---------- */
+// watchers are the names of those who see the own cards of a project.
+export const watchers = p => [...new Set(sharesOf(p).filter(s => s.Board === 'on' && s.TheirBoard).map(s => name(I.peer[s.PeerID])))];
 // seenBy says who else looks at an own card, and that its order is the user's alone.
 export function seenBy(j){
-  const all = [...new Set(sharesOf(j.ProjectID).filter(s => s.Board === 'on' && s.TheirBoard).map(s => name(I.peer[s.PeerID])))], many = all.length > 1;
+  const all = watchers(j.ProjectID), many = all.length > 1;
   return !all.length ? '' : T(`${all.join(' و ')} این کارت را ${many ? 'می‌بینند' : 'می‌بیند'}، ولی شروع و ترتیب صف فقط دست توست.`, `${all.join(' and ')} can see this card, but only you start it and set its order.`);
 }
 const WHAT = {new:['این کار', 'this task'], note:['یادداشت تو', 'your note'], edit:['متن تازه', 'the new text'], drop:['لغو', 'the cancellation'], ok:['«درست است»', '“It is good”'], back:['«برگردان»', '“Send back”']};
@@ -69,12 +72,13 @@ export const wishBox = (j, who) => wants(j).map(w => {
   const says = w.Kind === 'note' ? T(`${by} برای این کار یادداشت گذاشته:`, `${by} left a note on this task:`)
     : w.Kind === 'edit' ? T(`${by} می‌خواهد متن کار این بشود:`, `${by} wants the task to say:`)
     : w.OK ? T(`${by} کار را تأیید کرده:`, `${by} approves the work:`) : T(`${by} کار را برگردانده:`, `${by} sends the work back:`);
+  const has = (all, f) => (all || []).some(x => x.ID === f.ID), more = {fresh:(w.Files || []).filter(f => !has(j.Files, f)), gone:w.Files ? (j.Files || []).filter(f => !has(w.Files, f)) : []};
   // What an edit takes away stands nowhere in the new text.
   const less = w.Checks ? (j.Checks || []).map(c => c.Text).filter(x => !w.Checks.includes(x)) : [], gone = w.Kind !== 'edit' ? [] : [w.Body === '' && j.Body && T('شرح کار پاک می‌شود', 'The description is taken away'),
-    less.length && T('این شرط‌ها برداشته می‌شوند: ', 'These conditions are taken away: ') + less.map(x => T(`«<bdi>${txt(x)}</bdi>»`, `“<bdi>${txt(x)}</bdi>”`)).join(T('، ', ', ')), w.Urgent === false && j.Urgent && T('دیگر فوری نیست', 'It is not urgent any more')].filter(Boolean);
+    less.length && T('این شرط‌ها برداشته می‌شوند: ', 'These conditions are taken away: ') + less.map(x => T(`«<bdi>${txt(x)}</bdi>»`, `“<bdi>${txt(x)}</bdi>”`)).join(T('، ', ', ')), more.gone.length && T('این پیوست‌ها برداشته می‌شوند: ', 'These attachments are taken away: ') + more.gone.map(f => T(`«<bdi>${txt(f.Name)}</bdi>»`, `“<bdi>${txt(f.Name)}</bdi>”`)).join(T('، ', ', ')), w.Urgent === false && j.Urgent && T('دیگر فوری نیست', 'It is not urgent any more')].filter(Boolean);
   const text = w.Kind === 'edit' ? [w.Title && `<b>${txt(w.Title)}</b>`, w.Body && txt(w.Body), w.Checks?.length && T('شرط تمام شدن:', 'Done when:') + list(w.Checks), w.Urgent && t('urgent')].filter(Boolean).join('<br>')
     : txt(w.Text) + (w.Failed?.length ? '<br>' + T('این شرط‌ها برآورده نشده:', 'These conditions are not met:') + list(w.Failed.map(n => j.Checks?.[n - 1]?.Text || fa(n))) : '');
-  return `<div class="jask" data-key="${w.ID}"><p>${says}</p><div class="quiet jtext" dir="auto">${text}</div>${gone.map(x => `<div class="jless">− ${x}</div>`).join('')}<div class="row2" style="margin-top:10px">${btn(T('قبول', 'Accept'), `wish|${w.ID}|1`, 'pri')}${btn(T('نه', 'No'), `wish|${w.ID}|`)}</div>
+  return `<div class="jask" data-key="${w.ID}"><p>${says}</p><div class="quiet jtext" dir="auto">${text}</div>${attached(more.fresh, T('در راه', 'on its way'))}${gone.map(x => `<div class="jless">− ${x}</div>`).join('')}<div class="row2" style="margin-top:10px">${btn(T('قبول', 'Accept'), `wish|${w.ID}|1`, 'pri')}${btn(T('نه', 'No'), `wish|${w.ID}|`)}</div>
     <span class="hint">${T('تا قبول نکنی، ایجنت تو آن را نمی‌بیند.', 'Your agent does not see it before you accept.')}</span></div>`;
 }).join('');
 

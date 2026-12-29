@@ -43,8 +43,8 @@ type Board struct {
 }
 
 // wireJob is a card on its way to another person. Everybody in it, also the
-// owner, goes by their id. What is not here stays at home: the files, and what
-// the agent asks its user.
+// owner, goes by their id. What is not here stays at home: what the agent asks
+// its user. Of the files it has the names, see jobfiles.go.
 type wireJob struct {
 	ID        string            `json:"id"`
 	Num       int               `json:"num"`
@@ -58,6 +58,7 @@ type wireJob struct {
 	Body      string            `json:"body,omitempty"`
 	Checks    []Check           `json:"checks,omitempty"`
 	Steps     []Check           `json:"steps,omitempty"`
+	Files     []wireFile        `json:"files,omitempty"`
 	Urgent    bool              `json:"urgent,omitempty"`
 	Rank      int               `json:"rank,omitempty"`
 	Waits     []Wait            `json:"waits,omitempty"`
@@ -252,7 +253,7 @@ func nameBook(ctx context.Context, q querier) (map[string]string, error) {
 
 func (w *cardWriter) write(ctx context.Context, j Job, peerID string, in []string) (wireJob, error) {
 	x := wireJob{ID: j.ID, Num: j.Num, ProjectID: j.ProjectID, RoleID: j.RoleID, FromRole: j.FromRole, By: cmp.Or(j.AskedBy, w.me), Manual: j.Manual, MessageID: j.MessageID,
-		Title: j.Title, Body: j.Body, Checks: j.Checks, Steps: j.Steps, Urgent: j.Urgent, State: j.State, Reason: j.Reason, ForUser: j.ForUser,
+		Title: j.Title, Body: j.Body, Checks: j.Checks, Steps: j.Steps, Files: wireFiles(j.Files), Urgent: j.Urgent, State: j.State, Reason: j.Reason, ForUser: j.ForUser,
 		Asked: j.Asked, Live: w.open[j.Session], Rounds: j.Rounds, Worked: j.Worked, Since: j.Since.UnixMilli(), CreatedAt: j.CreatedAt.UnixMilli(), Names: map[string]string{}}
 	if j.State == JobReady {
 		x.Rank = j.Rank // elsewhere it only says how this user likes the column
@@ -308,6 +309,8 @@ func parseJob(data []byte) (wireJob, error) {
 		return x, fmt.Errorf("card: %w", errors.Join(ErrInvalid, err))
 	}
 	x.Log = slices.DeleteFunc(x.Log, func(l wireEntry) bool { return !slices.Contains(entryKinds, l.Kind) }) // a newer Kandoo may know more
+	x.Files = slices.DeleteFunc(x.Files, func(f wireFile) bool { return !f.file().sound() })
+	x.Files = x.Files[:min(len(x.Files), maxJobFiles)]
 	orNone := func(id string) bool { return id == "" || validID(id) }
 	person := func(id string) bool { _, err := PublicKey(id); return err == nil }
 	ok := validID(x.ID) && strings.TrimSpace(x.Title) != "" && slices.Contains(jobStates, x.State) && person(x.By) && (x.Owner == "" || person(x.Owner)) &&
@@ -394,6 +397,10 @@ func (c *Core) farJobs(ctx context.Context, q querier, where string, args ...any
 			return r, fmt.Errorf("read a card of %s: %w", r.share, err)
 		}
 		r.job = x.job(me)
+		for _, f := range x.Files {
+			f.ID = theirFile(peer, f.ID)
+			r.job.Files = append(r.job.Files, f.file())
+		}
 		r.job.PeerID, r.job.Owner, r.job.Direct = cmp.Or(x.Owner, peer), cmp.Or(x.OwnerName, name), x.Owner == ""
 		if !seen && r.job.Direct && r.job.Manual && r.job.AskedBy == "" {
 			r.job.Ended = r.job.ended()
@@ -461,7 +468,7 @@ func (x wireJob) job(me string) Job {
 		return time.UnixMilli(ms)
 	}
 	j := Job{ID: x.ID, Num: x.Num, ProjectID: x.ProjectID, RoleID: x.RoleID, FromRole: x.FromRole, AskedBy: person(x.By), Manual: x.Manual, MessageID: x.MessageID,
-		Title: x.Title, Body: x.Body, Checks: x.Checks, Steps: x.Steps, Urgent: x.Urgent, Rank: x.Rank, Waits: x.Waits, State: x.State, Reason: x.Reason, ForUser: x.ForUser,
+		Title: x.Title, Body: x.Body, Checks: x.Checks, Steps: x.Steps, Files: []File{}, Urgent: x.Urgent, Rank: x.Rank, Waits: x.Waits, State: x.State, Reason: x.Reason, ForUser: x.ForUser,
 		Asked: x.Asked, Live: x.Live, Rounds: x.Rounds, Worked: x.Worked, Since: at(x.Since), CreatedAt: at(x.CreatedAt), StartedAt: at(x.StartedAt), DoneAt: at(x.DoneAt), Names: x.Names}
 	for _, l := range x.Log {
 		j.Log = append(j.Log, JobEntry{ID: l.ID, At: at(l.At), Who: person(l.Who), Kind: l.Kind, State: l.State, Text: l.Text})
@@ -522,6 +529,7 @@ func (c *Core) Jobs(ctx context.Context) ([]Job, error) {
 	if out, err = c.addWishes(ctx, out, at); err != nil {
 		return nil, err
 	}
+	c.lookAll(out)
 	if len(out) > len(own) {
 		slices.SortStableFunc(out, inOrder)
 	}
@@ -557,6 +565,7 @@ func (c *Core) Job(ctx context.Context, id string) (Job, error) {
 	if werr != nil {
 		return Job{}, werr
 	}
+	c.lookAll(all)
 	if i, ok := at[id]; ok {
 		return all[i], nil
 	}

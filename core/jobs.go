@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -36,9 +35,6 @@ const (
 
 // maxRounds is how often a job may come back before a person has to decide.
 const maxRounds = 3
-
-// maxJobFileMB is the cap of a file the user puts on a job.
-const maxJobFileMB = 100
 
 var errNoChecks = fmt.Errorf("the role that asked needs conditions to check the work by: %w", ErrInvalid)
 
@@ -134,7 +130,10 @@ type JobEdit struct {
 	Urgent      *bool
 	RoleID      *string
 	After       *[]string
-	Report      string // what the agent says about its work
+	Report      string    // what the agent says about its work
+	Files       *[]string // the ids of the attachments that stay and the paths of new ones, from the user only
+
+	files *[]File // the same, once there are copies
 }
 
 func checksOf(lines []string) []Check {
@@ -248,9 +247,9 @@ func saveJob(ctx context.Context, tx *sql.Tx, j Job) error {
 		}
 		return t.UnixMilli()
 	}
-	return mustAffect(tx.ExecContext(ctx, `UPDATE job SET role_id = ?, title = ?, body = ?, checks = ?, steps = ?, urgent = ?, rank = ?, waits = ?, ask = ?, state = ?, reason = ?, for_user = ?,
+	return mustAffect(tx.ExecContext(ctx, `UPDATE job SET role_id = ?, title = ?, body = ?, checks = ?, steps = ?, files = ?, urgent = ?, rank = ?, waits = ?, ask = ?, state = ?, reason = ?, for_user = ?,
 			asked = ?, session = ?, rounds = ?, worked = ?, since = ?, started_at = ?, done_at = ? WHERE id = ? AND device_id = ''`,
-		j.RoleID, j.Title, j.Body, toJSON(j.Checks), toJSON(j.Steps), j.Urgent, j.Rank, waitsJSON(&j), toJSON(j.Ask), j.State, j.Reason, j.ForUser,
+		j.RoleID, j.Title, j.Body, toJSON(j.Checks), toJSON(j.Steps), toJSON(j.Files), j.Urgent, j.Rank, waitsJSON(&j), toJSON(j.Ask), j.State, j.Reason, j.ForUser,
 		j.Asked, j.Session, j.Rounds, j.Worked, at(j.Since), at(j.StartedAt), at(j.DoneAt), j.ID))
 }
 
@@ -493,19 +492,6 @@ func hereRole(ctx context.Context, q querier, id string) (Role, error) {
 	return r, nil
 }
 
-func (c *Core) takeJobFiles(paths []string) ([]File, error) {
-	out := []File{}
-	for _, p := range paths {
-		f, err := c.takeOwnFile(p, maxJobFileMB)
-		if err != nil {
-			c.removeFiles(out)
-			return nil, fmt.Errorf("attach %s: %w", filepath.Base(p), err)
-		}
-		out = append(out, f)
-	}
-	return out, nil
-}
-
 // change runs one step on a job of this device.
 func (c *Core) change(ctx context.Context, id string, step func(*sql.Tx, *Job) error) (Job, error) {
 	err := c.inTx(ctx, func(tx *sql.Tx) error {
@@ -529,12 +515,31 @@ func (c *Core) change(ctx context.Context, id string, step func(*sql.Tx, *Job) e
 
 // EditJob changes the text of a job, its steps, or who does it. Whoever works
 // on it hears about a new text.
-func (c *Core) EditJob(ctx context.Context, id, who string, e JobEdit) (Job, error) {
+func (c *Core) EditJob(ctx context.Context, id, who string, e JobEdit) (_ Job, failed error) {
+	if e.Files != nil {
+		if who != "" {
+			return Job{}, fmt.Errorf("only a person attaches files: %w", ErrNotAllowed)
+		}
+		j, err := c.Job(ctx, id)
+		if err != nil {
+			return Job{}, err
+		}
+		files, fresh, err := c.pickFiles(j, *e.Files)
+		if err != nil {
+			return Job{}, err
+		}
+		e.files = &files
+		defer func() {
+			if failed != nil {
+				c.removeFiles(fresh)
+			}
+		}()
+	}
 	if j, far := c.isFar(ctx, id); far {
 		switch {
 		case e.Steps != nil || e.RoleID != nil || e.After != nil || strings.TrimSpace(e.Report) != "":
 			return Job{}, fmt.Errorf("only the one who does a task changes its steps, its role, its report and what it waits for: %w", ErrNotAllowed)
-		case e.Title == nil && e.Body == nil && e.Checks == nil && e.Urgent == nil:
+		case e.Title == nil && e.Body == nil && e.Checks == nil && e.Urgent == nil && e.files == nil:
 			return j, nil
 		case j.Over():
 			return Job{}, ErrWrongStatus
@@ -543,7 +548,14 @@ func (c *Core) EditJob(ctx context.Context, id, who string, e JobEdit) (Job, err
 		case e.Checks != nil && len(checksOf(*e.Checks)) == 0 && !j.Manual && j.FromRole != "" && j.FromRole != j.RoleID:
 			return Job{}, errNoChecks
 		}
-		return c.wish(ctx, j, who, WishEdit, WishBody{Title: e.Title, Body: e.Body, Checks: e.Checks, Urgent: e.Urgent})
+		if e.files != nil {
+			files, err := asTheyKnow(ctx, c.db, j, *e.files)
+			if err != nil {
+				return Job{}, err
+			}
+			e.files = &files
+		}
+		return c.wish(ctx, j, who, WishEdit, WishBody{Title: e.Title, Body: e.Body, Checks: e.Checks, Urgent: e.Urgent, Files: e.files})
 	}
 	return c.change(ctx, id, func(tx *sql.Tx, j *Job) error { return c.edit(ctx, tx, j, who, e) })
 }
@@ -553,7 +565,7 @@ func (c *Core) edit(ctx context.Context, tx *sql.Tx, j *Job, who string, e JobEd
 		return ErrWrongStatus
 	}
 	before := editText(*j)
-	if e.Title != nil || e.Body != nil || e.Checks != nil {
+	if e.Title != nil || e.Body != nil || e.Checks != nil || e.files != nil {
 		if err := j.byAsker(who); err != nil {
 			return err
 		}
@@ -573,6 +585,9 @@ func (c *Core) edit(ctx context.Context, tx *sql.Tx, j *Job, who string, e JobEd
 		} else if check && len(j.Checks) == 0 {
 			return errNoChecks
 		}
+	}
+	if e.files != nil {
+		j.Files = *e.files // the copy of one that was taken away goes when Kandoo starts again
 	}
 	if e.Steps != nil {
 		j.Steps = *e.Steps
@@ -616,6 +631,9 @@ func editText(j Job) string {
 	text := j.Title + "\n\n" + j.Body
 	for _, c := range j.Checks {
 		text += "\n- " + c.Text
+	}
+	for _, f := range j.Files {
+		text += "\n+ " + f.Name + " " + f.ID
 	}
 	return strings.TrimSpace(text)
 }

@@ -96,6 +96,7 @@ type ChannelView struct {
 type ShareView struct {
 	core.Share
 	Online   bool
+	OldFiles bool // their Kandoo knows nothing of the files of tasks
 	LastSeen time.Time
 	Problem  string
 }
@@ -180,6 +181,9 @@ func (a *App) State(ctx context.Context) (State, error) {
 	for _, x := range shares {
 		v := ShareView{Share: x, Online: a.hub.Online(x.DeviceID)}
 		v.LastSeen, v.Problem = seen(x.DeviceID)
+		v.OldFiles = slices.ContainsFunc(devices, func(d core.Device) bool {
+			return d.ID == x.DeviceID && !d.LastSeen.IsZero() && d.Protocol < core.ProtocolFiles
+		})
 		s.Shares = append(s.Shares, v)
 	}
 	n := namesOf(s.Lang, roles, channels, s.Peers)

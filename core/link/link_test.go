@@ -481,6 +481,49 @@ func TestBoard_BringsATaskToTheOtherEndAndItsNoteBack(t *testing.T) {
 	})
 }
 
+func TestBoard_BringsTheFilesOfTasksBothWaysAtOnce(t *testing.T) {
+	ali, sara := newKandoo(t, "Ali"), newKandoo(t, "Sara")
+	i, err := ali.hub.NewShare(t.Context(), "", ali.role.ProjectID, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sara.hub.AcceptShare(t.Context(), i); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "sara hears that ali has a board", func() bool {
+		all, err := sara.core.Shares(t.Context())
+		return err == nil && len(all) == 1 && all[0].TheirBoard == core.BoardOn
+	})
+	add := func(k *kandoo, title string) string {
+		t.Helper()
+		var paths []string
+		for _, name := range []string{"one", "two"} {
+			path := filepath.Join(t.TempDir(), name)
+			if err := os.WriteFile(path, bytes.Repeat([]byte(title+name), 1<<20), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			paths = append(paths, path)
+		}
+		j, err := k.core.AddJob(t.Context(), core.NewJob{RoleID: ali.role.ID, Title: title, Files: paths})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return j.ID
+	}
+	all := []string{add(ali, "own"), add(sara, "asked")}
+	eventually(t, "every file is at both ends", func() bool {
+		for _, k := range []*kandoo{ali, sara} {
+			for _, id := range all {
+				j, err := k.core.Job(t.Context(), id)
+				if err != nil || j.Num == 0 || len(j.Files) != 2 || !j.Files[0].Here || !j.Files[1].Here {
+					return false
+				}
+			}
+		}
+		return true
+	})
+}
+
 func TestAcceptShare_RefusesAnInviteThatSomebodyElseUsed(t *testing.T) {
 	ali, sara, omid := newKandoo(t, "Ali"), newKandoo(t, "Sara"), newKandoo(t, "Omid")
 	i, err := ali.hub.NewShare(t.Context(), "", ali.role.ProjectID, "", false)

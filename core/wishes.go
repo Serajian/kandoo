@@ -56,6 +56,7 @@ type WishBody struct {
 	Body   *string   `json:",omitempty"`
 	Checks *[]string `json:",omitempty"`
 	Urgent *bool     `json:",omitempty"`
+	Files  *[]File   `json:",omitempty"` // all that the task has then
 	Text   string    `json:",omitempty"` // a note, or why the work goes back
 	OK     bool      `json:",omitempty"`
 	Failed []int     `json:",omitempty"`
@@ -112,7 +113,7 @@ func (c *Core) wish(ctx context.Context, j Job, who, kind string, b WishBody) (J
 					return fmt.Errorf("the last one is still on its way: %w", ErrConflict)
 				}
 				// The last text counts. It takes along what only the one before it changed.
-				b.Title, b.Body, b.Checks, b.Urgent = cmp.Or(b.Title, old.Title), cmp.Or(b.Body, old.Body), cmp.Or(b.Checks, old.Checks), cmp.Or(b.Urgent, old.Urgent)
+				b.Title, b.Body, b.Checks, b.Urgent, b.Files = cmp.Or(b.Title, old.Title), cmp.Or(b.Body, old.Body), cmp.Or(b.Checks, old.Checks), cmp.Or(b.Urgent, old.Urgent), cmp.Or(b.Files, old.Files)
 				if _, err := tx.ExecContext(ctx, `DELETE FROM job_wish WHERE id = ?`, old.ID); err != nil {
 					return err
 				}
@@ -152,11 +153,15 @@ func (c *Core) insertWish(ctx context.Context, tx *sql.Tx, w Wish) error {
 
 // askJob asks a colleague to put a task on the board of one of their roles.
 func (c *Core) askJob(ctx context.Context, n NewJob) (Job, error) {
-	if len(n.Files) > 0 || len(n.After) > 0 {
-		return Job{}, fmt.Errorf("a task for a colleague cannot bring files or wait for others: %w", ErrInvalid)
+	if len(n.After) > 0 {
+		return Job{}, fmt.Errorf("a task for a colleague cannot wait for others: %w", ErrInvalid)
+	}
+	files, err := c.takeJobFiles(n.Files)
+	if err != nil {
+		return Job{}, err
 	}
 	id := newID()
-	err := c.inTx(ctx, func(tx *sql.Tx) error {
+	err = c.inTx(ctx, func(tx *sql.Tx) error {
 		all, err := shares(ctx, tx, `WHERE NOT ended`)
 		if err != nil {
 			return err
@@ -173,9 +178,10 @@ func (c *Core) askJob(ctx context.Context, n NewJob) (Job, error) {
 			checks = append(checks, x.Text)
 		}
 		return c.insertWish(ctx, tx, Wish{ID: id, Here: true, Kind: WishNew, At: c.now(), share: all[i].ID, job: id,
-			WishBody: WishBody{RoleID: n.RoleID, Title: &n.Title, Body: &n.Body, Checks: &checks, Urgent: &n.Urgent}})
+			WishBody: WishBody{RoleID: n.RoleID, Title: &n.Title, Body: &n.Body, Checks: &checks, Urgent: &n.Urgent, Files: &files}})
 	})
 	if err != nil {
+		c.removeFiles(files)
 		return Job{}, err
 	}
 	return c.Job(ctx, id)
@@ -212,8 +218,19 @@ func (c *Core) addWishes(ctx context.Context, all []Job, at map[string]int) ([]J
 				continue // that role is gone, and the refusal has nowhere to show
 			}
 			i, at[w.job] = len(all), len(all)
-			all = append(all, Job{ID: w.job, ProjectID: list[s].Theirs.Projects[p].ID, RoleID: w.RoleID, Manual: true, Title: *w.Title, Body: *w.Body, Checks: checksOf(*w.Checks), Urgent: *w.Urgent,
+			all = append(all, Job{ID: w.job, ProjectID: list[s].Theirs.Projects[p].ID, RoleID: w.RoleID, Manual: true, Title: *w.Title, Body: *w.Body, Checks: checksOf(*w.Checks), Files: []File{}, Urgent: *w.Urgent,
 				State: JobInbox, Since: w.At, CreatedAt: w.At, PeerID: list[s].PeerID, Owner: peerName(ctx, c.db, list[s].PeerID), Direct: true, Names: map[string]string{w.RoleID: r.Role}})
+		}
+		if w.Here && w.Files != nil {
+			// What the card has already goes by the name it has there.
+			for k, f := range *w.Files {
+				if at := theirFile(all[i].PeerID, f.ID); slices.ContainsFunc(all[i].Files, func(o File) bool { return o.ID == at }) {
+					(*w.Files)[k].ID = at
+				}
+			}
+			if w.Kind == WishNew && all[i].Num == 0 {
+				all[i].Files = *w.Files
+			}
 		}
 		all[i].Wishes = append(all[i].Wishes, w)
 	}
@@ -309,6 +326,13 @@ func (c *Core) takeWish(ctx context.Context, tx *sql.Tx, s Share, x wireWish) er
 	}
 	w := Wish{ID: x.ID, Kind: x.Kind, Who: x.Who, At: time.UnixMilli(x.At), WishBody: x.Body, Status: wishDone, share: s.ID, job: x.Job}
 	if w.Kind == WishNew {
+		if w.Files != nil {
+			files, err := asWeKnow(s.PeerID, nil, *w.Files)
+			if err != nil {
+				return err
+			}
+			w.Files = &files
+		}
 		w.job = w.ID
 		if err := c.newFromPeer(ctx, tx, mine, s.PeerID, w); err != nil {
 			return err
@@ -324,6 +348,13 @@ func (c *Core) takeWish(ctx context.Context, tx *sql.Tx, s Share, x wireWish) er
 	}
 	if w.Kind != WishNote && j.AskedBy != s.PeerID {
 		return ErrNotAllowed
+	}
+	if w.Files != nil {
+		files, err := asWeKnow(s.PeerID, j.Files, *w.Files)
+		if err != nil {
+			return err
+		}
+		w.Files = &files
 	}
 	if w.Kind == WishDrop {
 		w.Text = "" // it would reach the agent
@@ -371,6 +402,9 @@ func (c *Core) newFromPeer(ctx context.Context, tx *sql.Tx, mine Part, peerID st
 	if w.Urgent != nil {
 		j.Urgent = *w.Urgent
 	}
+	if w.Files != nil {
+		j.Files = *w.Files
+	}
 	if _, err := job(ctx, tx, j.ID); err == nil {
 		return ErrInvalid
 	} else if !errors.Is(err, ErrNotFound) {
@@ -385,7 +419,7 @@ func (c *Core) grant(ctx context.Context, tx *sql.Tx, j *Job, w Wish) error {
 	case WishNote:
 		return c.note(ctx, tx, j, w.Who, w.Text)
 	case WishEdit:
-		return c.edit(ctx, tx, j, w.Who, JobEdit{Title: w.Title, Body: w.Body, Checks: w.Checks, Urgent: w.Urgent})
+		return c.edit(ctx, tx, j, w.Who, JobEdit{Title: w.Title, Body: w.Body, Checks: w.Checks, Urgent: w.Urgent, files: w.Files})
 	case WishDrop:
 		return c.move(ctx, tx, j, w.Who, JobDropped, "")
 	case WishReview:
@@ -442,11 +476,14 @@ func (c *Core) addWishNews(ctx context.Context, n *ShareNews) error {
 	return nil
 }
 
-func hearWishes(ctx context.Context, tx *sql.Tx, n ShareNews) error {
+func (c *Core) hearWishes(ctx context.Context, tx *sql.Tx, n ShareNews) error {
 	for id, h := range n.Heard {
 		var err error
 		switch h.Status {
 		case wishDone:
+			if err := c.keepOwn(ctx, tx, id, n.ID); err != nil {
+				return err
+			}
 			// The card of a new task stays until the real one is here, see ReceiveBoard.
 			_, err = tx.ExecContext(ctx, `DELETE FROM job_wish WHERE id = ? AND share_id = ? AND here AND (kind <> ? OR ?)`, id, n.ID, WishNew, n.Board != BoardOn)
 		case WishWaits, WishRefused:

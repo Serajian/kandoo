@@ -201,6 +201,13 @@ func init() {
 		"message.remind": {about: "ID", run: act(func(a *A, ctx C, in struct{ ID, Role string }) error { return a.core.Remind(ctx, in.ID, in.Role, true) })},
 		"message.wipe":   {any: true, run: do((*App).wipe)},
 		"file.show":      {run: act((*App).showFile)},
+		"file.look":      {run: do((*App).lookAtFile)},
+		"file.paste": {run: do(func(a *A, _ C, in struct {
+			Name string
+			Data []byte
+		}) (any, error) {
+			return a.core.PastedFile(in.Name, in.Data)
+		})},
 
 		"job.add": {about: "ProjectID", run: do(func(a *A, ctx C, in core.NewJob) (any, error) {
 			in.FromRole = "" // what the user makes is never the work of an agent
@@ -909,32 +916,67 @@ func (a *App) wipe(ctx context.Context, in struct{ IDs []string }) (any, error) 
 // showFile shows an attachment in the Finder. Kandoo never opens one by itself:
 // a file from somebody else may be a program.
 func (a *App) showFile(ctx context.Context, in byID) error {
-	all, err := a.core.Messages(ctx)
+	f, err := a.attachment(ctx, in.ID)
 	if err != nil {
 		return err
 	}
-	jobs, err := a.core.Jobs(ctx)
+	path, err := a.core.NamedFile(f)
 	if err != nil {
 		return err
+	}
+	return a.Shell.Reveal(path)
+}
+
+// lookAtFile gives the page a picture: an attachment, or a file that the user is
+// about to attach.
+func (a *App) lookAtFile(ctx context.Context, in struct{ Key string }) (any, error) {
+	path := in.Key
+	if !filepath.IsAbs(path) {
+		f, err := a.attachment(ctx, in.Key)
+		if err != nil {
+			return nil, err
+		}
+		path = a.core.FilePath(f.ID)
+	}
+	info, err := os.Stat(path)
+	switch {
+	case err != nil:
+		return nil, err
+	case !info.Mode().IsRegular():
+		return nil, fmt.Errorf("not a file: %w", core.ErrInvalid)
+	case info.Size() > chatPicture:
+		return nil, core.ErrTooBig
+	}
+	return media(path)
+}
+
+// attachment finds a file of a message or a task that is on this computer.
+func (a *App) attachment(ctx context.Context, id string) (f core.File, err error) {
+	all, err := a.core.Messages(ctx)
+	if err != nil {
+		return f, err
+	}
+	jobs, err := a.core.Jobs(ctx)
+	if err != nil {
+		return f, err
 	}
 	var files []core.File
 	for _, m := range all {
 		files = append(files, m.Files...)
 	}
 	for _, j := range jobs {
-		if j.DeviceID == "" {
-			files = append(files, j.Files...)
+		files = append(files, j.Files...)
+		for _, w := range j.Wishes {
+			if w.Files != nil {
+				files = append(files, *w.Files...)
+			}
 		}
 	}
-	i := slices.IndexFunc(files, func(f core.File) bool { return f.ID == in.ID && f.Here })
+	i := slices.IndexFunc(files, func(f core.File) bool { return f.ID == id && f.Here })
 	if i < 0 {
-		return fmt.Errorf("attachment: %w", core.ErrNotFound)
+		return f, fmt.Errorf("attachment: %w", core.ErrNotFound)
 	}
-	path, err := a.core.NamedFile(files[i])
-	if err != nil {
-		return err
-	}
-	return a.Shell.Reveal(path)
+	return files[i], nil
 }
 
 func (a *App) putStore(ctx context.Context, in struct {

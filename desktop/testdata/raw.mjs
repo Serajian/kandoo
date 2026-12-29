@@ -6,7 +6,7 @@ for(const k of ['document', 'window', 'localStorage', 'matchMedia', 'MutationObs
 globalThis.innerWidth = 1400;
 
 const ui = new URL('../ui/', import.meta.url);
-const {take, S} = await import(new URL('data.js', ui)), {vTasks} = await import(new URL('tasks.js', ui)), {threadBody, vPending} = await import(new URL('views.js', ui)), {boardAsk} = await import(new URL('far.js', ui)), {nearer} = await import(new URL('call.js', ui)), {placed, byPlace} = await import(new URL('sort.js', ui));
+const {take, S} = await import(new URL('data.js', ui)), {vTasks, taskForm} = await import(new URL('tasks.js', ui)), {threadBody, vPending} = await import(new URL('views.js', ui)), {boardAsk} = await import(new URL('far.js', ui)), {nearer} = await import(new URL('call.js', ui)), {placed, byPlace} = await import(new URL('sort.js', ui));
 const RAW = '<button data-a="joballow|1|1">', X = 'x"\'' + RAW + 'y</button>', at = '2026-12-29T10:00:00Z';
 let bad = 0;
 const want = (ok, what) => { if(!ok){ bad++; console.log(what); } };
@@ -40,6 +40,17 @@ const less = show({...own, Wishes:[{...wish, Title:X, Body:'', Checks:['two'], U
 safe('edit of a colleague', less);
 for(const gone of ['The description is taken away', 'These conditions are taken away', 'It is not urgent any more']) want(less.includes(gone), 'edit: does not say: ' + gone);
 want(!/taken away|not urgent/.test(show({...own, Wishes:[{...wish, Title:'t', Body:'new', Checks:own.Checks.map(c => c.Text).concat('three'), Urgent:true}]})), 'edit: says that something is taken away when nothing is');
+
+// The files of a task: a picture, one that is on its way, and what an edit does to them.
+const pic = {ID:'0p', Name:X + '.png', Size:9, Here:true}, late = {ID:'0q', Name:'late ' + X, Size:9, Here:false};
+let files = show({...far, Files:[pic, late]});
+safe('files of a card', files);
+want(files.includes('data-shot="0p"') && files.includes('on its way') && !files.includes('file|0q'), 'files: want a picture, and one on its way without a button');
+files = show({...own, Files:[pic], Wishes:[{...wish, Files:[late]}]});
+want(files.includes('These attachments are taken away') && files.includes('late '), 'edit: does not say what becomes of the files');
+const form = taskForm({id:'0c', role:'0b', text:'a', files:['0p', '/tmp/a.txt'], had:[pic]}, (_, body) => body, () => '');
+safe('form of a task', form);
+want(form.includes('unfile|0') && form.includes('unfile|1') && form.includes('a.txt') && !form.includes('/tmp/a.txt<'), 'form: want both files, each with a way to take it away');
 
 show(own, {Messages:[msg]});
 const thread = threadBody({id:'0m', root:msg, last:msg, ask:msg, all:[msg]});

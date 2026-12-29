@@ -3,6 +3,7 @@
 import {grip} from './widths.js';
 import {D, I, S, T, t, fa, esc, zero, when, exact, bytes, finds, roleName, chState, clock, MAG, CLIP, TRASH} from './data.js';
 import {btn, face} from './views.js';
+import {base64} from './pics.js';
 import {canMove} from './motion.js';
 import {callButtons, callLine, callName, onStage, stage} from './call.js';
 import {tape, words} from './mic.js';
@@ -265,7 +266,6 @@ export function chatting({call, render, toast, open, close, install, pop, make})
     if(S.view !== 'chats' || S.peer !== peer || C.rec) return r.stop();
     r.peer = peer; C.rec = r; render();
   }
-  const base64 = blob => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result.split(',')[1]); f.onerror = no; f.readAsDataURL(blob); });
 
   function attach(id, files){ C.files[id] = [...new Set([...(C.files[id] || []), ...files])]; S.focus = 'chat-in'; render(); }
   // dropped takes the files that were let go over the open chat.

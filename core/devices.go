@@ -16,6 +16,7 @@ type Device struct {
 	Name     string
 	Node     string // its address; empty when only that device can dial
 	Version  string
+	Protocol int    // what its Kandoo spoke last
 	Problem  string // why the two cannot talk, see the Problem constants
 	LastSeen time.Time
 }
@@ -27,14 +28,15 @@ const (
 )
 
 // The first protocol with a chat in it, the first with topics in the chat, the
-// first with calls, the first that says when it rings, and the first with a
-// shared board.
+// first with calls, the first that says when it rings, the first with a shared
+// board, and the first that sends the files of tasks.
 const (
 	ProtocolChat   = 2
 	ProtocolTopics = 3
 	ProtocolCalls  = 4
 	ProtocolRings  = 5
 	ProtocolBoard  = 6
+	ProtocolFiles  = 7
 )
 
 const settingDeviceID = "device_id"
@@ -68,12 +70,12 @@ func devices(ctx context.Context, q querier, where string, args ...any) ([]Devic
 	return list(ctx, q, func(scan func(...any) error) (Device, error) {
 		var d Device
 		var seen int64
-		err := scan(&d.ID, &d.PeerID, &d.Name, &d.Node, &d.Version, &d.Problem, &seen)
+		err := scan(&d.ID, &d.PeerID, &d.Name, &d.Node, &d.Version, &d.Problem, &d.Protocol, &seen)
 		if seen > 0 {
 			d.LastSeen = time.UnixMilli(seen)
 		}
 		return d, err
-	}, `SELECT id, COALESCE(peer_id, ''), name, node, version, problem, last_seen FROM device `+where, args...)
+	}, `SELECT id, COALESCE(peer_id, ''), name, node, version, problem, protocol, last_seen FROM device `+where, args...)
 }
 
 // saveDevice keeps an address that is known when the new entry brings none. An

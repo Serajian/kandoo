@@ -4,6 +4,7 @@ import {D, I, S, POP, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, n
 import {L} from './texts.js';
 import {sidebar, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn} from './views.js';
 import {vChats, chatting} from './chat.js';
+import {loadPics} from './pics.js';
 import {calls, callBar, ringCard, stage} from './call.js';
 import {dictation} from './mic.js';
 import {speaking, speechBar} from './speech.js';
@@ -158,6 +159,7 @@ function draw(moving){
   if(!dialog) S.modal = null;
   const opened = dialog && last.modal?.sig.split('|')[0] !== String(S.serial);
   paint('modal', $('modal'), dialog, S.modal ? S.serial + '|' + (S.m.step || '') + '|' + !!S.m.info + '|' + LANG : '');
+  loadPics(call, render);
   if(running.size) showBusy();
   $('shell').inert = !!S.modal;
   if(opened && !S.focus) ($('modal').querySelector('input:not([type=password]),textarea') || $('modal').querySelector('.modal button'))?.focus();
@@ -314,7 +316,7 @@ const DO = {
     open('compose', {chan:c?.ID, from:c && ofProject(c), fixed:!!id, kind:'notice', urgent:'', files:[]});
   },
   reply:id => { const m = I.msg[id]; open('compose', {chan:m.ChannelID, from:m.ToRole, fixed:true, replyTo:id, kind:m.Kind === 'task' ? 'result' : 'answer', urgent:'', files:[]}); },
-  pickfiles:async () => { const r = await call('pick.files'); if(r.ok && r.value){ S.m.files = [...new Set([...S.m.files, ...r.value])]; render(); } },
+  pickfiles:async () => { const r = await call('pick.files'); if(r.ok && r.value){ if(S.modal === 'task') return tasks.attach(r.value); S.m.files = [...new Set([...S.m.files, ...r.value])]; render(); } },
   unfile:i => { S.m.files.splice(i, 1); render(); },
   send:async () => {
     const m = S.m, c = I.chan[m.chan] || D.chans[0], from = c.Sides.find(s => s.RoleID === m.from) || c.Sides[0];
@@ -731,7 +733,8 @@ Events.On('changed', load);
 const fetching = (got, size) => { S.dl = {got, size}; if(!POP && S.view === 'prefs') render(); };
 Events.On('wails:updater:download-started', () => fetching(0, 0));
 Events.On('wails:updater:download-progress', e => { const p = [].concat(e.data)[0]; fetching(p.written, p.total); });
-Events.On('dropped', e => chat.dropped([].concat(e.data)[0]));
+Events.On('dropped', e => (S.modal === 'task' ? tasks : chat).dropped([].concat(e.data)[0]));
+document.addEventListener('paste', e => { if(S.modal === 'task' && tasks.pasted(e.clipboardData)) e.preventDefault(); });
 // Wails finds what lies under a held file by the points of the window, and a zoomed page has others. Go takes only whole ones.
 if(window._wails) for(const [name, at] of [['handleDragOver', 0], ['handlePlatformFileDrop', 1]]){
   const was = _wails[name];

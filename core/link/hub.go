@@ -22,7 +22,7 @@ import (
 // What this version speaks. A newer one keeps minProtocol low enough to talk to
 // the versions before it.
 const (
-	protocol    = core.ProtocolBoard
+	protocol    = core.ProtocolFiles
 	minProtocol = 1
 )
 
@@ -462,7 +462,7 @@ func (h *Hub) run(ctx context.Context, c *conn, it hello) error {
 	ctx, c.stop = context.WithCancelCause(ctx)
 	defer c.stop(nil)
 	c.protocol = it.Protocol
-	c.acks, c.have, c.calls = make(chan frame, 1), make(chan map[string]string, 1), map[string]chan frame{}
+	c.acks, c.have, c.calls, c.asked = make(chan frame, 1), make(chan map[string]string, 1), map[string]chan frame{}, make(chan struct{}, 1)
 	if c.own() && it.Node != "" && it.Node != c.device.Node {
 		c.device.Node = it.Node
 		if err := h.core.AddDevice(ctx, c.device); err != nil {
@@ -518,7 +518,7 @@ func (h *Hub) empty(ctx context.Context, c *conn) error {
 	defer stop()
 	var pause <-chan time.Time
 	var told []byte
-	boards := map[string]map[string]string{}
+	boards, asked := map[string]map[string]string{}, map[string]bool{}
 	for {
 		if pause == nil {
 			// Read before the shares and sent after them: a message on a channel that
@@ -531,6 +531,9 @@ func (h *Hub) empty(ctx context.Context, c *conn) error {
 				return err
 			}
 			if err := h.tellBoards(ctx, c, boards); err != nil {
+				return err
+			}
+			if err := h.askFiles(ctx, c, asked); err != nil {
 				return err
 			}
 			for _, o := range out {
@@ -554,12 +557,20 @@ func (h *Hub) empty(ctx context.Context, c *conn) error {
 					break
 				}
 			}
+			if pause == nil {
+				if sent, err := h.sendFile(ctx, c); err != nil {
+					return err
+				} else if sent {
+					continue // what is new goes before the next file
+				}
+			}
 		}
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-pause:
 			pause = nil
+		case <-c.asked:
 		case <-changed:
 		}
 	}
@@ -671,6 +682,16 @@ func (h *Hub) receive(ctx context.Context, c *conn, wg *sync.WaitGroup) error {
 		case "board":
 			if !c.own() {
 				h.receiveBoard(ctx, c, f)
+			}
+		case "want":
+			if !c.own() {
+				if err := c.wants(f); err != nil {
+					return err
+				}
+			}
+		case "file":
+			if err := h.receiveFile(ctx, c, f); err != nil {
+				return err
 			}
 		case "signal":
 			if h.Hear != nil && !c.own() {

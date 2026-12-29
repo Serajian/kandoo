@@ -558,7 +558,7 @@ func (c *Core) receiveShare(ctx context.Context, tx *sql.Tx, s Share, n ShareNew
 		if _, err := tx.ExecContext(ctx, `UPDATE share SET their_board = ? WHERE id = ?`, n.Board, s.ID); err != nil {
 			return err
 		}
-		if err := hearWishes(ctx, tx, n); err != nil {
+		if err := c.hearWishes(ctx, tx, n); err != nil {
 			return err
 		}
 	}

@@ -54,6 +54,23 @@ func (c *Core) HandoverFile(id, text string) (string, error) {
 	return path, os.WriteFile(path, []byte(text), 0o600)
 }
 
+// PastedFile writes what the user pasted, and gives the path to attach it by. It
+// goes when Kandoo starts again.
+func (c *Core) PastedFile(name string, data []byte) (string, error) {
+	if len(data) > maxJobFileMB<<20 {
+		return "", ErrTooBig
+	}
+	if name = filepath.Base(name); name == "." || name == ".." || name == string(filepath.Separator) {
+		return "", fmt.Errorf("a file without a name: %w", ErrInvalid)
+	}
+	dir := filepath.Join(c.dir, "named", newID())
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, name)
+	return path, os.WriteFile(path, data, 0o600)
+}
+
 // takeFiles copies attachments into the data folder. An agent can only attach
 // what lies in its own role folder: Kandoo reads with the rights of the user
 // and must not fetch for an agent what the agent may not read itself.
@@ -163,10 +180,20 @@ func (c *Core) tidyFiles(ctx context.Context) error {
 		return err
 	}
 	keep, err := list(ctx, c.db, scanString, `SELECT id FROM attachment WHERE here UNION SELECT file_id FROM chat WHERE file_here
-		UNION SELECT f.value ->> 'ID' FROM job, json_each(job.files) f`)
+		UNION SELECT f.value ->> 'ID' FROM job, json_each(job.files) f
+		UNION SELECT f.value ->> 'ID' FROM job_wish, json_each(job_wish.body, '$.Files') f`)
 	if err != nil {
 		return err
 	}
+	far, err := list(ctx, c.db, func(scan func(...any) error) (string, error) {
+		var peerID, id string
+		err := scan(&peerID, &id)
+		return theirFile(peerID, id), err
+	}, `SELECT s.peer_id, f.value ->> 'id' FROM far_job j JOIN share s ON s.id = j.share_id, json_each(j.data, '$.files') f`)
+	if err != nil {
+		return err
+	}
+	keep = append(keep, far...)
 	if err := os.RemoveAll(filepath.Join(c.dir, "named")); err != nil {
 		return err
 	}

@@ -50,9 +50,11 @@ type conn struct {
 	write sync.Mutex
 	acks  chan frame
 	have  chan map[string]string // what the other device already has, see own.go
+	asked chan struct{}          // the other end wants a file
 
 	mu    sync.Mutex
 	calls map[string]chan frame // questions that wait for an answer, by id
+	want  []string              // files that the other end asked for and has not got, see files.go
 	stop  context.CancelCauseFunc
 }
 

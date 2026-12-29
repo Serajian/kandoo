@@ -218,7 +218,9 @@ func (n names) task(c *core.Core, j core.Job) string {
 	}
 	for _, f := range j.Files {
 		path, err := c.NamedFile(f)
-		if err != nil {
+		if j.PeerID != "" {
+			path = f.Name + " " + unread(j)
+		} else if err != nil {
 			path = "not on this computer"
 		}
 		fmt.Fprintf(&b, "Attachment: %s\n", inside(path))

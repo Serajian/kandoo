@@ -19,7 +19,8 @@ Without it, channels between your own roles on this Mac still work.
 - Chats and calls are between two people, not for groups. Calls are not recorded.
 - A chat message cannot be edited once it is sent.
 - Tasks have no due date, labels or subtasks.
-- Files do not travel with a task on a shared board. Changes arrive once both Macs are on at the same time.
+- An attachment of a task can have up to 100 MB, and a task up to 20 of them.
+- On a shared board, changes and attachments arrive once both Macs are on at the same time.
 
 ## Projects and roles
 ### project | all ws | How do I make a project?
@@ -85,7 +86,7 @@ If the link does not work, it is probably too old or used already. Ask for a new
 2. Press “Share” at the top of the page.
 3. Press “Make the invite link” and send them the link.
 4. They get the project without a role, see your roles in it and ask them for a channel. Their own role may be in this project or in any other one of theirs.
-You see the names and cards of each other’s roles, and each other’s tasks on one board. Files, folders and messages stay hidden. If the project is shared with another colleague too, they see your tasks as well.
+You see the names and cards of each other’s roles, and each other’s tasks with their attachments on one board. The folder of the project and messages stay hidden. If the project is shared with another colleague too, they see your tasks as well.
 ### colleague | chan project ws | How do I message a role of my colleague in a shared project?
 1. Open the project from the menu. The roles of your colleague are listed under it too. One without a channel is dimmed.
 2. Press the role. Find your own role under “From which of your roles?” and press “Ask for a channel”. Your role may be in a project that is not shared with them.
@@ -151,7 +152,7 @@ Press a card and everything about it opens beside the board. The board of one pr
 ### sharedboard | tasks project ws | How does a board shared with a colleague work?
 > go|tasks | Tasks
 In a project that you share with a colleague, the tasks of both of you are on one board. The coloured circle on a card says whose role does it, and the buttons above the board show the tasks of one person only.
-- Your colleague sees the text of tasks, reports and notes. They do not see files, messages, and what an agent asks or runs.
+- Your colleague sees the text of tasks, reports, notes and attachments. They do not see the folder of the project, messages, and what an agent asks or runs.
 - You can leave a note on a card of a colleague. Changing the text, cancelling, and “It is good” or “Send back” are only for work that you or your role asked for.
 - Starting a task and the order of the line always belong to the owner of the role.
 - When your colleague does not accept a task you gave them by hand, or cancels it, you are told, and the card stays at the top of “Waiting” until you press “Got it”.
@@ -162,10 +163,11 @@ In a project that you share with a colleague, the tasks of both of you are on on
 For older shares, Kandoo asks once whether your colleague may see the board. You can change it later: open the project or workspace, press “Share” and use the switch “May see the board”.
 ### newtask | tasks project | How do I give a new task?
 > newtask | New task
-1. Press “New task”. The first line becomes the title, the rest describes it.
+1. Press “New task”. The first line becomes the title, the rest describes it. A picture or a file can be pasted with ⌘V, dropped on the form, or chosen with “Attach”.
 2. Choose the project and the role that does it.
 3. Press “Start right now” or “Put it in line”.
-In a shared project the roles of your colleague are on the list too. A task for one of them goes to their “Inbox” first and does not start before they accept.
+In a shared project the roles of your colleague are on the list too. A task for one of them goes to their “Inbox” first and does not start before they accept. The attachments go to them too, if their Kandoo is up to date.
+With “Edit” on the card you can add and remove attachments later. Press a picture to enlarge it.
 In a chat you can also select messages and turn them into a task with “Make a task”.
 ### way | role tasks | How do I let an agent do one task after another?
 At the top of the page of a role is the way of its tasks: what is finished, the task the agent stands on now, and the next ones in order.

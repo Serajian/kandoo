@@ -55,7 +55,11 @@ func (a *App) chatMedia(ctx context.Context, in byID) (any, error) {
 	if f.Size > chatPicture {
 		return nil, core.ErrTooBig
 	}
-	b, err := os.ReadFile(a.core.FilePath(f.ID))
+	return media(a.core.FilePath(f.ID))
+}
+
+func media(path string) (any, error) {
+	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}

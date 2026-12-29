@@ -364,7 +364,20 @@ const DO = {
     if(S.modal) close();
     await load(); toast(T('کانال ساخته شد', 'The channel is open'));
   },
-  share:(k, id) => open('share', {id, link:null, here:''}),
+  share:(k, id) => { open('share', {id, link:null, here:'', to:[]}); S.focus = 'sh-to'; render(); },
+  shareway:way => { S.m.way = way; S.m.link = null; S.m.q = ''; S.focus = way ? '' : 'sh-to'; render(); },
+  offershare:async () => {
+    const m = S.m, ws = !!I.ws[m.id];
+    if(!m.to.length){ m.bad = 1; S.focus = 'sh-to'; return render(); }
+    if(!(await call('share.offer', {WorkspaceID:ws ? m.id : '', ProjectID:ws ? '' : m.id, Peers:m.to})).ok) return;
+    m.to = []; render();
+    toast(T('دعوت رفت. با قبول آن‌ها مشترک می‌شود', 'The invite is out. It is shared once they accept'));
+  },
+  unoffer:id => call('share.cancel', {ID:id}),
+  answershare:async yes => {
+    if(!(await call('share.answer', {ID:S.m.id, Yes:!!yes})).ok) return;
+    close(); if(yes) toast(T('قبول شد. همین که کندوی او روشن باشد می‌آید', 'Accepted. It comes as soon as their Kandoo is on'));
+  },
   mkshare:async () => {
     const m = S.m;
     m.before = new Set(D.Shares.map(s => s.ID));

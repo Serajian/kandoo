@@ -84,9 +84,11 @@ If the link does not work, it is probably too old or used already. Ask for a new
 ### share | chan ws project | How do I share a project with my colleague?
 1. Open the project or workspace from the menu.
 2. Press “Share” at the top of the page.
-3. Press “Make the invite link” and send them the link.
-4. They get the project without a role, see your roles in it and ask them for a channel. Their own role may be in this project or in any other one of theirs.
+3. Type their name or email and choose them from what is offered, several people at once if you like. Then press “Send the invite”. No link is needed: the invite waits under “Needs you” in their Kandoo, and it is shared once they press “Accept”.
+4. If you never had a channel or a share with them, press “Invite link for somebody new”, then “Make the invite link”, and send them the link.
+5. They get the project without a role, see your roles in it and ask them for a channel. Their own role may be in this project or in any other one of theirs.
 You see the names and cards of each other’s roles, and each other’s tasks with their attachments on one board. The folder of the project and messages stay hidden. If the project is shared with another colleague too, they see your tasks as well.
+“Manage” in the same window shows who has it, takes back an invite without an answer, or ends a share. An invite without a link needs a recent Kandoo at both ends. If theirs is too old, the window says so.
 ### colleague | chan project ws | How do I message a role of my colleague in a shared project?
 1. Open the project from the menu. The roles of your colleague are listed under it too. One without a channel is dimmed.
 2. Press the role. Find your own role under “From which of your roles?” and press “Ask for a channel”. Your role may be in a project that is not shared with them.

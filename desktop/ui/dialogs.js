@@ -1,7 +1,7 @@
 // The dialogs and the first run. S.m holds what the user chose inside the open one.
 import {D, I, S, T, t, fa, esc, txt, count, when, bytes, SEP, iso, names, KINDS, AGENTS, STORES, ARROW, kind,
   roleName, projOf, projRoles, chansOfRole, deviceName, chKind, otherEnd, endName, chTitle, chState, chBad,
-  sharesOf, sharedWith, apart, reach, link, asking, near, threadOf, pending, needsMe, snoozed, sizeOf, inStore, canWipe, staying, HEX, CLIP, homesOf, homeName, sessName, finds} from './data.js';
+  sharesOf, sharedWith, invitedTo, few, apart, reach, link, asking, near, threadOf, pending, needsMe, snoozed, sizeOf, inStore, canWipe, staying, HEX, CLIP, homesOf, homeName, sessName, finds} from './data.js';
 import {sw, seg, lrow, tog, btn, inp, face, diff, threadBody, tokenForm, theirFace, finder, homeSelect} from './views.js';
 import {C, roomName, quoted, topicOf, ofTopic, fresh, written} from './chat.js';
 import {MARKS, markName, mark} from './marks.js';
@@ -9,7 +9,8 @@ import {speechAsk, speechTitle} from './speech.js';
 import {taskForm} from './tasks.js';
 import {picSrc} from './pics.js';
 import {farWay} from './way.js';
-import {boardAsk, boardSwitch, boardTitle, third} from './far.js';
+import {boardAsk, boardSwitch, boardTitle, offeredName, third} from './far.js';
+import {picked, hits, token, offers, field, lately} from './pick.js';
 
 const close = () => btn(T('بستن', 'Close'), 'close', 'quiet');
 const cancel = () => btn(t('cancel'), 'close', 'quiet');
@@ -91,14 +92,55 @@ const linkBtn = (m, action) => btn(T('ساختن لینک دعوت', 'Make the i
 function share(m){
   const x = I.ws[m.id] || I.proj[m.id];
   if(!x) return '';
-  const ws = !!I.ws[m.id], name = esc(x.Name), all = sharesOf(x.ID);
+  const ws = !!I.ws[m.id], name = esc(x.Name), all = sharesOf(x.ID), sent = invitedTo(x.ID);
   const what = ws ? T(`همکارت فضای کاری «${name}» و پروژه‌هایش را بدون نقش می‌گیرد و نقش خودش را اضافه می‌کند. پروژه‌هایی که هر کدام از شما بعداً بسازد هم برای دیگری می‌آید.`, `Your colleague gets the workspace “${name}” and its projects without a role, and adds their own. Projects that either of you adds later reach the other one too.`)
     : T(`همکارت پروژهٔ «${name}» را بدون نقش می‌گیرد و نقش خودش را در آن اضافه می‌کند.`, `Your colleague gets the project “${name}” without a role, and adds their own to it.`);
   return box(T('اشتراک ', 'Share ') + x.Name, `<p class="quiet" style="margin-top:8px">${what}</p>
-    <p class="hint" style="margin-top:8px">${T('هر دو نام و کارت نقش‌های هم و تختهٔ کارها را می‌بینید: متن کارها، گزارش‌ها و یادداشت‌ها. فایل‌ها، پوشه‌ها و پیام‌ها دیده نمی‌شوند و هر کانالی قبول صاحب نقش را می‌خواهد.', 'You see the names and cards of each other’s roles and one board of tasks: their text, reports and notes. Files, folders and messages stay hidden, and every channel needs the yes of the one who owns the role.')} ${third(ws)}</p>
-    ${all.length ? `<div class="sect">${T('مشترک با', 'Shared with')}</div><div class="rows">${all.map(s => `<div class="lrow">${face(I.peer[s.PeerID])}<span class="l"><b>${esc(I.peer[s.PeerID]?.Name || '?')}</b><span class="path" style="direction:inherit">${txt(chState(s))}${!ws && s.WorkspaceID ? SEP() + T('با همهٔ فضای کاری', 'with the whole workspace') : ''}</span></span>${btn(T('پایان اشتراک', 'Stop sharing'), 'open|endshare|' + s.ID, 'quiet')}</div>${boardSwitch(s)}`).join('')}</div>` : ''}
-    <div class="sect">${all.length ? T('یک همکار دیگر', 'Another colleague') : T('دعوت همکار', 'Invite a colleague')}</div>
-    ${m.link ? `<p class="hint">${T('این لینک را برایش بفرست تا در کندوی خودش باز کند. کندوی هر دو باید نسخهٔ 1.0.2 یا تازه‌تر باشد، و برای تختهٔ مشترک 1.0.9.', 'Send them this link to open in their own Kandoo. Both of you need Kandoo 1.0.2 or newer, and 1.0.9 for the shared board.')}</p>${linkBox(m.link)}<p class="wait" style="margin-top:12px">${T('منتظر قبول کردن طرف مقابل', 'Waiting for them to accept')}</p>` : reachForm(m) + row2(linkBtn(m, 'mkshare'))}`);
+    <p class="hint" style="margin-top:8px">${T('هر دو نام و کارت نقش‌های هم و تختهٔ کارها را می‌بینید: متن کارها، گزارش‌ها، یادداشت‌ها و پیوست‌ها. پوشه‌ها و پیام‌ها دیده نمی‌شوند و هر کانالی قبول صاحب نقش را می‌خواهد.', 'You see the names and cards of each other’s roles and one board of tasks: their text, reports, notes and attachments. Folders and messages stay hidden, and every channel needs the yes of the one who owns the role.')} ${third(ws)}</p>
+    ${m.way === 'link' ? shareLink(m) : m.way === 'who' ? shareWho(m, all, sent, ws) : shareTo(m, all, sent)}`);
+}
+
+const back = row => row2(btn(T('برگشت', 'Back'), 'shareway|', 'quiet') + row);
+const shareLink = m => `<div class="sect">${T('لینک دعوت', 'Invite link')}</div>` + (m.link ? `<p class="hint">${T('این لینک را برایش بفرست تا در کندوی خودش باز کند. هر لینک برای یک نفر است.', 'Send them this link to open in their own Kandoo. One link is for one person.')}</p>${linkBox(m.link)}<p class="wait" style="margin-top:12px">${T('منتظر قبول کردن طرف مقابل', 'Waiting for them to accept')}</p>${back('')}`
+  : reachForm(m) + back(linkBtn(m, 'mkshare')));
+
+// Those this Kandoo is connected with are found by name: there can be very many.
+function shareTo(m, all, sent){
+  const gone = [...all, ...sent].map(x => x.PeerID), g = {key:'to', all:lately(D.Peers.filter(p => !p.Blocked && !gone.includes(p.ID)).map(p => ({ID:p.ID, Name:p.Name, Mail:p.Email})), j => j.PeerID || j.AskedBy)};
+  const to = picked(g), found = hits(g).length, q = S.pickQ.trim(), old = to.filter(p => D.OldPeers.includes(p.ID)), left = g.all.length - to.length;
+  const says = m.bad && !to.length ? T('اول یک نفر را انتخاب کن.', 'Choose somebody first.') : q ? !found ? T('کسی با این نام پیدا نشد. با لینک دعوتش کن.', 'Nobody by that name. Invite them with a link.') : found > OFFER ? T(`${fa(found)} نفر پیدا شد، بیشتر بنویس.`, `${found} people found, type more.`) : ''
+    : left > OFFER ? T(`از ${fa(g.all.length)} نفری که با آن‌ها وصل هستی. برای بقیه نام را بنویس.`, `Out of ${g.all.length} people you are connected with. Type a name for the others.`) : '';
+  const known = [all.length ? T('الان با ', 'Shared with ') + few(names1(all)) + T(' مشترک است.', '.') : '', sent.length ? T('منتظر جواب ', 'Waiting for ') + few(names1(sent)) + '.' : ''].filter(Boolean).join(' ');
+  const link = btn(T('لینک دعوت برای آدم تازه', 'Invite link for somebody new'), 'shareway|link', g.all.length ? 'quiet' : 'pri');
+  return `<div class="sect">${T('با چه کسی؟', 'With whom?')}</div>
+    ${g.all.length ? `<div class="tofield">${to.map(p => token('to', p)).join('')}${field('sh-to', to.length ? '' : T('نام یا ایمیل همکار', 'Name or email of a colleague'), 'to', T('نام یا ایمیل همکار', 'Name or email of a colleague'))}</div>
+      <div class="chips tooffer">${offers(g, OFFER)}</div><p class="hint" role="status" ${m.bad && !to.length ? 'style="color:var(--bad)"' : ''}>${says}</p>
+      ${old.length ? `<p class="errbox" style="margin-top:8px">${T(`کندوی ${few(old.map(p => p.Name))} قدیمی است و دعوت بدون لینک را نمی‌شناسد. باید به‌روز شود، یا با لینک دعوتش کن.`, `The Kandoo of ${few(old.map(p => p.Name))} is too old for an invite without a link. It needs an update, or invite them with a link.`)}</p>` : ''}
+      ${row2(btn(to.length > 1 ? T(`فرستادن دعوت برای ${fa(to.length)} نفر`, `Send the invite to ${to.length} people`) : T('فرستادن دعوت', 'Send the invite'), 'offershare', 'pri', old.length ? 'disabled' : '') + link, 14)}`
+    : `<p class="quiet">${known ? T('با همهٔ کسانی که با آن‌ها وصل هستی مشترک است یا دعوت شده‌اند.', 'Everybody you are connected with has it or is invited.') : T('هنوز با کسی وصل نیستی. اولین بار با لینک دعوت کن.', 'You are not connected with anybody yet. The first time takes a link.')}</p>${row2(link, 14)}`}
+    ${known ? `<div class="row2 toknown"><span class="hint">${known}</span>${btn(T('مدیریت', 'Manage'), 'shareway|who', 'quiet')}</div>` : ''}`;
+}
+const OFFER = 4, names1 = list => list.map(x => I.peer[x.PeerID]?.Name || '?');
+
+function shareWho(m, all, sent, ws){
+  const fit = x => fits(m.q, I.peer[x.PeerID]?.Name || '');
+  const row = (x, note, action, more = '') => `<div class="lrow">${face(I.peer[x.PeerID])}<span class="l"><b><bdi>${esc(I.peer[x.PeerID]?.Name || '?')}</bdi></b><span class="path" style="direction:inherit">${note}</span></span>${action}</div>${more}`;
+  const rows = sent.filter(fit).map(v => row(v, T('منتظر جواب', 'No answer yet'), btn(T('پس گرفتن', 'Take back'), 'unoffer|' + v.ID, 'quiet')))
+    .concat(all.filter(fit).map(s => row(s, txt(chState(s)) + (!ws && s.WorkspaceID ? SEP() + T('با همهٔ فضای کاری', 'with the whole workspace') : ''), btn(T('پایان اشتراک', 'Stop sharing'), 'open|endshare|' + s.ID, 'quiet'), boardSwitch(s))));
+  return `<div class="sect">${T('مشترک با', 'Shared with')}</div>${finder(all.length + sent.length > 5 ? 2 : 0, m.q, 'mq', T('جستجو در نام‌ها', 'Search the names'))}
+    <div class="rows towho">${rows.join('') || none(all.length + sent.length ? t('noHit') : T('با کسی مشترک نیست.', 'Not shared with anybody.'))}</div>${back('')}`;
+}
+
+// sharein is the invite of a colleague.
+function sharein(m){
+  const v = D.Invites.find(v => v.ID === m.id && !v.Here && v.Status === 'asked'), p = v && I.peer[v.PeerID];
+  if(!v) return '';
+  const who = iso(esc(p?.Name || '?')), name = iso(esc(offeredName(v))), ws = !!v.WorkspaceID, inside = v.Part.projects.map(x => x.name);
+  return box(T('دعوت به اشتراک', 'Invite to share'), `<div class="row2" style="gap:11px;margin-top:12px">${face(p, true)}<div style="font-weight:600">${who}</div></div>
+    <p class="quiet" style="margin-top:12px">${ws ? T(`${who} می‌خواهد فضای کاری «${name}» را با تو مشترک کند.`, `${who} wants to share the workspace “${name}” with you.`) : T(`${who} می‌خواهد پروژهٔ «${name}» را با تو مشترک کند.`, `${who} wants to share the project “${name}” with you.`)}
+    ${ws ? inside.length ? T('پروژه‌هایش: ', 'Its projects: ') + few(inside) + '.' : T('هنوز پروژه‌ای در آن نیست.', 'There is no project in it yet.') : ''}</p>
+    <p class="hint" style="margin-top:8px">${T('اگر قبول کنی، بدون نقش به کندوی تو می‌آید. هر دو نام و کارت نقش‌های هم و کارهای هم را روی یک تخته می‌بینید. پوشه‌ها و پیام‌ها دیده نمی‌شوند.', 'If you accept, it comes to your Kandoo without a role. You see the names and cards of each other’s roles, and each other’s tasks on one board. Folders and messages stay hidden.')} ${third(ws)}</p>
+    ${row2(btn(T('قبول', 'Accept'), 'answershare|1', 'pri') + btn(t('reject'), 'answershare|', 'quiet'), 22)}`);
 }
 
 function remote(m){
@@ -377,7 +419,7 @@ const DIALOGS = {
   pair:m => box(t('newChannel'), `<p class="quiet" style="margin-top:8px">${T('کدام نقش با کدام نقش حرف بزند؟', 'Which role should talk to which?')}</p>
     <div class="rows" style="margin-top:12px;max-height:380px;overflow:auto">${m.pairs.map(([a, b]) => `<button class="lrow" data-a="pair|${a}|${b}"><span class="l"><b>${esc(iso(roleName(a)) + ' ↔ ' + iso(roleName(b)))}</b><span class="path" style="direction:inherit">${esc(iso(projOf(a)?.Name) + ' ↔ ' + iso(projOf(b)?.Name))}</span></span><span class="v">${t('make')}</span></button>`).join('')}</div>`),
   boardask:m => { const s = I.share[m.id]; return s && !s.Board ? box(boardTitle(s), boardAsk(s), {w:480}) : ''; },
-  task:m => taskForm(m, box, cancel), wiz:newChannel, share, remote, askin, invite, chanprefs:chanPrefs, compose, write, store:storeForm, space, look, hand, chatwipe:chatWipe,
+  task:m => taskForm(m, box, cancel), wiz:newChannel, share, sharein, remote, askin, invite, chanprefs:chanPrefs, compose, write, store:storeForm, space, look, hand, chatwipe:chatWipe,
   shot:m => { const f = D.Jobs.flatMap(j => [...j.Files || [], ...(j.Wishes || []).flatMap(w => w.Files || [])]).find(f => f.ID === m.id); return f && picSrc(m.id) ? box(f.Name, `<img class="large" src="${picSrc(m.id)}" alt="${esc(f.Name)}">${row2(btn(T('نشان دادن در Finder', 'Show in Finder'), 'file|' + m.id), 14)}`, {cls:'wide'}) : ''; },
   pic:m => { const f = C.all.find(x => x.File?.ID === m.id)?.File; return f && C.media[m.id] ? box(f.Name, `<img class="large" src="${C.media[m.id]}" alt="${esc(f.Name)}">${row2(btn(T('نشان دادن در Finder', 'Show in Finder'), 'cshow|' + m.id), 14)}`, {cls:'wide'}) : ''; },
   newws:() => box(t('newSpace'), `<p class="quiet" style="margin-top:8px">${T('حالا فقط نامش را بگو. پروژه‌ها را بعد از ساختن، داخل خودش اضافه می‌کنی.', 'Only name it now. You add the projects inside it afterwards.')}</p><div class="rows" style="margin-top:14px">${lrow(t('nameLbl'), '', inp('nw-name', '', {label:t('wsName')}))}</div>${row2(btn(t('make'), 'mkws', 'pri') + cancel())}`),

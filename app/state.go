@@ -42,6 +42,8 @@ type State struct {
 	Roles      []RoleView
 	Channels   []ChannelView
 	Shares     []ShareView
+	Invites    []core.Invite
+	OldPeers   []string // whose Kandoo knows invites only as links
 	Messages   []core.Message
 	Jobs       []core.Job // the board, without what ended long ago
 	Sessions   []core.Session
@@ -132,7 +134,7 @@ func (a *App) State(ctx context.Context) (State, error) {
 	settings := load(&l, c.Settings)
 	s := State{Version: a.Version, HearsMac: a.HearsMac, Test: a.test, Lang: a.lang(settings), DeviceID: c.DeviceID(), DeviceName: c.DeviceName(ctx),
 		Me: load(&l, c.Profile), Workspaces: load(&l, c.Workspaces), Projects: load(&l, c.Projects), Links: load(&l, c.ProjectLinks), Messages: load(&l, c.Messages),
-		Sessions: load(&l, c.Sessions), Peers: load(&l, c.Peers), Stores: load(&l, c.Stores), Kept: load(&l, c.Kept),
+		Sessions: load(&l, c.Sessions), Peers: load(&l, c.Peers), Invites: load(&l, c.Invites), Stores: load(&l, c.Stores), Kept: load(&l, c.Kept),
 		Snoozes: load(&l, c.Snoozes), Commands: load(&l, c.Commands), Chats: load(&l, c.ChatRooms), Settings: map[string]string{}, Git: map[string]bool{}}
 	s.Jobs = slices.DeleteFunc(load(&l, c.Jobs), func(j core.Job) bool { return j.Over() && time.Since(j.DoneAt) > boardKeeps })
 	roles, channels, devices, shares := load(&l, c.Roles), load(&l, c.Channels), load(&l, c.Devices), load(&l, c.Shares)
@@ -190,6 +192,11 @@ func (a *App) State(ctx context.Context) (State, error) {
 		v.LastSeen, v.Problem = seen(x.DeviceID)
 		v.OldFiles, v.OldLines = old(x.DeviceID, core.ProtocolFiles), old(x.DeviceID, core.ProtocolLines)
 		s.Shares = append(s.Shares, v)
+	}
+	for _, p := range s.Peers {
+		if !slices.ContainsFunc(devices, func(d core.Device) bool { return d.PeerID == p.ID && d.Protocol >= core.ProtocolInvites }) {
+			s.OldPeers = append(s.OldPeers, p.ID)
+		}
 	}
 	n := namesOf(s.Lang, roles, channels, s.Peers)
 	for _, e := range events {

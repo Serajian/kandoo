@@ -126,6 +126,10 @@ func (n names) sentence(e core.Event) string {
 		return n.say("%[2]s درخواست کانال «%[1]s» با «%[3]s» را نپذیرفت", "%[2]s declined the channel of %[1]s with %[3]s", role, arg(0), arg(1))
 	case "share.opened":
 		return n.say("«%s» با %s به اشتراک گذاشته شد", "%s is now shared with %s", arg(0), arg(1))
+	case "share.invited":
+		return n.say("%[2]s می‌خواهد «%[1]s» را با تو مشترک کند", "%[2]s wants to share %[1]s with you", arg(0), arg(1))
+	case "share.declined":
+		return n.say("%[2]s اشتراک «%[1]s» را نپذیرفت", "%[2]s declined to share %[1]s", arg(0), arg(1))
 	case "share.ended":
 		return n.say("اشتراک «%s» با %s تمام شد", "%s is no longer shared with %s", arg(0), arg(1))
 	case "access.asked":

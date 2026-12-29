@@ -44,6 +44,7 @@ type news struct {
 	held     map[string]bool
 	chats    []core.ChatRoom
 	shares   []core.Share
+	invites  []core.Invite
 	skills   map[string]bool // the roles whose newer skill waits for a yes
 	reading  string          // the person whose chat is in front of the user
 	call     *CallView
@@ -64,7 +65,7 @@ func (n *notifier) step(ctx context.Context) error {
 	for scope := range load(&l, c.Snoozes) {
 		in.held[scope] = true
 	}
-	in.chats, in.shares = load(&l, c.ChatRooms), load(&l, c.Shares)
+	in.chats, in.shares, in.invites = load(&l, c.ChatRooms), load(&l, c.Shares), load(&l, c.Invites)
 	if l.err != nil {
 		return l.err
 	}
@@ -314,6 +315,11 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 			if a.Status == core.Asked && !a.Here && there {
 				wait("", a.RoleID)
 			}
+		}
+	}
+	for _, v := range in.invites {
+		if !v.Here && v.Status == core.Asked {
+			waiting++
 		}
 	}
 	asks := map[string]bool{}

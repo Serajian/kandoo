@@ -537,3 +537,27 @@ func TestAcceptShare_RefusesAnInviteThatSomebodyElseUsed(t *testing.T) {
 		t.Errorf("want ErrInvite, got %v", err)
 	}
 }
+
+func TestOfferShare_OpensAShareWithoutALink(t *testing.T) {
+	ali, sara := newKandoo(t, "Ali"), newKandoo(t, "Sara")
+	join(t, ali, sara)
+	offer := func() error {
+		return ali.core.OfferShare(t.Context(), []string{sara.core.Identity().ID()}, "", ali.role.ProjectID, false)
+	}
+	// Ali learns what the Kandoo of Sara speaks when the two are connected.
+	eventually(t, "the invite can go", func() bool { return offer() == nil })
+	eventually(t, "the invite arrives and gets a yes", func() bool {
+		all, err := sara.core.Invites(t.Context())
+		return err == nil && len(all) == 1 && sara.core.AnswerInvite(t.Context(), all[0].ID, true) == nil
+	})
+	eventually(t, "both have the share, with the roles in it", func() bool {
+		for _, k := range []*kandoo{ali, sara} {
+			all, err := k.core.Shares(t.Context())
+			left, err2 := k.core.Invites(t.Context())
+			if err != nil || err2 != nil || len(all) != 1 || len(left) != 0 || len(all[0].Theirs.Projects) != 1 {
+				return false
+			}
+		}
+		return true
+	})
+}

@@ -851,3 +851,20 @@ func TestLook_TellsHowAColleagueEndedATaskOfTheUser(t *testing.T) {
 		}
 	}
 }
+
+func TestLook_CountsTheInviteOfAColleagueUntilItIsAnswered(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		invite core.Invite
+		want   int
+	}{
+		"new":       {core.Invite{Status: core.Asked}, 1},
+		"answered":  {core.Invite{Status: core.Accepted}, 0},
+		"sent here": {core.Invite{Status: core.Asked, Here: true}, 0},
+	} {
+		var n notifier
+		if _, _, got, _ := n.look(news{invites: []core.Invite{c.invite}, names: namesOf("en", nil, nil, nil)}); got != c.want {
+			t.Errorf("%s: %d waiting, want %d", name, got, c.want)
+		}
+	}
+}

@@ -205,53 +205,59 @@ type NewShare struct {
 // OpenShare stores a share with a peer. The end that was invited gets the
 // workspace and the projects too. Doing it twice changes nothing.
 func (c *Core) OpenShare(ctx context.Context, n NewShare) (Share, error) {
+	var s Share
+	err := c.inTx(ctx, func(tx *sql.Tx) (err error) {
+		s, err = c.openShare(ctx, tx, n)
+		return err
+	})
+	return s, err
+}
+
+func (c *Core) openShare(ctx context.Context, tx *sql.Tx, n NewShare) (Share, error) {
 	if !validID(n.ID) || (n.WorkspaceID == "") == (n.ProjectID == "") || !validID(n.WorkspaceID+n.ProjectID) || n.Device.ID == "" {
 		return Share{}, fmt.Errorf("the share is incomplete: %w", ErrInvalid)
 	}
 	if _, ok := n.Theirs.project(n.ProjectID); n.ProjectID != "" && !n.Own && !ok {
 		return Share{}, fmt.Errorf("the shared project is missing: %w", ErrInvalid)
 	}
-	var s Share
-	err := c.inTx(ctx, func(tx *sql.Tx) error {
-		if err := c.savePeer(ctx, tx, n.Peer, n.Device); err != nil {
-			return err
+	if err := c.savePeer(ctx, tx, n.Peer, n.Device); err != nil {
+		return Share{}, err
+	}
+	if !n.Own && n.WorkspaceID != "" {
+		if err := takeWorkspace(ctx, tx, n.WorkspaceID, n.Theirs.Name); err != nil {
+			return Share{}, err
 		}
-		if !n.Own && n.WorkspaceID != "" {
-			if err := takeWorkspace(ctx, tx, n.WorkspaceID, n.Theirs.Name); err != nil {
-				return err
-			}
+	}
+	// A new invite for the same thing takes the place of the old one.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM share WHERE peer_id = ? AND workspace_id = ? AND project_id = ? AND id <> ?`,
+		n.Peer.ID, n.WorkspaceID, n.ProjectID, n.ID); err != nil {
+		return Share{}, err
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO share (id, peer_id, device_id, workspace_id, project_id, own, test, board, theirs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (id) DO NOTHING`, n.ID, n.Peer.ID, n.Device.ID, n.WorkspaceID, n.ProjectID, n.Own, n.Test, BoardOn, toJSON(Part{}))
+	if err != nil {
+		return Share{}, err
+	}
+	added, err := res.RowsAffected()
+	if err != nil {
+		return Share{}, err
+	}
+	all, err := shares(ctx, tx, `WHERE id = ? AND peer_id = ?`, n.ID, n.Peer.ID)
+	s, err := one(all, err, "share")
+	if err != nil || added == 0 {
+		return s, err
+	}
+	if !n.Own {
+		if err := takePart(ctx, tx, s, n.Theirs, true); err != nil {
+			return s, err
 		}
-		// A new invite for the same thing takes the place of the old one.
-		if _, err := tx.ExecContext(ctx, `DELETE FROM share WHERE peer_id = ? AND workspace_id = ? AND project_id = ? AND id <> ?`,
-			n.Peer.ID, n.WorkspaceID, n.ProjectID, n.ID); err != nil {
-			return err
-		}
-		res, err := tx.ExecContext(ctx, `INSERT INTO share (id, peer_id, device_id, workspace_id, project_id, own, test, board, theirs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT (id) DO NOTHING`, n.ID, n.Peer.ID, n.Device.ID, n.WorkspaceID, n.ProjectID, n.Own, n.Test, BoardOn, toJSON(Part{}))
-		if err != nil {
-			return err
-		}
-		added, err := res.RowsAffected()
-		if err != nil {
-			return err
-		}
-		all, err := shares(ctx, tx, `WHERE id = ? AND peer_id = ?`, n.ID, n.Peer.ID)
-		if s, err = one(all, err, "share"); err != nil || added == 0 {
-			return err
-		}
-		if !n.Own {
-			if err := takePart(ctx, tx, s, n.Theirs, true); err != nil {
-				return err
-			}
-			s.Theirs = n.Theirs
-		}
-		name, err := s.name(ctx, tx)
-		if err != nil {
-			return err
-		}
-		return c.record(ctx, tx, ChannelTopic, "share.opened", "", name, n.Peer.Name)
-	})
-	return s, err
+		s.Theirs = n.Theirs
+	}
+	name, err := s.name(ctx, tx)
+	if err != nil {
+		return s, err
+	}
+	return s, c.record(ctx, tx, ChannelTopic, "share.opened", "", name, n.Peer.Name)
 }
 
 func (s Share) name(ctx context.Context, q querier) (string, error) {
@@ -344,6 +350,9 @@ func (c *Core) EndShare(ctx context.Context, id string) error {
 
 func (c *Core) endShares(ctx context.Context, tx *sql.Tx, which string, args ...any) (sql.Result, error) {
 	if err := dropAsks(ctx, tx, `share_id IN (SELECT id FROM share WHERE `+which+`)`, args...); err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM invite WHERE here AND `+which, args...); err != nil {
 		return nil, err
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE share SET ended = 1 WHERE NOT ended AND `+which, args...)
@@ -535,6 +544,11 @@ func (c *Core) ReceiveShares(ctx context.Context, peerID string, news []ShareNew
 			all, err := shares(ctx, tx, `WHERE id = ? AND peer_id = ?`, n.ID, peerID)
 			if err != nil {
 				return err
+			}
+			if len(all) == 0 {
+				if all, err = c.openInvited(ctx, tx, peerID, n); err != nil {
+					return fmt.Errorf("share %s: %w", n.ID, err)
+				}
 			}
 			if len(all) == 0 {
 				continue

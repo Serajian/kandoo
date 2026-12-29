@@ -424,6 +424,18 @@ var migrations = []string{
 	-- other end of a channel.
 	ALTER TABLE role ADD COLUMN person INTEGER NOT NULL DEFAULT 0;
 	ALTER TABLE channel ADD COLUMN remote_person INTEGER NOT NULL DEFAULT 0;`,
+	`-- A share that one end offers and the other has not agreed to, or not told yet.
+	CREATE TABLE invite (
+		id           TEXT PRIMARY KEY,
+		peer_id      TEXT NOT NULL REFERENCES peer(id) ON DELETE CASCADE,
+		device_id    TEXT NOT NULL,
+		here         INTEGER NOT NULL,
+		workspace_id TEXT NOT NULL,
+		project_id   TEXT NOT NULL,
+		part         TEXT NOT NULL,
+		test         INTEGER NOT NULL,
+		status       TEXT NOT NULL
+	);`,
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

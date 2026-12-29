@@ -25,6 +25,8 @@ export const undecided = () => D.Shares.filter(s => !s.Board && s.TheirBoard);
 const sharedName = s => (I.ws[s.WorkspaceID] || I.proj[s.ProjectID])?.Name;
 // boardTitle is plain text.
 export const boardTitle = s => T(`${plain(I.peer[s.PeerID])} تختهٔ «${sharedName(s)}» را ببیند؟`, `May ${plain(I.peer[s.PeerID])} see the board of “${sharedName(s)}”?`);
+// offeredName is what a colleague calls the thing they offer to share.
+export const offeredName = v => v.Part.name || v.Part.projects.find(p => p.id === v.ProjectID)?.name || '?';
 // third says that a board has more readers than the two who share it.
 export const third = ws => ws ? T('اگر این فضای کاری با همکار دیگری هم مشترک باشد، او هم کارهای شما را می‌بیند. فقط برای دیدن.', 'If this workspace is shared with another colleague too, they see your tasks as well, only to look at.')
   : T('اگر این پروژه با همکار دیگری هم مشترک باشد، او هم کارهای شما را می‌بیند. فقط برای دیدن.', 'If this project is shared with another colleague too, they see your tasks as well, only to look at.');

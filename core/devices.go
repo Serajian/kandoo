@@ -29,16 +29,17 @@ const (
 
 // The first protocol with a chat in it, the first with topics in the chat, the
 // first with calls, the first that says when it rings, the first with a shared
-// board, the first that sends the files of tasks, and the first in which a person
-// can write without a role.
+// board, the first that sends the files of tasks, the first in which a person can
+// write without a role, and the first that shares without a link.
 const (
-	ProtocolChat   = 2
-	ProtocolTopics = 3
-	ProtocolCalls  = 4
-	ProtocolRings  = 5
-	ProtocolBoard  = 6
-	ProtocolFiles  = 7
-	ProtocolLines  = 8
+	ProtocolChat    = 2
+	ProtocolTopics  = 3
+	ProtocolCalls   = 4
+	ProtocolRings   = 5
+	ProtocolBoard   = 6
+	ProtocolFiles   = 7
+	ProtocolLines   = 8
+	ProtocolInvites = 9
 )
 
 const settingDeviceID = "device_id"

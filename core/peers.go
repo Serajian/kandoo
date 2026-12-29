@@ -137,6 +137,9 @@ func (c *Core) Block(ctx context.Context, peerID string, blocked bool) error {
 		if _, err = c.endShares(ctx, tx, `peer_id = ?`, peerID); err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM invite WHERE peer_id = ?`, peerID); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `UPDATE chat SET status = ? WHERE status = ? AND peer_id = ?`, ChatFailed, ChatSent, peerID); err != nil {
 			return err
 		}

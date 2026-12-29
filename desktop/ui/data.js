@@ -23,13 +23,14 @@ const by = (list, key = 'ID') => Object.fromEntries(list.map(x => [x[key], x]));
 
 export function take(state){
   D = state; LANG = D.Lang === 'en' ? 'en' : 'fa';
-  for(const k of ['Workspaces','Projects','Roles','Channels','Messages','Sessions','Events','Devices','Peers','Stores','Kept','Commands','Shares','Homes','Links','Chats','Jobs']) D[k] ||= [];
+  for(const k of ['Workspaces','Projects','Roles','Channels','Messages','Sessions','Events','Devices','Peers','Stores','Kept','Commands','Shares','Homes','Links','Chats','Jobs','Invites','OldPeers']) D[k] ||= [];
   D.Snoozes ||= {}; D.SignedOut ||= {};
   // Who writes without a role is the end of a channel all the same, under their own name.
   D.Channels.forEach(c => { c.Sides ||= []; c.Sides.forEach(s => s.AutoKinds ||= []); if(c.Remote?.Person) c.Remote.Role = T('بدون نقش', 'no role'); });
   D.Roles.forEach(r => { if(r.Person) r.Name = D.Me.Name || T('خودت', 'You'); });
   D.Messages.forEach(m => { m.Files ||= []; m.Reminders ||= []; });
   D.Roles.forEach(r => r.Agents ||= []);
+  D.Invites.forEach(v => v.Part.projects ||= []);
   I.role = by(D.Roles);
   // A cleared thread is gone for the user; only the core still knows its ids.
   const kept = new Set(D.Messages.filter(m => !m.Wiped || needsMe(m)).map(m => m.ThreadID));
@@ -113,6 +114,11 @@ const chanWith = (a, b) => chansOfRole(a).find(c => c.Sides.some(s => s.RoleID =
 export const taken = (a, b) => !!chanWith(a, b);
 // A workspace is shared with all its projects, or a project alone.
 export const sharesOf = id => D.Shares.filter(s => s.ProjectID === id || s.WorkspaceID && s.WorkspaceID === (I.ws[id]?.ID || I.proj[id]?.WorkspaceID));
+// invitedTo are the own invites to a project or workspace that nobody has answered.
+export const invitedTo = id => D.Invites.filter(v => v.Here && (v.ProjectID === id || v.WorkspaceID && v.WorkspaceID === (I.ws[id]?.ID || I.proj[id]?.WorkspaceID)));
+// few names the first two, whatever their number.
+export const few = who => who.length > 3 ? who.slice(0, 2).map(n => iso(esc(n))).join(SEP()) + T(` و ${fa(who.length - 2)} نفر دیگر`, ` and ${who.length - 2} others`)
+  : who.map(n => iso(esc(n))).join(who.length === 2 ? T(' و ', ' and ') : SEP());
 export const sharedWith = id => [...new Set(sharesOf(id).map(s => I.peer[s.PeerID]?.Name || '?'))];
 export const remotesOf = id => Object.values(I.remote).filter(r => r.project === id && sharesOf(id).some(s => s.PeerID === r.peer));
 // apart are the roles of colleagues in projects where the user has none.

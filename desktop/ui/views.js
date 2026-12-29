@@ -2,13 +2,13 @@
 import {grip} from './widths.js';
 import {D, I, S, T, t, fa, esc, txt, count, kind, zero, when, exact, bytes, SEP, iso, names, KINDS, AGENTS, GITS, STORES, LANG,
   roleName, projOf, projRoles, wsProjects, chansOf, chansOfRole, sessions, deviceName, chKind, sideOf, otherEnd, endName, chTitle, chState, chBad,
-  sharesOf, sharedWith, remotesOf, remoteName, theirRoles, between, linkedTo, peerName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, person, byHand, statusText, statusClass, threads, threadOf, pending, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
+  sharesOf, sharedWith, few, remotesOf, remoteName, theirRoles, between, linkedTo, peerName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, person, byHand, statusText, statusClass, threads, threadOf, pending, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
   snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, HUSH, HELP, HEX, TALK, BOARD, homesOf, homeName, agentName, agentsOf, sessName, finds} from './data.js';
 import {helpOpen} from './help.js';
 import {mark} from './marks.js';
 import {speechPart} from './speech.js';
 import {checks, mine, jobOf, projTasks, who} from './tasks.js';
-import {undecided, wants} from './far.js';
+import {undecided, wants, offeredName} from './far.js';
 import {way} from './way.js';
 
 export const sw = (on, action, label, off) => `<button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" data-a="${action}" ${off ? 'disabled' : ''}><i></i></button>`;
@@ -28,7 +28,7 @@ export const finder = (n, q, live, label) => n > 1 ? `<input id="find-${live}" c
 export const homeSelect = (id, a, cur, attr) => `<select id="${id}" class="field" ${attr} aria-label="${t('whichHome')}">${['', ...new Set([...homesOf(a).map(h => h.Dir), cur].filter(Boolean))].map(d => `<option value="${esc(d)}" ${d === cur ? 'selected' : ''}>${esc(homeName(a, d))}</option>`).join('')}</select>`;
 const noHit = () => `<p class="quiet" style="padding:10px 0">${t('noHit')}</p>`;
 const roles = n => count(n, 'نقش', n === 1 ? 'role' : 'roles'), rolesIn = id => roles(projRoles(id).length + remotesOf(id).length), chans = n => count(n, 'کانال', n === 1 ? 'channel' : 'channels');
-const withWhom = id => { const who = sharedWith(id); return who.length ? SEP() + T('مشترک با ', 'shared with ') + who.map(n => iso(esc(n))).join(SEP()) : ''; };
+const withWhom = id => { const who = sharedWith(id); return who.length ? SEP() + T('مشترک با ', 'shared with ') + few(who) : ''; };
 // lookBtn is the avatar of something, and opens the dialog that changes it.
 const lookBtn = x => `<button class="look" data-a="look|${x.ID}" data-tip="${t('changeLook')}" aria-label="${t('changeLook')}">${mark(x, 'big')}</button>`;
 // head is the top of a workspace or a project. What sits on another device of the user is shared there.
@@ -275,6 +275,7 @@ export function vPending(){
 // What waits for a yes without being a message: what, whose, where. The badge of the Mac counts the same in notify.go.
 function asks(){
   const out = incoming().map(a => [T('می‌خواهد کانال بزند', 'Asks for a channel'), remoteName(I.remote[a.RemoteID]) + ' ↔ ' + iso(roleName(a.RoleID)), 'open|askin|' + a.ID]);
+  D.Invites.filter(v => !v.Here && v.Status === 'asked').forEach(v => out.push([T('می‌خواهد با تو مشترک کند', 'Wants to share with you'), names(I.peer[v.PeerID]?.Name, offeredName(v)), 'open|sharein|' + v.ID]));
   D.Jobs.filter(j => !j.PeerID).forEach(j => {
     if(j.State === 'inbox' && !j.MessageID) out.push([T('یک کار تازه می‌خواهد', 'Wants something done'), names(who(j, j.AskedBy), j.Title), 'gojob|' + j.ID]);
     wants(j).forEach(w => out.push([w.Kind === 'note' ? T('روی کار تو یادداشت گذاشته', 'Left a note on your task') : w.Kind === 'edit' ? T('متن کار تو را عوض کرده', 'Changed the text of your task') : T('کارت را بررسی کرده', 'Checked your work'), names(who(j, w.Who), j.Title), 'gojob|' + j.ID]));

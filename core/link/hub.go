@@ -22,7 +22,7 @@ import (
 // What this version speaks. A newer one keeps minProtocol low enough to talk to
 // the versions before it.
 const (
-	protocol    = core.ProtocolLines
+	protocol    = core.ProtocolInvites
 	minProtocol = 1
 )
 
@@ -517,7 +517,7 @@ func (h *Hub) empty(ctx context.Context, c *conn) error {
 	changed, stop := h.core.Watch()
 	defer stop()
 	var pause <-chan time.Time
-	var told []byte
+	var told, invited []byte
 	boards, asked := map[string]map[string]string{}, map[string]bool{}
 	for {
 		if pause == nil {
@@ -527,7 +527,16 @@ func (h *Hub) empty(ctx context.Context, c *conn) error {
 			if err != nil {
 				return err
 			}
+			// The same with an invite that has become a share: the other end drops it
+			// once it is not among the invites any more, so the share goes first.
+			invites, err := h.core.InviteNews(ctx, c.device.ID)
+			if err != nil {
+				return err
+			}
 			if told, err = h.tellShares(ctx, c, told); err != nil {
+				return err
+			}
+			if invited, err = tellInvites(c, invites, invited); err != nil {
 				return err
 			}
 			if err := h.tellBoards(ctx, c, boards); err != nil {
@@ -588,6 +597,30 @@ func (h *Hub) tellShares(ctx context.Context, c *conn, told []byte) ([]byte, err
 		return told, err
 	}
 	return body, c.send(frame{Type: "shares", Body: body}, nil)
+}
+
+// tellInvites sends the invites like tellShares does, an empty list too: that is
+// how the other end learns that one was taken back.
+func tellInvites(c *conn, news core.InviteNews, told []byte) ([]byte, error) {
+	if c.own() || c.protocol < core.ProtocolInvites {
+		return told, nil
+	}
+	body, err := json.Marshal(news)
+	if err != nil || bytes.Equal(body, told) {
+		return told, err
+	}
+	return body, c.send(frame{Type: "invites", Body: body}, nil)
+}
+
+func (h *Hub) receiveInvites(ctx context.Context, c *conn, f frame) {
+	var news core.InviteNews
+	err := json.Unmarshal(f.Body, &news)
+	if err == nil {
+		err = h.core.ReceiveInvites(ctx, c.person, c.device.ID, news)
+	}
+	if err != nil { // the messages go on without it
+		h.log.WarnContext(ctx, "refused the invites", "device", c.device.ID, "error", err)
+	}
 }
 
 // boardFrame carries cards of one share. All names every card there is, in the
@@ -679,6 +712,10 @@ func (h *Hub) receive(ctx context.Context, c *conn, wg *sync.WaitGroup) error {
 			}
 		case "shares":
 			h.receiveShares(ctx, c, f)
+		case "invites":
+			if !c.own() {
+				h.receiveInvites(ctx, c, f)
+			}
 		case "board":
 			if !c.own() {
 				h.receiveBoard(ctx, c, f)

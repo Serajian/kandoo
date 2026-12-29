@@ -159,6 +159,19 @@ func init() {
 		"invite.read":   {run: do((*App).readInvite)},
 		"invite.accept": {run: do((*App).acceptInvite)},
 		"share.new":     {run: do((*App).newShare)},
+		"share.offer": {run: act(func(a *A, ctx C, in struct {
+			WorkspaceID, ProjectID string
+			Peers                  []string
+		}) error {
+			return a.core.OfferShare(ctx, in.Peers, in.WorkspaceID, in.ProjectID, a.test)
+		})},
+		"share.cancel": {run: act(func(a *A, ctx C, in byID) error { return a.core.CancelInvite(ctx, in.ID) })},
+		"share.answer": {run: act(func(a *A, ctx C, in struct {
+			ID  string
+			Yes bool
+		}) error {
+			return a.core.AnswerInvite(ctx, in.ID, in.Yes)
+		})},
 		"share.board": {run: act(func(a *A, ctx C, in struct {
 			ID string
 			On bool

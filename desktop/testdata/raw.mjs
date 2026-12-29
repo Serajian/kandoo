@@ -129,6 +129,27 @@ page = threadBody({id:'0m', root:first, last:first, ask:first, all:[first]});
 want(page.includes('\u2068no role\u2069') && !page.includes('Written by'), 'message of a person: want it to say that they have no role, and the name once');
 show(own);
 
+// Whom to share with is found by name, never listed. What a colleague offers is only text.
+const crowd = {Peers:Array.from({length:100}, (_, i) => ({ID:'p' + i, Name:i + X, Email:'u' + i + '@example.org'})), OldPeers:['p7'], Net:{Running:true}};
+const near = to => { S.pickQ = ''; return dialog('share', {id:'0a', to}); };
+show(own, crowd);
+let sh = near(['p1', 'p2']);
+safe('share', sh);
+want((sh.match(/data-a="pickadd\|to/g) || []).length === 4 && sh.includes('to 2 people') && !sh.includes('disabled'), 'share: want four people offered and a way to invite two');
+want(/data-a="offershare"[^>]*disabled|disabled[^>]*data-a="offershare"/.test(near(['p7'])), 'share: an old Kandoo gets an invite it does not know');
+const inv = (i, more) => ({ID:'i' + i, PeerID:'p' + i, Here:true, ProjectID:'0a', Status:'asked', Part:{projects:[]}, ...more});
+show(own, {...crowd, Invites:Array.from({length:50}, (_, i) => inv(i))});
+sh = near([]);
+want(sh.includes('48 others') && !sh.includes('data-a="pickadd|to|p1"'), 'share: want those who are invited in one line, and not offered again');
+const offered = inv(1, {Here:false, Part:{projects:[{id:'0a', name:X}]}});
+show(own, {...crowd, Invites:[offered]});
+safe('invite of a colleague', dialog('sharein', {id:'i1'}));
+want(!vPending().includes(RAW), 'invite that waits: a button of somebody else is in the page');
+want(vPending().includes('open|sharein|i1'), 'invite: no way to answer it');
+show(own, {...crowd, Invites:[inv(1, {Here:false, ProjectID:'', WorkspaceID:'0s', Part:{name:X, projects:null}})]});
+safe('invite to an empty workspace', dialog('sharein', {id:'i1'}));
+show(own);
+
 // A closer look keeps the point under the fingers where it is, and never shows a gap at an edge.
 let z = nearer({s:1, x:0, y:0}, 2, .25, .5);
 want(z.s === 2 && z.x === -.25 && z.y === -.5, 'zoom: the point moved: ' + JSON.stringify(z));

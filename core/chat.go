@@ -286,14 +286,14 @@ func (c *Core) SeeChat(ctx context.Context, peerID string) error {
 		return err
 	}
 	return c.inTx(ctx, func(tx *sql.Tx) error {
-		ids, err := list(ctx, tx, scanString, unread, peerID, ChatArrived)
+		ids, err := list(ctx, tx, scanString, unread+` AND call = ''`, peerID, ChatArrived) // their end has no such call
 		if err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE chat SET status = ? WHERE peer_id = ? AND NOT mine`, ChatSeen, peerID); err != nil {
 			return err
 		}
-		if v, err := setting(ctx, tx, SettingChatSeen); err != nil || v == "0" {
+		if v, err := setting(ctx, tx, SettingChatSeen); err != nil || v == "0" || len(ids) == 0 {
 			return err
 		}
 		lines, err := chatLines(ctx, tx, peerID)

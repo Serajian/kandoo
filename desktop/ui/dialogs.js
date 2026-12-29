@@ -3,7 +3,7 @@ import {D, I, S, T, t, fa, esc, txt, count, when, bytes, SEP, iso, names, KINDS,
   roleName, projOf, projRoles, chansOfRole, deviceName, chKind, otherEnd, endName, chTitle, chState, chBad,
   sharesOf, sharedWith, reach, link, asking, threadOf, pending, needsMe, snoozed, sizeOf, inStore, canWipe, staying, HEX, CLIP, homesOf, homeName, sessName, finds} from './data.js';
 import {sw, seg, lrow, tog, btn, inp, face, diff, threadBody, tokenForm, theirFace, finder, homeSelect} from './views.js';
-import {C, roomName, quoted, topicOf, ofTopic, fresh} from './chat.js';
+import {C, roomName, quoted, topicOf, ofTopic, fresh, written} from './chat.js';
 import {MARKS, markName, mark} from './marks.js';
 
 const close = () => btn(T('بستن', 'Close'), 'close', 'quiet');
@@ -216,8 +216,8 @@ function chanPrefs(m){
 
 /* ---------- chats ---------- */
 function hand(m){
-  const topic = m.topic && topicOf(m.topic), since = m.all && m.role ? fresh(m.role) : [], again = m.all && since.length < C.all.length;
-  const ms = m.topic ? ofTopic(topic) : m.all ? again && m.fresh ? since : C.all : C.all.filter(x => m.ids.includes(x.ID)), mine = D.roles.filter(r => !r.DeviceID), list = mine.filter(r => finds(m.q, r.Name, projOf(r.ID)?.Name));
+  const topic = m.topic && topicOf(m.topic), since = m.all && m.role ? fresh(m.role) : [], again = m.all && since.length < written().length;
+  const ms = m.topic ? ofTopic(topic) : m.all ? again && m.fresh ? since : written() : C.all.filter(x => m.ids.includes(x.ID)), mine = D.roles.filter(r => !r.DeviceID), list = mine.filter(r => finds(m.q, r.Name, projOf(r.ID)?.Name));
   if(m.topic && !topic) return '';
   const state = r => D.Sessions.some(s => s.RoleID === r.ID) ? T('سشن باز است', 'A session is open') : r.OpenSession ? T('کندو برایش سشن باز می‌کند', 'Kandoo opens a session for it') : T('می‌ماند تا ایجنت را باز کنی', 'Waits until you open the agent');
   const files = ms.filter(x => x.File).length;

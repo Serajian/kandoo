@@ -4,6 +4,7 @@ import {D, I, S, POP, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, n
 import {L} from './texts.js';
 import {sidebar, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn} from './views.js';
 import {vChats, chatting} from './chat.js';
+import {calls, callBar, ringCard} from './call.js';
 import {dictation} from './mic.js';
 import {morph, play, canMove} from './motion.js';
 import {modal, onboarding, paletteHits, spacePicked, first, homeOf} from './dialogs.js';
@@ -19,6 +20,7 @@ const SAYS = {
   too_late:['این پیام دیگر در این مرحله نیست', 'This message has moved on already'], reminders:['سقف یادآوری این پیام پر شده', 'No more reminders are allowed for this message'],
   password:['رمز درست نیست، یا کمتر از ۸ حرف است', 'The password is wrong, or shorter than 8 characters'], offline:['کندو به Tailscale وصل نیست', 'Kandoo is not connected to Tailscale'],
   invite:['این لینک کار نمی‌کند: یا کامل نیست، یا وقتش تمام شده، یا قبلاً استفاده شده. یکی تازه بگیر', 'This link does not work: it is cut off, too old or used already. Ask for a new one'],
+  in_call:['الان در تماس هستی', 'You are in a call'],
   device_off:['آن دستگاه روشن نیست. این کار را وقتی روشن بود انجام بده', 'That device is off. Do this once it is on'], need_token:['برای این کار توکن Tailscale لازم است', 'This needs a Tailscale token'],
   download:L.updBroke, still_shared:['Tailscale هنوز دسترسی را نگه داشته. از صفحهٔ دستگاه‌ها برش دار', 'Tailscale still keeps the access. Take it away on the machines page'],
   ts_token:['Tailscale این توکن را قبول نکرد', 'Tailscale did not accept the token'], no_answer:['از آن طرف جوابی نیامد. ببین کندوی آن طرف باز است و دوباره بزن', 'No answer from the other side. Check that Kandoo is open there and try again'],
@@ -68,6 +70,7 @@ async function load(){
 // What a new state changes in this window by itself.
 function arrived(){
   if(POP) return;
+  phone.follow();
   if(S.test !== undefined && S.test !== D.Test){ S.ob = null; if(S.view !== 'prefs') show('all'); } // other data, other pages
   S.test = D.Test;
   if(D.Settings.welcomed !== '1' && !D.Roles.length && !D.Peers.length) S.ob ||= {step:1, folders:null, agent:'claude'};
@@ -96,7 +99,7 @@ function crumb(){
 function page(){
   if(POP) return popover();
   const problem = D.Problem ? `<div class="testbar" role="alert" style="color:var(--bad)"><span>${T('ایجنت‌ها به کندو وصل نمی‌شوند: ', 'Agents cannot reach Kandoo: ')}<bdi>${esc(D.Problem)}</bdi></span></div>` : '';
-  return `<div class="tbar"><span class="ttl">${t('brand')} · ${esc(crumb())}</span></div>${D.Test ? testBar() : ''}${problem}
+  return `<div class="tbar"><span class="ttl">${t('brand')} · ${esc(crumb())}</span></div>${D.Test ? testBar() : ''}${problem}${callBar()}
     ${S.ob ? onboarding() : `<div class="body">${sidebar()}${(VIEW[S.view] || vAll)()}</div>`}`;
 }
 
@@ -134,6 +137,8 @@ function draw(moving){
   document.title = t('brand') + ' · ' + crumb();
   const where = [S.view, S.ws, S.project, S.role, S.wsTab, S.pTab, S.prefTab, S.connTab, S.roleMsg, LANG, S.ob?.step, S.view === 'chats' && S.peer].join('|');
   paint('page', $('shell'), page(), where);
+  paint('call', $('call'), ringCard(), D.Call?.ID || '');
+  phone.settle();
   chat.settle();
   let dialog = POP ? '' : modal();
   if(!dialog) S.modal = null;
@@ -485,7 +490,8 @@ const DO = {
   obdone:async next => { await call('setting', {Key:'welcomed', Value:'1'}); S.ob = null; await load(); show(D.Projects[0] && next ? 'project' : 'all', {project:D.Projects[0]?.ID || ''}); if(next === 'wiz') DO.wiz(); if(next === 'invite') open('invite', {}); },
 };
 const chat = chatting({call, render, toast, open, close, pop:POP});
-Object.assign(DO, chat.DO);
+const phone = calls({call, render, toast, show});
+Object.assign(DO, chat.DO, phone.DO);
 dictation({call, toast});
 // leftover offers to take the Tailscale access away once nothing with a person is open.
 async function leftover(id){

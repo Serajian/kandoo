@@ -470,3 +470,45 @@ body:has(>.splash:not(.off)) .shell{opacity:0} /* the page does not show through
 .popover .mb .c{flex:1;max-height:none}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media (max-width:1000px){.side{width:196px;flex-basis:196px}.list{width:290px;flex-basis:290px}.people{width:220px;flex-basis:220px}}
+
+/* calls: the stage in place of the chat is dark in both looks, like every picture on a screen */
+.callico{color:var(--accent-ink)}
+.callico[aria-disabled]{opacity:.4}
+.callline{align-self:center;display:flex;align-items:center;gap:6px;padding:4px 0;font-size:var(--t2);color:var(--sub)}
+[dir="rtl"] .callline{direction:rtl}
+.callline.badtxt{color:var(--bad);font-weight:400}
+.stage{background:#2C2C2C;color:#EFEFEF}
+.calltop{position:absolute;top:0;inset-inline:0;z-index:2;padding:12px 16px;font-size:var(--t2);color:#D1D1D1;text-shadow:0 1px 3px rgba(0,0,0,.6);pointer-events:none}
+.calltime{font-variant-numeric:tabular-nums}
+.tiles{flex:1;min-height:0;position:relative}
+.tile{position:absolute;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+.tile video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#1E1E1E}
+.tile b{font-weight:600}
+.tile .av.big{width:84px;height:84px;flex-basis:84px;font-size:32px;background:#5E5E5E;color:#fff}
+.tile.them{inset:0}
+.tile.me,.shares .tile.them{border-radius:10px;background:#5E5E5E;border:1px solid #878787;font-size:var(--t1);gap:2px}
+.tile.me{left:14px;bottom:4px;width:168px;height:105px}
+.tile.me video{object-fit:cover;transform:scaleX(-1)} /* as in a mirror */
+.shares .tile.screen{inset:44px 14px 4px 174px;border-radius:10px;background:#1E1E1E}
+.shares .tile.them,.shares .tile.me{inset:44px auto auto 14px;width:146px;height:92px}
+.shares .tile.me{top:148px}
+.shares .tile.them video{object-fit:cover}
+.shares .tile:not(.screen) .av.big{width:38px;height:38px;flex-basis:38px;font-size:15px;background:#777}
+.callbtns{display:flex;justify-content:center;gap:12px;padding:14px}
+.cb{width:44px;height:44px;flex:0 0 44px;border-radius:50%;background:#5E5E5E;color:#fff;display:flex;align-items:center;justify-content:center;transition:background-color .15s var(--ease),color .15s var(--ease)}
+.cb:hover{background:#707070}
+.cb.on{background:#F0AE46;color:#16130C}
+.cb.end{background:#C93A3A}
+.cb.end:hover{background:#B02F2F}
+.cb:focus-visible{border-radius:50%}
+.callbar{display:flex;align-items:center;gap:8px;padding:6px 14px;border-bottom:1px solid var(--line);font-size:var(--t2)}
+.callbar .cb{width:30px;height:30px;flex-basis:30px}
+.callbar .cb:not(.end){background:none;color:var(--sub)}
+.callbar .cb:not(.end):hover{background:var(--sel)}
+.callbar .btn{color:var(--accent-ink)}
+.ring{position:fixed;inset:0;margin:auto;width:min(400px,calc(100% - 40px));height:max-content;z-index:50;display:flex;flex-direction:column;align-items:center;gap:8px;padding:26px 22px;
+  background:var(--panel);border:1px solid var(--line2);border-radius:var(--r2);box-shadow:0 20px 50px rgba(0,0,0,.3);text-align:center;animation:pop .2s var(--ease) both}
+.ring .av.big{width:64px;height:64px;flex-basis:64px;font-size:24px}
+.ring h2{font-size:var(--t4);font-weight:600}
+.ring .row2{margin-top:10px;justify-content:center}
+.ring .del{border-color:transparent}

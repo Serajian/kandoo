@@ -3,6 +3,7 @@
 import {D, I, S, T, t, fa, esc, zero, when, exact, bytes, finds, roleName, chState, clock, MAG, CLIP, TRASH} from './data.js';
 import {btn, face} from './views.js';
 import {canMove} from './motion.js';
+import {callButtons, callLine, callName, onStage, stage} from './call.js';
 import {tape, words, spoken, canHear} from './mic.js';
 
 const svg = d => `<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -31,7 +32,7 @@ export const C = {
 
 /* ---------- words ---------- */
 export const roomName = id => I.peer[id]?.Name || '?';
-export const snippet = m => m.Body.trim().split('\n')[0] || (m.Voice ? T('پیام صوتی', 'Voice message') : m.File ? m.File.Name : '');
+export const snippet = m => m.Call ? callName(m) : m.Body.trim().split('\n')[0] || (m.Voice ? T('پیام صوتی', 'Voice message') : m.File ? m.File.Name : '');
 export const said = m => (m.Mine ? T('تو', 'You') : roomName(m.PeerID)) + ': ' + (snippet(m) || '…');
 // quoted is said with the name and the text each in its own direction.
 export const quoted = m => `<bdi>${esc(m.Mine ? T('تو', 'You') : roomName(m.PeerID))}</bdi>: <bdi>${esc(snippet(m) || '…')}</bdi>`;
@@ -56,9 +57,11 @@ export const rooms = () => [...D.Chats].sort((a, b) => (b.Last?.CreatedAt || '')
 
 /* ---------- topics ---------- */
 const at = id => C.all.findIndex(m => m.ID === id);
-export const ofTopic = t => t?.Count ? C.all.slice(at(t.First), at(t.Last) + 1) : [];
+export const ofTopic = t => t?.Count ? C.all.slice(at(t.First), at(t.Last) + 1).filter(m => !m.Call) : [];
+// written leaves the calls out: there is nothing in them to read.
+export const written = () => C.all.filter(m => !m.Call);
 // fresh is what came after the last time a role got the whole chat, or all of it.
-export const fresh = role => C.all.slice(C.all.map(m => m.HandedAll && m.HandedTo === role).lastIndexOf(true) + 1);
+export const fresh = role => { const all = written(); return all.slice(all.map(m => m.HandedAll && m.HandedTo === role).lastIndexOf(true) + 1); };
 export const topicOf = id => C.topics.find(t => t.ID === id);
 // about is the two roles of a channel, mine first.
 const about = c => c && `<bdi>${esc(roleName(c.Sides[0].RoleID))}</bdi> ↔ <bdi>${esc(c.Remote.Role)}</bdi>`;
@@ -72,6 +75,7 @@ function lines(all, hit){
   C.topics.forEach(x => { if(x.Count){ first[x.First] = x; last[x.Last] = x; } });
   for(const m of C.all.slice(0, C.all.length - all.length)){ inside = first[m.ID] || inside; if(last[m.ID] && !last[m.ID].Open) inside = null; }
   return all.map(m => {
+    if(m.Call) return callLine(m);
     inside = first[m.ID] || inside;
     const x = inside, over = last[m.ID] && !x.Open;
     if(over) inside = null;
@@ -146,9 +150,10 @@ export function vChats(){
   if(!room) return people + `<section class="detail"><div class="head"><h1>${T('هنوز کسی نیست', 'Nobody here yet')}</h1></div><p class="quiet">${T('با هر کسی که کانال باز داشته باشی، اینجا می‌توانی گفتگو کنی.', 'You can chat here with everybody you have an open channel with.')}</p><div class="row2" style="margin-top:14px">${btn(t('newChannel'), 'wiz', 'pri')}</div></section>`;
   const c = line(S.peer), found = hits(), hit = found[C.at]?.ID, here = C.peer === S.peer ? C.all : [];
   const n = found.length ? T(`${fa(C.at + 1)} از ${fa(found.length)}`, `${C.at + 1} of ${found.length}`) : (C.find || '').trim() ? t('noHit') : '';
+  if(onStage()) return people + stage();
   return people + `<section class="chatp" ${room.Open && !C.picked ? `data-file-drop-target="${T('فایل را اینجا رها کن', 'Let go of the file here')}"` : ''} aria-label="${T('گفتگو با ', 'Chat with ')}${esc(roomName(S.peer))}">
     <div class="chead">${face(I.peer[S.peer], true)}<div class="l"><b><bdi>${esc(roomName(S.peer))}</bdi></b><div class="mt">${c ? esc(chState(c)) : T('کانال بازی نیست', 'No open channel')}</div></div>
-      ${ico(MAG.replace('width="12" height="12"', 'width="15" height="15"'), 'cfind', T('جستجو در گفتگو', 'Search in this chat'), C.find !== null)}${ico(SELECT, 'cpickmode', T('انتخاب چند پیام', 'Select messages'), !!C.picked)}${C.topics.length && here.length ? ico(LIST, 'ctopics', T('فهرست موضوع‌ها', 'Topics'), C.list) : ''}${room.Open && !C.picked ? ico(BOOK, 'ctopic', T('شروع موضوع تازه', 'Start a topic'), !!C.topic) : ''}${here.length ? ico(ROBOT, 'chandall', T('سپردن کل گفتگو به ایجنت', 'Hand the whole chat to an agent')) + ico(TRASH.replace('width="12" height="12"', 'width="16" height="16"'), 'cwipe|' + S.peer, T('پاک کردن این گفتگو', 'Clear this chat')) : ''}</div>
+      ${room.Open ? callButtons(room, c?.Online) : ''}${ico(MAG.replace('width="12" height="12"', 'width="15" height="15"'), 'cfind', T('جستجو در گفتگو', 'Search in this chat'), C.find !== null)}${ico(SELECT, 'cpickmode', T('انتخاب چند پیام', 'Select messages'), !!C.picked)}${C.topics.length && here.length ? ico(LIST, 'ctopics', T('فهرست موضوع‌ها', 'Topics'), C.list) : ''}${room.Open && !C.picked ? ico(BOOK, 'ctopic', T('شروع موضوع تازه', 'Start a topic'), !!C.topic) : ''}${written().length && here.length ? ico(ROBOT, 'chandall', T('سپردن کل گفتگو به ایجنت', 'Hand the whole chat to an agent')) : ''}${here.length ? ico(TRASH.replace('width="12" height="12"', 'width="16" height="16"'), 'cwipe|' + S.peer, T('پاک کردن این گفتگو', 'Clear this chat')) : ''}</div>
     ${C.find !== null ? `<div class="cbar cfind" data-key="find"><input id="chat-find" class="srch" data-chat="find" placeholder="${T('در پیام‌ها بگرد', 'Search the messages')}" aria-label="${T('جستجو در گفتگو', 'Search in this chat')}" value="${esc(C.find)}" autocomplete="off" spellcheck="false"><span class="mt" role="status" style="min-width:52px;text-align:center">${n}</span>${ico(UP, 'chit|1', T('قدیمی‌تر', 'Older'))}${ico(DOWN, 'chit|-1', T('تازه‌تر', 'Newer'))}</div>` : ''}
     ${C.list && C.topics.length && here.length ? topicList() : ''}
     <div class="talk" ${C.older ? 'data-calm' : ''} tabindex="0" role="log" aria-label="${T('پیام‌ها', 'Messages')}">${here.length > C.shown ? btn(T('پیام‌های قدیمی‌تر', 'Older messages'), 'colder', 'quiet', 'style="align-self:center"') : ''}
@@ -179,7 +184,7 @@ export function chatting({call, render, toast, open, close, pop}){
   }
   // look tells Go which conversation is really in front of the user.
   function look(){
-    const id = !pop && S.view === 'chats' && document.hasFocus() && !document.hidden && I.room[S.peer] ? S.peer : '';
+    const id = !pop && S.view === 'chats' && !onStage() && document.hasFocus() && !document.hidden && I.room[S.peer] ? S.peer : '';
     if(id === C.looking && !(id && I.room[id].Unread)) return;
     C.looking = id;
     call('chat.look', {ID:id}, true);
@@ -217,8 +222,8 @@ export function chatting({call, render, toast, open, close, pop}){
   // settle puts the messages where they were, or where the user wants to go.
   function settle(){
     if(S.view === 'chats' && !I.room[S.peer] && D.Chats.length) enter(rooms()[0].PeerID);
-    if(C.rec && (S.view !== 'chats' || S.peer !== C.rec.peer)) drop();
-    if(S.view !== 'chats') quiet();
+    if(C.rec && (S.view !== 'chats' || onStage() || S.peer !== C.rec.peer)) drop();
+    if(S.view !== 'chats' || onStage()) quiet();
     look();
     const el = talk();
     if(!el) return;
@@ -282,7 +287,7 @@ export function chatting({call, render, toast, open, close, pop}){
     chit:step => { const n = hits().length; if(n){ C.at = (C.at + Number(step) + n) % n; toHit(); render(); } },
     cpickmode:() => { C.picked = C.picked ? null : new Set(); C.anchor = ''; C.topic = null; render(); },
     cpick:id => { if(C.picked.delete(id)) C.anchor = ''; else { C.picked.add(id); C.anchor = id; } render(); },
-    crange:id => { const [a, b] = [at(C.anchor), at(id)].sort((x, y) => x - y); C.all.slice(a, b + 1).forEach(m => C.picked.add(m.ID)); C.anchor = id; render(); },
+    crange:id => { const [a, b] = [at(C.anchor), at(id)].sort((x, y) => x - y); C.all.slice(a, b + 1).forEach(m => m.Call || C.picked.add(m.ID)); C.anchor = id; render(); },
     ctopics:() => { C.list = !C.list; render(); },
     ctopicat:id => DO.cgoto(topicOf(id).First),
     ctopic:from => {
@@ -358,7 +363,7 @@ export function chatting({call, render, toast, open, close, pop}){
     chandall:() => open('hand', {all:S.peer, role:'', q:''}),
     chandto:async () => {
       const m = S.m;
-      if(!(await call('chat.hand', {RoleID:m.role, Note:$('h-note').value.trim(), ...(m.topic ? {TopicID:m.topic} : m.all ? {PeerID:m.all, New:!!m.fresh && fresh(m.role).length < C.all.length} : {IDs:m.ids})})).ok) return;
+      if(!(await call('chat.hand', {RoleID:m.role, Note:$('h-note').value.trim(), ...(m.topic ? {TopicID:m.topic} : m.all ? {PeerID:m.all, New:!!m.fresh && fresh(m.role).length < written().length} : {IDs:m.ids})})).ok) return;
       C.picked = null; close(); toast(T('سپرده شد به ', 'Handed to ') + roleName(m.role));
       await refresh();
     },

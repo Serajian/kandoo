@@ -63,11 +63,16 @@ export const speechBar = () => !canHear || D.Test || S.ob || D.Settings.speech_t
 
 /* ---------- what the user does ---------- */
 export function speaking({call, go, open, render, load, toast}){
-  let timer;
-  // follow asks how far it is, as long as something is on its way and could be seen.
+  let timer, going = [];
+  // follow comes after everything that arrives. It asks how far it is, as long as something is on its way.
   async function follow(){
     clearTimeout(timer);
-    if(POP || !D || !busy().length) return;
+    if(POP || !D) return;
+    const seen = S.view === 'prefs' || S.modal === 'speech';
+    // The Mac may not let Kandoo send notifications, so the window tells too.
+    for(const p of D.Speech) if(!seen && going.includes(p.ID) && !p.Busy && (p.Here || p.Error)) toast(p.Here ? T(`${packName(p)} نصب شد`, `${packName(p)} is installed`) : T(`${packName(p)} نصب نشد`, `${packName(p)} was not installed`));
+    going = busy().map(p => p.ID);
+    if(!going.length) return;
     timer = setTimeout(async () => {
       const r = await call('speech.packs', {}, true);
       if(r.ok){ D.Speech = r.value; if(S.view === 'prefs' || S.modal === 'speech') render(); }

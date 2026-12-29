@@ -37,11 +37,11 @@ packaging/speech.sh bin/speech
 ## انتشار نسخهٔ تازه
 
 ```bash
-packaging/build.sh 1.0.5
+packaging/build.sh 1.0.6
 ```
 
 ```bash
-packaging/release.sh 1.0.5
+packaging/release.sh 1.0.6
 ```
 
 دستور اول `dist/Kandoo.app` و فایل‌های zip و dmg را برای هر دو نوع مک می‌سازد. دستور دوم آن‌ها را امضا و در ریپوی عمومی `Serajian/homebrew-tap` منتشر می‌کند. نصب با brew و کندوهای نصب‌شده نسخهٔ تازه را از همان‌جا می‌گیرند.

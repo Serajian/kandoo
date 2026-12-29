@@ -353,6 +353,36 @@ func TestReviewJob_WorksForARoleOutsideWhatIsShared(t *testing.T) {
 	wantState(t, x.ali, id, core.JobDone)
 }
 
+func TestEditJob_TwiceSendsAColleagueTheLastTextInOnePiece(t *testing.T) {
+	t.Parallel()
+	x := newShared(t)
+	_, r := x.channel()
+	id := done(t)(x.ali.AddJob(t.Context(), core.NewJob{RoleID: r.ID, Title: "a", Body: "old"})).ID
+	x.sync()
+	edit := func(e core.JobEdit) {
+		t.Helper()
+		if _, err := x.ali.EditJob(t.Context(), id, "", e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	title, body, last := "b", "new", "c"
+	edit(core.JobEdit{Title: &title, Body: &body})
+	x.sync() // it waits for sara
+	edit(core.JobEdit{Title: &last})
+	x.sync()
+	at := wantState(t, x.sara, id, core.JobInbox)
+	if len(at.Wishes) != 1 || *at.Wishes[0].Title != "c" || *at.Wishes[0].Body != "new" {
+		t.Fatalf("want one edit with both changes, got %+v", at.Wishes)
+	}
+	if err := x.sara.AnswerWish(t.Context(), at.Wishes[0].ID, true, ""); err != nil {
+		t.Fatal(err)
+	}
+	x.sync()
+	if j := wantState(t, x.ali, id, core.JobInbox); j.Title != "c" || j.Body != "new" || len(j.Wishes) != 0 {
+		t.Errorf("want the last text and nothing on its way, got %+v", j)
+	}
+}
+
 func TestNoteJob_ReachesTheAgentOfAColleagueOnlyWhenTheirChannelLetsItThrough(t *testing.T) {
 	t.Parallel()
 	x := newShared(t)

@@ -106,8 +106,16 @@ func (c *Core) wish(ctx context.Context, j Job, who, kind string, b WishBody) (J
 			open, err := c.wishes(ctx, tx, `WHERE here AND job_id = ? AND kind = ? AND status <> ?`, j.ID, kind, WishRefused)
 			if err != nil {
 				return err
-			} else if len(open) > 0 {
-				return fmt.Errorf("the last one is still on its way: %w", ErrConflict)
+			}
+			for _, old := range open {
+				if kind != WishEdit {
+					return fmt.Errorf("the last one is still on its way: %w", ErrConflict)
+				}
+				// The last text counts. It takes along what only the one before it changed.
+				b.Title, b.Body, b.Checks, b.Urgent = cmp.Or(b.Title, old.Title), cmp.Or(b.Body, old.Body), cmp.Or(b.Checks, old.Checks), cmp.Or(b.Urgent, old.Urgent)
+				if _, err := tx.ExecContext(ctx, `DELETE FROM job_wish WHERE id = ?`, old.ID); err != nil {
+					return err
+				}
 			}
 		}
 		share, err := list(ctx, tx, scanString, `SELECT share_id FROM far_job f JOIN share s ON s.id = f.share_id WHERE f.id = ? AND s.peer_id = ?`, j.ID, j.PeerID)

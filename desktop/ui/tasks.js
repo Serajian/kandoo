@@ -407,8 +407,11 @@ export function tasking({call, render, toast, open:dialog, close, show, setRole}
   };
   // first is the task the form shows as the one that comes before. Agents can name more; those stay until this one is changed.
   const first = j => open(j).find(w => w.Job)?.Job || '';
-  // edit is what the form starts with for a task that is there.
-  const edit = id => { const j = I.job[id]; return {id, proj:j.ProjectID, role:j.RoleID, text:[j.Title, j.Body].filter(Boolean).join('\n'), checks:(j.Checks || []).map(c => c.Text).join('\n'), urgent:j.Urgent ? 1 : '', after:first(j), more:j.Checks?.length || first(j) ? 1 : '', files:[]}; };
+  // edit is what the form starts with for a task that is there: at a colleague's, with the text that is still on its way to them.
+  const edit = id => {
+    const j = I.job[id], w = (j.Wishes || []).find(w => w.Here && w.Kind === 'edit' && w.Status !== 'refused') || {}, checks = w.Checks ?? (j.Checks || []).map(c => c.Text);
+    return {id, proj:j.ProjectID, role:j.RoleID, text:[w.Title ?? j.Title, w.Body ?? j.Body].filter(Boolean).join('\n'), checks:checks.join('\n'), urgent:w.Urgent ?? j.Urgent ? 1 : '', after:first(j), more:checks.length || first(j) ? 1 : '', files:[]};
+  };
 
   document.addEventListener('input', e => { if(e.target.id === 't-text' && S.m.bad){ S.m.bad = false; render(); } });
 

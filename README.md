@@ -8,7 +8,7 @@
 brew install --cask serajian/tap/kandoo
 ```
 
-بدون brew: [دانلود آخرین نسخه](https://github.com/Serajian/homebrew-tap/releases/latest/download/Kandoo.dmg) و [راهنمای نصب](packaging/INSTALL.md).
+بدون brew: [دانلود آخرین نسخه و راهنمای نصب](https://github.com/Serajian/homebrew-tap/releases/latest).
 
 ## ساختن و اجرا
 
@@ -44,7 +44,7 @@ packaging/build.sh 1.0.6
 packaging/release.sh 1.0.6
 ```
 
-دستور اول `dist/Kandoo.app` و فایل‌های zip و dmg را برای هر دو نوع مک می‌سازد. دستور دوم آن‌ها را امضا و در ریپوی عمومی `Serajian/homebrew-tap` منتشر می‌کند. نصب با brew و کندوهای نصب‌شده نسخهٔ تازه را از همان‌جا می‌گیرند.
+دستور اول برای هر نوع مک یک بستهٔ جدا می‌سازد: `dist/Apple` و `dist/Intel`، هر کدام با zip و dmg خودش. دستور دوم آن‌ها را امضا و در ریپوی عمومی `Serajian/homebrew-tap` منتشر می‌کند. نصب با brew و کندوهای نصب‌شده نسخهٔ تازه را از همان‌جا می‌گیرند.
 
 کلید امضا در `~/.config/kandoo/update.key` است و در ریپو نیست. از آن نسخهٔ پشتیبان نگه دار: بدون آن هیچ کندوی نصب‌شده‌ای نسخهٔ تازه را قبول نمی‌کند.
 

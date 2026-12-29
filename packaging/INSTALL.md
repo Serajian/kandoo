@@ -10,7 +10,7 @@ brew install --cask serajian/tap/kandoo
 
 بدون Homebrew:
 
-۱. فایل `Kandoo.dmg` را دانلود و باز کن، و Kandoo را روی پوشهٔ Applications بکش.
+۱. بستهٔ مک خودت را دانلود و باز کن (`Kandoo-Apple.dmg` برای مک‌های M1 به بعد، `Kandoo-Intel.dmg` برای مک‌های Intel؛ About This Mac در منوی اپل می‌گوید کدام است)، و Kandoo را روی پوشهٔ Applications بکش.
 
 ۲. کندو را از Applications باز کن. مک می‌گوید نمی‌تواند سازنده را تأیید کند. **Done** را بزن، نه Move to Trash.
 
@@ -32,7 +32,7 @@ brew install --cask serajian/tap/kandoo
 
 Without Homebrew:
 
-1. Download `Kandoo.dmg`, open it, and drag Kandoo onto Applications.
+1. Download the package for your Mac (`Kandoo-Apple.dmg` for M1 and later, `Kandoo-Intel.dmg` for Intel; About This Mac in the Apple menu tells which), open it, and drag Kandoo onto Applications.
 2. Open Kandoo from Applications. macOS says it cannot verify the developer. Choose **Done**, not Move to Trash.
 3. Go to System Settings, Privacy & Security, scroll down to Kandoo and choose **Open Anyway**.
 

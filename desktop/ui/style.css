@@ -512,3 +512,4 @@ body:has(>.splash:not(.off)) .shell{opacity:0} /* the page does not show through
 .ring h2{font-size:var(--t4);font-weight:600}
 .ring .row2{margin-top:10px;justify-content:center}
 .ring .del{border-color:transparent}
+.shell:has(.stage)~.toast{inset-block-end:86px} /* above the buttons of the call */

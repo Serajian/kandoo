@@ -45,7 +45,7 @@ export function stage(){
     <div class="calltop">${time()}${seen ? ` · <bdi>${esc(who)}</bdi>` : ''}</div>
     <div class="tiles">${sharing ? `<div class="tile screen" data-key="tile-screen"><video id="v-screen" autoplay playsinline muted aria-label="${K.them.screen ? T('صفحهٔ ', 'The screen of ') + esc(who) : T('صفحهٔ خودت', 'Your screen')}"></video></div>` : ''}
       ${tile('them', K.them.cam, I.peer[K.peer], T('تصویر ', 'Picture of ') + who)}${K.cam || sharing ? tile('me', K.cam, D.Me, T('تصویر خودت', 'Your picture')) : ''}</div>
-    <div class="callbtns">${mic()}${round(K.cam ? CAM : CAM + OFF, 'callcam', K.cam ? T('خاموش کردن دوربین', 'Turn the camera off') : T('روشن کردن دوربین', 'Turn the camera on'), K.cam ? 'on' : '', K.cam)}${hang()}</div></section>`;
+    <div class="callbtns">${mic()}${round(K.cam ? CAM : CAM + OFF, 'callcam', K.cam ? T('خاموش کردن دوربین', 'Turn the camera off') : T('روشن کردن دوربین', 'Turn the camera on'), K.cam ? 'on' : '', K.cam)}${round(SCREEN, 'callshare', K.screen ? T('پایان اشتراک صفحه', 'Stop sharing the screen') : T('اشتراک صفحه', 'Share the screen'), K.screen ? 'on' : '', K.screen)}${hang()}</div></section>`;
 }
 
 // callBar keeps the call at hand on every other page.
@@ -125,6 +125,7 @@ export function calls({call, render, toast, show}){
       if(K !== k) return;
       const x = JSON.parse(e.data);
       k.them = {cam:!!x.cam, screen:!!x.screen};
+      if(k.them.screen && k.screen && !k.mine) unshare(k); // both began at once, and one of them has to give way
       render();
     };
     pc.onconnectionstatechange = () => {
@@ -196,6 +197,11 @@ export function calls({call, render, toast, show}){
   }
   if(!POP) setInterval(() => K && document.querySelectorAll('.calltime').forEach(x => { const now = state(); if(x.textContent !== now) x.textContent = now; }), 500);
 
+  function unshare(k){
+    if(!k.screen) return;
+    k.screen.stop(); k.screen = null;
+    if(K === k){ swap(2, null); tell(); render(); }
+  }
   const swap = (i, track) => K.out?.[i].replaceTrack(track);
   const DO = {
     callgo:async video => {
@@ -226,6 +232,19 @@ export function calls({call, render, toast, show}){
       const k = K, was = k.cam;
       if(was){ k.cam = null; was.stop(); } else { const cam = await camera(); if(K !== k || k.cam) return cam?.stop(); k.cam = cam; }
       await swap(1, k.cam); tell(); render();
+    },
+    callshare:async () => {
+      const k = K, taken = () => k.them.screen && toast(T(`${name(k.peer)} دارد صفحه‌اش را نشان می‌دهد. وقتی تمام شد نوبت توست`, `${name(k.peer)} is sharing. It is your turn after that`), true);
+      if(k.screen) return unshare(k);
+      if(k.them.screen) return taken();
+      let track;
+      try { track = (await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:30}}})).getVideoTracks()[0]; }
+      catch(e){ console.info('share the screen', e); return toast(T('صفحه‌ای به اشتراک گذاشته نشد', 'No screen was shared'), true); }
+      if(K !== k || k.them.screen){ track.stop(); return K === k && taken(); }
+      track.contentHint = 'detail'; // text has to stay sharp, even if it moves less smoothly
+      track.onended = () => unshare(k); // stopped from the menu bar of the Mac
+      k.screen = track;
+      await swap(2, track); tell(); render();
     },
   };
   return {DO, follow, settle};

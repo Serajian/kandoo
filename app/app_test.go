@@ -594,6 +594,30 @@ func TestLook_TellsOfEachQuestionOnceAndTakesItBackWhenItIsAnswered(t *testing.T
 	}
 }
 
+func TestLook_AsksTheUserOnceToCheckFinishedWork(t *testing.T) {
+	t.Parallel()
+	in := func(state core.JobState, forUser bool) news {
+		return news{names: namesOf("en", []core.Role{{ID: "r", ProjectID: "p", Name: "backend"}}, nil, nil), projects: map[string]core.Project{"p": {ID: "p"}},
+			jobs: []core.Job{{ID: "j", Num: 7, RoleID: "r", Title: "Fix it", State: state, ForUser: forUser}}}
+	}
+	var n notifier
+	n.look(in(core.JobDoing, false))
+	for i, c := range []struct {
+		in         news
+		note, gone int
+	}{
+		{in(core.JobReview, false), 0, 0}, // another role checks it first
+		{in(core.JobReview, true), 1, 0},
+		{in(core.JobReview, true), 0, 0},
+		{in(core.JobDone, false), 0, 1},
+	} {
+		notes, gone, _, _ := n.look(c.in)
+		if len(notes) != c.note || len(gone) != c.gone || c.note > 0 && notes[0].Title != "Task 7 is finished and waits for your check" {
+			t.Errorf("look %d: notes %+v, gone %v, want %d and %d", i, notes, gone, c.note, c.gone)
+		}
+	}
+}
+
 func TestLook_CountsWhatAColleagueWantsOnTheBoardAndTellsItOnce(t *testing.T) {
 	t.Parallel()
 	in := func(jobs ...core.Job) news {

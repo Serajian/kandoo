@@ -223,6 +223,9 @@ func (c *Core) Settings(ctx context.Context) (map[string]string, error) {
 // SettingAutoDelete clears a thread once nothing in it is open any more.
 const SettingAutoDelete = "auto_delete"
 
+// SettingJobCheck leaves finished work in review until the user passes it.
+const SettingJobCheck = "job_check"
+
 // DeviceName is how this computer is shown to its owner.
 func (c *Core) DeviceName(ctx context.Context) string { return deviceName(ctx, c.db) }
 

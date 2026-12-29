@@ -34,6 +34,13 @@ var stateText = map[core.JobState]string{
 	core.JobDropped: "dropped",
 }
 
+func stateOf(j core.Job) string {
+	if j.State == core.JobReview && j.ForUser {
+		return "finished, waits for the check of the user it belongs to"
+	}
+	return stateText[j.State]
+}
+
 // taskFor finds a task by its number or its id.
 func (s *Server) taskFor(ctx context.Context, role core.Role, name string) (core.Job, error) {
 	all, err := s.core.Jobs(ctx)
@@ -96,13 +103,13 @@ func (n names) line(j core.Job, role core.Role) string {
 		name = "task " + j.ID
 	}
 	if hidden(j) {
-		return fmt.Sprintf("- %s: %s", name, stateText[j.State])
+		return fmt.Sprintf("- %s: %s", name, stateOf(j))
 	}
 	who := "nobody yet"
 	if j.RoleID != "" {
 		who = cmp.Or(n.roles[j.RoleID].Name, j.Names[j.RoleID])
 	}
-	text := fmt.Sprintf("- %s, %q, for %s: %s", name, j.Title, who, stateText[j.State])
+	text := fmt.Sprintf("- %s, %q, for %s: %s", name, j.Title, who, stateOf(j))
 	if j.Reason != "" {
 		text += ", because: " + reasonText(j)
 	}
@@ -174,7 +181,7 @@ func (n names) task(c *core.Core, j core.Job) string {
 	if from == "" {
 		from = j.AskedBy
 	}
-	fmt.Fprintf(&b, "%s kind=\"task\" task=\"%d\" id=%q from=%q to=%q state=%q", messageTag, j.Num, j.ID, inside(who(from)), inside(to), stateText[j.State])
+	fmt.Fprintf(&b, "%s kind=\"task\" task=\"%d\" id=%q from=%q to=%q state=%q", messageTag, j.Num, j.ID, inside(who(from)), inside(to), stateOf(j))
 	if j.PeerID != "" {
 		fmt.Fprintf(&b, " of=%q", inside(j.Owner))
 	}
@@ -264,7 +271,7 @@ func (n names) taskNews(c *core.Core, m core.Message) string {
 	case "edit":
 		return fmt.Sprintf("The text of task %d, which you work on, was changed. This is how it reads now:\n\n%s\n\nTell your user in one line what this changes for your work, then go on.", j.Num, n.task(c, j))
 	}
-	what := "is " + stateText[j.State] + " now"
+	what := "is " + stateOf(j) + " now"
 	switch {
 	case j.State == core.JobWaiting && j.Reason == core.ReasonHeld:
 		what = "is put on hold by your user"
@@ -309,7 +316,7 @@ func (s *Server) boardWord(ctx context.Context, session string) (string, error) 
 	var b strings.Builder
 	b.WriteString("Kandoo board, the tasks of this session:\n")
 	for _, j := range open {
-		fmt.Fprintf(&b, "- task %d, %q: %s\n", j.Num, j.Title, stateText[j.State])
+		fmt.Fprintf(&b, "- task %d, %q: %s\n", j.Num, j.Title, stateOf(j))
 	}
 	b.WriteString("Keep them true. If your user goes on with one that waits, take it with move_task to start. If they ask for other work, that is a task of its own; finish the present one or let it wait first.")
 	return b.String(), nil
@@ -332,7 +339,7 @@ func (s *Server) openTasks(ctx context.Context, role core.Role) (lines []string,
 		}
 		if !j.Over() && (j.State != core.JobInbox || j.PeerID != "" && j.MessageID == "") && (j.RoleID == role.ID || j.FromRole == role.ID) {
 			line := n.line(j, role)
-			if j.State == core.JobReview && j.FromRole == role.ID && !slices.ContainsFunc(j.Wishes, func(w core.Wish) bool { return w.Kind == core.WishReview && w.Status != core.WishRefused }) {
+			if j.State == core.JobReview && !j.ForUser && j.FromRole == role.ID && !slices.ContainsFunc(j.Wishes, func(w core.Wish) bool { return w.Kind == core.WishReview && w.Status != core.WishRefused }) {
 				line += "; you have to check it with review_task"
 			}
 			lines = append(lines, line)
@@ -436,14 +443,14 @@ func (s *Server) newTask(ctx context.Context, role core.Role, r Request) (string
 	}
 	text := fmt.Sprintf("Task %d is on the board: ", j.Num)
 	if t.State != "start" {
-		return text + stateText[j.State] + ".", nil
+		return text + stateOf(j) + ".", nil
 	}
 	session, err := s.session(ctx, role, r.Session)
 	if err == nil {
 		_, err = s.core.StartJob(ctx, j.ID, role.ID, session)
 	}
 	if err != nil { // the card is there, so a second one must not follow
-		return fmt.Sprintf("%s%s. It is not started: %v. Start it with move_task when that is settled.", text, stateText[j.State], err), nil
+		return fmt.Sprintf("%s%s. It is not started: %v. Start it with move_task when that is settled.", text, stateOf(j), err), nil
 	}
 	return text + "in work, and it is yours. Write your steps on it with update_task and end it with finish_task.", nil
 }
@@ -525,7 +532,7 @@ func (s *Server) moveTask(ctx context.Context, role core.Role, r Request) (strin
 	if j.PeerID != "" {
 		return sent(j), nil
 	}
-	return fmt.Sprintf("Task %d: %s.", j.Num, stateText[j.State]), nil
+	return fmt.Sprintf("Task %d: %s.", j.Num, stateOf(j)), nil
 }
 
 func (s *Server) finishTask(ctx context.Context, role core.Role, r Request) (string, error) {
@@ -544,7 +551,7 @@ func (s *Server) finishTask(ctx context.Context, role core.Role, r Request) (str
 	if !j.Over() && j.State != core.JobReview {
 		return fmt.Sprintf("The report on task %d waits until your user lets it go out. Nothing more to do.", j.Num), nil
 	}
-	return fmt.Sprintf("Task %d: %s.", j.Num, stateText[j.State]), nil
+	return fmt.Sprintf("Task %d: %s.", j.Num, stateOf(j)), nil
 }
 
 func (s *Server) reviewTask(ctx context.Context, role core.Role, r Request) (string, error) {
@@ -562,5 +569,5 @@ func (s *Server) reviewTask(ctx context.Context, role core.Role, r Request) (str
 	if j.Reason == core.ReasonRounds {
 		return fmt.Sprintf("Task %d came back %d times, so your user decides now how it goes on. Tell them.", j.Num, j.Rounds), nil
 	}
-	return fmt.Sprintf("Task %d: %s.", j.Num, stateText[j.State]), nil
+	return fmt.Sprintf("Task %d: %s.", j.Num, stateOf(j)), nil
 }

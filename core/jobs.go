@@ -21,7 +21,7 @@ const (
 	JobReady   JobState = "ready"   // may be started
 	JobDoing   JobState = "doing"   // a session works on it
 	JobWaiting JobState = "waiting" // cannot go on, for a reason
-	JobReview  JobState = "review"  // done, and the role that asked checks it
+	JobReview  JobState = "review"  // done, and the role that asked checks it, or the user (ForUser)
 	JobDone    JobState = "done"
 	JobDropped JobState = "dropped" // cancelled or rejected
 )
@@ -221,6 +221,13 @@ func checked(ctx context.Context, q querier, j Job) (bool, error) {
 	return here, err
 }
 
+// checkedByUser says whether the user passes a job at the very end. What a
+// colleague asked for is theirs to check.
+func checkedByUser(ctx context.Context, q querier, j Job) (bool, error) {
+	on, err := setting(ctx, q, SettingJobCheck)
+	return on == "1" && j.AskedBy == "", err
+}
+
 /* ---------- writing ---------- */
 
 func (c *Core) insertJob(ctx context.Context, tx *sql.Tx, j *Job, who string) error {
@@ -290,7 +297,8 @@ func (c *Core) turn(ctx context.Context, tx *sql.Tx, j *Job, to JobState, who, k
 		j.DoneAt = now
 	}
 	if to != JobWaiting {
-		j.Reason, j.ForUser, j.Ask = "", false, nil
+		j.Reason, j.Ask = "", nil
+		j.ForUser = j.ForUser && to == JobReview // whoever brings it there says so
 	}
 	if to == JobDropped {
 		j.Reason, j.DoneAt = text, now
@@ -391,10 +399,15 @@ func (c *Core) finish(ctx context.Context, tx *sql.Tx, j *Job, who, report strin
 	if err != nil {
 		return err
 	}
+	user, err := checkedByUser(ctx, tx, *j)
+	if err != nil {
+		return err
+	}
 	to := JobDone
-	if check {
+	if check || user {
 		to = JobReview
 	}
+	j.ForUser = user && !check // the role that asked looks first
 	return c.turnBoth(ctx, tx, j, to, who, "result", report)
 }
 
@@ -903,6 +916,9 @@ func (c *Core) review(ctx context.Context, tx *sql.Tx, j *Job, who string, ok bo
 	if who == "" && j.AskedBy != "" {
 		return fmt.Errorf("a colleague asked for it, so they check the work: %w", ErrNotAllowed)
 	}
+	if who != "" && j.ForUser {
+		return fmt.Errorf("the user checks this one: %w", ErrNotAllowed)
+	}
 	if who != "" && who != j.FromRole && who != j.AskedBy {
 		return fmt.Errorf("only the role that asked for it checks the work: %w", ErrNotAllowed)
 	}
@@ -910,9 +926,24 @@ func (c *Core) review(ctx context.Context, tx *sql.Tx, j *Job, who string, ok bo
 		j.Checks[i].Done = ok || len(failed) > 0 && !slices.Contains(failed, i+1)
 	}
 	if ok {
+		user, err := checkedByUser(ctx, tx, *j)
+		if err != nil {
+			return err
+		}
+		if user && who != "" {
+			j.ForUser = true
+			return c.turnBoth(ctx, tx, j, JobReview, who, "ok", note)
+		}
 		return c.turnBoth(ctx, tx, j, JobDone, who, "ok", note)
 	}
 	j.Rounds++
+	if j.ForUser { // the user has decided, so the agent goes on at once
+		if err := c.turnBoth(ctx, tx, j, JobReady, who, "back", note); err != nil {
+			return err
+		}
+		j.Asked = j.RoleID != ""
+		return saveJob(ctx, tx, *j)
+	}
 	if j.Rounds < maxRounds {
 		return c.turnBoth(ctx, tx, j, JobReady, who, "back", note)
 	}

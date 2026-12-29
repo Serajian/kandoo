@@ -152,7 +152,7 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 	for _, j := range in.jobs {
 		onBoard[j.MessageID], jobs[j.ID] = true, j.State
 		// What waits for a yes is counted with its message.
-		stuck := j.State == core.JobWaiting && j.ForUser && j.PeerID == ""
+		stuck := (j.State == core.JobWaiting || j.State == core.JobReview) && j.ForUser && j.PeerID == ""
 		notify, held := place("", j.RoleID)
 		if j.PeerID != "" {
 			held = in.held[core.SnoozeAll] || in.held[core.SnoozeProject(j.ProjectID)]
@@ -160,7 +160,7 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 		if stuck && !held {
 			waiting++
 		}
-		what := j.Reason
+		what := string(j.State) + j.Reason // a role that passes it leaves it in review, for the user
 		if j.Ask != nil {
 			what = j.Ask.ID
 		}
@@ -178,6 +178,9 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 			continue
 		}
 		title := words.say("کار %d منتظر توست", "Task %d waits for you", j.Num)
+		if j.State == core.JobReview {
+			title = words.say("کار %d تمام شد و منتظر تأیید توست", "Task %d is finished and waits for your check", j.Num)
+		}
 		if ended {
 			title = words.say("کار %d انجام شد", "Task %d is done", j.Num)
 			if j.PeerID != "" {

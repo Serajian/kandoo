@@ -1,5 +1,6 @@
 // The chat of the user with other people: its page, what clicks do there, and
 // recording and playing voice messages.
+import {grip} from './widths.js';
 import {D, I, S, T, t, fa, esc, zero, when, exact, bytes, finds, roleName, chState, clock, MAG, CLIP, TRASH} from './data.js';
 import {btn, face} from './views.js';
 import {canMove} from './motion.js';
@@ -148,7 +149,7 @@ export function vChats(){
     <input id="find-pq" class="srch" placeholder="${T('جستجوی آدم‌ها', 'Search people')}" aria-label="${T('جستجوی آدم‌ها', 'Search people')}" value="${esc(S.pq || '')}" data-chat="people" autocomplete="off" spellcheck="false">
     <div class="rows" style="margin-top:8px">${list.map(r => `<button class="person ${r.PeerID === S.peer ? 'on' : ''}" data-a="chat|${r.PeerID}" ${r.PeerID === S.peer ? 'aria-current="true"' : ''}>${face(I.peer[r.PeerID], true)}
       <span class="l"><b><bdi>${esc(roomName(r.PeerID))}</bdi></b><span class="cut mt" dir="auto">${r.Last ? esc((r.Last.Mine ? T('تو: ', 'You: ') : '') + snippet(r.Last)) : T('هنوز پیامی نیست', 'No messages yet')}</span></span>
-      <span class="pr"><span class="rwhen">${r.Last ? when(r.Last.CreatedAt) : ''}</span>${r.Unread ? `<span class="new">${fa(r.Unread)}</span>` : ''}</span></button>`).join('') || `<p class="quiet" style="padding:10px 0" role="status">${all.length ? T('کسی پیدا نشد', 'Nobody found') : ''}</p>`}</div></section>`;
+      <span class="pr"><span class="rwhen">${r.Last ? when(r.Last.CreatedAt) : ''}</span>${r.Unread ? `<span class="new">${fa(r.Unread)}</span>` : ''}</span></button>`).join('') || `<p class="quiet" style="padding:10px 0" role="status">${all.length ? T('کسی پیدا نشد', 'Nobody found') : ''}</p>`}</div></section>${grip('people')}`;
   const room = I.room[S.peer];
   if(!room && all.length) return people + `<section class="chatp" data-key="nobody"><p class="quiet" style="margin:auto">${T('یک نفر را برای گفتگو انتخاب کن', 'Choose somebody to chat with')}</p></section>`;
   if(!room) return people + `<section class="detail"><div class="head"><h1>${T('هنوز کسی نیست', 'Nobody here yet')}</h1></div><p class="quiet">${T('با هر کسی که کانال باز داشته باشی، اینجا می‌توانی گفتگو کنی.', 'You can chat here with everybody you have an open channel with.')}</p><div class="row2" style="margin-top:14px">${btn(t('newChannel'), 'wiz', 'pri')}</div></section>`;

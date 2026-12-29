@@ -78,7 +78,7 @@ h1,h2,p{margin:0}
 .tb:hover{background:var(--sel)}
 .body{position:relative;flex:1;display:flex;min-height:0;flex-wrap:nowrap;overflow:hidden}
 
-.side{width:226px;flex:0 0 226px;background:var(--rail);border-inline-end:1px solid var(--line);
+.side{width:var(--side,226px);max-width:26vw;flex:none;background:var(--rail);border-inline-end:1px solid var(--line);
   display:flex;flex-direction:column;padding:10px 8px;overflow:auto}
 .nav{display:flex;align-items:center;gap:9px;width:100%;padding:6px 9px;border-radius:var(--r1);font-size:var(--t3);line-height:1.5}
 .nav:hover{background:var(--sel)}
@@ -132,7 +132,7 @@ h1,h2,p{margin:0}
 .ico:hover{background:var(--sel);color:var(--sub)}
 .ico.on{background:var(--tint-soft);color:var(--tint)}
 
-.list{width:342px;flex:0 0 342px;min-width:0;border-inline-end:1px solid var(--line);overflow:auto;padding:0 16px 22px}
+.list{width:var(--list,342px);max-width:36vw;flex:none;min-width:0;border-inline-end:1px solid var(--line);overflow:auto;padding:0 16px 22px}
 .detail{flex:1 1 400px;min-width:0;overflow:auto;padding:0 26px 26px}
 .pane{flex:1 1 400px;min-width:0;overflow:auto;padding:0 26px 26px}
 /* a label and its control stay near each other in a wide window */
@@ -324,7 +324,7 @@ button.tag:hover{background:var(--rail)}
 /* chats: people, then the open conversation. What the user wrote is on the right in both languages. */
 .navico{display:flex;width:20px;flex:0 0 20px;justify-content:center;color:var(--mut)}
 .nav.on .navico{color:inherit}
-.people{width:264px;flex-basis:264px}
+.people{width:var(--people,264px)}
 .person{display:flex;align-items:center;gap:10px;width:calc(100% + 20px);margin:0 -10px;padding:9px 10px;border-radius:var(--r1)}
 .person:hover{background:var(--sel)}
 .person.on{background:var(--sel2)}
@@ -477,7 +477,7 @@ body:has(>.splash:not(.off)) .shell{opacity:0} /* the page does not show through
 .popover .mb{position:static;width:100%;max-width:none;height:100%;border:0;border-radius:0;box-shadow:none;display:flex;flex-direction:column;animation:none}
 .popover .mb .c{flex:1;max-height:none}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-@media (max-width:1000px){.side{width:196px;flex-basis:196px}.list{width:290px;flex-basis:290px}.people{width:220px;flex-basis:220px}}
+@media (max-width:1000px){.side{width:var(--side,196px)}.list{width:var(--list,290px)}.people{width:var(--people,220px)}}
 
 /* the board: columns side by side, and a drawer that stands beside them */
 .boardp{flex:1 1 400px;min-width:0;display:flex;flex-direction:column;overflow:hidden}
@@ -496,12 +496,18 @@ body:has(>.splash:not(.off)) .shell{opacity:0} /* the page does not show through
 .jcard:hover,.jcard.on{border-color:var(--tint)}
 .jt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
 .jf{display:flex;align-items:center;gap:6px;margin-top:7px;font-size:var(--t1);color:var(--sub)}
-.drawer{position:relative;flex:none;max-width:62%;display:flex;border-inline-start:1px solid var(--line);background:var(--panel);animation:drawer .22s var(--ease)}
+.drawer{position:relative;flex:none;width:var(--drawer,320px);max-width:45vw;display:flex;border-inline-start:1px solid var(--line);background:var(--panel);animation:drawer .22s var(--ease)}
 .drawer[data-gone]{animation:drawer .18s var(--ease) reverse both}
 @keyframes drawer{from{margin-inline-end:-340px;opacity:0}}
 .din{flex:1;min-width:0;overflow:auto;padding:16px 18px 20px}
-.grip{position:absolute;z-index:2;inset-block:0;inset-inline-start:-4px;width:8px;cursor:col-resize;touch-action:none}
-.grip:hover,.grip:focus-visible{background:var(--tint-soft)}
+/* the edge of a column, to pull: a wide place to take hold of, a thin line to see */
+.grip{position:relative;z-index:2;flex:none;width:9px;margin-inline:-5px -4px;cursor:col-resize;touch-action:none;outline:none}
+.drawer>.grip{position:absolute;inset-block:0;inset-inline-start:-5px;margin:0}
+.grip::after{content:"";position:absolute;inset-block:0;inset-inline-start:3px;width:3px;background:var(--tint);opacity:0;transition:opacity .16s var(--ease)}
+.grip:is(:hover,:active,:focus-visible)::after{opacity:1}
+.side,.list,.drawer{transition:width .2s var(--ease)}
+[data-pull] :is(.side,.list,.drawer){transition:none}
+[data-pull] *{cursor:col-resize!important}
 .dh{display:flex;align-items:flex-start;gap:8px}
 .dh h2{flex:1;min-width:0;font-size:var(--t4);line-height:1.5;overflow-wrap:anywhere}
 .dh .btn{padding:5px 9px}

@@ -1,4 +1,5 @@
 // The pages of the window. Each returns HTML, and data-a names what a click does.
+import {grip} from './widths.js';
 import {D, I, S, T, t, fa, esc, txt, count, kind, zero, when, exact, bytes, SEP, iso, names, KINDS, AGENTS, GITS, STORES, LANG,
   roleName, projOf, projRoles, wsProjects, chansOf, chansOfRole, sessions, deviceName, chKind, sideOf, otherEnd, endName, chTitle, chState, chBad,
   sharesOf, sharedWith, remotesOf, remoteName, theirRoles, between, linkedTo, peerName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, manualBy, statusText, statusClass, threads, threadOf, pending, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
@@ -73,7 +74,7 @@ export function sidebar(){
       <button class="ico ${until ? 'on' : ''}" data-a="open|snooze" data-tip="${hold}" aria-label="${hold}">${HUSH}</button>
       <button class="ver" data-a="prefs|gen" data-tip="${T('نسخهٔ کندو', 'Version of Kandoo')}">${T('نسخهٔ ', 'Version ')}<bdi>${esc(D.Version)}</bdi></button>
     </div>
-  </aside>`;
+  </aside>${grip('side')}`;
 }
 
 /* ---------- messages ---------- */
@@ -240,7 +241,7 @@ export function vAll(){
         <span class="row2" style="gap:2px"><button class="chip ${S.qOpen || S.q ? 'on' : ''}" data-a="qopen" aria-label="${t('search')}">${MAG}</button>
           <button class="chip ${nf || S.fOpen ? 'on' : ''}" data-a="fopen" aria-expanded="${S.fOpen}">${t('filterBtn')}${nf ? ' ' + fa(nf) : ''} ▾</button></span></div>
       <p class="sub">${t('allSub', fa(D.Messages.length), fa(D.Projects.length))}</p></div>
-    ${filters()}<div class="rows" style="margin-top:8px">${rows}</div></section>${side}`;
+    ${filters()}<div class="rows" style="margin-top:8px">${rows}</div></section>${grip('list')}${side}`;
 }
 
 export function vPending(){
@@ -325,7 +326,7 @@ export function vWs(){
   const head = spaceHead(w, 'ws', sub) + tabs;
   if(S.wsTab === 'in'){
     const [rows, side] = listOf(msgsOfWs(w.ID), ps.length ? start() : empty(t('emptyWs'), btn(t('addProject'), 'open|newproj', 'pri')));
-    return `<section class="list">${head}<div class="rows" style="margin-top:8px">${rows}</div></section>${side}`;
+    return `<section class="list">${head}<div class="rows" style="margin-top:8px">${rows}</div></section>${grip('list')}${side}`;
   }
   const kept = D.chans.filter(c => c.Legacy && c.Sides.some(s => projOf(s.RoleID)?.WorkspaceID === w.ID));
   const inner = S.wsTab === 'map' ? wsMap(w) : `
@@ -420,7 +421,7 @@ export function vProject(){
   const head = spaceHead(p, 'project', (w ? iso(esc(w.Name)) : t('noSpace')) + SEP() + rolesIn(p.ID) + SEP() + chans(cs.length) + (p.DeviceID ? SEP() + esc(elsewhere(p)) : '')) + tabs;
   if(S.pTab === 'msg'){
     const [rows, side] = listOf(msgsOf(p.ID), !rs.length ? noRoles(p) : empty(t('emptyInbox'), cs.length ? btn(t('newMsg'), 'compose|' + cs[0].ID, 'pri') : btn(t('newChannel'), 'wiz', 'pri')));
-    return `<section class="list">${head}<div class="rows" style="margin-top:8px">${rows}</div></section>${side}`;
+    return `<section class="list">${head}<div class="rows" style="margin-top:8px">${rows}</div></section>${grip('list')}${side}`;
   }
   if(S.pTab === 'job') return projTasks(p, head);
   let inner;
@@ -515,7 +516,7 @@ export function vRole(){
       <div class="rows">${lrow(T('حذف صندوق این نقش', 'Remove the mailbox of this role'), T('پوشه دست نمی‌خورد. فقط کندو از آن بیرون می‌رود.', 'The folder stays as it is, only Kandoo leaves it.'), btn(t('remove'), 'rmrole', 'del'))}</div>
     </section>`;
   return `<section class="list"><div class="head"><div class="row2" style="justify-content:space-between"><h1 class="withmk">${lookBtn(r)}<span>${esc(r.Name)}</span></h1>${msgsOfRole(r.ID).length ? btn(t('newChannel'), 'wiz|' + r.ID, 'quiet') : ''}</div><p class="sub"><bdi>${esc(p?.Name)}</bdi> · ${agentsOf(r)}${far ? SEP() + esc(elsewhere(r)) : ''}</p></div>
-      <div class="rows" style="margin-top:4px">${rows}</div></section>${right}`;
+      <div class="rows" style="margin-top:4px">${rows}</div></section>${grip('list')}${right}`;
 }
 
 /* ---------- settings ---------- */

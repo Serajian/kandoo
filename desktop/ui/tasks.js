@@ -1,4 +1,5 @@
 // The board: the tasks of the agents as cards in columns, and the drawer with everything about one of them.
+import {grip} from './widths.js';
 import {D, I, S, T, t, fa, esc, txt, when, names, iso, CLIP, roleName, projRoles, otherEnd, sessions} from './data.js';
 import {btn, inp, fileList} from './views.js';
 
@@ -134,7 +135,7 @@ const step = e => e.Kind === 'move' ? T('برد به «' + stateName(e.State) + 
 const words = e => { const m = e.Who === 'kandoo' && /^#(\d+): (\w+)$/.exec(e.Text); return m ? T(`کار ${fa(m[1])}: ${stateName(m[2])}`, `Task ${m[1]}: ${stateName(m[2])}`) : e.Text; };
 function drawer(j){
   const log = j.Log || [], talk = log.filter(e => e.Text && e.Kind !== 'edit'), q = asks(j), row = acts(j), n = news(j), wait = j.State === 'waiting' ? chain(j) : '', far = I.proj[j.ProjectID]?.DeviceID;
-  return `<aside class="drawer" id="drawer" aria-label="${esc(j.Title)}" style="width:${width()}px"><div class="grip" role="separator" aria-orientation="vertical" tabindex="0" aria-valuenow="${width()}" aria-valuemin="${LEAST}" aria-valuemax="${MOST}" aria-label="${T('پهنای کشو', 'Width of the drawer')}"></div>
+  return `<aside class="drawer" id="drawer" aria-label="${esc(j.Title)}">${grip('drawer')}
     <div class="din" data-key="in ${j.ID}"><div class="dh"><h2>${txt(j.Title)}</h2>${btn('✕', 'job|', 'quiet', `id="job-x" aria-label="${T('بستن', 'Close')}"`)}</div>
     <div class="dmeta"><span class="tagm">${stateName(j.State)}</span>${j.Urgent && !['done', 'dropped'].includes(j.State) ? `<span class="flag">${t('urgent')}</span>` : ''}<span>${fa(j.Num)} · <bdi>${esc(I.proj[j.ProjectID]?.Name)}</bdi> · ${time(j)}</span></div>
     <p class="hint">${T('انجام‌دهنده: ', 'Does it: ')}<bdi>${esc(j.RoleID ? roleName(j.RoleID) : T('معلوم نشده', 'not chosen'))}</bdi> · ${T('درخواست‌دهنده: ', 'Asked by: ')}<bdi>${esc(asker(j))}</bdi></p>
@@ -149,9 +150,6 @@ function drawer(j){
     <div class="row2 jrest">${['done', 'dropped'].includes(j.State) || far ? '' : btn(T('ویرایش', 'Edit'), 'open|task|' + j.ID, 'quiet')}${rest(j)}${btn(T('تاریخچه', 'History'), 'jobpast', 'quiet', `aria-expanded="${!!S.jobPast}"`)}</div>
     ${S.jobPast ? `<div class="hint" data-key="past">${log.map(e => `<p><bdi>${esc(who(j, e.Who))}</bdi> ${step(e)} · ${when(e.At)}</p>`).join('')}</div>` : ''}</div></aside>`;
 }
-
-const LEAST = 280, MOST = 620;
-const width = () => Math.max(LEAST, Math.min(MOST, S.drawer || Number(D.Settings.drawer) || 320));
 
 /* ---------- a new task, or another text for one ---------- */
 // doer is who gets the task: '' is nobody yet, and without a choice the first role of the project.
@@ -248,23 +246,6 @@ export function tasking({call, render, toast, open, close, show}){
   const edit = id => { const j = I.job[id]; return {id, proj:j.ProjectID, role:j.RoleID, text:[j.Title, j.Body].filter(Boolean).join('\n'), checks:(j.Checks || []).map(c => c.Text).join('\n'), urgent:j.Urgent ? 1 : '', after:j.AfterID || '', more:j.Checks?.length || j.AfterID ? 1 : '', files:[]}; };
 
   document.addEventListener('input', e => { if(e.target.id === 't-text' && S.m.bad){ S.m.bad = false; render(); } });
-
-  /* The drawer is as wide as the user pulls it. */
-  const wider = w => { S.drawer = Math.round(Math.max(LEAST, Math.min(MOST, w))); const d = document.querySelector('.drawer:not([data-gone])'); if(d) d.style.width = S.drawer + 'px'; };
-  const keep = () => { call('setting', {Key:'drawer', Value:String(S.drawer)}, true); render(); };
-  document.addEventListener('pointerdown', e => {
-    const g = e.button === 0 && e.target.closest?.('.grip');
-    if(!g) return;
-    e.preventDefault(); g.setPointerCapture(e.pointerId);
-    const from = e.clientX, was = g.parentElement.offsetWidth, sign = document.documentElement.dir === 'rtl' ? 1 : -1;
-    g.onpointermove = x => wider(was + (x.clientX - from) * sign);
-    g.onpointerup = g.onpointercancel = () => { g.onpointermove = g.onpointerup = g.onpointercancel = null; if(S.drawer) keep(); };
-  });
-  document.addEventListener('keydown', e => {
-    if(!e.target.matches?.('.grip') || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
-    e.preventDefault();
-    wider(width() + (e.key === 'ArrowRight' ? 20 : -20) * (document.documentElement.dir === 'rtl' ? 1 : -1)); keep();
-  });
 
   // flights remembers where each card is. What it returns lets the ones that changed the column travel there.
   function flights(){

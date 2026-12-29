@@ -10,6 +10,7 @@ import {speaking, speechBar} from './speech.js';
 import {vTasks, tasking, jobOf} from './tasks.js';
 import {morph, play, canMove} from './motion.js';
 import './tip.js';
+import {widths, settle as settleWidths} from './widths.js';
 import {modal, onboarding, paletteHits, spacePicked, first, homeOf} from './dialogs.js';
 
 const $ = id => document.getElementById(id);
@@ -140,6 +141,7 @@ function draw(moving){
   if(D.Settings.theme) root.dataset.theme = D.Settings.theme; else delete root.dataset.theme;
   document.title = t('brand') + ' · ' + crumb();
   const where = [S.view, S.ws, S.project, S.role, S.wsTab, S.pTab, S.prefTab, S.connTab, S.roleMsg, LANG, S.ob?.step, S.view === 'chats' && S.peer].join('|');
+  settleWidths();
   const fly = tasks.flights();
   paint('page', $('shell'), page(), where);
   if(moving ?? canMove()) fly();
@@ -505,6 +507,7 @@ const speech = speaking({call, go, open, render, load, toast});
 const chat = chatting({call, render, toast, open, close, install:speech.ask, pop:POP, make:text => DO.newtask('', '', text)});
 const tasks = tasking({call, render, toast, open, close, show});
 const phone = calls({call, render, toast, show, quiet:chat.quiet});
+widths({call, render});
 Object.assign(DO, chat.DO, phone.DO, speech.DO, tasks.DO);
 dictation({call, toast, install:speech.ask});
 // leftover offers to take the Tailscale access away once nothing with a person is open.

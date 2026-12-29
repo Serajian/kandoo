@@ -41,6 +41,7 @@ type Remote struct {
 	RoleID, Role, Project, Card string
 	Avatar                      string `json:",omitempty"`
 	Nonstop                     bool   `json:",omitempty"` // only in a share whose board is shown
+	Person                      bool   `json:",omitempty"` // no role, but the peer themself
 }
 
 // Side holds what one end decided for itself.
@@ -53,6 +54,7 @@ type Side struct {
 	RemindOut    int    // reminders the own agent may send for one message
 	AutoKinds    []Kind // kinds that reach the agent even when AskIn is on
 	Notify       bool
+	Person       bool // no role, but the user themself
 }
 
 func (ch Channel) side(roleID string) (Side, bool) {
@@ -186,17 +188,17 @@ func channels(ctx context.Context, q querier, where string, args ...any) ([]Chan
 		var s Side
 		var at int64
 		var kinds string
-		err := scan(&ch.ID, &ch.PeerID, &ch.Remote.RoleID, &ch.Remote.Role, &ch.Remote.Project, &ch.Remote.Card, &ch.Remote.Avatar, &ch.RemoteDevice, &ch.StoreID, &ch.AccessKind, &ch.AccessNew, &ch.Open,
+		err := scan(&ch.ID, &ch.PeerID, &ch.Remote.RoleID, &ch.Remote.Role, &ch.Remote.Project, &ch.Remote.Card, &ch.Remote.Avatar, &ch.Remote.Person, &ch.RemoteDevice, &ch.StoreID, &ch.AccessKind, &ch.AccessNew, &ch.Open,
 			&ch.FileCapMB, &ch.CapAskedMB, &ch.CapAskedHere, &ch.Legacy, &ch.Test, &ch.Error, &at,
-			&s.RoleID, &s.AskIn, &s.AskOut, &s.AcceptUrgent, &s.RemindIn, &s.RemindOut, &kinds, &s.Notify, &ch.DeviceID)
+			&s.RoleID, &s.AskIn, &s.AskOut, &s.AcceptUrgent, &s.RemindIn, &s.RemindOut, &kinds, &s.Notify, &s.Person, &ch.DeviceID)
 		for k := range strings.FieldsSeq(kinds) {
 			s.AutoKinds = append(s.AutoKinds, Kind(k))
 		}
 		ch.CreatedAt, ch.Sides = time.UnixMilli(at), []Side{s}
 		return ch, err
-	}, `SELECT c.id, COALESCE(c.peer_id, ''), c.remote_role_id, c.remote_role, c.remote_project, c.remote_card, c.remote_avatar, c.remote_device, c.store_id, c.access_kind, c.access_new, c.status = 'open',
+	}, `SELECT c.id, COALESCE(c.peer_id, ''), c.remote_role_id, c.remote_role, c.remote_project, c.remote_card, c.remote_avatar, c.remote_person, c.remote_device, c.store_id, c.access_kind, c.access_new, c.status = 'open',
 			c.file_cap_mb, c.cap_asked_mb, c.cap_asked_here, c.legacy, c.test, c.error, c.created_at,
-			s.role_id, s.ask_in, s.ask_out, s.accept_urgent, s.remind_in, s.remind_out, s.auto_kinds, s.notify, r.device_id
+			s.role_id, s.ask_in, s.ask_out, s.accept_urgent, s.remind_in, s.remind_out, s.auto_kinds, s.notify, r.person, r.device_id
 		FROM channel c JOIN side s ON s.channel_id = c.id JOIN role r ON r.id = s.role_id `+where+` ORDER BY c.id, s.rowid`, args...)
 	var out []Channel
 	for _, ch := range rows {
@@ -295,8 +297,10 @@ func (c *Core) closeChannel(ctx context.Context, tx *sql.Tx, id string, drop boo
 	if err := c.waitsOver(ctx, tx, ""); err != nil {
 		return err
 	}
-	if err := c.record(ctx, tx, ChannelTopic, "channel.closed", ch.Sides[0].RoleID, id); err != nil {
-		return err
+	if !ch.Line() {
+		if err := c.record(ctx, tx, ChannelTopic, "channel.closed", ch.Sides[0].RoleID, id); err != nil {
+			return err
+		}
 	}
 	if ch.PeerID == "" {
 		return nil

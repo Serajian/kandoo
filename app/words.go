@@ -38,11 +38,19 @@ func (n names) say(fa, en string, args ...any) string {
 	return fmt.Sprintf(en, args...)
 }
 
-func (n names) role(id string) string { return n.roles[id].Name }
+func (n names) role(id string) string {
+	if r := n.roles[id]; !r.Person {
+		return r.Name
+	}
+	return n.say("خودت", "You")
+}
 
 // channel names the other end of a channel.
 func (n names) channel(id string) string {
 	c := n.channels[id]
+	if c.Remote.Person {
+		return cmp.Or(n.peers[c.PeerID].Name, "?")
+	}
 	if c.PeerID != "" {
 		return cmp.Or(n.peers[c.PeerID].Name, "?") + " · " + c.Remote.Role
 	}
@@ -55,10 +63,31 @@ func (n names) channel(id string) string {
 
 // sender names who wrote a message.
 func (n names) sender(m core.Message) string {
-	if r, ok := n.roles[m.FromRole]; ok {
-		return r.Name
+	if _, ok := n.roles[m.FromRole]; ok {
+		return n.role(m.FromRole)
 	}
 	return n.channel(m.ChannelID)
+}
+
+// personal is what the user hears of a message on a line of theirs, and which
+// end they are: no agent is there to tell them.
+func (n names) personal(m core.Message, known bool, before core.Status) (title, me string) {
+	own := func(id string) bool { return n.roles[id].Person && n.roles[id].DeviceID == "" }
+	switch {
+	case own(m.FromRole) && known && before != m.Status && m.Status == core.Rejected:
+		return n.say("%s پیام تو را رد کرد", "%s rejected your message", n.channel(m.ChannelID)), m.FromRole
+	case !own(m.ToRole) || known:
+		return "", ""
+	case m.Kind == core.Answer:
+		title = n.say("%s جواب داد", "%s answered", n.sender(m))
+	case m.Kind == core.Result:
+		title = n.say("%s کارت را تمام کرد", "%s finished your task", n.sender(m))
+	case m.Kind == core.Question:
+		title = n.say("%s از تو سؤال دارد", "%s has a question for you", n.sender(m))
+	default:
+		title = n.say("پیام تازه از %s", "A new message from %s", n.sender(m))
+	}
+	return title, m.ToRole
 }
 
 var agentNames = map[string]string{"claude": "Claude Code", "codex": "Codex"}

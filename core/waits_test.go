@@ -310,7 +310,8 @@ func TestOpen_KnowsWhatIsOverOfTheOrderThatVersion108Kept(t *testing.T) {
 	}
 	if _, err := db.ExecContext(t.Context(), `UPDATE job SET after_id = ?1 WHERE id = ?2; UPDATE job SET after_id = ?3, state = 'waiting' WHERE id = ?4;
 		DROP TABLE far_job; DROP TABLE job_wish; ALTER TABLE share DROP COLUMN board; ALTER TABLE share DROP COLUMN their_board; ALTER TABLE job DROP COLUMN from_peer;
-		ALTER TABLE job DROP COLUMN rank; ALTER TABLE role DROP COLUMN nonstop; ALTER TABLE job DROP COLUMN waits; ALTER TABLE job DROP COLUMN ask; ALTER TABLE ask DROP COLUMN guest; PRAGMA user_version = 12`,
+		ALTER TABLE job DROP COLUMN rank; ALTER TABLE role DROP COLUMN nonstop; ALTER TABLE job DROP COLUMN waits; ALTER TABLE job DROP COLUMN ask; ALTER TABLE ask DROP COLUMN guest;
+		ALTER TABLE role DROP COLUMN person; ALTER TABLE channel DROP COLUMN remote_person; PRAGMA user_version = 12`,
 		over.ID, free.ID, still.ID, held.ID); err != nil {
 		t.Fatal(err)
 	}

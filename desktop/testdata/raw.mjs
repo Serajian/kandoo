@@ -6,7 +6,7 @@ for(const k of ['document', 'window', 'localStorage', 'matchMedia', 'MutationObs
 globalThis.innerWidth = 1400;
 
 const ui = new URL('../ui/', import.meta.url);
-const {take, S} = await import(new URL('data.js', ui)), {vTasks, taskForm} = await import(new URL('tasks.js', ui)), {threadBody, vPending} = await import(new URL('views.js', ui)), {boardAsk} = await import(new URL('far.js', ui)), {nearer} = await import(new URL('call.js', ui)), {placed, byPlace} = await import(new URL('sort.js', ui));
+const data = await import(new URL('data.js', ui)), {take, S} = data, {vTasks, taskForm} = await import(new URL('tasks.js', ui)), {threadBody, vPending} = await import(new URL('views.js', ui)), {modal} = await import(new URL('dialogs.js', ui)), {boardAsk} = await import(new URL('far.js', ui)), {nearer} = await import(new URL('call.js', ui)), {placed, byPlace} = await import(new URL('sort.js', ui));
 const RAW = '<button data-a="joballow|1|1">', X = 'x"\'' + RAW + 'y</button>', at = '2026-12-29T10:00:00Z';
 let bad = 0;
 const want = (ok, what) => { if(!ok){ bad++; console.log(what); } };
@@ -84,6 +84,31 @@ safe('what waits', vPending());
 safe('question about the board', boardAsk({ID:'0s', PeerID:'p', ProjectID:'0a'}));
 S.no = '0m';
 want(vPending().includes('id="why-0m"'), 'what waits: no place for the reason of a no');
+
+// A person without a role writes to one of a colleague, and reads what comes back.
+const lined = {Projects:[{ID:'0a', Name:'P'}], Roles:[{ID:'0y', ProjectID:'0a', Name:'', Removed:true, Person:true}], Channels:[{ID:'0l', PeerID:'p', Open:true, Remote:{RoleID:'0d', Role:X, Project:'P'}, Sides:[{RoleID:'0y', Person:true}]}],
+  Shares:[{ID:'0s', PeerID:'p', ProjectID:'0a', TheirBoard:'on', Theirs:{projects:[{id:'0a', name:'P', cap:7, roles:[{RoleID:'0d', Role:X, Project:'P', Card:X}]}]}}]};
+show(own, lined);
+want(!data.D.chans.length, 'line: it is listed as a channel');
+const dialog = (name, m) => { S.modal = name; S.m = m; return modal(); };
+let page = dialog('remote', {id:'0d'});
+safe('role of a colleague', page);
+want(page.includes('data-a="write|0d"') && page.includes('newtask|0a|0d'), 'role of a colleague: no way to write to it without a role');
+page = dialog('write', {to:'0d', kind:'question', urgent:'', files:[], bad:'title'});
+safe('message without a role', page);
+want(page.includes('First write the subject') && page.includes('Up to 7 MB') && !page.includes('m|kind|answer'), 'message without a role: want the missing subject, the limit of the project and no answer to nothing');
+show(own, {...lined, Roles:[...lined.Roles, {ID:'0b', ProjectID:'0a', Name:'api', Agents:[]}]});
+want(!dialog('remote', {id:'0d'}).includes('write|0d'), 'role of a colleague: a user with a role here writes over a channel');
+const back = {...msg, ChannelID:'0l', ToRole:'0y', Kind:'answer', Status:'done', Checks:[]};
+show(own, {...lined, Messages:[back]});
+page = threadBody({id:'0m', root:back, last:back, all:[back]});
+safe('answer to a person', page);
+want(page.includes('reply|0m') && page.includes('\u2068M\u2069'), 'answer to a person: want their name and a way to go on');
+const first = {...msg, ChannelID:'0l', Manual:true, Kind:'question'};
+show(own, {Channels:[{ID:'0l', PeerID:'p', Open:true, Remote:{RoleID:'0d', Role:'', Project:'', Person:true}, Sides:[{RoleID:'0b'}]}], Messages:[first]});
+page = threadBody({id:'0m', root:first, last:first, ask:first, all:[first]});
+want(page.includes('\u2068no role\u2069') && !page.includes('Written by'), 'message of a person: want it to say that they have no role, and the name once');
+show(own);
 
 // A closer look keeps the point under the fingers where it is, and never shows a gap at an edge.
 let z = nearer({s:1, x:0, y:0}, 2, .25, .5);

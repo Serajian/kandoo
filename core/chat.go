@@ -108,7 +108,7 @@ func checkChat(body string, voice int, file bool) error {
 // chatLines picks one open channel for each device of a peer, the one with a
 // space if there is any: over that it also gets through while they are off.
 func chatLines(ctx context.Context, q querier, peerID string) ([]Channel, error) {
-	all, err := channels(ctx, q, `WHERE c.status = 'open' AND c.peer_id = ? AND r.device_id = ''`, peerID)
+	all, err := channels(ctx, q, `WHERE c.status = 'open' AND c.peer_id = ? AND r.device_id = '' AND NOT r.person AND NOT c.remote_person`, peerID)
 	var out []Channel
 	for _, ch := range all {
 		i := slices.IndexFunc(out, func(x Channel) bool { return x.RemoteDevice == ch.RemoteDevice })
@@ -380,8 +380,8 @@ func (c *Core) ChatRooms(ctx context.Context) ([]ChatRoom, error) {
 			(SELECT count(*) FROM chat c WHERE c.peer_id = p.id AND c.file_here),
 			(SELECT COALESCE(sum(c.file_size), 0) FROM chat c WHERE c.peer_id = p.id AND c.file_here)
 		FROM peer p JOIN (SELECT p.id, count(d.id) AS devices, COALESCE(max(d.protocol), 0) AS knows FROM peer p
-			LEFT JOIN channel c ON c.peer_id = p.id AND c.status = 'open'
-				AND EXISTS (SELECT 1 FROM side s JOIN role r ON r.id = s.role_id WHERE s.channel_id = c.id AND r.device_id = '')
+			LEFT JOIN channel c ON c.peer_id = p.id AND c.status = 'open' AND NOT c.remote_person
+				AND EXISTS (SELECT 1 FROM side s JOIN role r ON r.id = s.role_id WHERE s.channel_id = c.id AND r.device_id = '' AND NOT r.person)
 			LEFT JOIN device d ON d.id = c.remote_device GROUP BY p.id) o ON o.id = p.id
 		WHERE o.devices > 0 OR EXISTS (SELECT 1 FROM chat c WHERE c.peer_id = p.id) ORDER BY p.name, p.id`, ChatArrived, ProtocolChat, ProtocolTopics, ProtocolCalls)
 	if err != nil {

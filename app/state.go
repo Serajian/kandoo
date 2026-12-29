@@ -97,6 +97,7 @@ type ShareView struct {
 	core.Share
 	Online   bool
 	OldFiles bool // their Kandoo knows nothing of the files of tasks
+	OldLines bool // or of people who write without a role
 	LastSeen time.Time
 	Problem  string
 }
@@ -173,17 +174,21 @@ func (a *App) State(ctx context.Context) (State, error) {
 		}
 		return at, ""
 	}
+	old := func(id string, needs int) bool {
+		return slices.ContainsFunc(devices, func(d core.Device) bool { return d.ID == id && !d.LastSeen.IsZero() && d.Protocol < needs })
+	}
 	for _, ch := range channels {
 		v := ChannelView{Channel: ch, Online: ch.PeerID == "" || a.hub.Online(ch.RemoteDevice)}
 		v.LastSeen, v.Problem = seen(ch.RemoteDevice)
+		if ch.Line() && old(ch.RemoteDevice, core.ProtocolLines) {
+			v.Problem = cmp.Or(v.Problem, core.ProblemUpdateThere)
+		}
 		s.Channels = append(s.Channels, v)
 	}
 	for _, x := range shares {
 		v := ShareView{Share: x, Online: a.hub.Online(x.DeviceID)}
 		v.LastSeen, v.Problem = seen(x.DeviceID)
-		v.OldFiles = slices.ContainsFunc(devices, func(d core.Device) bool {
-			return d.ID == x.DeviceID && !d.LastSeen.IsZero() && d.Protocol < core.ProtocolFiles
-		})
+		v.OldFiles, v.OldLines = old(x.DeviceID, core.ProtocolFiles), old(x.DeviceID, core.ProtocolLines)
 		s.Shares = append(s.Shares, v)
 	}
 	n := namesOf(s.Lang, roles, channels, s.Peers)

@@ -117,6 +117,9 @@ func (c *Core) Send(ctx context.Context, n NewMessage) (Message, error) {
 	if !ok {
 		return Message{}, fmt.Errorf("role is not on this channel: %w", ErrNotAllowed)
 	}
+	if ch.Remote.Person && n.Kind == Task {
+		return Message{}, fmt.Errorf("a person without a role takes no task, ask them a question: %w", ErrNotAllowed)
+	}
 	now := c.now()
 	m := Message{
 		ID: newID(), ChannelID: ch.ID, FromRole: from.RoleID, ToRole: ch.other(from.RoleID), Kind: n.Kind, Urgent: n.Urgent,
@@ -505,13 +508,15 @@ func (c *Core) wipe(ctx context.Context, tx *sql.Tx, ids []string) (n int, gone 
 }
 
 // WipeClosedThreads clears every thread in which nothing is open any more. It
-// does nothing unless the user switched that on.
+// does nothing unless the user switched that on. What came for the user themself
+// stays: nothing says that they have read it.
 func (c *Core) WipeClosedThreads(ctx context.Context) error {
 	if on, err := c.Setting(ctx, SettingAutoDelete); err != nil || on != "1" {
 		return err
 	}
 	ids, err := list(ctx, c.db, scanString, `SELECT id FROM message WHERE NOT wiped AND to_role NOT IN (SELECT id FROM role WHERE device_id <> '')
-		AND from_role NOT IN (SELECT id FROM role WHERE device_id <> '') AND thread_id NOT IN
+		AND from_role NOT IN (SELECT id FROM role WHERE device_id <> '')
+		AND channel_id NOT IN (SELECT channel_id FROM side WHERE role_id IN (SELECT id FROM role WHERE person)) AND thread_id NOT IN
 		(SELECT thread_id FROM message WHERE status NOT IN (?, ?))`, Done, Rejected)
 	if err != nil || len(ids) == 0 {
 		return err

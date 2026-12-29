@@ -444,6 +444,48 @@ func TestLook_HoldsBackWhileSnoozedAndTellsAfterwards(t *testing.T) {
 	}
 }
 
+func TestLook_TellsAPersonWhatCameForThemAndWhatWasRejected(t *testing.T) {
+	t.Parallel()
+	roles := []core.Role{{ID: "me", ProjectID: "p", Removed: true, Person: true, DoneMessage: true}}
+	channels := []core.Channel{{ID: "c", PeerID: "x", Open: true, Remote: core.Remote{RoleID: "far", Role: "backend"}, Sides: []core.Side{{RoleID: "me", Notify: true, Person: true}}}}
+	in := func(m ...core.Message) news {
+		return news{names: namesOf("en", roles, channels, []core.Peer{{ID: "x", Name: "Ali"}}), projects: map[string]core.Project{"p": {ID: "p"}}, held: map[string]bool{}, messages: m}
+	}
+	mine := core.Message{ID: "q", ChannelID: "c", FromRole: "me", ToRole: "far", Kind: core.Question, Title: "Hi", Status: core.Sent}
+	no := mine
+	no.Status = core.Rejected
+	for want, now := range map[string]core.Message{
+		"Ali · backend rejected your message":  no,
+		"Ali · backend answered":               {ID: "a", ChannelID: "c", FromRole: "far", ToRole: "me", Kind: core.Answer, Status: core.Done},
+		"Ali · backend finished your task":     {ID: "a", ChannelID: "c", FromRole: "far", ToRole: "me", Kind: core.Result, Status: core.Done},
+		"Ali · backend has a question for you": {ID: "a", ChannelID: "c", FromRole: "far", ToRole: "me", Kind: core.Question, Status: core.Delivered},
+		"A new message from Ali · backend":     {ID: "a", ChannelID: "c", FromRole: "far", ToRole: "me", Kind: core.Notice, Status: core.Done},
+	} {
+		var n notifier
+		n.look(in(mine))
+		all := []core.Message{now}
+		if now.ID != mine.ID {
+			all = append(all, mine)
+		}
+		notes, _, waiting, _ := n.look(in(all...))
+		if len(notes) != 1 || notes[0].Title != want || waiting != 0 {
+			t.Errorf("notes = %+v, %d waiting, want %q", notes, waiting, want)
+		}
+		if notes, _, _, _ := n.look(in(all...)); len(notes) != 0 {
+			t.Errorf("told twice: %+v", notes)
+		}
+	}
+	// The card on the board tells of its own end.
+	card := core.Job{ID: "j", MessageID: "q", PeerID: "x", Manual: true, State: core.JobReview}
+	before, after := in(mine), in(mine, core.Message{ID: "a", ChannelID: "c", FromRole: "far", ToRole: "me", Kind: core.Result, ReplyTo: "q", Status: core.Done})
+	before.jobs, after.jobs = []core.Job{card}, []core.Job{card}
+	var n notifier
+	n.look(before)
+	if notes, _, _, _ := n.look(after); len(notes) != 0 {
+		t.Errorf("a task on the board: %+v", notes)
+	}
+}
+
 func TestLook_CountsEverythingThatWaitsForTheUser(t *testing.T) {
 	t.Parallel()
 	mine := core.Role{ID: "r", ProjectID: "p", Name: "backend"}

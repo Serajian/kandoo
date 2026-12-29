@@ -35,9 +35,10 @@ type Part struct {
 }
 
 type SharedProject struct {
-	ID    string   `json:"id"`
-	Name  string   `json:"name"`
-	Roles []Remote `json:"roles"`
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	Roles     []Remote `json:"roles"`
+	FileCapMB int      `json:"cap,omitempty"`
 }
 
 func (p Part) role(id string) (Remote, bool) {
@@ -95,6 +96,7 @@ type ShareNews struct {
 	Ended   bool                 `json:"ended,omitempty"`
 	Part    Part                 `json:"part"`
 	Asks    []wireAsk            `json:"asks,omitempty"`
+	Lines   []wireLine           `json:"lines,omitempty"`
 	Answers map[string]AskStatus `json:"answers,omitempty"`
 	Board   BoardChoice          `json:"board,omitempty"`
 	Wishes  []wireWish           `json:"wishes,omitempty"`
@@ -165,8 +167,9 @@ func partOf(ctx context.Context, q querier, workspaceID, projectID string) (Part
 	}
 	projects, err := list(ctx, q, func(scan func(...any) error) (SharedProject, error) {
 		x := SharedProject{Roles: []Remote{}}
-		return x, scan(&x.ID, &x.Name)
-	}, `SELECT id, name FROM project WHERE NOT removed AND device_id = '' AND (id = ?1 OR workspace_id = ?2) ORDER BY id`, projectID, workspaceID)
+		return x, scan(&x.ID, &x.Name, &x.FileCapMB)
+	}, `SELECT p.id, p.name, COALESCE(p.file_cap_mb, w.file_cap_mb, 50) FROM project p LEFT JOIN workspace w ON w.id = p.workspace_id
+		WHERE NOT p.removed AND p.device_id = '' AND (p.id = ?1 OR p.workspace_id = ?2) ORDER BY p.id`, projectID, workspaceID)
 	if err != nil {
 		return p, err
 	}
@@ -347,7 +350,7 @@ func (c *Core) endShares(ctx context.Context, tx *sql.Tx, which string, args ...
 	if err != nil {
 		return nil, err
 	}
-	return res, c.dropFar(ctx, tx)
+	return res, errors.Join(c.dropFar(ctx, tx), c.dropLines(ctx, tx))
 }
 
 // dropAsks settles the open wishes for channels that cannot come any more.
@@ -501,6 +504,9 @@ func (c *Core) ShareNews(ctx context.Context, deviceID string) ([]ShareNews, err
 			if err := c.addWishNews(ctx, &n); err != nil {
 				return nil, err
 			}
+			if n.Lines, err = lineNews(ctx, c.db, s); err != nil {
+				return nil, err
+			}
 		}
 		for _, a := range s.Asks {
 			if a.Here {
@@ -588,6 +594,11 @@ func (c *Core) receiveShare(ctx context.Context, tx *sql.Tx, s Share, n ShareNew
 	}
 	for _, a := range n.Asks {
 		if err := c.receiveAsk(ctx, tx, s, mine, a); err != nil {
+			return err
+		}
+	}
+	for _, w := range n.Lines {
+		if err := c.receiveLine(ctx, tx, s, mine, w); err != nil {
 			return err
 		}
 	}

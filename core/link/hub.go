@@ -22,7 +22,7 @@ import (
 // What this version speaks. A newer one keeps minProtocol low enough to talk to
 // the versions before it.
 const (
-	protocol    = core.ProtocolFiles
+	protocol    = core.ProtocolLines
 	minProtocol = 1
 )
 

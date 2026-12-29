@@ -29,7 +29,8 @@ const (
 
 // The first protocol with a chat in it, the first with topics in the chat, the
 // first with calls, the first that says when it rings, the first with a shared
-// board, and the first that sends the files of tasks.
+// board, the first that sends the files of tasks, and the first in which a person
+// can write without a role.
 const (
 	ProtocolChat   = 2
 	ProtocolTopics = 3
@@ -37,6 +38,7 @@ const (
 	ProtocolRings  = 5
 	ProtocolBoard  = 6
 	ProtocolFiles  = 7
+	ProtocolLines  = 8
 )
 
 const settingDeviceID = "device_id"

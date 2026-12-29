@@ -1,6 +1,6 @@
 // The window: asks Go for the state, draws it, and turns clicks into calls.
 import {Call, Events} from '/wails/runtime.js';
-import {D, I, S, POP, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, projRoles, projOf, chTitle, sideOf, canWipe, joins, between, asking, reach, link} from './data.js';
+import {D, I, S, POP, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, projRoles, projOf, chTitle, sideOf, canWipe, joins, between, asking, reach, link, apart} from './data.js';
 import {L} from './texts.js';
 import {sidebar, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn} from './views.js';
 import {vChats, chatting} from './chat.js';
@@ -312,10 +312,19 @@ const DO = {
   wipe:async () => { const ids = I.thread[S.m.id].filter(canWipe).map(m => m.ID); if((await call('message.wipe', {IDs:ids})).ok) close(); },
 
   compose:id => {
-    const c = I.chan[id] || (S.view === 'project' && I.chan[S.chan]) || D.chans[0];
+    const c = I.chan[id] || (S.view === 'project' && I.chan[S.chan]) || D.chans[0], far = apart(S.view === 'project' ? S.project : '');
+    if(!id && far.length && (!c || S.view === 'project')) return DO.write(far[0].RoleID);
     open('compose', {chan:c?.ID, from:c && ofProject(c), fixed:!!id, kind:'notice', urgent:'', files:[]});
   },
-  reply:id => { const m = I.msg[id]; open('compose', {chan:m.ChannelID, from:m.ToRole, fixed:true, replyTo:id, kind:m.Kind === 'task' ? 'result' : 'answer', urgent:'', files:[]}); },
+  // write is a message to a role of a colleague from the user themself, who has no role there.
+  write:id => { S.focus = 'c-sub'; open('write', {to:id, kind:'question', urgent:'', files:[]}); },
+  sendself:async () => {
+    const m = S.m, Title = val('c-sub');
+    if(!Title){ m.bad = 'title'; S.focus = 'c-sub'; return render(); }
+    const r = await call('message.write', {RemoteID:m.to, Kind:m.kind, Urgent:!!m.urgent, Title, Body:$('c-body').value.trim(), Files:m.files});
+    if(r.ok){ close(); toast(T('پیام در راه است', 'The message is on its way')); }
+  },
+  reply:id => { const m = I.msg[id]; open('compose', {chan:m.ChannelID, from:m.ToRole, fixed:true, replyTo:id, kind:{task:'result', question:'answer'}[m.Kind] || 'question', urgent:'', files:[]}); },
   pickfiles:async () => { const r = await call('pick.files'); if(r.ok && r.value){ if(S.modal === 'task') return tasks.attach(r.value); S.m.files = [...new Set([...S.m.files, ...r.value])]; render(); } },
   unfile:i => { S.m.files.splice(i, 1); render(); },
   send:async () => {

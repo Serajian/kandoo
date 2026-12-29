@@ -173,9 +173,9 @@ func (c *Core) openExternal(ctx context.Context, tx *sql.Tx, n NewExternal) erro
 		return err
 	}
 	n.Remote.tidy()
-	res, err := tx.ExecContext(ctx, `INSERT INTO channel (id, peer_id, remote_device, remote_role_id, remote_role, remote_project, remote_card, remote_avatar, file_cap_mb, test, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
-		n.ID, n.Peer.ID, n.Device.ID, n.Remote.RoleID, n.Remote.Role, n.Remote.Project, n.Remote.Card, n.Remote.Avatar, n.FileCapMB, n.Test, c.now().UnixMilli())
+	res, err := tx.ExecContext(ctx, `INSERT INTO channel (id, peer_id, remote_device, remote_role_id, remote_role, remote_project, remote_card, remote_avatar, remote_person, file_cap_mb, test, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
+		n.ID, n.Peer.ID, n.Device.ID, n.Remote.RoleID, n.Remote.Role, n.Remote.Project, n.Remote.Card, n.Remote.Avatar, n.Remote.Person, n.FileCapMB, n.Test, c.now().UnixMilli())
 	if err != nil {
 		return err
 	}
@@ -183,6 +183,9 @@ func (c *Core) openExternal(ctx context.Context, tx *sql.Tx, n NewExternal) erro
 		return err
 	}
 	if err := insertSide(ctx, tx, n.ID, n.Side); err != nil {
+		return err
+	}
+	if ch, err := channel(ctx, tx, n.ID); err != nil || ch.Line() {
 		return err
 	}
 	return c.record(ctx, tx, ChannelTopic, "channel.opened", n.Side.RoleID, n.ID)
@@ -324,8 +327,9 @@ func (c *Core) Outbox(ctx context.Context, deviceID string) ([]Outgoing, error) 
 		}
 		return o, err
 	}, `SELECT id, channel_id, kind, body, attachment_id, tries FROM outbox o WHERE device_id = ?1
-		AND CASE WHEN kind = ?2 THEN ?3 WHEN kind IN (?4, ?5) THEN ?6 ELSE 0 END <= COALESCE((SELECT protocol FROM device d WHERE d.id = ?1), 0)
-		ORDER BY rowid`, deviceID, chatTopic, ProtocolTopics, chatSent, chatState, ProtocolChat)
+		AND CASE WHEN kind = ?2 THEN ?3 WHEN kind IN (?4, ?5) THEN ?6
+			WHEN EXISTS (SELECT 1 FROM channel c JOIN side s ON s.channel_id = c.id JOIN role r ON r.id = s.role_id WHERE c.id = o.channel_id AND (c.remote_person OR r.person)) THEN ?7 ELSE 0 END <= COALESCE((SELECT protocol FROM device d WHERE d.id = ?1), 0)
+		ORDER BY rowid`, deviceID, chatTopic, ProtocolTopics, chatSent, chatState, ProtocolChat, ProtocolLines)
 }
 
 // Arrived drops an envelope the peer has confirmed.
@@ -400,7 +404,7 @@ func (c *Core) Receive(ctx context.Context, peerID string, e Envelope, file io.R
 					w.Role, w.Project, w.Card, w.Avatar, ch.ID); err != nil {
 					return err
 				}
-				if w.Role == ch.Remote.Role && w.Project == ch.Remote.Project && w.Card == ch.Remote.Card {
+				if ch.Line() || w.Role == ch.Remote.Role && w.Project == ch.Remote.Project && w.Card == ch.Remote.Card {
 					return nil // a new picture is no news
 				}
 				if err := c.cardNews(ctx, tx, ch.ID, ch.Sides[0].RoleID); err != nil {
@@ -485,6 +489,15 @@ func (c *Core) receiveMessage(ctx context.Context, tx *sql.Tx, ch Channel, id st
 	m := Message{ID: id, ChannelID: ch.ID, FromRole: ch.Remote.RoleID, ToRole: me.RoleID, Kind: w.Kind, Urgent: w.Urgent, Manual: w.Manual,
 		Title: w.Title, Body: w.Body, ReplyTo: w.ReplyTo, ThreadID: w.ThreadID, StoreID: storeID,
 		CreatedAt: time.UnixMilli(w.CreatedAt), UpdatedAt: c.now(), Status: arrival(me, w.Kind)}
+	if me.Person {
+		if w.Kind == Task {
+			return fmt.Errorf("a task for a person without a role: %w", ErrNotAllowed)
+		}
+		m.Status = Done // no agent takes it from here
+		if w.Kind == Question {
+			m.Status = Delivered // until they answer
+		}
+	}
 	if w.Kind == Task {
 		m.Checks, m.Body = w.Checks, strings.TrimSuffix(w.Body, conditions(w.Checks))
 	}
@@ -548,6 +561,9 @@ func (c *Core) receiveClose(ctx context.Context, tx *sql.Tx, ch Channel, w wireC
 	}
 	if err := c.waitsOver(ctx, tx, ""); err != nil {
 		return err
+	}
+	if ch.Line() {
+		return nil
 	}
 	return c.record(ctx, tx, ChannelTopic, "channel.closed.peer", ch.Sides[0].RoleID, ch.ID)
 }

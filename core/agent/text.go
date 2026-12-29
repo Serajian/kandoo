@@ -54,6 +54,9 @@ func readNames(ctx context.Context, c *core.Core) (names, error) {
 // role names one end of a channel, with the person when it is not ours.
 func (n names) role(ch core.Channel, roleID string) string {
 	if ch.PeerID != "" && roleID == ch.Remote.RoleID {
+		if ch.Remote.Person {
+			return n.peers[ch.PeerID].Name + ", a person without a role"
+		}
 		return n.peers[ch.PeerID].Name + ", " + ch.Remote.Project + ", " + ch.Remote.Role
 	}
 	r := n.roles[roleID]

@@ -1,7 +1,7 @@
 // The dialogs and the first run. S.m holds what the user chose inside the open one.
 import {D, I, S, T, t, fa, esc, txt, count, when, bytes, SEP, iso, names, KINDS, AGENTS, STORES, ARROW, kind,
   roleName, projOf, projRoles, chansOfRole, deviceName, chKind, otherEnd, endName, chTitle, chState, chBad,
-  sharesOf, sharedWith, reach, link, asking, near, threadOf, pending, needsMe, snoozed, sizeOf, inStore, canWipe, staying, HEX, CLIP, homesOf, homeName, sessName, finds} from './data.js';
+  sharesOf, sharedWith, apart, reach, link, asking, near, threadOf, pending, needsMe, snoozed, sizeOf, inStore, canWipe, staying, HEX, CLIP, homesOf, homeName, sessName, finds} from './data.js';
 import {sw, seg, lrow, tog, btn, inp, face, diff, threadBody, tokenForm, theirFace, finder, homeSelect} from './views.js';
 import {C, roomName, quoted, topicOf, ofTopic, fresh, written} from './chat.js';
 import {MARKS, markName, mark} from './marks.js';
@@ -109,13 +109,13 @@ function remote(m){
     const [state, action] = l.chan ? [t('chanOpen'), btn(t('open'), 'gochan|' + l.chan.ID, 'quiet')] : !l.ask ? ['', btn(t('askChan'), `asknew|${x.ID}|${r.RoleID}`)]
       : l.ask.Here ? [t('askWait'), btn(T('پس گرفتن', 'Take back'), 'askcancel|' + l.ask.ID, 'quiet')] : [T('از تو کانال خواسته', 'Asks you for a channel'), btn(T('دیدن', 'Look'), 'open|askin|' + l.ask.ID, 'pri')];
     return lrow(`<b>${esc(x.Name)}</b>`, [x.ProjectID === r.project ? '' : iso(esc(projOf(x.ID)?.Name)), near(x, r.RoleID) ? '' : T(`با ${who} مشترک نیست`, `not shared with ${who}`), state].filter(Boolean).join(' · '), action); };
-  const board = r.shares.some(s => s.TheirBoard === 'on'), known = mine.some(x => near(x, r.RoleID)), task = cls => btn(T('کار تازه برای این نقش', 'New task for this role'), `newtask|${r.project}|${r.RoleID}`, cls);
+  const board = r.shares.some(s => s.TheirBoard === 'on'), alone = apart(r.project).includes(r), task = cls => btn(T('کار تازه برای این نقش', 'New task for this role'), `newtask|${r.project}|${r.RoleID}`, cls);
   return box(r.Role, `<p class="hint" style="margin-top:8px">${T('نقش ' + who + ' در پروژهٔ ', 'A role of ' + who + ' in ')}${iso(esc(I.proj[r.project]?.Name))}</p>
-    ${board ? `<div class="row2" style="justify-content:space-between;margin-top:12px"><h3 style="font-size:var(--t3);font-weight:600">${t('tasks')}</h3>${known ? task('pri') : ''}</div>${farWay(r)}` : ''}
+    ${alone ? row2(btn(T('پیام به این نقش', 'Message to this role'), 'write|' + r.RoleID, 'pri') + (board ? task('') : ''), 14) + `<p class="hint" style="margin-top:8px">${T('تو در این پروژه نقشی نداری. پیام از طرف خودت می‌رود.', 'You have no role in this project. The message goes out in your own name.')}</p>` : ''}
+    ${board ? `<div class="row2" style="justify-content:space-between;margin-top:12px"><h3 style="font-size:var(--t3);font-weight:600">${t('tasks')}</h3>${alone ? '' : task('pri')}</div>${farWay(r)}` : ''}
     <div class="sect">${t('theirCard')}</div><p class="quiet body" dir="auto">${esc(r.Card) || T('هنوز ننوشته', 'Not written yet')}</p>
     <div class="sect">${T('از طرف کدام نقش تو؟', 'From which of your roles?')}</div>
-    ${mine.length ? `<div class="rows">${mine.map(row).join('')}</div><p class="hint" style="margin-top:8px">${T('کانال وقتی باز می‌شود که ' + who + ' قبول کند.', 'The channel opens once ' + who + ' accepts.')}${mine.every(x => near(x, r.RoleID)) ? '' : ' ' + T(`از پروژه‌ای که مشترک نیست، ${who} فقط نام پروژه و نام و کارت همان نقش را می‌بیند.`, `Of a project that is not shared, ${who} sees only its name, and the name and card of that role.`)}</p>` : none(T('هنوز نقشی نداری.', 'You have no role yet.')) + row2(btn(t('addRole'), 'open|addroles|' + r.project, 'pri'), 4)}
-    ${board && !known ? `<div class="row2" style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px"><span class="hint" style="flex:1">${T('بدون نقش هم می‌شود: خودت برایش کار بگذار.', 'It works without a role too: give it a task yourself.')}</span>${task('')}</div>` : ''}`);
+    ${mine.length ? `<div class="rows">${mine.map(row).join('')}</div><p class="hint" style="margin-top:8px">${T('کانال وقتی باز می‌شود که ' + who + ' قبول کند.', 'The channel opens once ' + who + ' accepts.')}${mine.every(x => near(x, r.RoleID)) ? '' : ' ' + T(`از پروژه‌ای که مشترک نیست، ${who} فقط نام پروژه و نام و کارت همان نقش را می‌بیند.`, `Of a project that is not shared, ${who} sees only its name, and the name and card of that role.`)}</p>` : none(T('هنوز نقشی نداری.', 'You have no role yet.')) + row2(btn(t('addRole'), 'open|addroles|' + r.project, 'pri'), 4)}`);
 }
 
 function askin(m){
@@ -257,17 +257,38 @@ function compose(m){
   const from = c.Sides.find(s => s.RoleID === m.from) || c.Sides[0], re = I.msg[m.replyTo];
   return box(re ? t('reply') : t('composeTitle'), `
     ${re ? `<p class="hint" style="margin-top:8px">${T('در جواب: ', 'In reply to: ')}${txt(re.Title)}</p>` : ''}
-    <div class="sect">${t('toChan')}</div>${m.fixed ? `<div class="row2"><span class="where" style="font-size:var(--t2);padding:6px 12px">${esc(endName(c, from.RoleID))}</span>${re ? '' : btn(t('changeChan'), 'm|fixed|', 'quiet', 'style="padding:4px 10px"')}</div>`
+    <div class="sect">${c.Remote.Person || from.Person ? T('به', 'To') : t('toChan')}</div>${m.fixed ? `<div class="row2"><span class="where" style="font-size:var(--t2);padding:6px 12px">${esc(endName(c, from.RoleID))}</span>${re ? '' : btn(t('changeChan'), 'm|fixed|', 'quiet', 'style="padding:4px 10px"')}</div>`
       : `<div class="chips">${D.chans.map(x => `<button class="chip ${x.ID === c.ID ? 'on' : ''}" aria-pressed="${x.ID === c.ID}" data-a="m|chan|${x.ID}">${esc(chTitle(x))}</button>`).join('')}</div>`}
     ${c.Sides.length > 1 && !re ? `<div class="sect">${t('fromRole')}</div><div class="chips">${c.Sides.map(s => `<button class="chip ${s === from ? 'on' : ''}" aria-pressed="${s === from}" data-a="m|from|${s.RoleID}">${esc(roleName(s.RoleID))}</button>`).join('')}</div>` : ''}
     <p class="hint" style="margin-top:8px">${iso(esc(roleName(from.RoleID)))} ${ARROW()} ${esc(endName(c, from.RoleID))} · ${txt(chState(c))}</p>
-    <div class="sect">${t('msgType')}</div>${seg((re ? ['answer', 'result', 'status'] : ['notice', 'question', 'task']).map(k => [k, kind(k)]), m.kind, 'm|kind')}
+    <div class="sect">${t('msgType')}</div>${seg((!re ? ['notice', 'question', 'task'] : {question:['answer', 'status'], task:['result', 'status']}[re.Kind] || ['question', 'notice', ...c.Remote.Person ? [] : ['task']]).map(k => [k, kind(k)]), m.kind, 'm|kind')}
     <div class="sect">${t('priority')}</div>${seg([['', t('normal')], ['1', t('urgent')]], m.urgent || '', 'm|urgent')}
     <div class="sect"><label for="c-sub">${t('subject')}</label></div><input id="c-sub" class="field" style="max-width:100%" dir="auto" value="${esc(re?.Title || '')}" placeholder="${T('یک خط، همین در فهرست طرف مقابل دیده می‌شود', 'One line, this is what they see in the list')}">
     <div class="sect"><label for="c-body">${t('bodyLbl')}</label></div><textarea id="c-body" class="field" style="max-width:100%" dir="auto"></textarea>
-    ${m.files.map((f, i) => `<div class="att"><span style="color:var(--mut)">${CLIP}</span><span class="n"><bdi>${esc(f.split('/').pop())}</bdi></span>${btn(t('remove'), 'unfile|' + i, 'quiet', 'style="padding:4px 10px"')}</div>`).join('')}
-    ${row2(btn(CLIP + ' ' + t('attach'), 'pickfiles') + `<span class="hint">${T('تا ', 'Up to ')}${fa(c.FileCapMB)} ${T('مگابایت', 'MB')}</span>`, 12)}
+    ${attached(m, c.FileCapMB)}
     <p class="hint" style="margin-top:12px">${t('manualNote')}</p>${row2(btn(t('send'), 'send', 'pri') + cancel())}`, {cls:'wide'});
+}
+
+const attached = (m, most) => m.files.map((f, i) => `<div class="att"><span style="color:var(--mut)">${CLIP}</span><span class="n"><bdi>${esc(f.split('/').pop())}</bdi></span>${btn(t('remove'), 'unfile|' + i, 'quiet', 'style="padding:4px 10px"')}</div>`).join('') +
+  row2(btn(CLIP + ' ' + t('attach'), 'pickfiles') + `<span class="hint">${T('تا ', 'Up to ')}${fa(most)} ${T('مگابایت', 'MB')}</span>`, 12);
+
+// write is a message from the user themself, to a role in a project where they have none.
+const WRITES = {question:['ایجنت این نقش جواب می‌دهد و جواب به خودت می‌رسد.', 'The agent of this role answers, and the answer comes to you.'],
+  task:['روی تختهٔ کارها هم کارت می‌شود و پایانش به خودت خبر داده می‌شود.', 'It becomes a card on the board too, and you are told when it is done.'], notice:['فقط خبر است و جواب نمی‌خواهد.', 'It is only news and wants no answer.']};
+function write(m){
+  const all = apart(), r = I.remote[m.to];
+  if(!r?.shares.length) return box(t('composeTitle'), none(T('این نقش دیگر با تو مشترک نیست.', 'This role is not shared with you any more.')));
+  const who = iso(esc(I.peer[r.peer]?.Name || '?')), many = new Set(all.map(x => x.project)).size > 1, bad = m.bad === 'title';
+  return box(t('composeTitle'), `
+    <div class="sect" id="w-to">${T('به کدام نقش', 'To which role')}</div><div class="chips" role="group" aria-labelledby="w-to">${all.map(x => `<button class="chip ${x === r ? 'on' : ''}" aria-pressed="${x === r}" data-a="m|to|${x.RoleID}">${esc(names(I.peer[x.peer]?.Name, many && I.proj[x.project].Name, x.Role))}</button>`).join('')}</div>
+    <div class="sect">${T('از طرف', 'From')}</div><div class="row2">${face(D.Me)}<span><b><bdi>${esc(D.Me.Name)}</bdi></b> ${T('(خودت)', '(you)')}</span><span class="tagm">${T('بدون نقش', 'no role')}</span></div>
+    <div class="sect">${t('msgType')}</div>${seg(Object.keys(WRITES).map(k => [k, kind(k)]), m.kind, 'm|kind')}<p class="hint" style="margin-top:6px" role="status">${T(...WRITES[m.kind])}</p>
+    <div class="sect">${t('priority')}</div>${seg([['', t('normal')], ['1', t('urgent')]], m.urgent || '', 'm|urgent')}
+    <div class="sect"><label for="c-sub">${t('subject')}</label></div><input id="c-sub" class="field" style="max-width:100%" dir="auto" aria-invalid="${bad}" aria-describedby="w-bad" placeholder="${T('یک خط، همین در فهرست طرف مقابل دیده می‌شود', 'One line, this is what they see in the list')}">
+    <p id="w-bad" class="badtxt" role="alert" style="font-size:var(--t2)">${bad ? T('اول عنوان را بنویس.', 'First write the subject.') : ''}</p>
+    <div class="sect"><label for="c-body">${t('bodyLbl')}</label></div><textarea id="c-body" class="field" style="max-width:100%" dir="auto"></textarea>
+    ${attached(m, r.cap || 50)}
+    <p class="hint" style="margin-top:12px">${I.share[r.share]?.OldLines ? T(`نسخهٔ کندوی ${who} قدیمی است. پیام در صف می‌ماند تا به‌روزش کند.`, `The Kandoo of ${who} is too old. The message waits until they update it.`) : T(`پیام اول به تأیید ${who} می‌رسد، بعد به ایجنت این نقش.`, `${who} allows the message first, then the agent of this role gets it.`)}</p>${row2(btn(t('send'), 'sendself', 'pri') + cancel())}`, {cls:'wide'});
 }
 
 /* ---------- storage ---------- */
@@ -356,7 +377,7 @@ const DIALOGS = {
   pair:m => box(t('newChannel'), `<p class="quiet" style="margin-top:8px">${T('کدام نقش با کدام نقش حرف بزند؟', 'Which role should talk to which?')}</p>
     <div class="rows" style="margin-top:12px;max-height:380px;overflow:auto">${m.pairs.map(([a, b]) => `<button class="lrow" data-a="pair|${a}|${b}"><span class="l"><b>${esc(iso(roleName(a)) + ' ↔ ' + iso(roleName(b)))}</b><span class="path" style="direction:inherit">${esc(iso(projOf(a)?.Name) + ' ↔ ' + iso(projOf(b)?.Name))}</span></span><span class="v">${t('make')}</span></button>`).join('')}</div>`),
   boardask:m => { const s = I.share[m.id]; return s && !s.Board ? box(boardTitle(s), boardAsk(s), {w:480}) : ''; },
-  task:m => taskForm(m, box, cancel), wiz:newChannel, share, remote, askin, invite, chanprefs:chanPrefs, compose, store:storeForm, space, look, hand, chatwipe:chatWipe,
+  task:m => taskForm(m, box, cancel), wiz:newChannel, share, remote, askin, invite, chanprefs:chanPrefs, compose, write, store:storeForm, space, look, hand, chatwipe:chatWipe,
   shot:m => { const f = D.Jobs.flatMap(j => [...j.Files || [], ...(j.Wishes || []).flatMap(w => w.Files || [])]).find(f => f.ID === m.id); return f && picSrc(m.id) ? box(f.Name, `<img class="large" src="${picSrc(m.id)}" alt="${esc(f.Name)}">${row2(btn(T('نشان دادن در Finder', 'Show in Finder'), 'file|' + m.id), 14)}`, {cls:'wide'}) : ''; },
   pic:m => { const f = C.all.find(x => x.File?.ID === m.id)?.File; return f && C.media[m.id] ? box(f.Name, `<img class="large" src="${C.media[m.id]}" alt="${esc(f.Name)}">${row2(btn(T('نشان دادن در Finder', 'Show in Finder'), 'cshow|' + m.id), 14)}`, {cls:'wide'}) : ''; },
   newws:() => box(t('newSpace'), `<p class="quiet" style="margin-top:8px">${T('حالا فقط نامش را بگو. پروژه‌ها را بعد از ساختن، داخل خودش اضافه می‌کنی.', 'Only name it now. You add the projects inside it afterwards.')}</p><div class="rows" style="margin-top:14px">${lrow(t('nameLbl'), '', inp('nw-name', '', {label:t('wsName')}))}</div>${row2(btn(t('make'), 'mkws', 'pri') + cancel())}`),

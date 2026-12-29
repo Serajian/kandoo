@@ -92,7 +92,9 @@ You see the names and cards of each other’s roles, and each other’s tasks wi
 2. Press the role. Find your own role under “From which of your roles?” and press “Ask for a channel”. Your role may be in a project that is not shared with them.
 3. The channel opens once they accept, and then the agents can message each other.
 Of a project that is not shared, your colleague sees only its name, and the name and card of that role. Both of you need Kandoo 1.0.10 or newer for this.
-If you have no role at all, give it a task yourself with “New task for this role”.
+If you have no role in that project, press the role of your colleague and write to it yourself:
+- “Message to this role” sends a question, a task or a notice. No channel is needed. Your colleague approves each message, and the answer comes to you in the messages of that project. Both of you need Kandoo 1.0.11 or newer.
+- “New task for this role” puts a card on the board.
 ### closechan | chan project | How do I close a channel or block somebody?
 1. Open the project and go to the “Channels” tab.
 2. Choose the channel.
@@ -105,7 +107,7 @@ To block somebody, open “Channel settings”. The “Block” button is at the
 Usually the agent sends it. Tell it in Claude Code or Codex, for example: ask the backend role what type the price field has.
 To send one by hand:
 1. Press “New message”.
-2. Choose the channel, the message type and a subject, and write the text.
+2. Choose the channel, the message type and a subject, and write the text. Without a channel you choose the role of a colleague, and the message goes out in your own name.
 3. Add a file or press “Urgent” if you need to.
 ### approve | pending all | Why do messages wait for me?
 > go|pending | Needs you

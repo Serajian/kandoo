@@ -420,6 +420,10 @@ var migrations = []string{
 	);`,
 	`-- The role of a peer who asked with one that they do not share.
 	ALTER TABLE ask ADD COLUMN guest TEXT NOT NULL DEFAULT '{}';`,
+	`-- The user as the end of a line, one row for each project, and the same at the
+	-- other end of a channel.
+	ALTER TABLE role ADD COLUMN person INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE channel ADD COLUMN remote_person INTEGER NOT NULL DEFAULT 0;`,
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

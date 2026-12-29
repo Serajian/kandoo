@@ -264,7 +264,7 @@ func (s *Server) channels(ctx context.Context, role core.Role, r Request) (strin
 	var b strings.Builder
 	for _, ch := range all {
 		other, on := farEnd(ch, role.ID)
-		if !ch.Open || !on {
+		if !ch.Open || !on || ch.Line() { // a person writes first
 			continue
 		}
 		card, _, err := s.core.ReadCard(ctx, ch.ID, role.ID, session)

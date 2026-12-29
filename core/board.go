@@ -602,7 +602,7 @@ func (c *Core) dropFarOutside(ctx context.Context, tx *sql.Tx) error {
 			return err
 		}
 	}
-	return c.waitsOver(ctx, tx, "")
+	return errors.Join(c.dropLines(ctx, tx), c.waitsOver(ctx, tx, ""))
 }
 
 // dropFar forgets what came with shares that ended.

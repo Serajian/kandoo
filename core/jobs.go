@@ -347,6 +347,9 @@ func (c *Core) openJob(ctx context.Context, tx *sql.Tx, m Message) error {
 		return err
 	}
 	j.AskedBy = ch.PeerID
+	if ch.Remote.Person {
+		j.FromRole = ""
+	}
 	who := m.FromRole
 	if m.Manual {
 		who = j.AskedBy

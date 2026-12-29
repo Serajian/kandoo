@@ -25,7 +25,9 @@ export function take(state){
   D = state; LANG = D.Lang === 'en' ? 'en' : 'fa';
   for(const k of ['Workspaces','Projects','Roles','Channels','Messages','Sessions','Events','Devices','Peers','Stores','Kept','Commands','Shares','Homes','Links','Chats','Jobs']) D[k] ||= [];
   D.Snoozes ||= {}; D.SignedOut ||= {};
-  D.Channels.forEach(c => { c.Sides ||= []; c.Sides.forEach(s => s.AutoKinds ||= []); });
+  // Who writes without a role is the end of a channel all the same, under their own name.
+  D.Channels.forEach(c => { c.Sides ||= []; c.Sides.forEach(s => s.AutoKinds ||= []); if(c.Remote?.Person) c.Remote.Role = T('بدون نقش', 'no role'); });
+  D.Roles.forEach(r => { if(r.Person) r.Name = D.Me.Name || T('خودت', 'You'); });
   D.Messages.forEach(m => { m.Files ||= []; m.Reminders ||= []; });
   D.Roles.forEach(r => r.Agents ||= []);
   I.role = by(D.Roles);
@@ -42,14 +44,14 @@ export function take(state){
   // What colleagues have in the shared projects, and who asked for a channel.
   I.remote = {}; D.asks = [];
   D.Shares.forEach(s => {
-    (s.Theirs.projects || []).forEach(p => (p.roles || []).forEach(r => I.remote[r.RoleID] = {...r, project:p.id, peer:s.PeerID, share:s.ID, shares:[...I.remote[r.RoleID]?.shares || [], s]}));
+    (s.Theirs.projects || []).forEach(p => (p.roles || []).forEach(r => I.remote[r.RoleID] = {...r, project:p.id, cap:p.cap, peer:s.PeerID, share:s.ID, shares:[...I.remote[r.RoleID]?.shares || [], s]}));
     D.asks.push(...(s.Asks || []).filter(a => a.Status === 'asked').map(a => ({...a, share:s.ID})));
   });
   // Who asks with a role that is not shared brings it along.
   D.asks.forEach(a => { if(!a.Here && a.Guest?.RoleID) I.remote[a.RemoteID] ||= {...a.Guest, peer:I.share[a.share].PeerID, shares:[]}; });
   D.asks = D.asks.filter(a => I.remote[a.RemoteID]);
   D.roles = D.Roles.filter(r => !r.Removed);
-  D.chans = D.Channels.filter(c => c.Open);
+  D.chans = D.Channels.filter(c => c.Open && !c.Remote?.Person && !c.Sides.some(s => s.Person)); // the user made those
 }
 
 /* ---------- words ---------- */
@@ -113,6 +115,8 @@ export const taken = (a, b) => !!chanWith(a, b);
 export const sharesOf = id => D.Shares.filter(s => s.ProjectID === id || s.WorkspaceID && s.WorkspaceID === (I.ws[id]?.ID || I.proj[id]?.WorkspaceID));
 export const sharedWith = id => [...new Set(sharesOf(id).map(s => I.peer[s.PeerID]?.Name || '?'))];
 export const remotesOf = id => Object.values(I.remote).filter(r => r.project === id && sharesOf(id).some(s => s.PeerID === r.peer));
+// apart are the roles of colleagues in projects where the user has none.
+export const apart = id => Object.values(I.remote).filter(r => r.shares.length && I.proj[r.project] && (!id || r.project === id) && !projRoles(r.project).length);
 export const remoteName = r => names(I.peer[r.peer]?.Name || '?', r.Role);
 export const incoming = () => D.asks.filter(a => !a.Here);
 // link says how an own role and one of a colleague stand: a channel, an open request or nothing.
@@ -182,8 +186,11 @@ export function endOf(m, roleID){
 }
 export const whoWrote = m => { const e = endOf(m, m.FromRole); return e.who || e.role; };
 export const route = m => { const f = endOf(m, m.FromRole), o = endOf(m, m.ToRole);
-  return esc(names(f.project, f.role)) + ' ' + ARROW() + ' ' + esc(names(o.who, o.project, o.role)); };
-export const manualBy = m => m.Manual ? t('manual', iso(esc(I.role[m.FromRole] ? D.Me.Name : whoWrote(m)))) : '';
+  return esc(names(f.project || f.who, f.role)) + ' ' + ARROW() + ' ' + esc(names(o.who, o.project, o.role)); };
+// person says whether one end of a message is somebody without a role.
+export const person = (m, end) => !!(I.role[end] || I.chan[m.ChannelID]?.Remote)?.Person;
+// byHand says that a person wrote it and no agent, unless the name says so already.
+export const byHand = m => !m.Manual || person(m, m.FromRole) ? '' : ' · ' + t('manual', iso(esc(I.role[m.FromRole] ? D.Me.Name : whoWrote(m))));
 export const statusText = m => {
   if(m.Error) return t('errRetry');
   switch(m.Status){
@@ -191,7 +198,7 @@ export const statusText = m => {
     case 'sent': return T('در راه', 'On its way');
     case 'waiting': return isIn(m) ? t('stPending') : T('منتظر تأیید او', 'Waiting on them');
     case 'approved': return T('تأیید شد، منتظر ایجنت', 'Approved, waits for an agent');
-    case 'delivered': return t('stSent');
+    case 'delivered': return I.role[m.ToRole]?.Person ? T('منتظر جواب تو', 'Waits for your answer') : t('stSent');
     case 'done': return t('stDone');
     case 'rejected': return t('stRej');
   }

@@ -182,6 +182,12 @@ func init() {
 		"device.remove": {run: act((*App).removeDevice)},
 
 		"message.send": {about: "FromRole", run: do((*App).send)},
+		"message.write": {run: do(func(a *A, ctx C, in struct {
+			RemoteID string
+			core.NewMessage
+		}) (any, error) {
+			return a.core.WriteTo(ctx, in.RemoteID, in.NewMessage)
+		})},
 		"message.approve": {about: "ID", late: true, run: act(func(a *A, ctx C, in struct {
 			ID    string
 			Later bool // a task that stays on the board for now

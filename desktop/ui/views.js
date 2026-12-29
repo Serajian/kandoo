@@ -2,7 +2,7 @@
 import {grip} from './widths.js';
 import {D, I, S, T, t, fa, esc, txt, count, kind, zero, when, exact, bytes, SEP, iso, names, KINDS, AGENTS, GITS, STORES, LANG,
   roleName, projOf, projRoles, wsProjects, chansOf, chansOfRole, sessions, deviceName, chKind, sideOf, otherEnd, endName, chTitle, chState, chBad,
-  sharesOf, sharedWith, remotesOf, remoteName, theirRoles, between, linkedTo, peerName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, manualBy, statusText, statusClass, threads, threadOf, pending, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
+  sharesOf, sharedWith, remotesOf, remoteName, theirRoles, between, linkedTo, peerName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, person, byHand, statusText, statusClass, threads, threadOf, pending, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
   snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, HUSH, HELP, HEX, TALK, BOARD, homesOf, homeName, agentName, agentsOf, sessName, finds} from './data.js';
 import {helpOpen} from './help.js';
 import {mark} from './marks.js';
@@ -86,6 +86,7 @@ export function sidebar(){
 /* ---------- messages ---------- */
 export function avatar(m, big){
   const c = I.chan[m.ChannelID], p = !I.role[m.FromRole] && c && I.peer[c.PeerID];
+  if(I.role[m.FromRole]?.Person) return face(D.Me, big);
   if(I.role[m.FromRole]) return mark(I.role[m.FromRole], big ? 'big' : '');
   return face(p, big);
 }
@@ -98,7 +99,7 @@ function threadRow(th){
   const m = th.root, x = th.err || th.ask || th.last;
   const rem = th.all.reduce((n, y) => n + y.Reminders.length, 0), files = th.all.reduce((n, y) => n + y.Files.length, 0);
   return `<button class="row ${S.sel === th.id ? 'on' : ''}" data-a="sel|${th.id}">
-    <span class="rtop">${avatar(m)}<span class="rwho"><bdi>${esc(whoWrote(m))}</bdi>${m.Manual ? ' · ' + manualBy(m) : ''}</span>
+    <span class="rtop">${avatar(m)}<span class="rwho"><bdi>${esc(whoWrote(m))}</bdi>${byHand(m)}</span>
       ${th.urgent ? urgentFlag() : ''}<span class="rwhen">${when(th.last.CreatedAt)}</span></span>
     <span class="rttl">${txt(m.Title)}</span>
     <span class="rroute">${kind(m.Kind)} · ${route(m)}</span>
@@ -135,7 +136,7 @@ export function trail(m){
   const c = I.chan[m.ChannelID], to = I.role[m.ToRole], j = jobOf(m), out = [];
   if(to && ['approved', 'delivered'].includes(m.Status)) out.push(signedOut(to, [to.DefaultAgent]));
   if(m.Error) out.push(`<p class="errbox">${t('errRetry')}<br><bdi>${esc(m.Error)}</bdi></p>`);
-  else if(m.Status === 'sent' && c && !c.Online) out.push(`<p class="hint">${esc(chState(c))}</p>`);
+  else if(m.Status === 'sent' && c && (!c.Online || c.Problem)) out.push(`<p class="hint">${esc(chState(c))}</p>`);
   if(m.Status === 'approved' && j && !j.Asked) out.push(`<p class="hint">${T('این کار روی تخته است و هنوز شروع نشده.', 'This task is on the board and has not started yet.')}</p><div class="row2" style="margin:10px 0">${btn(T('دیدن کار', 'Look at the task'), 'gojob|' + j.ID)}</div>`);
   else if(m.Status === 'approved' && to && !sessions(m.ToRole).length) out.push(`<p class="hint">${to.OpenSession
     ? T('سشنی باز نیست. کندو یک پنجرهٔ ترمینال برایش باز می‌کند.', 'No session is open. Kandoo opens a Terminal window for it.')
@@ -175,16 +176,16 @@ export function threadBody(th, title = 'h1'){
   const at = {held:0, sent:0, waiting:2, approved:3, rejected:2, delivered:3, done:4}[focus.Status];
   return `<div class="head">
       <div class="row2" style="gap:11px">${avatar(m, true)}
-        <div><div style="font-size:var(--t3);font-weight:600"><bdi>${esc(whoWrote(m))}</bdi>${m.Manual ? ' · ' + manualBy(m) : ''}</div>
+        <div><div style="font-size:var(--t3);font-weight:600"><bdi>${esc(whoWrote(m))}</bdi>${byHand(m)}</div>
           <div class="hint">${kind(m.Kind)} · ${route(m)} · <time datetime="${m.CreatedAt}" data-tip="${exact(m.CreatedAt)}">${when(m.CreatedAt)}</time></div></div>
         ${th.urgent ? `<span style="margin-inline-start:auto">${urgentFlag()}</span>` : ''}${I.chan[m.ChannelID]?.Test ? `<span class="tagm">${t('testLabel')}</span>` : ''}</div>
       <${title} style="margin-top:14px">${txt(m.Title)}</${title}></div>
     ${cleared(m)}<p class="p" dir="auto">${esc(m.Body)}</p>${conditions(m)}${fileList(m)}${trail(m)}${acts(m)}
     ${th.all.slice(1).map(r => `<div class="reply ${isOut(r) ? 'me' : ''}">
-      <div class="hint"><bdi>${esc(whoWrote(r))}</bdi>${r.Manual ? ' · ' + manualBy(r) : ''} · ${kind(r.Kind)} · <span data-tip="${exact(r.CreatedAt)}">${when(r.CreatedAt)}</span> · <span class="${needsMe(r) ? 'cnt' : ''}">${statusText(r)}</span></div>
+      <div class="hint"><bdi>${esc(whoWrote(r))}</bdi>${byHand(r)} · ${kind(r.Kind)} · <span data-tip="${exact(r.CreatedAt)}">${when(r.CreatedAt)}</span> · <span class="${needsMe(r) ? 'cnt' : ''}">${statusText(r)}</span></div>
       ${r.Title && r.Title !== m.Title ? `<div style="font-weight:600;margin-top:5px">${txt(r.Title)}</div>` : ''}
       ${cleared(r)}<p class="quiet body" dir="auto" style="margin-top:5px">${esc(r.Body)}</p>${conditions(r)}${fileList(r)}${trail(r)}${acts(r)}</div>`).join('')}
-    <div class="steps">${steps.map((o, i) => `<span class="${i === at ? 'now' : ''}">${focus.Status === 'rejected' && i === 2 ? t('stRej') : t(o)}</span>`).join('')}</div>
+    ${person(focus, focus.ToRole) ? '' : `<div class="steps">${steps.map((o, i) => `<span class="${i === at ? 'now' : ''}">${focus.Status === 'rejected' && i === 2 ? t('stRej') : t(o)}</span>`).join('')}</div>`}
     ${storeLine(th.all)}`;
 }
 const detail = th => `<section class="detail" data-key="${th?.id || 'none'}" aria-label="${T('جزئیات پیام', 'Message')}">${th ? threadBody(th) : `<div class="head"><h1>${t('noneHere')}</h1></div>`}</section>`;
@@ -234,8 +235,8 @@ function listOf(ms, none){
   return [list.length ? list.map(threadRow).join('') : none, detail(sel)];
 }
 const noRoles = p => empty(txt(t('noRoles')), p.DeviceID ? '' : btn(t('addRole'), 'open|addroles|' + p.ID, 'pri'));
-// lone is a project where only colleagues have roles. Every own role can talk to them.
-const lone = p => remotesOf(p.ID).length ? `<p class="hint" style="margin-top:14px">${T('خودت در این پروژه نقشی نداری، ولی لازم هم نیست. روی یک نقش بزن تا یکی از نقش‌های خودت، از هر پروژه‌ای، با آن حرف بزند.', 'You have no role in this project, and you do not need one. Press a role to let one of your own, from any project, talk to it.')}</p>${remoteRows(p, true)}
+// lone is a project where only colleagues have roles. The user can write to them, and so can every own role.
+const lone = p => remotesOf(p.ID).length ? `<p class="hint" style="margin-top:14px">${T('خودت در این پروژه نقشی نداری، ولی لازم هم نیست. روی یک نقش بزن تا خودت برایش پیام یا کار بفرستی، یا یکی از نقش‌هایت از پروژه‌ای دیگر با آن حرف بزند.', 'You have no role in this project, and you do not need one. Press a role to send it a message or a task yourself, or to let a role of yours from another project talk to it.')}</p>${remoteRows(p, true)}
   <div class="row2" style="margin-top:16px">${btn(t('addRole'), 'open|addroles|' + p.ID, 'quiet')}</div>` : noRoles(p);
 const start = () => D.roles.length ? empty(t('emptyInbox'), btn(t('newChannel'), 'wiz', 'pri') + btn(T('لینک دعوت دارم', 'I have an invite link'), 'open|invite', 'quiet'))
   : D.Projects.length ? empty(T('هنوز نقشی نداری. پروژه را باز کن و نقش خودت را در آن بساز.', 'You have no role yet. Open the project and add yours.'), btn(t('openProject'), 'project|' + D.Projects[0].ID, 'pri'))
@@ -262,7 +263,7 @@ export function vPending(){
   const ms = pending(), more = asks(); S.list = ms.map(m => m.ID);
   if(!ms.some(m => m.ID === S.sel)) S.sel = ms[0]?.ID || '';
   const card = m => `<div class="lrow prow ${S.sel === m.ID ? 'on' : ''} ${S.no === m.ID ? 'asks' : ''}" data-key="${m.ID}">
-      <button class="pbody" data-a="open|msg|${m.ID}"><span class="rtop">${avatar(m)}<span class="rwho"><bdi>${esc(whoWrote(m))}</bdi>${m.Manual ? ' · ' + manualBy(m) : ''}</span>
+      <button class="pbody" data-a="open|msg|${m.ID}"><span class="rtop">${avatar(m)}<span class="rwho"><bdi>${esc(whoWrote(m))}</bdi>${byHand(m)}</span>
           ${m.Urgent ? urgentFlag() : ''}<span class="rwhen">${when(m.CreatedAt)}</span></span>
         <span class="rttl">${txt(m.Title)}</span>
         <span class="rroute">${m.Status === 'held' ? T('می‌خواهد بفرستد · ', 'Wants to send · ') : ''}${kind(m.Kind)} · ${route(m)}${m.Reminders.length ? SEP() + count(m.Reminders.length, 'یادآوری', 'reminders') : ''}${m.Files.length ? SEP() + count(m.Files.length, 'پیوست', 'files') : ''}</span></button>

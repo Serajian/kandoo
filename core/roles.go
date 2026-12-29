@@ -72,6 +72,7 @@ type Role struct {
 	DeviceID       string // the device that has the folder, "" for this one
 	Avatar         string
 	Photo          string
+	Person         bool // no folder, but the user themself; it counts as removed
 }
 
 type NewRole struct {
@@ -290,13 +291,13 @@ func checkHome(dir string) error {
 }
 
 const roleColumns = `id, project_id, name, folder, claude, codex, default_agent, home, card, card_new, card_direct,
-	open_session, nonstop, default_session, done_message, done_direct, install_error, removed, device_id, avatar, photo`
+	open_session, nonstop, default_session, done_message, done_direct, install_error, removed, device_id, avatar, photo, person`
 
 func scanRole(scan func(...any) error) (Role, error) {
 	var r Role
 	var claude, codex bool
 	err := scan(&r.ID, &r.ProjectID, &r.Name, &r.Folder, &claude, &codex, &r.DefaultAgent, &r.Home, &r.Card, &r.CardNew, &r.CardDirect,
-		&r.OpenSession, &r.Nonstop, &r.DefaultSession, &r.DoneMessage, &r.DoneDirect, &r.InstallError, &r.Removed, &r.DeviceID, &r.Avatar, &r.Photo)
+		&r.OpenSession, &r.Nonstop, &r.DefaultSession, &r.DoneMessage, &r.DoneDirect, &r.InstallError, &r.Removed, &r.DeviceID, &r.Avatar, &r.Photo, &r.Person)
 	r.Agents = agentList(claude, codex)
 	return r, err
 }

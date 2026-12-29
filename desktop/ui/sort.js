@@ -24,7 +24,7 @@ export function sorting({call, render, column}){
   async function put(card, spot){
     const col = card.parentElement, state = card.dataset.job, id = card.dataset.key, was = new Map(cards(col).map(n => [n, top(n)])), focus = document.activeElement === card;
     clear(col);
-    const next = cards(col).filter(n => n !== card).slice(spot), before = next.find(n => n.dataset.move)?.dataset.key || '';
+    const next = cards(col).filter(n => n !== card).slice(spot), before = next.find(n => n.dataset.move)?.dataset.key || col.dataset.next || ''; // the first that is not shown yet
     next[0] ? col.insertBefore(card, next[0]) : col.append(card);
     if(focus) card.focus({preventScroll:true});
     if(canMove()) for(const [n, y] of was) if(Math.abs(y - top(n)) > 1) n.animate({transform:[`translateY(${y - top(n)}px)`, 'none']}, {duration:200, easing:'cubic-bezier(.2,.7,.3,1)'});

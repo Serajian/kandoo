@@ -1,10 +1,11 @@
 // The board: the tasks of the agents as cards in columns, and the drawer with everything about one of them.
 import {grip} from './widths.js';
-import {D, I, S, T, t, fa, esc, txt, when, names, iso, CLIP, HELP, TALK, roleName, projRoles, otherEnd, remotesOf, sessions} from './data.js';
+import {D, I, S, T, t, fa, esc, txt, when, names, iso, CLIP, GEAR, HELP, TALK, roleName, projRoles, otherEnd, remotesOf, sessions} from './data.js';
 import {btn, inp} from './views.js';
 import {attached, base64, chosen, fileAt, MB, MOST} from './pics.js';
 import {unseen, steps} from './way.js';
 import {byPlace, movable, sorting} from './sort.js';
+import {filterLine, lately, picked} from './pick.js';
 import {above, about, checks as canCheck, doing, off, onWay, owner, people, picture, seenBy, wants, watchers, wishBox} from './far.js';
 
 const COLS = ['inbox', 'ready', 'doing', 'waiting', 'review', 'done'];
@@ -15,7 +16,7 @@ const stateName = s => T(...(STATE[s] || [esc(s), esc(s)]));
 export const working = j => j.PeerID ? j.Live : D.Sessions.some(s => s.ID === j.Session);
 // left is work whose session was closed before the end.
 export const left = j => j.State === 'doing' && !working(j) && !j.Asked;
-const needs = j => !j.PeerID && j.State === 'waiting' && j.ForUser; // this user, and not a colleague
+const needs = j => !j.PeerID && ['waiting', 'review'].includes(j.State) && j.ForUser; // this user, and not a colleague
 const calls = j => !j.PeerID && (j.State === 'inbox' || needs(j) || left(j) || wants(j).length > 0); // the dot
 // mine counts what stands still until the user says something. What is not allowed yet is counted under "Needs you".
 export const mine = () => D.Jobs.filter(needs).length;
@@ -51,7 +52,7 @@ export function time(j){
 
 /* ---------- what a task waits for ---------- */
 const svg = d => `<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-const CLOCK = svg('<circle cx="10" cy="10" r="7.2"/><path d="M10 6v4.2l2.7 1.8"/>'), SHELL = svg('<rect x="2.4" y="3.6" width="15.2" height="12.8" rx="2.4"/><path d="m5.8 7.6 2.6 2.4-2.6 2.4M10.6 12.6h3.6"/>'), TICK = svg('<path d="m4.4 10.6 3.8 3.8 7.4-8.4"/>'), CROSS = svg('<path d="m5.4 5.4 9.2 9.2M14.6 5.4l-9.2 9.2"/>'), GO = svg('<path d="m6.5 4.5 8.5 5.5-8.5 5.5z" fill="currentColor"/>');
+const CLOCK = svg('<circle cx="10" cy="10" r="7.2"/><path d="M10 6v4.2l2.7 1.8"/>'), SHELL = svg('<rect x="2.4" y="3.6" width="15.2" height="12.8" rx="2.4"/><path d="m5.8 7.6 2.6 2.4-2.6 2.4M10.6 12.6h3.6"/>'), EYE = svg('<path d="M2.4 10S5.2 4.8 10 4.8 17.6 10 17.6 10 14.8 15.2 10 15.2 2.4 10 2.4 10Z"/><circle cx="10" cy="10" r="2.3"/>'), TICK = svg('<path d="m4.4 10.6 3.8 3.8 7.4-8.4"/>'), CROSS = svg('<path d="m5.4 5.4 9.2 9.2M14.6 5.4l-9.2 9.2"/>'), GO = svg('<path d="m6.5 4.5 8.5 5.5-8.5 5.5z" fill="currentColor"/>');
 export const asking = j => j.State === 'waiting' && j.Ask && !j.Ask.Answer ? j.Ask : null;
 export const open = j => (j.Waits || []).filter(w => !w.Over);
 // cardOf is the task behind something that is waited for. What another role was asked for lies on the board as well.
@@ -78,6 +79,7 @@ export function flags(j){
   const a = asking(j), w = open(j), lines = list => list.map(waitsFor).join(T(' و ', ' and '));
   if(a) return a.Questions?.length ? [HELP, T('از تو می‌پرسد', 'Asks you'), txt(a.Questions[0].Text)] : [SHELL, T('اجازه می‌خواهد', 'Wants permission'), doingWhat(a)];
   if(left(j)) return [CLOCK, T('رها شده', 'Left unfinished'), ''];
+  if(j.State === 'review' && j.ForUser) return [EYE, j.PeerID ? T('منتظر تأیید ', 'To be checked by ') + owner(j) : T('منتظر تأیید تو', 'Waits for your check'), ''];
   if(j.State !== 'waiting') return null;
   if(j.ForUser) return [HELP, j.PeerID ? T('منتظر ', 'Waits for ') + owner(j) : T('منتظر تو', 'Waits for you'), reason(j)];
   if(w.length) return [CLOCK, w.length > 1 ? T(`منتظر ${fa(w.length)} چیز`, `Waits for ${w.length} things`) : T('منتظر', 'Waiting'), lines(w)];
@@ -101,6 +103,7 @@ function flagged(j){
   const f = flags(j), w = j.Wishes?.[0], tag = !w ? '' : !w.Here ? T('منتظر جواب تو', 'Waits for your answer') : w.Status === 'refused' ? T('انجام نشد', 'Not done') : w.Status === 'waits' ? T('منتظر تأیید ', 'To be allowed by ') + owner(j) : T('در راه', 'On its way');
   return (tag ? `<span class="jflag">${TALK}<span>${tag}</span></span>` : '') + (f ? `${f[1] ? `<span class="jflag">${f[0]}<span>${f[1]}</span></span>` : ''}${f[2] ? `<span class="jwhy">${f[2]}</span>` : ''}` : '');
 }
+const PAGE = 50; // cards of a column at a time
 const mixed = () => D.Jobs.some(j => j.PeerID); // without a colleague the pictures say nothing new
 const card = j => j.Ended ? `<div class="jend" data-key="end ${j.ID}">${face(j)}${seen(j)}</div>` : face(j);
 const face = j => `<button class="jcard ${S.job === j.ID ? 'on' : ''} ${needs(j) || left(j) && !j.PeerID || wants(j).length ? 'calls' : ''} ${off(j) ? 'old' : ''}" data-key="${j.ID}" data-job="${j.State}" ${movable(j) ? 'data-move="1" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' : ''} data-a="job|${j.ID}" aria-expanded="${S.job === j.ID}">
@@ -110,32 +113,30 @@ const inColumn = (jobs, s) => { const place = byPlace(s); return jobs.filter(j =
 function board(jobs){
   const shown = jobs.find(j => j.ID === S.job);
   return `<div class="bwrap"><div class="cols" tabindex="-1">${COLS.map(s => {
-    const js = inColumn(jobs, s);
-    return `<section class="jcol" data-key="${s}" aria-label="${stateName(s)}"><h2><span>${stateName(s)}</span>${js.length ? `<span class="n">${fa(js.length)}</span>` : ''}</h2>${js.map(card).join('')}</section>`;
+    // The one that is open is always among those that are shown.
+    const js = inColumn(jobs, s), n = Math.max(S.jobMore[s] || PAGE, js.findIndex(j => j.ID === S.job) + 1), rest = js.slice(n);
+    return `<section class="jcol" data-key="${s}" data-next="${rest.find(movable)?.ID || ''}" aria-label="${stateName(s)}"><h2><span>${stateName(s)}</span>${js.length ? `<span class="n">${fa(js.length)}</span>` : ''}</h2>${js.slice(0, n).map(card).join('')}${rest.length ? btn(T(`${fa(Math.min(PAGE, rest.length))} کار دیگر`, `${Math.min(PAGE, rest.length)} more`), 'jobmore|' + s, 'quiet more') : ''}</section>`;
   }).join('')}</div>${shown ? drawer(shown) : ''}<p id="sorted" class="vh" role="status"></p></div>`;
 }
-const chips = (all, items, cur, key) => items.length > 1 ? `<div class="chips">${[['', all], ...items.map(x => [x.ID, `<bdi>${esc(x.Name)}</bdi>`])].map(([id, l]) => `<button class="chip ${cur === id ? 'on' : ''}" aria-pressed="${cur === id}" data-a="jobfilter|${key}|${id}">${l}</button>`).join('')}</div>` : '';
-export const newBtn = (p, r) => btn('+ ' + t('newTask'), `newtask|${p}|${r}`, 'pri');
+export const newBtn = (p, r) => btn('+ ' + t('newTask'), `newtask|${p}|${r}`, 'pri', 'data-key="newtask"');
 
-// whoseChips picks the tasks of this user or of one colleague, once there are others.
-function whoseChips(p){
-  const all = people(p);
-  const cur = all.some(x => x.ID === S.jobWho) || all.length && S.jobWho === 'me' ? S.jobWho : '';
-  return [all.length ? chips(T('همه', 'Everybody'), [{ID:'me', Name:T('تو', 'You')}, ...all], cur, 'jobWho') : '', j => !cur || (cur === 'me' ? !j.PeerID : j.PeerID === cur)];
+// barOf is the line above the board, and what of the tasks it lets through.
+function barOf(first, of, hint, p, r){
+  const all = people(p), whose = {key:'jobWho', name:T('آدم', 'People'), one:['نفر', 'person', 'people'], all:all.length ? [{ID:'me', Name:T('خودم', 'Me')}, ...lately(all, j => j.PeerID)] : []};
+  const at = picked(first), who = picked(whose), fits = (list, id) => !list.length || list.some(x => x.ID === id);
+  const only = at.length === 1 ? at[0].ID : '';
+  return [`<div class="row2 bbar">${filterLine([first, whose], hint)}<span class="row2 x"><button class="ico" data-a="jobprefs" data-tip="${T('تنظیمات کارها', 'Settings of tasks')}" aria-label="${T('تنظیمات کارها', 'Settings of tasks')}">${GEAR}</button>${newBtn(p || only, p ? only : '')}</span></div>`,
+    D.Jobs.filter(j => (!p || j.ProjectID === p) && fits(at, of(j)) && fits(who, j.PeerID || 'me')), only];
 }
 
 export function vTasks(){
-  const at = I.proj[S.jobProj] ? S.jobProj : '', [whose, fits] = whoseChips(at);
-  return `<section class="boardp"><div class="head"><h1>${t('tasks')}</h1></div>
-    <div class="row2 bbar">${chips(T('همهٔ پروژه‌ها', 'All projects'), D.Projects, at, 'jobProj')}${whose}<span class="x">${newBtn(at, '')}</span></div>
-    ${above(at)}${board(D.Jobs.filter(j => fits(j) && (!at || j.ProjectID === at)))}</section>`;
+  const of = j => j.ProjectID, [bar, jobs, at] = barOf({key:'jobProj', name:T('پروژه', 'Projects'), one:['پروژه', 'project', 'projects'], all:lately(D.Projects, of)}, of, T('نام پروژه یا آدم', 'Name of a project or person'), '');
+  return `<section class="boardp"><div class="head"><h1>${t('tasks')}</h1></div>${bar}${above(at)}${board(jobs)}</section>`;
 }
 // projTasks is the board of one project, under its head.
 export function projTasks(p, head){
-  const rs = projRoles(p.ID), at = rs.some(r => r.ID === S.jobRole) ? S.jobRole : '', [whose, fits] = whoseChips(p.ID);
-  return `<section class="boardp">${head}
-    <div class="row2 bbar">${chips(T('همهٔ نقش‌ها', 'All roles'), rs, at, 'jobRole')}${whose}<span class="x">${newBtn(p.ID, at)}</span></div>
-    ${above(p.ID)}${board(D.Jobs.filter(j => fits(j) && j.ProjectID === p.ID && (!at || j.RoleID === at)))}</section>`;
+  const of = j => j.RoleID, [bar, jobs] = barOf({key:'jobRole', name:T('نقش', 'Roles'), one:['نقش', 'role', 'roles'], all:lately(projRoles(p.ID), of)}, of, T('نام نقش یا آدم', 'Name of a role or person'), p.ID);
+  return `<section class="boardp">${head}${bar}${above(p.ID)}${board(jobs)}</section>`;
 }
 
 /* ---------- the drawer ---------- */
@@ -227,7 +228,7 @@ const due = j => !j.PeerID && j.State === 'ready' && j.Asked;
 function asks(j){
   if(j.Ended) return ending(j);
   if(j.PeerID) return '';
-  if(due(j)) return (resumes(j) ? '' : T('شروع را زده‌ای. ', 'You pressed start. ')) + news(j);
+  if(due(j)) return (resumes(j) || (j.Log || []).at(-1)?.Kind === 'back' ? '' : T('شروع را زده‌ای. ', 'You pressed start. ')) + news(j);
   if(j.State === 'inbox' && !j.MessageID) return T(`${iso(esc(asker(j)))} این کار را برای نقش تو فرستاده. تا قبول نکنی، ایجنت آن را نمی‌بیند.`, `${iso(esc(asker(j)))} sent this for your role. Your agent does not see it before you accept.`);
   if(j.State === 'inbox') return T(`${iso(esc(asker(j)))} این کار را از نقش تو خواسته`, `${iso(esc(asker(j)))} asks your role for this`);
   if(left(j)){
@@ -235,6 +236,7 @@ function asks(j){
     return (at ? T(`سشنش ${span(new Date() - new Date(at))} پیش بسته شد.`, `Its session was closed ${span(new Date() - new Date(at))} ago.`) : T('سشنش بسته شده و کار نیمه‌تمام است.', 'Its session was closed and the work is not finished.'))
       + (all.length ? ' ' + T(`${fa(n)} قدم از ${fa(all.length)} قدم انجام شده.`, `${n} of ${all.length} steps are done.`) : '');
   }
+  if(j.State === 'review' && j.ForUser) return T('ایجنت می‌گوید تمام شده. نگاهش کن: اگر درست است به «انجام شد» می‌رود، وگرنه با دلیل تو به همان ایجنت برمی‌گردد.', 'The agent says it is finished. Take a look: good work goes to “Done”, the rest goes back to the same agent with your reason.');
   return j.State === 'waiting' && j.ForUser ? reason(j) : '';
 }
 // resumes is a task that goes on by itself, in the session that worked on it.
@@ -383,11 +385,12 @@ export function tasking({call, render, toast, open:dialog, close, show, setRole}
       const j = I.job[id];
       if(!j) return toast(T('این کار دیگر روی تخته نیست', 'This task is not on the board any more'));
       if(S.modal) close();
-      S.jobWho = '';
-      if(S.view === 'tasks' && (!S.jobProj || S.jobProj === j.ProjectID) || S.view === 'project' && S.pTab === 'job' && S.project === j.ProjectID){ S.jobRole = ''; if(S.job !== id) DO.job(id); }
-      else { show('tasks', {jobProj:''}); DO.job(id); }
+      S.jobWho = [];
+      if(S.view === 'tasks' && (!S.jobProj.length || S.jobProj.includes(j.ProjectID)) || S.view === 'project' && S.pTab === 'job' && S.project === j.ProjectID){ S.jobRole = []; if(S.job !== id) DO.job(id); }
+      else { show('tasks', {jobProj:[]}); DO.job(id); }
     },
-    jobfilter:(k, id) => { S[k] = id; S.job = ''; render(); },
+    jobmore:s => { S.jobMore = {...S.jobMore, [s]:(S.jobMore[s] || PAGE) + PAGE}; render(); },
+    jobprefs:() => show('prefs', {prefTab:'jobs', lit:'job_check'}),
     jobask:k => { S.jobWord = k; if(k) S.focus = 'jword-' + S.job; render(); },
     jobpast:() => { S.jobPast = !S.jobPast; render(); },
     jobgo:async id => { const j = I.job[id]; if((await call('job.ask', {ID:id})).ok) await wake(j.RoleID); },
@@ -425,7 +428,9 @@ export function tasking({call, render, toast, open:dialog, close, show, setRole}
       const j = I.job[S.job], k = S.jobWord, id = 'jword-' + S.job, text = val(id);
       if(!text && !WORD[k][2]) return S.focus = id;
       const r = await (k === 'no' && j.MessageID ? call('message.reject', {ID:j.MessageID, Reason:text}) : k === 'back' ? call('job.review', {ID:j.ID, OK:false, Note:text}) : call('job.move', {ID:j.ID, To:k === 'again' ? 'ready' : 'dropped', Note:text}));
-      if(r.ok){ S.jobWord = ''; render(); sent(j); }
+      if(!r.ok) return;
+      S.jobWord = ''; render(); sent(j);
+      if(k === 'back' && j.ForUser) await wake(j.RoleID);
     },
     jobnote:async () => {
       const x = document.getElementById('jnote-' + S.job), text = x?.value.trim();

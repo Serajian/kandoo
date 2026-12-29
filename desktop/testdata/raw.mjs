@@ -41,6 +41,25 @@ safe('edit of a colleague', less);
 for(const gone of ['The description is taken away', 'These conditions are taken away', 'It is not urgent any more']) want(less.includes(gone), 'edit: does not say: ' + gone);
 want(!/taken away|not urgent/.test(show({...own, Wishes:[{...wish, Title:'t', Body:'new', Checks:own.Checks.map(c => c.Text).concat('three'), Urgent:true}]})), 'edit: says that something is taken away when nothing is');
 
+// Of very many projects and people the board offers a few, and holds what is chosen in one line.
+const lots = {Projects:Array.from({length:1000}, (_, i) => ({ID:'0' + i, Name:'proj ' + i})), Peers:Array.from({length:100}, (_, i) => ({ID:'p' + i, Name:X + i})),
+  Jobs:[...Array.from({length:120}, (_, i) => ({...own, ID:'j' + i, ProjectID:'0' + i % 4, Log:[]})), ...Array.from({length:100}, (_, i) => ({...far, ID:'f' + i, PeerID:'p' + i, ProjectID:'07', Log:[]}))]};
+const cards = out => [...out.matchAll(/data-a="job\|(\w+)"/g)].map(m => m[1]);
+show(own, lots); Object.assign(S, {job:'', pickOn:true, pickQ:''});
+let line1 = vTasks();
+safe('offers', line1);
+want((line1.match(/data-a="pickadd\|/g) || []).length === 10, 'offers: want five projects and five people');
+want(cards(line1).length === 50 && line1.includes('jobmore|ready'), 'board: want 50 cards of a column and a way to the rest, got ' + cards(line1).length);
+Object.assign(S, {jobProj:['01', '02'], jobWho:['me'], pickOn:false});
+line1 = vTasks();
+want(cards(line1).length === 50 && cards(line1).every(id => id[0] === 'j' && [1, 2].includes(id.slice(1) % 4)), 'filter: want only own tasks of the two projects');
+want((line1.match(/class="tok"/g) || []).length === 3 && line1.includes('>+1<'), 'filter: want two that are chosen and the number of the others');
+S.jobProj = ['gone'];
+want(cards(vTasks()).length === 50, 'filter: a project that is gone hides everything');
+Object.assign(S, {jobProj:[], jobWho:[], job:'j119'});
+want(cards(vTasks()).includes('j119'), 'board: the open card is not among those that are shown');
+S.job = '';
+
 // The files of a task: a picture, one that is on its way, and what an edit does to them.
 const pic = {ID:'0p', Name:X + '.png', Size:9, Here:true}, late = {ID:'0q', Name:'late ' + X, Size:9, Here:false};
 let files = show({...far, Files:[pic, late]});

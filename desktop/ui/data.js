@@ -10,7 +10,7 @@ export const S = {
   view:'all', ws:'', project:'', role:'', chan:'', sel:'', wsTab:'map', pTab:'msg', prefTab:'gen', connTab:'ts', open:{},
   fDir:'all', fSt:'all', fKind:'', fRole:'', q:'', rq:'', fOpen:false, qOpen:false,
   modal:null, m:{}, nodeMenu:null, cardEdit:false, editName:false, msg:{}, list:[], focus:null, peer:'', pq:'',
-  no:'', job:'', jobProj:'', jobRole:'', jobWho:'', jobWord:'', jobPast:false,
+  no:'', job:'', jobProj:[], jobRole:[], jobWho:[], jobMore:{}, pickOn:false, pickQ:'', lit:'', jobWord:'', jobPast:false,
 };
 
 export const KINDS = {question:['سؤال','Question'], answer:['جواب','Answer'], task:['درخواست کار','Task'], result:['گزارش نتیجه','Result'],

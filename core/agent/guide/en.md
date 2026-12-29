@@ -150,6 +150,7 @@ Every task that is asked of one of your roles becomes a card by itself, and the 
 - Review: it is finished and has to be checked.
 - Done: it is finished.
 To change the order, take a card with the mouse and move it up or down in its column. With the keyboard, go to a card and press ⌥↑ or ⌥↓. Under “Ready” the agent of a role takes the higher card first. In the other columns only the arrangement changes. The order of a colleague’s cards is up to them.
+To see the tasks of some projects or people, type their name in the line above the board and choose them. Several at once are fine, and × takes one out. “Me” stands for your own tasks. A column shows 50 cards at first, the button below them brings the rest.
 Press a card and everything about it opens beside the board. The board of one project is also under its own “Tasks” tab.
 ### sharedboard | tasks project ws | How does a board shared with a colleague work?
 > go|tasks | Tasks
@@ -187,11 +188,17 @@ Tell the agent in the folder of that role, in plain words:
 - put this on the board
 Work you give the agent right there comes on the board too: it makes the card itself and puts it under “In progress”. A question or something very small gets no card.
 The agent reads the card, writes its steps on it and reports the result at the end. If it asks something or wants permission on the way, you can answer in Kandoo as well.
-### review | tasks | Who checks finished work?
+### review | tasks prefs | Who checks finished work?
 > go|tasks | Tasks
 Work that one of your own roles asked of another goes to “Review” when it is finished, and the agent that asked for it checks it. You can also open the card and press “It is good” or “Send back”.
 Work that a colleague or their role asked for stays in “Review” too, until they answer. If the board is not shared with them, the result goes to them and the card is “Done”.
 Work you gave by hand has no review either: it goes straight to “Done” and you are told.
+If you want to see the end of all your tasks yourself, press the gear above the board (or open the “Tasks” tab of the settings) and turn on “I check finished tasks myself”. It is off at first. From then on:
+- A finished task stays in “Review” with the words “Waits for your check”, and you are told.
+- “It is good” brings it to “Done”. “Send back” returns it to the same agent with your reason.
+- If another role of yours asked for the work, that role checks it first, and you after it.
+- Tasks that waited for it do not start before your yes.
+- What a colleague asked for does not change: they check it.
 ### stuck | tasks | A task is stuck or left unfinished. What can I do?
 > go|tasks | Tasks
 Open the card. At the top it says what it waits for.

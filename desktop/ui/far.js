@@ -42,8 +42,11 @@ export function above(p){
     if(!s.TheirBoard && s.Online) return T(`کارهای ${who} این‌جا نیست، چون کندوی او قدیمی است. تختهٔ مشترک نسخهٔ 1.0.9 یا تازه‌تر می‌خواهد.`, `The tasks of ${who} are not here, because their Kandoo is old. A shared board needs version 1.0.9 or newer.`);
     return p && s.TheirBoard && s.TheirBoard !== 'on' ? T(`${who} تخته‌اش را به تو نشان نمی‌دهد.`, `${who} does not show you their board.`) : '';
   });
+  // Of very many colleagues only the number is said, so that the board stays where it is.
+  const away = [...new Set(inScope(p).filter(s => s.TheirBoard === 'on' && !s.Online).map(s => s.PeerID))].length;
+  const lines = away > 2 ? [T(`مک ${fa(away)} همکار خاموش است. کارهایشان را آن‌طور می‌بینی که آخرین بار بود.`, `The Macs of ${away} colleagues are off. You see their tasks as they were last.`), ...said.filter((_, i) => !(inScope(p)[i].TheirBoard === 'on' && !inScope(p)[i].Online))] : said;
   return inScope(p).filter(s => undecided().includes(s)).map(s => `<div class="box bask" data-key="ask ${s.ID}"><b>${txt(boardTitle(s))}</b>${boardAsk(s)}</div>`).join('')
-    + [...new Set(said)].filter(Boolean).map(x => `<p class="note bnote" role="status">${x}</p>`).join('');
+    + [...new Set(lines)].filter(Boolean).map(x => `<p class="note bnote" role="status">${x}</p>`).join('');
 }
 export const boardSwitch = s => tog(T('تختهٔ کارها را ببیند', 'May see the board'), s.Board === 'on', `shareboard|${s.ID}|${s.Board === 'on' ? '' : 1}`,
   T('متن کارها، گزارش‌ها، یادداشت‌ها و پیوست‌ها. نه پوشهٔ پروژه، نه پیام‌ها', 'The text of tasks, reports, notes and attachments. Not the folder of the project, no messages'));
@@ -89,7 +92,7 @@ export function about(j, live){
   if(!j.Num) return T(`اول در «ورودی» ${o} می‌نشیند. تا ${o} قبول نکند شروع نمی‌شود.`, `It goes to the inbox of ${o} first, and does not start before they accept.`);
   const says = j.State === 'inbox' ? T(`منتظر قبول ${o} است.`, `Waits until ${o} accepts it.`) : j.State === 'ready' ? T(`در صف نقش ${o}. فقط ${o} شروعش می‌کند.`, `In line at the role of ${o}. Only they start it.`)
     : j.State === 'doing' && live ? T(`ایجنت ${o} روی این کار است.`, `The agent of ${o} works on this.`) : j.State === 'waiting' && j.ForUser ? T(`این کار منتظر ${o} است.`, `This task waits for ${o}.`)
-    : j.State === 'review' ? !mine ? T('گزارشش آمده و در بررسی کسی است که خواسته.', 'The report is there. Whoever asked for it checks it.') : role ? T(`${o} گزارش داده و ایجنت تو باید چک کند. خودت هم می‌توانی جواب بدهی.`, `${o} has reported, and your agent has to check it. You can answer as well.`) : '' : '';
+    : j.State === 'review' ? j.ForUser ? T(`کار تمام شده و ${o} باید تأییدش کند.`, `The work is finished, and ${o} has to check it.`) : !mine ? T('گزارشش آمده و در بررسی کسی است که خواسته.', 'The report is there. Whoever asked for it checks it.') : role ? T(`${o} گزارش داده و ایجنت تو باید چک کند. خودت هم می‌توانی جواب بدهی.`, `${o} has reported, and your agent has to check it. You can answer as well.`) : '' : '';
   const may = mine && ['ready', 'doing', 'waiting'].includes(j.State) ? role ? T('چون نقش تو خواسته‌اش، می‌توانی متنش را عوض یا لغوش کنی.', 'Your role asked for it, so you can change its text or cancel it.') : T('چون خودت خواسته‌ای، می‌توانی متنش را عوض یا لغوش کنی.', 'You asked for it, so you can change its text or cancel it.') : '';
   return [says, may].filter(Boolean).join(' ');
 }

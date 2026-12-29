@@ -632,6 +632,10 @@ function logPart(){
       : `<p class="quiet" style="padding:14px 0">${S.logBad ? T('هیچ خطایی ثبت نشده.', 'No errors are recorded.') : T('هنوز چیزی ثبت نشده.', 'Nothing is recorded yet.')}</p>`}`;
 }
 
+// What another page points at shines once.
+const jobPart = () => `<div class="rows ${S.lit === 'job_check' ? 'lit' : ''}" style="margin-top:12px">${tog(T('تأیید پایان کارها با خودم', 'I check finished tasks myself'), D.Settings.job_check === '1', 'setting|job_check|' + (D.Settings.job_check === '1' ? 0 : 1),
+    T('کار تمام‌شده در «بررسی» می‌ماند تا خودت آن را به «انجام شد» ببری. کاری که همکارت خواسته با خود اوست.', 'A finished task stays in “Review” until you bring it to “Done”. What a colleague asked for is theirs to check.'))}</div>`;
+
 export function vPrefs(){
   const tb = (k, x) => `<button class="${S.prefTab === k ? 'on' : ''}" data-a="set|prefTab|${k}">${t(x)}</button>`;
   let inner;
@@ -640,6 +644,7 @@ export function vPrefs(){
   else if(S.prefTab === 'conn') inner = `<div class="tabs" style="margin-top:12px">${[['ts', 'connTs'], ['git', 'gitAccounts'], ['store', 'storeSpaces']].map(([k, x]) => `<button class="${S.connTab === k ? 'on' : ''}" data-a="set|connTab|${k}">${t(x)}</button>`).join('')}</div>`
     + (S.connTab === 'ts' ? netPart() : S.connTab === 'git' ? gitPart() : storePart());
   else if(S.prefTab === 'chat') inner = chatPart();
+  else if(S.prefTab === 'jobs') inner = jobPart();
   else if(S.prefTab === 'speech') inner = speechPart();
   else if(S.prefTab === 'notif') inner = `<div class="sect">${t('notifs')}</div>
     <div class="rows">${setTog(t('mbBadge'), 'badge')}${setTog(t('osNotif'), 'notify_mac')}</div>
@@ -654,7 +659,7 @@ export function vPrefs(){
     <div class="rows">${lrow(t('backup'), T('پیام‌ها، کانال‌ها و کلیدها. پیوست‌ها داخلش نیستند.', 'Messages, channels and keys. Attachments are not in it.'), btn(t('backupMake'), 'open|backup', 'quiet') + btn(t('backupRestore'), 'open|restore', 'quiet'), said('backup'))}
       ${lrow(t('techReport'), t('techNote'), btn(t('make'), 'report', 'quiet'), said('report'))}</div>`;
   return `<section class="pane"><div class="head"><h1>${t('prefs')}</h1><p class="sub">${T('چیزهایی که به همهٔ فضاهای کاری مربوط‌اند', 'Everything that applies across workspaces')}</p></div>
-    <div class="tabs">${tb('gen', 'tabGen')}${tb('dev', 'tabDevices')}${tb('conn', 'tabConn')}${tb('chat', 'tabChat')}${tb('speech', 'tabSpeech')}${tb('notif', 'tabNotifs')}<button class="${S.prefTab === 'logs' ? 'on' : ''}" data-a="logs|">${t('tabLogs')}</button>${tb('adv', 'tabAdv')}</div>${inner}</section>`;
+    <div class="tabs">${tb('gen', 'tabGen')}${tb('dev', 'tabDevices')}${tb('conn', 'tabConn')}${tb('chat', 'tabChat')}${tb('jobs', 'tabJobs')}${tb('speech', 'tabSpeech')}${tb('notif', 'tabNotifs')}<button class="${S.prefTab === 'logs' ? 'on' : ''}" data-a="logs|">${t('tabLogs')}</button>${tb('adv', 'tabAdv')}</div>${inner}</section>`;
 }
 
 /* ---------- menu bar popover ---------- */

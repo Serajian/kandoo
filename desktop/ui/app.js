@@ -9,6 +9,7 @@ import {calls, callBar, ringCard, stage} from './call.js';
 import {dictation} from './mic.js';
 import {speaking, speechBar} from './speech.js';
 import {vTasks, tasking, jobOf} from './tasks.js';
+import {picking} from './pick.js';
 import {helpDrawer, helping} from './help.js';
 import {morph, play, canMove} from './motion.js';
 import './tip.js';
@@ -172,7 +173,7 @@ function draw(moving){
 let back = null;
 function open(name, m = {}){
   if(!S.modal) back = document.activeElement?.dataset?.a;
-  S.modal = name; S.m = m; S.no = ''; S.serial = (S.serial || 0) + 1; S.nodeMenu = null;
+  S.modal = name; S.m = m; S.no = ''; S.pickQ = ''; S.pickOn = false; S.serial = (S.serial || 0) + 1; S.nodeMenu = null;
   render();
 }
 function close(){
@@ -181,7 +182,7 @@ function close(){
   if(back){ document.querySelector(`#shell [data-a="${CSS.escape(back)}"]`)?.focus({preventScroll:true}); back = null; }
 }
 function show(view, more = {}){
-  Object.assign(S, {view, modal:null, nodeMenu:null, cardEdit:false, editName:false, roleMsg:false, sel:'', rq:'', msg:{}, job:'', jobRole:'', jobWho:'', jobWord:'', jobPast:false}, more);
+  Object.assign(S, {view, modal:null, nodeMenu:null, cardEdit:false, editName:false, roleMsg:false, sel:'', rq:'', msg:{}, job:'', jobRole:[], jobWho:[], jobMore:{}, pickOn:false, pickQ:'', lit:'', jobWord:'', jobPast:false}, more);
   const p = view === 'project' || view === 'role' ? I.proj[S.project] : null;
   if(p?.WorkspaceID){ S.ws = p.WorkspaceID; S.open[S.ws] = true; }
   render();
@@ -532,10 +533,11 @@ const DO = {
 const speech = speaking({call, go, open, render, load, toast});
 const chat = chatting({call, render, toast, open, close, install:speech.ask, pop:POP, make:text => DO.newtask('', '', text)});
 const tasks = tasking({call, render, toast, open, close, show, setRole});
+const pick = picking({render});
 const phone = calls({call, go, render, toast, show, quiet:chat.quiet, clicked});
 const help = helping({call, render});
 widths({call, render});
-Object.assign(DO, chat.DO, phone.DO, speech.DO, tasks.DO, help.DO);
+Object.assign(DO, chat.DO, phone.DO, speech.DO, tasks.DO, pick.DO, help.DO);
 dictation({call, toast, install:speech.ask});
 // leftover offers to take the Tailscale access away once nothing with a person is open.
 async function leftover(id){
@@ -615,6 +617,7 @@ document.addEventListener('change', async e => {
 document.addEventListener('input', e => {
   const live = e.target.dataset?.live;
   if(live === 'q'){ S.q = e.target.value; render(); }
+  if(live === 'pick') pick.typed(e.target);
   if(live === 'help') help.typed(e.target.value);
   if(live === 'rq'){ S.rq = e.target.value; render(); }
   if(live === 'spq'){ S.spq = e.target.value; render(); }
@@ -633,7 +636,7 @@ document.addEventListener('keydown', e => {
   if(!D) return;
   const cmd = e.metaKey || e.ctrlKey, key = e.key.toLowerCase(), typing = e.target.matches?.('input,textarea,select');
   if(e.key === 'Escape'){
-    if(pull?.line) letGo(); else if(tasks.letGo()); else if(S.modal) close(); else if(S.no) keep(); else if(help.back() || phone.back() || chat.back() || tasks.back()); else if(S.nodeMenu){ S.nodeMenu = null; render(); } else if(S.q || S.qOpen){ S.q = ''; S.qOpen = false; render(); } else if(POP) go('HidePopover'); else help.back(true);
+    if(pull?.line) letGo(); else if(tasks.letGo()); else if(S.modal) close(); else if(S.no) keep(); else if(pick.back()); else if(help.back() || phone.back() || chat.back() || tasks.back()); else if(S.nodeMenu){ S.nodeMenu = null; render(); } else if(S.q || S.qOpen){ S.q = ''; S.qOpen = false; render(); } else if(POP) go('HidePopover'); else help.back(true);
     return;
   }
   const step = cmd && !POP && ZOOM[e.code];
@@ -643,6 +646,7 @@ document.addEventListener('keydown', e => {
     if(key === 'k') open('palette', OPEN.palette()); else if(key === 'n') DO.compose(); else show('prefs');
     return;
   }
+  if(pick.key(e)) return;
   if(e.key === 'Enter' && e.target.dataset?.enter && !e.isComposing) return document.querySelector(`[data-a="${e.target.dataset.enter}"]`)?.click();
   if(S.modal){
     if(e.key === 'Tab') return trap(e);

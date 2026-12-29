@@ -431,8 +431,8 @@ button.quote:hover{color:var(--ink)}
 .node .badge,.mapcap .badge{display:inline-block;font-size:10px;font-weight:700;color:var(--accent-ink);background:var(--accent-soft);border-radius:99px;padding:1px 8px;margin-bottom:3px}
 .ln.x{border-top:5px double currentColor}
 /* writing by voice: the button lies over the end of the field that has the cursor */
-[dir="rtl"] :is(textarea,.field:not(.ltr,.num,select),.srch,#pq){padding-left:38px}
-[dir="ltr"] :is(textarea,.field:not(.ltr,.num,select),.srch,#pq){padding-right:38px}
+[dir="rtl"] :is(textarea,.pickf input,.field:not(.ltr,.num,select),.srch,#pq){padding-left:38px}
+[dir="ltr"] :is(textarea,.pickf input,.field:not(.ltr,.num,select),.srch,#pq){padding-right:38px}
 #dict{position:fixed;top:0;left:0;z-index:50;display:none;align-items:center;gap:6px;height:26px;border-radius:var(--r1);font-size:var(--t1);color:var(--mut);animation:fade .15s var(--ease)}
 #dict.show{display:flex}
 #dict.off{visibility:hidden}
@@ -496,13 +496,15 @@ body:has(>.splash:not(.off)) .shell{opacity:0} /* the page does not show through
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media (max-width:1000px){.side{width:var(--side,196px)}.list{width:var(--list,290px)}.people{width:var(--people,220px)}}
 
+.lit{border-radius:var(--r1);animation:lit 2.2s var(--ease)}
+@keyframes lit{15%,55%{background:var(--accent-soft);box-shadow:0 0 0 8px var(--accent-soft)}}
+
 /* the board: columns side by side, and a drawer that stands beside them */
 .boardp{flex:1 1 400px;min-width:0;display:flex;flex-direction:column;overflow:hidden}
 .boardp>.head,.boardp>.bbar{margin-inline:26px}
 .boardp>.head{padding-bottom:10px;flex-shrink:0}
 .boardp>.tabs{margin-inline:26px;flex-shrink:0}
 .bbar{padding:8px 0 12px;flex-shrink:0;min-height:38px}
-.bbar .chips{flex:1;min-width:0}
 .bbar .x{margin-inline-start:auto}
 .bwrap{flex:1;min-height:0;display:flex;border-top:1px solid var(--line);overflow:clip} /* not hidden: the focus on the drawer would scroll it while it comes in */
 .cols{flex:1;min-width:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(140px,270px);gap:8px;overflow:auto;padding:12px 26px 20px;outline:none}
@@ -528,6 +530,23 @@ body:has(>.splash:not(.off)) .shell{opacity:0} /* the page does not show through
 .jf .mk,.dh .mk{border-radius:50%;background:var(--accent-soft);color:var(--accent-ink)} /* two colours: own, and of a colleague */
 .jf .av,.dh .av{width:20px;height:20px;flex-basis:20px;background:var(--far);color:#fff}
 .dh :is(.mk,.av){width:26px;height:26px;flex-basis:26px;margin-top:1px}
+.bbar .x{flex:none;flex-wrap:nowrap}
+.pickf{position:relative;flex:1 1 200px;min-width:0;max-width:560px;height:34px;display:flex;align-items:center;gap:6px;padding-inline-start:10px;border:1px solid var(--line2);border-radius:var(--r1);color:var(--mut);font-size:var(--t2)}
+.pickf:focus-within{border-color:var(--tint)}
+.pickf>svg{flex:none}
+.pickf input{flex:1 1 60px;min-width:60px;height:100%;border:0;background:none;outline:none;color:var(--ink);font-size:var(--t2)}
+.tok{display:inline-flex;align-items:center;gap:2px;flex:0 1 auto;min-width:0;max-width:170px;height:24px;padding-inline:9px;border-radius:99px;background:var(--sel2);color:var(--ink);font-size:var(--t1)}
+.tok:has(button){padding-inline-end:2px}
+.tok button{flex:none;width:22px;height:22px;border-radius:50%;color:var(--mut)}
+.tok button:hover{color:var(--ink);background:var(--sel)}
+button.tok{flex:none}
+.pickbox{position:absolute;z-index:5;inset-inline:-1px;top:calc(100% + 5px);padding:11px 13px;background:var(--panel);border:1px solid var(--line2);border-radius:10px;box-shadow:0 12px 30px rgba(0,0,0,.16)}
+.pline{display:flex;gap:10px;align-items:baseline;margin-bottom:8px}
+.pline>.hint{flex:0 0 58px}
+.pline .chips{flex:1;min-width:0;max-height:92px;overflow:auto}
+.offer{max-width:170px;padding:4px 11px;background:var(--sel);color:var(--ink)}
+.offer:hover{background:var(--sel2)}
+.more{display:block;width:100%;margin-top:8px}
 .boardp>:is(.bask,.bnote){margin:0 26px 10px;flex-shrink:0}
 .boardp>.bask{max-width:560px}
 .jend{position:relative}

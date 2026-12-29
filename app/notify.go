@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/Serajian/kandoo/core"
@@ -172,8 +173,9 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 		}
 		before, known := n.jobs[j.ID]
 		same := before == j.State && n.stuck[j.ID] == stuckOn[j.ID] || j.PeerID != "" && !known // a board that arrives is full of old tasks
-		// The user hears of the end of their own tasks. Agents tell each other.
-		ended := j.State == core.JobDone && j.Manual && j.AskedBy == "" && len(j.Log) > 0 && j.Log[len(j.Log)-1].Who != "" && (j.PeerID != "" || words.roles[j.RoleID].DoneMessage)
+		// The user hears of the end of their own tasks, and of those an agent made that they started. Agents tell each other.
+		own := j.Manual || j.PeerID == "" && j.FromRole == j.RoleID && slices.ContainsFunc(j.Log, func(e core.JobEntry) bool { return e.Kind == "ask" && e.Who == "" })
+		ended := j.State == core.JobDone && own && j.AskedBy == "" && len(j.Log) > 0 && j.Log[len(j.Log)-1].Who != "" && (j.PeerID != "" || words.roles[j.RoleID].DoneMessage)
 		ended = ended || j.Ended != ""
 		if first || held || !notify || j.DeviceID != "" || same || !stuck && !ended || !on(in.settings, "notify_mac") {
 			continue

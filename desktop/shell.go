@@ -32,8 +32,7 @@ type shell struct {
 	ui      *UI
 	log     *slog.Logger
 	exe     string // this program
-	quietly string // a file that says: start without a window. It holds the version that wrote it
-	renewed bool   // a newer version took over by itself
+	quietly string // a file that says: start without a window
 
 	main, popover *application.WebviewWindow
 	tray          *application.SystemTray
@@ -43,6 +42,7 @@ type shell struct {
 	updates       bool                               // the updater is set up
 
 	inCall atomic.Bool
+	missed missed
 
 	mu         sync.Mutex
 	categories map[string]bool
@@ -176,6 +176,9 @@ func (s *shell) Badge(waiting int, trouble bool) {
 // What listens to the Mac for a call stops with it.
 func (s *shell) Calling(rings, busy bool) {
 	s.inCall.Store(busy)
+	if !busy {
+		s.Sharing(false) // the page may be gone
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if busy && s.call == nil {
@@ -227,6 +230,7 @@ func (s *shell) Notify(n app.Note) {
 	if s.notes == nil {
 		return
 	}
+	s.missed.keep(n)
 	o := notifications.NotificationOptions{ID: n.ID, Title: n.Title, Subtitle: n.Subtitle, Body: n.Body, Data: map[string]any{"message": n.Page}}
 	send := s.notes.SendNotification
 	if n.Decide {
@@ -236,6 +240,20 @@ func (s *shell) Notify(n app.Note) {
 	if err := send(o); err != nil {
 		s.log.Warn("send a notification", "error", err)
 	}
+}
+
+// Sharing says whether the user shows the screen in a call. What came meanwhile
+// comes again after it.
+func (s *shell) Sharing(on bool) {
+	if on {
+		s.missed.start()
+		return
+	}
+	s.missed.end(func(notes []app.Note) {
+		for _, n := range notes {
+			s.Notify(n)
+		}
+	})
 }
 
 // category is the pair of buttons under a notification, once per language.
@@ -256,6 +274,7 @@ func (s *shell) category(n app.Note) string {
 }
 
 func (s *shell) Withdraw(id string) {
+	s.missed.drop(id)
 	if s.notes != nil {
 		_ = s.notes.RemoveDeliveredNotification(id) // it may be gone already
 	}
@@ -354,7 +373,7 @@ func (s *shell) InstallUpdate(ctx context.Context) error {
 
 func (s *shell) renew() {
 	if s.updates && s.wails.Updater.State() == updater.StateReady && !s.inCall.Load() && !s.main.IsVisible() && !s.popover.IsVisible() {
-		if err := os.WriteFile(s.quietly, []byte(Version), 0o600); err != nil {
+		if err := os.WriteFile(s.quietly, nil, 0o600); err != nil {
 			s.log.Warn("mark a quiet restart", "error", err)
 		}
 		if err := s.Restart(context.Background()); err != nil {

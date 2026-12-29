@@ -266,6 +266,27 @@ func TestWipeChats_ClearsOnlyHereAndLeavesWhatHasNotLeft(t *testing.T) {
 	}
 }
 
+func TestHandOver_IsATurnOfTheUserWhoseEndIsTold(t *testing.T) {
+	t.Parallel()
+	x := chatting(t)
+	a := say(t, x.sara, x.ali, core.NewChat{Body: "one"})
+	if err := x.sara.HandOver(t.Context(), x.saraRole.ID, "do it", []string{a.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.sara.StartSession(t.Context(), core.Session{ID: "s", RoleID: x.saraRole.ID, Agent: core.Claude}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.sara.Claim(t.Context(), "s"); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.sara.SessionIdle(t.Context(), "s"); err != nil {
+		t.Fatal(err)
+	}
+	if got := ownDone(t, x.sara); len(got) != 1 {
+		t.Errorf("told %q, want one turn", got)
+	}
+}
+
 func TestHandOver_ReachesASessionOnceInTheOrderOfTheChat(t *testing.T) {
 	t.Parallel()
 	x := chatting(t)

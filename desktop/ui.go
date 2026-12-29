@@ -42,6 +42,7 @@ func (u *UI) Call(ctx context.Context, method string, args json.RawMessage) app.
 func (u *UI) ShowWindow(page string) { u.shell.show(page) }
 func (u *UI) Zoom(factor float64)    { u.shell.main.SetZoom(factor) }
 func (u *UI) HidePopover()           { u.shell.popover.Hide() }
+func (u *UI) Sharing(on bool)        { u.shell.Sharing(on) }
 func (u *UI) Quit()                  { u.shell.wails.Quit() }
 
 // Assets serves the pages. Messages come from other people, so the pages may

@@ -567,6 +567,30 @@ func TestLook_TellsWhenAnAgentEndsATaskOfTheUserAndOnlyThen(t *testing.T) {
 	}
 }
 
+func TestLook_TellsTheEndOfATaskThatAnAgentMadeAndTheUserStarted(t *testing.T) {
+	t.Parallel()
+	in := func(from string, state core.JobState, log ...core.JobEntry) news {
+		return news{names: namesOf("en", []core.Role{{ID: "r", ProjectID: "p", Name: "backend", DoneMessage: true}}, nil, nil), projects: map[string]core.Project{"p": {ID: "p"}},
+			jobs: []core.Job{{ID: "j", RoleID: "r", FromRole: from, State: state, Log: append(log, core.JobEntry{Who: "r", Kind: "result"})}}}
+	}
+	start := core.JobEntry{Kind: "ask"}
+	for name, c := range map[string]struct {
+		from string
+		log  []core.JobEntry
+		want int
+	}{
+		"started on the board":         {"r", []core.JobEntry{start}, 1},
+		"made in the turn of the user": {"r", nil, 0}, // the end of the turn tells it
+		"asked by another agent":       {"web", []core.JobEntry{start}, 0},
+	} {
+		var n notifier
+		n.look(in(c.from, core.JobDoing, c.log...))
+		if notes, _, _, _ := n.look(in(c.from, core.JobDone, c.log...)); len(notes) != c.want {
+			t.Errorf("%s: %+v, want %d", name, notes, c.want)
+		}
+	}
+}
+
 func TestLook_TellsOfEachQuestionOnceAndTakesItBackWhenItIsAnswered(t *testing.T) {
 	t.Parallel()
 	in := func(state core.JobState, ask *core.JobAsk) news {
@@ -666,9 +690,24 @@ func TestJob_GoesOverTheBoardOfTheInterface(t *testing.T) {
 
 func TestTellUpdated_NamesTheVersionThatRunsNow(t *testing.T) {
 	d := newDesk(t)
-	d.TellUpdated("en")
-	if n := d.shell.notes; len(n) != 1 || n[0].Page != "update" || !strings.Contains(n[0].Body, d.state().Version) {
-		t.Errorf("notes = %+v, want one with version %s", n, d.state().Version)
+	tell := func(want int) {
+		t.Helper()
+		if err := d.TellUpdated(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if n := d.shell.notes; len(n) != want || want > 0 && (n[0].Page != "update" || !strings.Contains(n[0].Body, d.state().Version)) {
+			t.Errorf("notes = %+v, want %d with version %s", n, want, d.state().Version)
+		}
+	}
+	tell(0)                                        // new here
+	for _, before := range []string{"0.0.1", ""} { // a Kandoo that did not remember its version leaves none
+		must[any](d, "setting", obj{"Key": "welcomed", "Value": "1"})
+		if err := d.app.core.SetSetting(t.Context(), settingVersion, before); err != nil {
+			t.Fatal(err)
+		}
+		d.shell.notes = nil
+		tell(1)
+		tell(1) // once
 	}
 }
 

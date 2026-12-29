@@ -56,13 +56,32 @@ func (h *Host) setUpdate(apply func(*Update), err error) Update {
 	return u
 }
 
-const updateEvery = time.Hour
+const updateEvery = 10 * time.Minute
 
-// TellUpdated says that a newer version took over while no window was open.
-func (h *Host) TellUpdated(lang string) {
-	n := names{fa: lang == "fa"}
+const settingVersion = "version_told"
+
+// TellUpdated says once that another version runs now, however it came here:
+// by itself, with the button or from Homebrew.
+func (h *Host) TellUpdated(ctx context.Context) error {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	if h.app == nil {
+		return errNotOpen
+	}
+	s, err := h.app.core.Settings(ctx)
+	if err != nil || s[settingVersion] == h.cfg.Version {
+		return err
+	}
+	if err := h.app.core.SetSetting(ctx, settingVersion, h.cfg.Version); err != nil {
+		return err
+	}
+	if s[settingVersion] == "" && s["welcomed"] != "1" {
+		return nil // Kandoo is new here
+	}
+	n := names{fa: h.app.lang(s) == "fa"}
 	h.cfg.Shell.Notify(Note{ID: "update", Page: "update", Title: n.say("کندو به‌روز شد", "Kandoo was updated"),
 		Body: n.say("حالا نسخهٔ %s را داری", "You have version %s now", h.cfg.Version)})
+	return nil
 }
 
 // WatchUpdates looks for newer versions until ctx ends.

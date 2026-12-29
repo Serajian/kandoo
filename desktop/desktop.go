@@ -88,8 +88,7 @@ func run(dir string, log *slog.Logger, logs *app.Logs) error {
 		s.notes.OnNotificationResponse(s.answered)
 		services = append(services, application.NewService(s.notes))
 	}
-	before, err := os.ReadFile(s.quietly)
-	s.renewed = err == nil && string(before) != Version
+	_, err = os.Stat(s.quietly)
 	quiet := slices.Contains(os.Args[1:], quietFlag) || err == nil
 	policy := application.ActivationPolicyRegular
 	if quiet {
@@ -186,8 +185,8 @@ func (s *shell) started(ctx context.Context) {
 			s.log.Warn("open at login", "error", err)
 		}
 	}
-	if s.renewed {
-		s.ui.host.TellUpdated(state.Lang)
+	if err := s.ui.host.TellUpdated(ctx); err != nil {
+		s.log.Warn("tell of the newer version", "error", err)
 	}
 	s.ui.host.WatchUpdates(ctx)
 }

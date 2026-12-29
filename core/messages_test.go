@@ -347,6 +347,63 @@ func TestSessionIdle_EndsMessagesThatWantNoReplyAndTellsOwnWorkApart(t *testing.
 	}
 }
 
+// ownDone are the turns the user is told of, by what they were about.
+func ownDone(t *testing.T, c *core.Core) (all []string) {
+	t.Helper()
+	events, err := c.Events(t.Context(), 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range events {
+		if e.Code == "session.done" {
+			all = append(all, e.Args[0])
+		}
+	}
+	return all
+}
+
+func TestSessionIdle_TellsTheTurnOfTheUserAlsoWhenANoteCameIntoIt(t *testing.T) {
+	t.Parallel()
+	p := newPair(t)
+	p.session(t, p.api, "s")
+	if err := p.c.SessionBusy(t.Context(), "s", "fix the header"); err != nil {
+		t.Fatal(err)
+	}
+	j := done(t)(p.c.AddJob(t.Context(), core.NewJob{RoleID: p.api.ID, Title: "a"}))
+	done(t)(p.c.StartJob(t.Context(), j.ID, p.api.ID, "s"))
+	done(t)(p.c.NoteJob(t.Context(), j.ID, "", "Mind the cache."))
+	if _, err := p.c.Claim(t.Context(), "s", core.FromNote); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.c.SessionIdle(t.Context(), "s"); err != nil {
+		t.Fatal(err)
+	}
+	if got := ownDone(t, p.c); len(got) != 1 || got[0] != "fix the header" {
+		t.Errorf("told %q, want the turn of the user", got)
+	}
+}
+
+func TestSessionIdle_TellsWhenAnAgentLeavesATaskOfTheBoardOpen(t *testing.T) {
+	t.Parallel()
+	p := newPair(t)
+	p.session(t, p.api, "s")
+	for _, finish := range []bool{true, false} {
+		j := done(t)(p.c.AddJob(t.Context(), core.NewJob{RoleID: p.api.ID, Title: "left", Start: true}))
+		if _, err := p.c.Claim(t.Context(), "s"); err != nil {
+			t.Fatal(err)
+		}
+		if finish {
+			done(t)(p.c.FinishJob(t.Context(), j.ID, p.api.ID, "s", "It works."))
+		}
+		if err := p.c.SessionIdle(t.Context(), "s"); err != nil {
+			t.Fatal(err)
+		}
+		if got := ownDone(t, p.c); finish && len(got) != 0 || !finish && (len(got) != 1 || got[0] != "left") {
+			t.Errorf("finished %v: told %q", finish, got)
+		}
+	}
+}
+
 func TestWipeClosedThreads_WaitsUntilTheWholeThreadIsClosed(t *testing.T) {
 	t.Parallel()
 	p := newPair(t)

@@ -77,10 +77,18 @@ func (c *Core) SessionIdle(ctx context.Context, id string) error {
 				return err
 			}
 		}
-		if s.Busy && !fromMessage {
+		if !s.Busy {
+			return nil
+		}
+		if !fromMessage {
 			return c.record(ctx, tx, AgentTopic, "session.done", s.RoleID, s.Topic)
 		}
-		return nil
+		// The end of a task and a question about it are told with the task. One that is left open has nothing else to tell of it.
+		left, err := workOf(ctx, tx, id, "")
+		if err != nil || left == nil {
+			return err
+		}
+		return c.record(ctx, tx, AgentTopic, "session.done", s.RoleID, left.Title)
 	})
 }
 
@@ -246,7 +254,8 @@ func (c *Core) claim(ctx context.Context, roleID, sessionID string, kinds []Kind
 				}
 			}
 			got = m
-			_, err = tx.ExecContext(ctx, `UPDATE session SET busy = 1, from_message = 1 WHERE id = ?`, sessionID)
+			// A note into a turn that runs does not make it one of a message, and a chat is handed over by the user.
+			_, err = tx.ExecContext(ctx, `UPDATE session SET busy = 1, from_message = CASE busy WHEN 1 THEN from_message ELSE ?1 END, topic = CASE busy + ?1 WHEN 0 THEN '' ELSE topic END WHERE id = ?2`, m.Kind != FromChat, sessionID)
 			return err
 		}
 		return fmt.Errorf("message for this session: %w", ErrNotFound)

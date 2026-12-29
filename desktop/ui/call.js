@@ -333,6 +333,7 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
   function unshare(k){
     if(!k.screen) return;
     k.screen.stop(); k.screen = null;
+    go('Sharing', false);
     silence(k);
     if(K === k){ swap(2, null); tell(); render(); }
   }
@@ -598,6 +599,7 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
       track.contentHint = 'detail'; // text has to stay sharp, even if it moves less smoothly
       track.onended = () => unshare(k); // stopped from the menu bar of the Mac
       k.screen = track; k.from = from;
+      go('Sharing', true);
       await swap(2, track); tell(); render();
     },
   };

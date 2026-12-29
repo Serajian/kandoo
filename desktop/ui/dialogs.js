@@ -1,7 +1,7 @@
 // The dialogs and the first run. S.m holds what the user chose inside the open one.
 import {D, I, S, T, t, fa, esc, txt, count, when, bytes, SEP, iso, names, KINDS, AGENTS, STORES, ARROW, kind,
   roleName, projOf, projRoles, chansOfRole, deviceName, chKind, otherEnd, endName, chTitle, chState, chBad,
-  sharesOf, sharedWith, reach, link, asking, threadOf, pending, needsMe, snoozed, sizeOf, inStore, canWipe, staying, HEX, CLIP, homesOf, homeName, sessName, finds} from './data.js';
+  sharesOf, sharedWith, reach, link, asking, near, threadOf, pending, needsMe, snoozed, sizeOf, inStore, canWipe, staying, HEX, CLIP, homesOf, homeName, sessName, finds} from './data.js';
 import {sw, seg, lrow, tog, btn, inp, face, diff, threadBody, tokenForm, theirFace, finder, homeSelect} from './views.js';
 import {C, roomName, quoted, topicOf, ofTopic, fresh, written} from './chat.js';
 import {MARKS, markName, mark} from './marks.js';
@@ -103,24 +103,25 @@ function share(m){
 function remote(m){
   const r = I.remote[m.id];
   if(!r) return '';
-  const who = esc(I.peer[r.peer]?.Name || '?'), mine = asking(r.RoleID).sort((a, b) => (b.ProjectID === r.project) - (a.ProjectID === r.project));
+  const who = esc(I.peer[r.peer]?.Name || '?'), first = x => (x.ProjectID === r.project) * 2 + near(x, r.RoleID), mine = asking(r.RoleID).sort((a, b) => first(b) - first(a));
   const row = x => { const l = link(x.ID, r.RoleID);
-    const [state, action] = l.chan ? [t('chanOpen'), btn(t('open'), 'gochan|' + l.chan.ID, 'quiet')] : !l.ask ? ['', btn(t('askChan'), `asknew|${x.ID}|${r.RoleID}`, 'pri')]
+    const [state, action] = l.chan ? [t('chanOpen'), btn(t('open'), 'gochan|' + l.chan.ID, 'quiet')] : !l.ask ? ['', btn(t('askChan'), `asknew|${x.ID}|${r.RoleID}`)]
       : l.ask.Here ? [t('askWait'), btn(T('پس گرفتن', 'Take back'), 'askcancel|' + l.ask.ID, 'quiet')] : [T('از تو کانال خواسته', 'Asks you for a channel'), btn(T('دیدن', 'Look'), 'open|askin|' + l.ask.ID, 'pri')];
-    return lrow(`<b>${esc(x.Name)}</b>`, [x.ProjectID === r.project ? '' : iso(esc(projOf(x.ID)?.Name)), state].filter(Boolean).join(' · '), action); };
-  const board = r.shares.some(s => s.TheirBoard === 'on');
-  return box(r.Role, `<p class="hint" style="margin-top:8px">${T('نقش ' + who + ' در پروژهٔ ', 'A role of ' + who + ' in ')}${iso(esc(I.proj[r.project]?.Name))}${board ? ' · ' + T('فقط برای دیدن', 'only to look at') : ''}</p>
-    ${board ? `<div class="row2" style="justify-content:space-between;margin-top:12px"><h3 style="font-size:var(--t3);font-weight:600">${t('tasks')}</h3>${btn(T('کار تازه برای این نقش', 'New task for this role'), `newtask|${r.project}|${r.RoleID}`, 'pri')}</div>${farWay(r)}` : ''}
+    return lrow(`<b>${esc(x.Name)}</b>`, [x.ProjectID === r.project ? '' : iso(esc(projOf(x.ID)?.Name)), near(x, r.RoleID) ? '' : T(`با ${who} مشترک نیست`, `not shared with ${who}`), state].filter(Boolean).join(' · '), action); };
+  const board = r.shares.some(s => s.TheirBoard === 'on'), known = mine.some(x => near(x, r.RoleID)), task = cls => btn(T('کار تازه برای این نقش', 'New task for this role'), `newtask|${r.project}|${r.RoleID}`, cls);
+  return box(r.Role, `<p class="hint" style="margin-top:8px">${T('نقش ' + who + ' در پروژهٔ ', 'A role of ' + who + ' in ')}${iso(esc(I.proj[r.project]?.Name))}</p>
+    ${board ? `<div class="row2" style="justify-content:space-between;margin-top:12px"><h3 style="font-size:var(--t3);font-weight:600">${t('tasks')}</h3>${known ? task('pri') : ''}</div>${farWay(r)}` : ''}
     <div class="sect">${t('theirCard')}</div><p class="quiet body" dir="auto">${esc(r.Card) || T('هنوز ننوشته', 'Not written yet')}</p>
-    <div class="sect">${T('با کدام نقش تو حرف بزند؟', 'Which of your roles should it talk to?')}</div>
-    ${mine.length ? `<div class="rows">${mine.map(row).join('')}</div><p class="hint" style="margin-top:8px">${T('کانال وقتی باز می‌شود که ' + who + ' قبول کند.', 'The channel opens once ' + who + ' accepts.')}</p>` : none(txt(t('noRoles'))) + row2(btn(t('addRole'), 'open|addroles|' + r.project, 'pri'), 4)}`);
+    <div class="sect">${T('از طرف کدام نقش تو؟', 'From which of your roles?')}</div>
+    ${mine.length ? `<div class="rows">${mine.map(row).join('')}</div><p class="hint" style="margin-top:8px">${T('کانال وقتی باز می‌شود که ' + who + ' قبول کند.', 'The channel opens once ' + who + ' accepts.')}${mine.every(x => near(x, r.RoleID)) ? '' : ' ' + T(`از پروژه‌ای که مشترک نیست، ${who} فقط نام پروژه و نام و کارت همان نقش را می‌بیند.`, `Of a project that is not shared, ${who} sees only its name, and the name and card of that role.`)}</p>` : none(T('هنوز نقشی نداری.', 'You have no role yet.')) + row2(btn(t('addRole'), 'open|addroles|' + r.project, 'pri'), 4)}
+    ${board && !known ? `<div class="row2" style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px"><span class="hint" style="flex:1">${T('بدون نقش هم می‌شود: خودت برایش کار بگذار.', 'It works without a role too: give it a task yourself.')}</span>${task('')}</div>` : ''}`);
 }
 
 function askin(m){
   const a = D.asks.find(a => a.ID === m.id), r = I.remote[a?.RemoteID];
   if(!a) return '';
   const who = esc(I.peer[r.peer]?.Name || '?');
-  return box(t('askChan'), `<div class="row2" style="gap:11px;margin-top:12px">${face(I.peer[r.peer], true)}<div><div style="font-weight:600">${who}</div><div class="hint">${T('در پروژهٔ ', 'In ')}${iso(esc(I.proj[r.project]?.Name))}</div></div></div>
+  return box(t('askChan'), `<div class="row2" style="gap:11px;margin-top:12px">${face(I.peer[r.peer], true)}<div><div style="font-weight:600">${who}</div><div class="hint">${T('در پروژهٔ ', 'In ')}${iso(esc(I.proj[r.project]?.Name || r.Project))}${r.shares.length ? '' : ' · ' + T('با تو مشترک نیست', 'not shared with you')}</div></div></div>
     <p class="quiet" style="margin-top:12px">${T(`نقش ${iso(esc(r.Role))} می‌خواهد با نقش ${iso(esc(roleName(a.RoleID)))} تو کانال داشته باشد.`, `${iso(esc(r.Role))} asks for a channel with your role ${iso(esc(roleName(a.RoleID)))}.`)}</p>
     <div class="sect">${t('theirCard')}</div><p class="quiet body" dir="auto">${esc(r.Card) || T('هنوز ننوشته', 'Not written yet')}</p>
     ${m.side ? sideForm(m.side) : ''}${row2(btn(t('accept'), 'askyes', 'pri', m.side ? '' : 'disabled') + btn(t('reject'), 'askno', 'quiet'), 22)}`);
@@ -164,7 +165,8 @@ function newChannel(m){
     : !x ? T('هنوز طرف مقابل را انتخاب نکرده‌ای.', 'Nobody is picked yet.')
     : `${name(r.Name)} ${T('با', 'with')} ${name(x.name)} ${T('در', 'in')} <bdi>${esc(x.project)}</bdi><br>` + (x.chan ? T('از قبل کانال دارند.', 'They have a channel already.')
       : x.ask ? x.ask.Here ? T('درخواست تو رفته و منتظر قبول اوست.', 'Your request is out and waits for their yes.') : T('او از تو کانال خواسته و منتظر جواب توست.', 'They asked you for a channel and wait for your answer.')
-      : x.role ? T('همین لحظه باز می‌شود.', 'It opens right away.') : T(`با قبول ${iso(esc(I.peer[x.peer]?.Name || '?'))} باز می‌شود.`, `It opens once ${iso(esc(I.peer[x.peer]?.Name || '?'))} accepts.`));
+      : x.role ? T('همین لحظه باز می‌شود.', 'It opens right away.') : T(`با قبول ${iso(esc(I.peer[x.peer]?.Name || '?'))} باز می‌شود.`, `It opens once ${iso(esc(I.peer[x.peer]?.Name || '?'))} accepts.`)
+        + (near(r, x.id) ? '' : ' ' + T('نام پروژه و کارت این نقش را می‌بیند.', 'They see the name of the project and the card of your role.')));
   const [label, cls] = link ? [T('ساختن لینک', 'Make the link'), 'pri'] : x?.chan ? [t('newMsg'), 'pri'] : x?.ask ? x.ask.Here ? [T('پس گرفتن درخواست', 'Take it back'), ''] : [T('دیدن درخواست', 'See the request'), 'pri'] : [T('وصل کن', 'Connect'), 'pri'];
   return page(`<div class="row2" style="margin-top:12px"><span class="hint">${T('نقش من', 'My role')}</span>${mark(r)}<b><bdi>${esc(r.Name)}</bdi></b><span class="hint"><bdi>${esc(projOf(r.ID)?.Name)}</bdi></span>${D.roles.length > 1 ? btn(T('عوض کردن', 'Change'), 'wizrole|', 'quiet') : ''}</div>
     <div class="sect">${T('به کی وصل شود؟', 'Who should it talk to?')}</div>${finder(2, m.q, 'mq', T('جستجوی نقش، پروژه یا آدم', 'Search a role, project or person'))}${list(rows)}

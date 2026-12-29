@@ -317,6 +317,42 @@ func TestReview_ByAColleagueReturnsAndClosesTheTask(t *testing.T) {
 	wantState(t, x.ali, id, core.JobDone)
 }
 
+func TestReviewJob_WorksForARoleOutsideWhatIsShared(t *testing.T) {
+	t.Parallel()
+	x := newShared(t)
+	r := x.private()
+	if err := x.sara.AskChannel(t.Context(), r.ID, x.aliRole.ID); err != nil {
+		t.Fatal(err)
+	}
+	x.sync()
+	ch, err := x.ali.AcceptAsk(t.Context(), share(t, x.ali).Asks[0].ID, side(t, x.ali, x.aliRole.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	x.sync()
+	x.free(x.ali, ch.ID, x.aliRole.ID)
+	x.free(x.sara, ch.ID, r.ID)
+	m, err := x.sara.Send(t.Context(), core.NewMessage{ChannelID: ch.ID, FromRole: r.ID, Kind: core.Task, Title: "a", Checks: []string{"it works"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	x.sync()
+	openSession(t, x.ali, "a", x.aliRole)
+	id := cardOf(t, x.ali, m.ID).ID
+	if _, err := x.ali.StartJob(t.Context(), id, x.aliRole.ID, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.ali.FinishJob(t.Context(), id, x.aliRole.ID, "a", "done"); err != nil {
+		t.Fatal(err)
+	}
+	x.sync()
+	if _, err := x.sara.ReviewJob(t.Context(), id, r.ID, true, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	x.sync()
+	wantState(t, x.ali, id, core.JobDone)
+}
+
 func TestNoteJob_ReachesTheAgentOfAColleagueOnlyWhenTheirChannelLetsItThrough(t *testing.T) {
 	t.Parallel()
 	x := newShared(t)

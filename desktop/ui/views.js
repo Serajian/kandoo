@@ -51,7 +51,9 @@ export function sidebar(){
     const c = cs[0], who = peerName(c), at = S.view === 'project' && S.pTab === 'chan' && cs.some(x => x.ID === S.chan);
     const own = cs.map(x => roleName(sideOf(x, p.ID).RoleID)).join(T('، ', ', ')), tip = T(`نقش ${who}، کانال با ${own}`, `A role of ${who}, channel with ${own}`);
     return `<button class="nav sub ${at ? 'on' : ''}" data-a="gochan|${c.ID}" data-tip="${esc(tip)}"><span aria-hidden="true" style="display:flex">${theirFace(c.PeerID, c.Remote)}</span><span class="l" dir="auto">${esc(c.Remote.Role)}</span>
-      ${cs.some(chBad) ? '<span class="pdot err"></span>' : ''}<span class="who"><bdi>${esc(who)}</bdi></span></button>`; }).join(''); };
+      ${cs.some(chBad) ? '<span class="pdot err"></span>' : ''}<span class="who"><bdi>${esc(who)}</bdi></span></button>`; }).join('') + remotesOf(p.ID).filter(r => !all.some(cs => cs[0].Remote.RoleID === r.RoleID)).map(r => { // and those without a channel to this project
+    const who = esc(I.peer[r.peer]?.Name || '?');
+    return `<button class="nav sub far" data-a="remote|${r.RoleID}" data-tip="${T(`نقش ${who} در این پروژه`, `A role of ${who} in this project`)}"><span aria-hidden="true" style="display:flex">${theirFace(r.peer, r)}</span><span class="l"><bdi>${esc(r.Role)}</bdi><small><bdi>${who}</bdi> · ${linked(r) ? T('کانال باز', 'open channel') : T('بدون کانال', 'no channel')}</small></span></button>`; }).join(''); };
   const wsBlock = w => {
     const ps = wsProjects(w.ID), n = ps.reduce((sum, p) => sum + pendP(p.ID), 0);
     return `<button class="nav ws ${S.view === 'ws' && S.ws === w.ID ? 'on' : ''}" data-a="ws|${w.ID}" data-drop="${w.ID}" aria-expanded="${!!S.open[w.ID]}">
@@ -112,7 +114,10 @@ export function decide(m, compact){
   const yes = compact ? t('approveShort') : m.Status === 'held' ? T('بگذار برود', 'Let it go') : t('approve');
   return btn(yes + ' <kbd>↵</kbd>', 'ok|' + m.ID, 'pri') + btn(t('reject') + ' <kbd>⌫</kbd>', 'no|' + m.ID, 'quiet');
 }
-const reason = m => I.wait[m.ID] ? '' : `<input id="why-${m.ID}" class="field" style="margin-top:12px" placeholder="${t('reasonPh')}" aria-label="${t('reasonPh')}">`;
+const reason = m => I.wait[m.ID] ? '' : `<input id="why-${m.ID}" class="field" style="margin-top:12px" placeholder="${t('reasonPh')}" aria-label="${t('reasonPh')}" data-enter="no|${m.ID}">`;
+// whyNot asks for the reason on a card that has no room for it until then.
+const whyNot = m => `<div class="whynot" data-key="why ${m.ID}"><label class="hint" for="why-${m.ID}">${t('reasonPh')}</label><input id="why-${m.ID}" class="field" data-enter="no|${m.ID}" autocomplete="off">
+  <div class="row2" style="margin-top:9px">${btn(T('رد کن', 'Reject it'), 'no|' + m.ID, 'del')}${btn(t('cancel'), 'nono', 'quiet')}</div></div>`;
 
 export function fileList(m){
   if(!m.Files.length) return '';
@@ -229,6 +234,9 @@ function listOf(ms, none){
   return [list.length ? list.map(threadRow).join('') : none, detail(sel)];
 }
 const noRoles = p => empty(txt(t('noRoles')), p.DeviceID ? '' : btn(t('addRole'), 'open|addroles|' + p.ID, 'pri'));
+// lone is a project where only colleagues have roles. Every own role can talk to them.
+const lone = p => remotesOf(p.ID).length ? `<p class="hint" style="margin-top:14px">${T('خودت در این پروژه نقشی نداری، ولی لازم هم نیست. روی یک نقش بزن تا یکی از نقش‌های خودت، از هر پروژه‌ای، با آن حرف بزند.', 'You have no role in this project, and you do not need one. Press a role to let one of your own, from any project, talk to it.')}</p>${remoteRows(p, true)}
+  <div class="row2" style="margin-top:16px">${btn(t('addRole'), 'open|addroles|' + p.ID, 'quiet')}</div>` : noRoles(p);
 const start = () => D.roles.length ? empty(t('emptyInbox'), btn(t('newChannel'), 'wiz', 'pri') + btn(T('لینک دعوت دارم', 'I have an invite link'), 'open|invite', 'quiet'))
   : D.Projects.length ? empty(T('هنوز نقشی نداری. پروژه را باز کن و نقش خودت را در آن بساز.', 'You have no role yet. Open the project and add yours.'), btn(t('openProject'), 'project|' + D.Projects[0].ID, 'pri'))
   : empty(T('هنوز پروژه‌ای نداری. اول یک پروژه بساز، بعد نقش‌هایت را در آن اضافه کن.', 'You have no project yet. Create one, then add your roles to it.'), btn(t('newProject'), 'open|newproj', 'pri'));
@@ -253,12 +261,12 @@ export function vAll(){
 export function vPending(){
   const ms = pending(), more = asks(); S.list = ms.map(m => m.ID);
   if(!ms.some(m => m.ID === S.sel)) S.sel = ms[0]?.ID || '';
-  const card = m => `<div class="lrow prow ${S.sel === m.ID ? 'on' : ''}" data-key="${m.ID}">
+  const card = m => `<div class="lrow prow ${S.sel === m.ID ? 'on' : ''} ${S.no === m.ID ? 'asks' : ''}" data-key="${m.ID}">
       <button class="pbody" data-a="open|msg|${m.ID}"><span class="rtop">${avatar(m)}<span class="rwho"><bdi>${esc(whoWrote(m))}</bdi>${m.Manual ? ' · ' + manualBy(m) : ''}</span>
           ${m.Urgent ? urgentFlag() : ''}<span class="rwhen">${when(m.CreatedAt)}</span></span>
         <span class="rttl">${txt(m.Title)}</span>
         <span class="rroute">${m.Status === 'held' ? T('می‌خواهد بفرستد · ', 'Wants to send · ') : ''}${kind(m.Kind)} · ${route(m)}${m.Reminders.length ? SEP() + count(m.Reminders.length, 'یادآوری', 'reminders') : ''}${m.Files.length ? SEP() + count(m.Files.length, 'پیوست', 'files') : ''}</span></button>
-      <div class="row2" style="flex-direction:column;align-items:stretch;width:150px;flex:0 0 150px">${decide(m, true)}</div></div>`;
+      ${S.no === m.ID ? whyNot(m) : `<div class="row2" style="flex-direction:column;align-items:stretch;width:150px;flex:0 0 150px">${decide(m, true)}</div>`}</div>`;
   return `<section class="pane"><div class="head"><h1>${t('pending')}</h1><p class="sub">${t('pendingSub')}</p></div>
     ${more.length ? `<div class="rows" style="margin-bottom:14px">${more.map(([l, n, a]) => `<button class="lrow" data-a="${a}"><span class="bell"></span><span class="l"><b>${l}</b><span class="path" style="direction:inherit">${txt(n)}</span></span><span class="v">${T('دیدن', 'Look')}</span></button>`).join('')}</div>` : ''}${ms.length ? `<div class="row2" style="margin-bottom:6px">${btn(t('approveAll'), 'open|okall')}</div>${ms.map(card).join('')}`
       : more.length ? '' : empty(t('emptyPending'), btn(t('all'), 'go|all'))}</section>`;
@@ -401,16 +409,17 @@ function projMap(p){
     legend(mine.length + Object.keys(groups).length, T('برای ساختن کانال، یک نقش را با ماوس بکش و روی نقش دیگری رها کن.', 'To make a channel, drag one role onto another with the mouse.'),
       `<span style="color:var(--accent-ink)"><i class="ln x"></i>${T('به پروژهٔ دیگرِ خودت', 'To another project of yours')}</span><span><i class="ln"></i>${T('وصل', 'Connected')}</span><span><i class="ln d"></i>${T('آفلاین', 'Offline')}</span>`);
 }
+const linked = r => asking(r.RoleID).some(x => link(x.ID, r.RoleID).chan);
 // remoteState says in a word where the user, or one project, stands with a role of a colleague.
 function remoteState(r, projectID){
   const at = asking(r.RoleID).filter(x => !projectID || x.ProjectID === projectID).map(x => link(x.ID, r.RoleID));
   return at.some(l => l.ask && !l.ask.Here) ? `<span style="color:var(--accent-ink)">${T('از تو کانال خواسته', 'Asks you for a channel')}</span>` : at.some(l => l.chan) ? t('chanOpen') : at.some(l => l.ask) ? t('askWait') : t('askChan');
 }
 const remoteHit = r => finds(S.rq, r.Role, r.Card, I.peer[r.peer]?.Name);
-const remoteRows = p => sharesOf(p.ID).map(s => {
-  const all = remotesOf(p.ID).filter(r => r.share === s.ID), rs = all.filter(remoteHit), who = esc(I.peer[s.PeerID]?.Name || '?');
+const remoteRows = (p, whole) => sharesOf(p.ID).map(s => {
+  const all = remotesOf(p.ID).filter(r => r.share === s.ID), rs = whole ? all : all.filter(remoteHit), who = esc(I.peer[s.PeerID]?.Name || '?');
   return all.length && !rs.length ? '' : `<div class="sect">${T('نقش‌های ' + who, 'Roles of ' + who)}</div><div class="rows">${rs.map(r => `<button class="lrow" data-a="remote|${r.RoleID}"><span class="pdot ${s.Online ? 'live' : ''}"></span>
-      <span class="l"><b>${esc(r.Role)}</b><span class="path" dir="auto" style="direction:inherit">${txt(r.Card.split('\n')[0]) || T('کارتی ندارد', 'No card')}</span></span><span class="v">${remoteState(r)}</span></button>`).join('')
+      <span class="l"><b>${esc(r.Role)}</b><span class="path" dir="auto" style="direction:inherit">${txt(r.Card.split('\n')[0]) || T('کارتی ندارد', 'No card')}</span></span><span class="v">${remoteState(r)}</span>${whole ? `<span class="btn">${T('پیام', 'Message')}</span>` : ''}</button>`).join('')
     || `<p class="quiet" style="padding:10px 0">${T('هنوز نقشی در این پروژه ندارد. وقتی اضافه کند همین‌جا می‌آید.', 'No role in this project yet. It shows up here once they add one.')}</p>`}</div>`;
 }).join('');
 function chanRow(c, p){
@@ -431,7 +440,7 @@ export function vProject(){
   const tabs = `<div class="tabs">${[['msg', 'tabMsgs'], ['job', 'tasks'], ['role', 'tabRoles'], ['chan', 'tabChans'], ['prefs', 'tabPrefs']].map(([k, l]) => `<button class="${S.pTab === k ? 'on' : ''}" data-a="set|pTab|${k}">${t(l)}</button>`).join('')}</div>`;
   const head = spaceHead(p, 'project', (w ? iso(esc(w.Name)) : t('noSpace')) + SEP() + rolesIn(p.ID) + SEP() + chans(cs.length) + (p.DeviceID ? SEP() + esc(elsewhere(p)) : '')) + tabs;
   if(S.pTab === 'msg'){
-    const [rows, side] = listOf(msgsOf(p.ID), !rs.length ? noRoles(p) : empty(t('emptyInbox'), cs.length ? btn(t('newMsg'), 'compose|' + cs[0].ID, 'pri') : btn(t('newChannel'), 'wiz', 'pri')));
+    const [rows, side] = listOf(msgsOf(p.ID), !rs.length ? lone(p) : empty(t('emptyInbox'), cs.length ? btn(t('newMsg'), 'compose|' + cs[0].ID, 'pri') : btn(t('newChannel'), 'wiz', 'pri')));
     return `<section class="list">${head}<div class="rows" style="margin-top:8px">${rows}</div></section>${grip('list')}${side}`;
   }
   if(S.pTab === 'job') return projTasks(p, head);
@@ -443,7 +452,7 @@ export function vProject(){
         <span class="v">${agentsOf(r)}</span></button>`).join('')}
       ${rs.length + far.length && !hits.length && !far.some(x => remoteHit(x)) ? noHit() : ''}
       ${rs.length ? addRow(t('addRole'), 'open|addroles|' + p.ID, `<bdi>Claude Code</bdi>${SEP()}<bdi>Codex</bdi>`) : noRoles(p)}</div>${remoteRows(p)}`;
-  else if(S.pTab === 'chan' && !rs.length) inner = noRoles(p);
+  else if(S.pTab === 'chan' && !rs.length) inner = lone(p);
   else if(S.pTab === 'chan'){
     const c = cs.find(x => x.ID === S.chan);
     inner = `<div class="row2" style="margin-top:14px;justify-content:space-between"><span class="hint">${T('کانال‌های این پروژه و اینکه هر کدام به کدام نقش وصل‌اند', 'Channels of this project and the role each one reaches')}</span><span class="row2">${btn(T('لینک دعوت دارم', 'I have an invite link'), 'open|invite', 'quiet')}${btn(t('newChannel'), 'wiz', 'pri')}</span></div>
@@ -659,7 +668,7 @@ export function popover(){
       ${S.mbAll ? threads(D.Messages).slice(0, 20).map(th => `<div class="lrow" style="padding:9px 0"><span class="l" style="font-size:var(--t2)">${txt(th.root.Title)}<span class="path" style="direction:inherit">${route(th.root)}</span></span><span class="v" style="font-size:var(--t1)">${statusText(th.ask || th.last)}</span></div>`).join('') || empty(t('emptyInbox'))
       : (ms.map(m => `<div class="lrow ${S.sel === m.ID ? 'on' : ''}" data-key="${m.ID}" style="display:block;padding:12px 0">
         <div class="rtop">${avatar(m)}<span class="rwho"><bdi>${esc(whoWrote(m))}</bdi></span>${m.Urgent ? urgentFlag() : ''}<span class="rwhen">${when(m.CreatedAt)}</span></div>
-        <div class="rttl">${txt(m.Title)}</div><div class="rroute">${m.Status === 'held' ? T('می‌خواهد بفرستد · ', 'Wants to send · ') : ''}${route(m)}</div><div class="row2" style="margin-top:9px">${decide(m, true)}</div></div>`).join('') || `<p class="quiet" style="padding:14px 0">${t('emptyPending')}</p>`)
+        <div class="rttl">${txt(m.Title)}</div><div class="rroute">${m.Status === 'held' ? T('می‌خواهد بفرستد · ', 'Wants to send · ') : ''}${route(m)}</div>${S.no === m.ID ? whyNot(m) : `<div class="row2" style="margin-top:9px">${decide(m, true)}</div>`}</div>`).join('') || `<p class="quiet" style="padding:14px 0">${t('emptyPending')}</p>`)
         + (late.length ? `<div class="sect" style="padding:14px 0 2px">${T('تازه رسیده', 'Just arrived')}</div>${late.map(th => `<div class="lrow" style="padding:8px 0"><span class="l" style="font-size:var(--t2)">${txt(th.root.Title)}</span><span class="v" style="font-size:var(--t1)">${statusText(th.last)}</span></div>`).join('')}` : '')}
     </div>
     <div class="f">${btn(T('باز کردن پنجرهٔ کندو', 'Open the Kandoo window'), 'window', 'quiet', 'style="flex:1"')}${btn(GEAR, 'window|prefs', 'quiet', `aria-label="${t('prefs')}"`)}${btn(T('بستن کندو', 'Quit'), 'quit', 'quiet')}</div></div>`;

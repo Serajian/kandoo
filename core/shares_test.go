@@ -318,20 +318,71 @@ func TestAskChannel_ReachesARoleInAnotherProjectOfTheSharedWorkspace(t *testing.
 	}
 }
 
-func TestAskChannel_RefusesRolesThatShareNothing(t *testing.T) {
+func TestAskChannel_BringsARoleOfAnotherProjectAndNothingElseOfIt(t *testing.T) {
 	t.Parallel()
 	x := newShared(t)
-	p, err := x.sara.AddProject(t.Context(), "Private", "")
+	r := x.private()
+	if err := x.sara.AskChannel(t.Context(), r.ID, x.aliRole.ID); err != nil {
+		t.Fatal(err)
+	}
+	x.tell(x.sara, x.ali)
+	if err := x.sara.SetCard(t.Context(), r.ID, "builds the app"); err != nil {
+		t.Fatal(err)
+	}
+	x.tell(x.sara, x.ali)
+	s := share(t, x.ali)
+	want := core.Remote{RoleID: r.ID, Role: "Private", Project: "Private", Card: "builds the app"}
+	if len(s.Asks) != 1 || s.Asks[0].Guest != want {
+		t.Fatalf("want one ask of %+v, got %+v", want, s.Asks)
+	}
+	if len(s.Theirs.Projects) != 1 || len(s.Theirs.Projects[0].Roles) != 0 {
+		t.Errorf("want nothing more to be shared, got %+v", s.Theirs)
+	}
+	ch, err := x.ali.AcceptAsk(t.Context(), s.Asks[0].ID, side(t, x.ali, x.aliRole.ID))
 	if err != nil {
 		t.Fatal(err)
 	}
-	private, err := x.sara.AddRole(t.Context(), core.NewRole{ProjectID: p.ID, Folder: t.TempDir(), Agents: []core.Agent{core.Claude}})
-	if err != nil {
-		t.Fatal(err)
+	if ch.Remote != want {
+		t.Errorf("the channel leads to %+v, want %+v", ch.Remote, want)
 	}
-	for name, pair := range map[string][2]string{"private role": {private.ID, x.aliRole.ID}, "unknown role": {x.saraRole().ID, "nobody"}} {
-		if err := x.sara.AskChannel(t.Context(), pair[0], pair[1]); !errors.Is(err, core.ErrNotAllowed) {
-			t.Errorf("%s: want ErrNotAllowed, got %v", name, err)
+	x.tell(x.ali, x.sara)
+	if got := openChannels(t, x.sara); len(got) != 1 || got[0].ID != ch.ID || got[0].Sides[0].RoleID != r.ID {
+		t.Errorf("want channel %s at the role that asked, got %+v", ch.ID, got)
+	}
+}
+
+func TestAskChannel_RefusesARoleThatNobodyShares(t *testing.T) {
+	t.Parallel()
+	x := newShared(t)
+	if err := x.sara.AskChannel(t.Context(), x.saraRole().ID, "nobody"); !errors.Is(err, core.ErrNotAllowed) {
+		t.Errorf("want ErrNotAllowed, got %v", err)
+	}
+	if err := x.sara.AskChannel(t.Context(), "nobody", x.aliRole.ID); !errors.Is(err, core.ErrNotFound) {
+		t.Errorf("an own role that is not there: want ErrNotFound, got %v", err)
+	}
+}
+
+func TestReceiveShares_IgnoresAnAskWhoseRoleIsNotIntroduced(t *testing.T) {
+	t.Parallel()
+	for name, guest := range map[string]core.Remote{
+		"nobody":        {},
+		"somebody else": {RoleID: "5b", Role: "Other"},
+		"no name":       {RoleID: "5a", Role: " "},
+	} {
+		x := newShared(t)
+		if err := x.sara.AskChannel(t.Context(), x.private().ID, x.aliRole.ID); err != nil {
+			t.Fatal(err)
+		}
+		news, err := x.sara.ShareNews(t.Context(), x.ali.DeviceID())
+		if err != nil {
+			t.Fatal(err)
+		}
+		news[0].Asks[0].From, news[0].Asks[0].Guest = "5a", guest
+		if err := x.ali.ReceiveShares(t.Context(), x.sara.Identity().ID(), news); err != nil {
+			t.Fatal(err)
+		}
+		if got := share(t, x.ali).Asks; len(got) != 0 {
+			t.Errorf("%s: want no ask, got %+v", name, got)
 		}
 	}
 }

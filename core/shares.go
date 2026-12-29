@@ -66,8 +66,17 @@ type Ask struct {
 	Here      bool // this end asked
 	RoleID    string
 	RemoteID  string // the role of the peer
+	Guest     Remote // that role, when the peer asked with one they do not share
 	FileCapMB int
 	Status    AskStatus
+}
+
+// Other is the role of the peer that an ask is about, as long as it is there.
+func (s Share) Other(a Ask) (Remote, bool) {
+	if r, ok := s.Theirs.role(a.RemoteID); ok {
+		return r, true
+	}
+	return a.Guest, a.Guest.RoleID != ""
 }
 
 type AskStatus string
@@ -96,6 +105,7 @@ type wireAsk struct {
 	ID        string `json:"id"`
 	From      string `json:"from"`
 	To        string `json:"to"`
+	Guest     Remote `json:"guest,omitzero"`
 	FileCapMB int    `json:"cap"`
 	Cancelled bool   `json:"cancelled,omitempty"`
 }
@@ -120,8 +130,12 @@ func shares(ctx context.Context, q querier, where string, args ...any) ([]Share,
 	for i := range all {
 		all[i].Asks, err = list(ctx, q, func(scan func(...any) error) (Ask, error) {
 			var a Ask
-			return a, scan(&a.ID, &a.Here, &a.RoleID, &a.RemoteID, &a.FileCapMB, &a.Status)
-		}, `SELECT id, here, role_id, remote_id, file_cap_mb, status FROM ask WHERE share_id = ? ORDER BY id`, all[i].ID)
+			var guest string
+			if err := scan(&a.ID, &a.Here, &a.RoleID, &a.RemoteID, &guest, &a.FileCapMB, &a.Status); err != nil {
+				return a, err
+			}
+			return a, fromJSON(guest, &a.Guest)
+		}, `SELECT id, here, role_id, remote_id, guest, file_cap_mb, status FROM ask WHERE share_id = ? ORDER BY id`, all[i].ID)
 		if err != nil {
 			return nil, err
 		}
@@ -343,8 +357,9 @@ func dropAsks(ctx context.Context, q querier, which string, args ...any) error {
 	return err
 }
 
-// AskChannel asks the peer for a channel between an own role and one of theirs
-// in the same share.
+// AskChannel asks the peer for a channel between an own role and one that they
+// share. The own role may be in any project: the peer gets to see its name and
+// card, and nothing else of that project but the name.
 func (c *Core) AskChannel(ctx context.Context, roleID, remoteID string) error {
 	return c.inTx(ctx, func(tx *sql.Tx) error {
 		s, err := shareWith(ctx, tx, roleID, remoteID)
@@ -370,16 +385,19 @@ func (c *Core) AskChannel(ctx context.Context, roleID, remoteID string) error {
 	})
 }
 
-// shareWith finds the share in which both roles sit.
+// shareWith finds the share in which the role of the peer sits, at best one that
+// has the own role too.
 func shareWith(ctx context.Context, q querier, roleID, remoteID string) (Share, error) {
 	all, err := shares(ctx, q, `WHERE NOT ended`)
 	if err != nil {
 		return Share{}, err
 	}
+	var found Share
 	for _, s := range all {
 		if _, ok := s.Theirs.role(remoteID); !ok {
 			continue
 		}
+		found = s
 		mine, err := partOf(ctx, q, s.WorkspaceID, s.ProjectID)
 		if err != nil {
 			return Share{}, err
@@ -388,7 +406,17 @@ func shareWith(ctx context.Context, q querier, roleID, remoteID string) (Share, 
 			return s, nil
 		}
 	}
-	return Share{}, fmt.Errorf("these roles share no project: %w", ErrNotAllowed)
+	if found.ID == "" {
+		return found, fmt.Errorf("nobody shares this role: %w", ErrNotAllowed)
+	}
+	var own bool
+	if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM role WHERE id = ? AND NOT removed AND device_id = '')`, roleID).Scan(&own); err != nil {
+		return found, err
+	}
+	if !own {
+		return found, fmt.Errorf("role: %w", ErrNotFound)
+	}
+	return found, nil
 }
 
 // CancelAsk takes back an own wish that nobody has answered.
@@ -431,7 +459,7 @@ func openAsk(ctx context.Context, q querier, id string) (Share, Ask, error) {
 }
 
 func (c *Core) openAsked(ctx context.Context, tx *sql.Tx, s Share, a Ask, side Side) error {
-	remote, ok := s.Theirs.role(a.RemoteID)
+	remote, ok := s.Other(a)
 	if !ok {
 		return fmt.Errorf("role of the peer: %w", ErrNotFound)
 	}
@@ -476,7 +504,15 @@ func (c *Core) ShareNews(ctx context.Context, deviceID string) ([]ShareNews, err
 		}
 		for _, a := range s.Asks {
 			if a.Here {
-				n.Asks = append(n.Asks, wireAsk{ID: a.ID, From: a.RoleID, To: a.RemoteID, FileCapMB: a.FileCapMB, Cancelled: a.Status == Cancelled})
+				w := wireAsk{ID: a.ID, From: a.RoleID, To: a.RemoteID, FileCapMB: a.FileCapMB, Cancelled: a.Status == Cancelled}
+				if _, shared := n.Part.role(a.RoleID); !shared && a.Status == Asked {
+					if w.Guest, err = remoteOf(ctx, c.db, a.RoleID); errors.Is(err, ErrNotFound) {
+						continue // removed this very moment, and the next look says so
+					} else if err != nil {
+						return nil, err
+					}
+				}
+				n.Asks = append(n.Asks, w)
 			} else if a.Status == Accepted || a.Status == Declined {
 				n.Answers[a.ID] = a.Status
 			}
@@ -584,18 +620,28 @@ func (c *Core) receiveAnswer(ctx context.Context, tx *sql.Tx, s Share, a Ask, an
 }
 
 func (c *Core) receiveAsk(ctx context.Context, tx *sql.Tx, s Share, mine Part, a wireAsk) error {
+	if a.Guest.RoleID != a.From || strings.TrimSpace(a.Guest.Role) == "" {
+		a.Guest = Remote{}
+	}
+	a.Guest.tidy()
 	if i := slices.IndexFunc(s.Asks, func(x Ask) bool { return x.ID == a.ID }); i >= 0 {
-		if a.Cancelled && !s.Asks[i].Here {
-			_, err := tx.ExecContext(ctx, `UPDATE ask SET status = ? WHERE id = ? AND status = ?`, Cancelled, a.ID, Asked)
+		switch had := s.Asks[i]; {
+		case had.Here || had.Status != Asked:
+			return nil
+		case a.Cancelled:
+			_, err := tx.ExecContext(ctx, `UPDATE ask SET status = ? WHERE id = ?`, Cancelled, a.ID)
+			return err
+		case had.RemoteID == a.From && had.Guest != a.Guest: // its card is a new one, or it is shared by now
+			_, err := tx.ExecContext(ctx, `UPDATE ask SET guest = ? WHERE id = ?`, toJSON(a.Guest), a.ID)
 			return err
 		}
 		return nil
 	}
-	from, theirs := s.Theirs.role(a.From)
+	from, theirs := s.Other(Ask{RemoteID: a.From, Guest: a.Guest})
 	if _, ok := mine.role(a.To); a.Cancelled || !ok || !theirs {
 		return nil // the role went away while the wish was on its way
 	}
-	if !validID(a.ID) || a.FileCapMB <= 0 {
+	if !validID(a.ID) || !validID(a.From) || a.FileCapMB <= 0 {
 		return fmt.Errorf("request for a channel: %w", ErrInvalid)
 	}
 	var used bool
@@ -605,8 +651,8 @@ func (c *Core) receiveAsk(ctx context.Context, tx *sql.Tx, s Share, mine Part, a
 	if used {
 		return fmt.Errorf("the id of the request is taken: %w", ErrInvalid)
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO ask (id, share_id, here, role_id, remote_id, file_cap_mb, status) VALUES (?, ?, 0, ?, ?, ?, ?)`,
-		a.ID, s.ID, a.To, a.From, a.FileCapMB, Asked); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO ask (id, share_id, here, role_id, remote_id, guest, file_cap_mb, status) VALUES (?, ?, 0, ?, ?, ?, ?, ?)`,
+		a.ID, s.ID, a.To, a.From, toJSON(a.Guest), a.FileCapMB, Asked); err != nil {
 		return err
 	}
 	return c.record(ctx, tx, ChannelTopic, "channel.asked", a.To, peerName(ctx, tx, s.PeerID), from.Role)

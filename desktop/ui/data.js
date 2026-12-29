@@ -10,7 +10,7 @@ export const S = {
   view:'all', ws:'', project:'', role:'', chan:'', sel:'', wsTab:'map', pTab:'msg', prefTab:'gen', connTab:'ts', open:{},
   fDir:'all', fSt:'all', fKind:'', fRole:'', q:'', rq:'', fOpen:false, qOpen:false,
   modal:null, m:{}, nodeMenu:null, cardEdit:false, editName:false, msg:{}, list:[], focus:null, peer:'', pq:'',
-  job:'', jobProj:'', jobRole:'', jobWho:'', jobWord:'', jobPast:false,
+  no:'', job:'', jobProj:'', jobRole:'', jobWho:'', jobWord:'', jobPast:false,
 };
 
 export const KINDS = {question:['سؤال','Question'], answer:['جواب','Answer'], task:['درخواست کار','Task'], result:['گزارش نتیجه','Result'],
@@ -45,6 +45,8 @@ export function take(state){
     (s.Theirs.projects || []).forEach(p => (p.roles || []).forEach(r => I.remote[r.RoleID] = {...r, project:p.id, peer:s.PeerID, share:s.ID, shares:[...I.remote[r.RoleID]?.shares || [], s]}));
     D.asks.push(...(s.Asks || []).filter(a => a.Status === 'asked').map(a => ({...a, share:s.ID})));
   });
+  // Who asks with a role that is not shared brings it along.
+  D.asks.forEach(a => { if(!a.Here && a.Guest?.RoleID) I.remote[a.RemoteID] ||= {...a.Guest, peer:I.share[a.share].PeerID, shares:[]}; });
   D.asks = D.asks.filter(a => I.remote[a.RemoteID]);
   D.roles = D.Roles.filter(r => !r.Removed);
   D.chans = D.Channels.filter(c => c.Open);
@@ -115,8 +117,10 @@ export const remoteName = r => names(I.peer[r.peer]?.Name || '?', r.Role);
 export const incoming = () => D.asks.filter(a => !a.Here);
 // link says how an own role and one of a colleague stand: a channel, an open request or nothing.
 export const link = (roleID, remoteID) => ({chan:chansOfRole(roleID).find(c => c.Remote.RoleID === remoteID), ask:D.asks.find(a => a.RoleID === roleID && a.RemoteID === remoteID)});
-// asking are the own roles that may ask a remote one for a channel: those in the same share, whatever their project.
-export const asking = remoteID => D.roles.filter(r => !r.DeviceID && sharesOf(r.ProjectID).some(s => I.remote[remoteID]?.shares.includes(s)));
+// asking are the own roles that may ask a remote one for a channel: all of them, whatever their project.
+// near are those that its owner sees anyway.
+export const asking = remoteID => I.remote[remoteID]?.shares.length ? D.roles.filter(r => !r.DeviceID) : [];
+export const near = (r, remoteID) => sharesOf(r.ProjectID).some(s => I.remote[remoteID]?.shares.includes(s));
 // reach are the roles that an own one has or may get a channel with, each in its place: a project here, or that of a colleague who shares nothing.
 export function reach(roleID){
   const r = I.role[roleID], ws = projOf(roleID)?.WorkspaceID;
@@ -136,7 +140,7 @@ export function reach(roleID){
 export function joins(from, to){
   if(I.proj[from] && I.proj[to]) return from !== to && I.proj[from].DeviceID === I.proj[to].DeviceID && !linkedTo(from).includes(to) ? [[from, to]] : [];
   if(I.remote[from]) [from, to] = [to, from];
-  if(I.remote[to]){ const l = link(from, to); return asking(to).some(r => r.ID === from) && !l.chan && !l.ask ? [[from, to]] : []; }
+  if(I.remote[to]){ const l = link(from, to); return asking(to).some(r => r.ID === from && near(r, to)) && !l.chan && !l.ask ? [[from, to]] : []; }
   const roles = id => I.role[id] ? [I.role[id]] : projRoles(id);
   return from === to ? [] : roles(from).flatMap(a => roles(to).filter(b => a.DeviceID === b.DeviceID && !taken(a.ID, b.ID)).map(b => [a.ID, b.ID]));
 }

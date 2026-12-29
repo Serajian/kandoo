@@ -418,6 +418,8 @@ var migrations = []string{
 		reason   TEXT NOT NULL,
 		at       INTEGER NOT NULL
 	);`,
+	`-- The role of a peer who asked with one that they do not share.
+	ALTER TABLE ask ADD COLUMN guest TEXT NOT NULL DEFAULT '{}';`,
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

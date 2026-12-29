@@ -287,7 +287,13 @@ func (c *Core) takeWish(ctx context.Context, tx *sql.Tx, s Share, x wireWish) er
 		return ErrNotAllowed // the peer has not heard yet that it is hidden
 	}
 	if _, theirs := s.Theirs.role(x.Who); !theirs && x.Who != s.PeerID {
-		return ErrNotAllowed
+		// It may be a role they do not share, but have a channel with.
+		var talks bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM channel WHERE status = 'open' AND peer_id = ? AND remote_role_id = ?)`, s.PeerID, x.Who).Scan(&talks); err != nil {
+			return err
+		} else if !talks {
+			return ErrNotAllowed
+		}
 	}
 	mine, err := partOf(ctx, tx, s.WorkspaceID, s.ProjectID)
 	if err != nil {

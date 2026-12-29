@@ -3,7 +3,6 @@ package app
 import (
 	"cmp"
 	"context"
-	"slices"
 	"strings"
 
 	"github.com/Serajian/kandoo/core"
@@ -303,9 +302,7 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 			waiting++
 		}
 		for _, a := range s.Asks {
-			there := slices.ContainsFunc(s.Theirs.Projects, func(p core.SharedProject) bool {
-				return slices.ContainsFunc(p.Roles, func(r core.Remote) bool { return r.RoleID == a.RemoteID })
-			})
+			_, there := s.Other(a)
 			if a.Status == core.Asked && !a.Here && there {
 				wait("", a.RoleID)
 			}

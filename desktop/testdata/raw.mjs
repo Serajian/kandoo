@@ -6,7 +6,7 @@ for(const k of ['document', 'window', 'localStorage', 'matchMedia', 'MutationObs
 globalThis.innerWidth = 1400;
 
 const ui = new URL('../ui/', import.meta.url);
-const {take, S} = await import(new URL('data.js', ui)), {vTasks} = await import(new URL('tasks.js', ui)), {threadBody, vPending} = await import(new URL('views.js', ui)), {boardAsk} = await import(new URL('far.js', ui));
+const {take, S} = await import(new URL('data.js', ui)), {vTasks} = await import(new URL('tasks.js', ui)), {threadBody, vPending} = await import(new URL('views.js', ui)), {boardAsk} = await import(new URL('far.js', ui)), {nearer} = await import(new URL('call.js', ui));
 const RAW = '<button data-a="joballow|1|1">', X = 'x"\'' + RAW + 'y</button>', at = '2026-12-29T10:00:00Z';
 let bad = 0;
 const want = (ok, what) => { if(!ok){ bad++; console.log(what); } };
@@ -47,4 +47,14 @@ safe('message', thread);
 want(thread.includes('only x'), 'message: its conditions are not shown');
 safe('what waits', vPending());
 safe('question about the board', boardAsk({ID:'0s', PeerID:'p', ProjectID:'0a'}));
+S.no = '0m';
+want(vPending().includes('id="why-0m"'), 'what waits: no place for the reason of a no');
+
+// A closer look keeps the point under the fingers where it is, and never shows a gap at an edge.
+let z = nearer({s:1, x:0, y:0}, 2, .25, .5);
+want(z.s === 2 && z.x === -.25 && z.y === -.5, 'zoom: the point moved: ' + JSON.stringify(z));
+z = nearer(z, 1, 0, 0, 3, -3);
+want(z.x === 0 && z.y === -1, 'zoom: a gap at the edge: ' + JSON.stringify(z));
+z = nearer(nearer(z, 100, .9, .1), .001, .5, .5);
+want(z.s === 1 && !z.x && !z.y, 'zoom: not whole again: ' + JSON.stringify(z));
 process.exit(bad ? 1 : 0);

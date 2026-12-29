@@ -153,7 +153,7 @@ func TestOpen_LinksProjectsThatHadChannelsBefore(t *testing.T) {
 		ALTER TABLE project DROP COLUMN avatar; ALTER TABLE project DROP COLUMN photo;
 		ALTER TABLE role DROP COLUMN avatar; ALTER TABLE role DROP COLUMN photo; ALTER TABLE role DROP COLUMN nonstop;
 		ALTER TABLE role DROP COLUMN default_session; ALTER TABLE role DROP COLUMN default_pid; ALTER TABLE session DROP COLUMN name;
-		ALTER TABLE channel DROP COLUMN remote_avatar; PRAGMA user_version = 3`); err != nil {
+		ALTER TABLE channel DROP COLUMN remote_avatar; ALTER TABLE ask DROP COLUMN guest; PRAGMA user_version = 3`); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Close(); err != nil {

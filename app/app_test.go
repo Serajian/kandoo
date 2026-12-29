@@ -481,6 +481,7 @@ func TestLook_CountsEverythingThatWaitsForTheUser(t *testing.T) {
 		"an ask made here":           {mine, open, asked(core.Ask{RoleID: "r", RemoteID: "far", Status: core.Asked, Here: true}), 0},
 		"an ask that was answered":   {mine, open, asked(core.Ask{RoleID: "r", RemoteID: "far", Status: core.Declined}), 0},
 		"an ask of a role that left": {mine, open, asked(core.Ask{RoleID: "r", RemoteID: "gone", Status: core.Asked}), 0},
+		"an ask of a guest":          {mine, open, asked(core.Ask{RoleID: "r", RemoteID: "gone", Guest: core.Remote{RoleID: "gone"}, Status: core.Asked}), 1},
 		"a task that asks the user":  {mine, open, news{jobs: []core.Job{{ID: "j", RoleID: "r", State: core.JobWaiting, ForUser: true}}}, 1},
 		"a task that waits so":       {mine, open, news{jobs: []core.Job{{ID: "j", RoleID: "r", State: core.JobWaiting}}}, 0},
 		"a task in the inbox": {mine, open, news{jobs: []core.Job{{ID: "j", RoleID: "r", MessageID: "m", State: core.JobInbox}},

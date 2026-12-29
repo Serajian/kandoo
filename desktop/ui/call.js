@@ -96,14 +96,25 @@ function where(id, all){
   const y = row ? top + bh + GAP : Math.max(0, H - lift(sw + GAP) - (small.length - i) * (sh + GAP));
   return px(x + (sw - a) / 2, y + (sh - b) / 2, a, b, 1);
 }
+// nearer is a picture that is seen s times as large and moved by x and y, as parts of its window, after one more step:
+// times larger at the point px, py, which stays where it is, and moved by dx, dy. It never leaves a gap at an edge.
+export function nearer({s, x, y}, times, px, py, dx = 0, dy = 0){
+  const to = Math.max(1, Math.min(5, s * times)), at = (was, p, d) => Math.max(1 - to, Math.min(0, p - (p - was) * to / s + d));
+  return {s:to, x:at(x, px, dx), y:at(y, py, dy)};
+}
+const lens = z => `translate(${(z.x * 100).toFixed(2)}%,${(z.y * 100).toFixed(2)}%) scale(${z.s.toFixed(3)})`;
+const pct = z => T(fa(Math.round(z.s * 100)) + '٪', Math.round(z.s * 100) + '%');
+// zoomed is how the user sees the screen id now.
+const zoomed = id => K.zoom?.id === id && id === (K.full || main(windows())) ? K.zoom : null;
+
 function tile(id, all){
   const who = name(K.peer), person = {them:I.peer[K.peer], me:D.Me}[id], on = !person || (id === 'me' ? K.cam : K.them.cam);
   const is = {screen:T(`صفحهٔ ${who}`, `The screen of ${who}`), them:who, me:T('تو', 'You'), mine:T('صفحهٔ تو', 'Your screen')}[id];
-  const whole = K.full === id, big = main(all) === id, alone = big && !K.place[id], plain = alone && !shared();
+  const whole = K.full === id, big = main(all) === id, alone = big && !K.place[id], plain = alone && !shared(), z = zoomed(id);
   const tool = (icon, action, label, keys = '') => `<button class="tbn" data-a="${action}|${id}" data-tip="${label}" ${keys && `data-keys="${keys}"`} aria-label="${label}: ${esc(is)}">${svg(icon, 15)}</button>`;
-  return `<div class="tile ${id} ${big || whole ? 'big' : ''} ${plain || whole ? 'plain' : alone ? 'bare' : ''} ${K.held === id ? 'held' : ''}" data-key="tile-${id}" data-tile="${id}" tabindex="0" role="group" aria-label="${esc(is)}" style="${where(id, all)}">
-    ${on ? `<video id="v-${id}" autoplay playsinline muted aria-label="${esc(is)}"></video>${plain ? '' : `<span class="nm">${id === 'mine' && K.sound ? svg(SPEAKER, 12) : ''}<bdi>${esc(is)}</bdi></span>`}` : `${face(person, true)}<b><bdi>${esc(id === 'me' ? is : who)}</bdi></b>`}
-    <span class="tbs">${whole || big ? '' : tool(BIG, 'callbig', T('بزرگ کردن', 'Make it the big one'))}${tool(whole ? PART : WHOLE, 'callfull', whole ? T('خروج از تمام‌صفحه', 'Leave full screen') : T('تمام‌صفحه', 'Full screen'), big || whole ? '⌃⌘F' : '')}</span>${id === 'screen' && K.them.sound ? `<span class="tbs snd">${tool(K.hushed ? SPEAKER + OFF : SPEAKER, 'callhush', K.hushed ? T('پخش صدای صفحه', 'Hear the sound of the screen') : T('قطع صدای صفحه، فقط برای تو', 'Mute the sound of the screen, only for you'))}</span>` : ''}${whole ? '' : '<span class="rz" aria-hidden="true"></span>'}</div>`;
+  return `<div class="tile ${id} ${big || whole ? 'big' : ''} ${plain || whole ? 'plain' : alone ? 'bare' : ''} ${K.held === id ? 'held' : ''} ${z ? 'near' : ''}" data-key="tile-${id}" data-tile="${id}" tabindex="0" role="group" aria-label="${esc(is)}" style="${where(id, all)}">
+    ${on ? `<video id="v-${id}" autoplay playsinline muted aria-label="${esc(is)}" ${z ? `style="transform:${lens(z)}"` : ''}></video>${plain ? '' : `<span class="nm">${id === 'mine' && K.sound ? svg(SPEAKER, 12) : ''}<bdi>${esc(is)}</bdi></span>`}` : `${face(person, true)}<b><bdi>${esc(id === 'me' ? is : who)}</bdi></b>`}
+    <span class="tbs">${whole || big ? '' : tool(BIG, 'callbig', T('بزرگ کردن', 'Make it the big one'))}${tool(whole ? PART : WHOLE, 'callfull', whole ? T('خروج از تمام‌صفحه', 'Leave full screen') : T('تمام‌صفحه', 'Full screen'), big || whole ? '⌃⌘F' : '')}</span>${id === 'screen' && K.them.sound ? `<span class="tbs snd">${tool(K.hushed ? SPEAKER + OFF : SPEAKER, 'callhush', K.hushed ? T('پخش صدای صفحه', 'Hear the sound of the screen') : T('قطع صدای صفحه، فقط برای تو', 'Mute the sound of the screen, only for you'))}</span>` : ''}${z ? `<span class="tbs zm"><button class="tbn pct" data-a="callzoom" data-tip="${T('برگشت به اندازهٔ کامل', 'Back to the whole screen')}" aria-label="${T('برگشت به اندازهٔ کامل', 'Back to the whole screen')}"><span>${pct(z)}</span> ×</button></span>` : ''}${whole ? '' : '<span class="rz" aria-hidden="true"></span>'}</div>`;
 }
 
 const BACK = () => T('برگرداندن به کندو', 'Back into Kandoo');
@@ -303,6 +314,7 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
   function settle(){
     if(!K) return;
     if(K.full && (S.modal && !K.win || !doc().querySelector(`.stage .tile.${K.full}:not([data-gone])`)) && part()) queueMicrotask(render); // it is over, or something asks for the user
+    if(K.zoom && !windows().includes(K.zoom.id)) K.zoom = null;
     const lies = laid() ? root() : null;
     if(lain !== lies){ lain = lies; awake(); } // a screen came or went, or the call moved to another window
     const now = doc().querySelector('.stage .tiles');
@@ -353,8 +365,40 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
     const x = size ? left : into(left + dx, box.width - w), y = size ? top : into(top + dy, box.height - h);
     n.style.cssText = spot(n.dataset.tile, K.place[n.dataset.tile] = {x:x / box.width, y:y / box.height, w:w / box.width, r:ratio, z:n.matches('.big') ? 0 : K.top});
   }
+  // aim is the shared screen under the pointer, if it is the one to look at closely.
+  const aim = e => { const n = K && !e.target.closest?.('button') && e.target.closest?.('.tile'), id = n?.dataset.tile; return /screen|mine/.test(id) && id === (K.full || main(windows())) ? n : null; };
+  const as = n => zoomed(n.dataset.tile) || {s:1, x:0, y:0};
+  // look takes a step closer, further away or to the side.
+  function look(n, times, e, dx = 0, dy = 0){
+    const id = n.dataset.tile, r = n.getBoundingClientRect(), was = zoomed(id);
+    awake();
+    const z = nearer(as(n), times, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, dx / r.width, dy / r.height);
+    K.zoom = z.s > 1 ? {id, ...z} : null;
+    if(!was || !K.zoom) return was !== K.zoom && render();
+    n.querySelector('video').style.transform = lens(z); // without a new page for every step
+    n.querySelector('.pct span').textContent = pct(z);
+  }
   // listen hears what the user does with the call, in the window d of it.
   function listen(d){
+    // Two fingers that part come as gestures in WebKit, and as a wheel with ctrl elsewhere. A mouse has ⌘ and its wheel.
+    let from = 1;
+    d.addEventListener('gesturestart', e => { const n = aim(e); if(n){ e.preventDefault(); from = as(n).s; } });
+    d.addEventListener('gesturechange', e => { const n = aim(e); if(n){ e.preventDefault(); look(n, from * e.scale / as(n).s, e); } });
+    d.addEventListener('wheel', e => {
+      const n = aim(e), closer = e.ctrlKey || e.metaKey;
+      if(!n || !closer && !zoomed(n.dataset.tile)) return;
+      e.preventDefault();
+      if(closer) look(n, Math.exp(-Math.max(-30, Math.min(30, e.deltaY)) / 100), e); else look(n, 1, e, -e.deltaX, -e.deltaY);
+    }, {passive:false});
+    d.addEventListener('pointerdown', e => {
+      const n = e.button === 0 && aim(e);
+      if(!n || !zoomed(n.dataset.tile) || e.target.matches('.rz')) return;
+      e.stopImmediatePropagation(); // the picture moves, not its window
+      n.setPointerCapture(e.pointerId);
+      let {clientX:x, clientY:y} = e;
+      n.onpointermove = m => { if(K && zoomed(n.dataset.tile)) look(n, 1, m, m.clientX - x, m.clientY - y); x = m.clientX; y = m.clientY; };
+      n.onpointerup = n.onpointercancel = () => { n.onpointermove = n.onpointerup = n.onpointercancel = null; };
+    });
     d.addEventListener('pointerdown', e => {
       const n = e.button === 0 && K && !K.full && !e.target.closest?.('button') && e.target.closest?.('.tile'), k = K;
       if(!n) return;
@@ -369,8 +413,14 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
       };
       n.onpointerup = n.onpointercancel = () => { n.onpointermove = n.onpointerup = n.onpointercancel = null; if(K === k && k.held){ k.held = ''; render(); } };
     });
-    d.addEventListener('dblclick', e => { const n = K && !K.full && !e.target.closest?.('button') && e.target.closest?.('.tile'); if(n) DO.callbig(n.dataset.tile); });
+    d.addEventListener('dblclick', e => { const z = aim(e); if(z && zoomed(z.dataset.tile)) return DO.callzoom(); const n = K && !K.full && !e.target.closest?.('button') && e.target.closest?.('.tile'); if(n) DO.callbig(n.dataset.tile); });
     d.addEventListener('keydown', e => {
+      const n = K && e.target.matches?.('.tile') && !e.metaKey && aim(e), step = {'+':1.25, '=':1.25, '-':.8}[e.key];
+      if(n && (step || zoomed(n.dataset.tile) && e.key.startsWith('Arrow'))){
+        const r = n.getBoundingClientRect(), [dx, dy] = {ArrowLeft:[60, 0], ArrowRight:[-60, 0], ArrowUp:[0, 60], ArrowDown:[0, -60]}[e.key] || [0, 0];
+        e.preventDefault();
+        return look(n, step || 1, {clientX:r.left + r.width / 2, clientY:r.top + r.height / 2}, dx, dy);
+      }
       const by = {ArrowLeft:[-20, 0], ArrowRight:[20, 0], ArrowUp:[0, -20], ArrowDown:[0, 20]}[e.key];
       if(!by || !K || K.full || !e.target.matches?.('.tile')) return;
       e.preventDefault(); K.top++;
@@ -466,6 +516,7 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
   if(!POP) addEventListener('pagehide', () => K?.win?.close());
   const swap = (i, track) => K.out?.[i]?.replaceTrack(track);
   const DO = {
+    callzoom:() => { K.zoom = null; render(); },
     callgo:async video => {
       const room = I.room[S.peer], blocked = document.querySelector(`[data-a="callgo|${video}"][aria-disabled]`);
       if(blocked || K || D.Call) return toast(blocked?.dataset.tip || T('الان در تماس هستی', 'You are in a call'), true);

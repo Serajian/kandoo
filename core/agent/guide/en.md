@@ -84,8 +84,14 @@ If the link does not work, it is probably too old or used already. Ask for a new
 1. Open the project or workspace from the menu.
 2. Press “Share” at the top of the page.
 3. Press “Make the invite link” and send them the link.
-4. They get the project without a role, add their own role and ask your roles for a channel.
+4. They get the project without a role, see your roles in it and ask them for a channel. Their own role may be in this project or in any other one of theirs.
 You see the names and cards of each other’s roles, and each other’s tasks on one board. Files, folders and messages stay hidden. If the project is shared with another colleague too, they see your tasks as well.
+### colleague | chan project ws | How do I message a role of my colleague in a shared project?
+1. Open the project from the menu. The roles of your colleague are listed under it too. One without a channel is dimmed.
+2. Press the role. Find your own role under “From which of your roles?” and press “Ask for a channel”. Your role may be in a project that is not shared with them.
+3. The channel opens once they accept, and then the agents can message each other.
+Of a project that is not shared, your colleague sees only its name, and the name and card of that role. Both of you need Kandoo 1.0.10 or newer for this.
+If you have no role at all, give it a task yourself with “New task for this role”.
 ### closechan | chan project | How do I close a channel or block somebody?
 1. Open the project and go to the “Channels” tab.
 2. Choose the channel.
@@ -104,8 +110,8 @@ To send one by hand:
 > go|pending | Needs you
 Because that channel is set to “Ask me”: a message does not reach your agent until you accept it. Something your own agent wrote may also wait for your permission to leave.
 1. Open “Needs you” at the top of the menu.
-2. Read the message and press “Approve” or “Reject”. For a task you see “Do it now” or “For later”, and for a message that leaves you “Let it go”. The conditions of a task are listed under its text. A reason is optional.
-You can also approve from the Kandoo icon in the menu bar of the Mac.
+2. Read the message and press “Approve” or “Reject”. For a task you see “Do it now” or “For later”, and for a message that leaves you “Let it go”. The conditions of a task are listed under its text. “Reject” opens a place for the reason. It is optional, and “Reject it” finishes.
+You can also approve or reject from the Kandoo icon in the menu bar of the Mac.
 ### direct | chan pending project | How do messages arrive without my approval?
 1. Open the project, choose the channel under the “Channels” tab and press “Channel settings”.
 2. Under “Incoming from outside”, choose “Direct”.
@@ -228,6 +234,7 @@ The first time, the Mac asks for the microphone, and for the camera once you tur
 1. During the call, share your screen and choose a screen or a window. Both of you can do this at the same time.
 2. While you share, you can also turn on the sound of the Mac beside it (macOS 14.4 or newer).
 3. You can move the windows and change their size. Full screen puts one on the whole display, and there is a button that puts all of them back in order.
+4. To see details, part two fingers on the trackpad over the shared screen. With a mouse, hold ⌘ and turn the wheel. Move around with two fingers or by dragging, and double-click to see the whole screen again. It gets larger only for you.
 The buttons of the call lie over the screen and hide while the pointer rests. Move it over the call to see them again.
 If the Mac does not allow it, turn Kandoo on in System Settings, Privacy & Security, Screen & System Audio Recording, and open Kandoo again.
 ### callwin | chats | How do I put the call in its own window, or on a second display?

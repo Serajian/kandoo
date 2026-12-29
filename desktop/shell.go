@@ -1,7 +1,6 @@
 package desktop
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"encoding/xml"
@@ -268,13 +267,19 @@ func (s *shell) answered(r notifications.NotificationResult) {
 		return
 	}
 	id, _ := r.Response.UserInfo["message"].(string)
-	method := map[string]string{yes: "message.approve", no: "message.reject"}[r.Response.ActionIdentifier]
-	if method == "" || id == "" {
-		s.show(cmp.Or(id, "all"))
+	switch {
+	case id == "":
+		s.show("all")
+		return
+	case r.Response.ActionIdentifier == no:
+		s.show("no:" + id) // where the user can say why
+		return
+	case r.Response.ActionIdentifier != yes:
+		s.show(id)
 		return
 	}
 	args, _ := json.Marshal(struct{ ID string }{id}) // a string always marshals
-	if s.ui.Call(context.Background(), method, args).Error != "" {
+	if s.ui.Call(context.Background(), "message.approve", args).Error != "" {
 		s.show(id) // the message says what is the matter
 	}
 }

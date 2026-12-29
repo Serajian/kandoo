@@ -170,7 +170,7 @@ function draw(moving){
 let back = null;
 function open(name, m = {}){
   if(!S.modal) back = document.activeElement?.dataset?.a;
-  S.modal = name; S.m = m; S.serial = (S.serial || 0) + 1; S.nodeMenu = null;
+  S.modal = name; S.m = m; S.no = ''; S.serial = (S.serial || 0) + 1; S.nodeMenu = null;
   render();
 }
 function close(){
@@ -211,9 +211,16 @@ async function move(ids, ws){
   if(lost.value?.length) return open('movech', {args, lost:lost.value.filter(id => I.chan[id])});
   if((await call('project.move', args)).ok) S.modal && close();
 }
+// keep takes back a no that waits for its reason.
+function keep(){
+  const id = S.no;
+  S.no = ''; render();
+  document.querySelector(`[data-a="no|${id}"]`)?.focus({preventScroll:true});
+}
 async function decide(yes, id){
   const job = yes && jobOf(I.msg[id]);
   const r = await call(yes ? 'message.approve' : 'message.reject', yes ? {ID:id} : {ID:id, Reason:val('why-' + id)});
+  if(r.ok) S.no = '';
   if(r.ok && S.modal === 'msg') close();
   if(r.ok && job && !POP) await tasks.wake(job.RoleID);
 }
@@ -293,7 +300,9 @@ const DO = {
   f:(k, v) => { S[k] = v; if(k === 'fDir') S.sel = ''; render(); }, fopen:() => { S.fOpen = !S.fOpen; render(); }, fclear:() => { Object.assign(S, {fSt:'all', fKind:'', fRole:'', q:'', fDir:'all'}); render(); },
   qopen:() => { S.qOpen = !(S.qOpen || S.q); if(S.qOpen) S.focus = 'q'; else S.q = ''; render(); },
 
-  ok:id => decide(true, id), no:id => decide(false, id),
+  ok:id => decide(true, id), nono:keep,
+  // The first press shows where the reason goes, if that is not on the page yet.
+  no:id => { if($('why-' + id)) return decide(false, id); S.no = id; S.focus = 'why-' + id; render(); },
   okall:async () => { for(const m of pending()) if(!(await call('message.approve', {ID:m.ID})).ok) break; close(); },
   reopen:id => call('message.reopen', {ID:id}), file:id => call('file.show', {ID:id}),
   remind:async id => { if((await call('message.remind', {ID:id, Role:I.msg[id].FromRole})).ok) toast(T('یادآوری فرستاده شد', 'The reminder was sent')); },
@@ -613,7 +622,7 @@ document.addEventListener('keydown', e => {
   if(!D) return;
   const cmd = e.metaKey || e.ctrlKey, key = e.key.toLowerCase(), typing = e.target.matches?.('input,textarea,select');
   if(e.key === 'Escape'){
-    if(pull?.line) letGo(); else if(S.modal) close(); else if(help.back() || phone.back() || chat.back() || tasks.back()); else if(S.nodeMenu){ S.nodeMenu = null; render(); } else if(S.q || S.qOpen){ S.q = ''; S.qOpen = false; render(); } else if(POP) go('HidePopover'); else help.back(true);
+    if(pull?.line) letGo(); else if(S.modal) close(); else if(S.no) keep(); else if(help.back() || phone.back() || chat.back() || tasks.back()); else if(S.nodeMenu){ S.nodeMenu = null; render(); } else if(S.q || S.qOpen){ S.q = ''; S.qOpen = false; render(); } else if(POP) go('HidePopover'); else help.back(true);
     return;
   }
   const step = cmd && !POP && ZOOM[e.code];
@@ -648,7 +657,7 @@ document.addEventListener('keydown', e => {
   }
   if(!onRow || !['Enter', 'Backspace', 'Delete'].includes(e.key)) return;
   const m = I.msg[S.sel] || (I.thread[S.sel] || []).find(needsMe);
-  if(m && needsMe(m) && !I.wait[m.ID]){ e.preventDefault(); decide(e.key === 'Enter', m.ID); }
+  if(m && needsMe(m) && !I.wait[m.ID]){ e.preventDefault(); if(e.key === 'Enter') decide(true, m.ID); else if($('why-' + m.ID)) $('why-' + m.ID).focus(); else DO.no(m.ID); }
 });
 function trap(e){
   const all = [...$('modal').querySelectorAll('button:not(:disabled),input,textarea,select')].filter(x => x.offsetParent);
@@ -728,7 +737,7 @@ if(window._wails) for(const [name, at] of [['handleDragOver', 0], ['handlePlatfo
   const was = _wails[name];
   _wails[name] = (...a) => { for(const i of [at, at + 1]) a[i] = Math.round(a[i] / (S.zoom || 1)); return was?.(...a); };
 }
-Events.On('page', e => { if(!POP && D && !S.ob){ const p = [].concat(e.data)[0]; if(I.msg[p]) DO.gomsg(p); else if(p?.startsWith('chat:')){ show('chats'); DO.chat(p.slice(5)); } else if(p?.startsWith('job:')) DO.gojob(p.slice(4)); else if(p === 'update') DO.prefs('gen'); else if(p === 'speech') DO.prefs('speech'); else if(p) show(p); } });
+Events.On('page', e => { if(!POP && D && !S.ob){ const p = [].concat(e.data)[0]; if(I.msg[p]) DO.gomsg(p); else if(p?.startsWith('no:')){ const m = I.msg[p.slice(3)]; if(m && needsMe(m)){ show('pending', {sel:m.ID, scroll:true}); DO.no(m.ID); } else show('pending'); } else if(p?.startsWith('chat:')){ show('chats'); DO.chat(p.slice(5)); } else if(p?.startsWith('job:')) DO.gojob(p.slice(4)); else if(p === 'update') DO.prefs('gen'); else if(p === 'speech') DO.prefs('speech'); else if(p) show(p); } });
 setInterval(() => document.hidden || render(), 60000); // “yesterday” and a snooze end by themselves
 document.addEventListener('visibilitychange', () => document.hidden || load());
 load();

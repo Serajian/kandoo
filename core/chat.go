@@ -43,6 +43,8 @@ type Chat struct {
 	ReplyTo   string
 	Voice     int    // the seconds of a recording, 0 for anything else
 	Heard     string // what this computer made of the recording, once the user asked
+	Call      Call   // set when this is no message but a call that took place
+	CallSecs  int    // how long they talked, 0 when nobody answered
 	File      *File  // at most one, or the recording
 	Status    ChatStatus
 	HandedTo  string // the role that got it last
@@ -51,12 +53,21 @@ type Chat struct {
 	CreatedAt time.Time
 }
 
+// Call is the kind of a call, "" for none.
+type Call string
+
+const (
+	VoiceCall Call = "voice"
+	VideoCall Call = "video"
+)
+
 // ChatRoom is the conversation with one peer at a glance.
 type ChatRoom struct {
 	PeerID string
 	Open   bool // there is a channel, so messages can go out
 	Old    bool // the Kandoo of the peer does not know the chat yet
 	Topics bool // it knows topics too
+	Calls  bool // and it can be called
 	Unread int
 	Count  int
 	Files  int
@@ -205,9 +216,9 @@ func insertChat(ctx context.Context, q querier, m Chat) error {
 	if m.File != nil {
 		f = *m.File
 	}
-	_, err := q.ExecContext(ctx, `INSERT INTO chat (id, peer_id, mine, body, reply_to, voice, status, file_id, file_name, file_size, file_sha256, file_here, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		m.ID, m.PeerID, m.Mine, m.Body, m.ReplyTo, m.Voice, m.Status, f.ID, f.Name, f.Size, f.SHA256, f.Here, m.CreatedAt.UnixMilli())
+	_, err := q.ExecContext(ctx, `INSERT INTO chat (id, peer_id, mine, body, reply_to, voice, call, call_secs, status, file_id, file_name, file_size, file_sha256, file_here, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		m.ID, m.PeerID, m.Mine, m.Body, m.ReplyTo, m.Voice, m.Call, m.CallSecs, m.Status, f.ID, f.Name, f.Size, f.SHA256, f.Here, m.CreatedAt.UnixMilli())
 	return err
 }
 
@@ -302,7 +313,7 @@ func scanChat(scan func(...any) error) (Chat, error) {
 	var m Chat
 	var f File
 	var at int64
-	err := scan(&m.ID, &m.PeerID, &m.Mine, &m.Body, &m.ReplyTo, &m.Voice, &m.Heard, &m.Status, &f.ID, &f.Name, &f.Size, &f.SHA256, &f.Here, &at, &m.HandedTo, &m.Taken, &m.HandedAll)
+	err := scan(&m.ID, &m.PeerID, &m.Mine, &m.Body, &m.ReplyTo, &m.Voice, &m.Heard, &m.Call, &m.CallSecs, &m.Status, &f.ID, &f.Name, &f.Size, &f.SHA256, &f.Here, &at, &m.HandedTo, &m.Taken, &m.HandedAll)
 	if f.ID != "" {
 		m.File = &f
 	}
@@ -311,7 +322,7 @@ func scanChat(scan func(...any) error) (Chat, error) {
 }
 
 func chats(ctx context.Context, q querier, where string, args ...any) ([]Chat, error) {
-	return list(ctx, q, scanChat, `SELECT c.id, c.peer_id, c.mine, c.body, c.reply_to, c.voice, c.heard, c.status, c.file_id, c.file_name, c.file_size, c.file_sha256, c.file_here, c.created_at,
+	return list(ctx, q, scanChat, `SELECT c.id, c.peer_id, c.mine, c.body, c.reply_to, c.voice, c.heard, c.call, c.call_secs, c.status, c.file_id, c.file_name, c.file_size, c.file_sha256, c.file_here, c.created_at,
 			COALESCE(h.role_id, ''), COALESCE(h.taken, 0), COALESCE(h.body ->> 'All', 0)
 		FROM chat c LEFT JOIN handover h ON h.id = c.handover `+where+` ORDER BY c.created_at, c.id`, args...)
 }
@@ -335,6 +346,19 @@ func (c *Core) HearChat(ctx context.Context, id, text string) error {
 	return c.update(ctx, `UPDATE chat SET heard = ? WHERE id = ? AND voice > 0`, text, id)
 }
 
+// NoteCall leaves a call in the conversation. Each end notes its own, so nothing
+// is sent. missed means that the user does not know of it yet.
+func (c *Core) NoteCall(ctx context.Context, peerID string, kind Call, mine bool, talked time.Duration, missed bool) error {
+	m := Chat{ID: newID(), PeerID: peerID, Mine: mine, Call: kind, Status: ChatSeen, CreatedAt: c.now()}
+	if talked > 0 {
+		m.CallSecs = max(1, int(talked.Round(time.Second)/time.Second))
+	}
+	if missed {
+		m.Status = ChatArrived
+	}
+	return c.inTx(ctx, func(tx *sql.Tx) error { return insertChat(ctx, tx, m) })
+}
+
 // ChatFile finds the file of a chat message.
 func (c *Core) ChatFile(ctx context.Context, id string) (File, error) {
 	all, err := chats(ctx, c.db, `WHERE c.file_id = ?`, id)
@@ -349,8 +373,8 @@ func (c *Core) ChatFile(ctx context.Context, id string) (File, error) {
 func (c *Core) ChatRooms(ctx context.Context) ([]ChatRoom, error) {
 	rooms, err := list(ctx, c.db, func(scan func(...any) error) (ChatRoom, error) {
 		var r ChatRoom
-		return r, scan(&r.PeerID, &r.Open, &r.Old, &r.Topics, &r.Unread, &r.Count, &r.Files, &r.Size)
-	}, `SELECT p.id, o.devices > 0, o.devices > 0 AND o.knows < ?2, o.knows >= ?3,
+		return r, scan(&r.PeerID, &r.Open, &r.Old, &r.Topics, &r.Calls, &r.Unread, &r.Count, &r.Files, &r.Size)
+	}, `SELECT p.id, o.devices > 0, o.devices > 0 AND o.knows < ?2, o.knows >= ?3, o.knows >= ?4,
 			(SELECT count(*) FROM chat c WHERE c.peer_id = p.id AND NOT c.mine AND c.status = ?1),
 			(SELECT count(*) FROM chat c WHERE c.peer_id = p.id),
 			(SELECT count(*) FROM chat c WHERE c.peer_id = p.id AND c.file_here),
@@ -359,7 +383,7 @@ func (c *Core) ChatRooms(ctx context.Context) ([]ChatRoom, error) {
 			LEFT JOIN channel c ON c.peer_id = p.id AND c.status = 'open'
 				AND EXISTS (SELECT 1 FROM side s JOIN role r ON r.id = s.role_id WHERE s.channel_id = c.id AND r.device_id = '')
 			LEFT JOIN device d ON d.id = c.remote_device GROUP BY p.id) o ON o.id = p.id
-		WHERE o.devices > 0 OR EXISTS (SELECT 1 FROM chat c WHERE c.peer_id = p.id) ORDER BY p.name, p.id`, ChatArrived, ProtocolChat, ProtocolTopics)
+		WHERE o.devices > 0 OR EXISTS (SELECT 1 FROM chat c WHERE c.peer_id = p.id) ORDER BY p.name, p.id`, ChatArrived, ProtocolChat, ProtocolTopics, ProtocolCalls)
 	if err != nil {
 		return nil, err
 	}
@@ -504,6 +528,7 @@ func (c *Core) handOver(ctx context.Context, roleID string, h Handover, pick fun
 		if err != nil {
 			return err
 		}
+		all = slices.DeleteFunc(all, func(m Chat) bool { return m.Call != "" }) // there is nothing in it to read
 		if r.Removed || len(all) == 0 {
 			return fmt.Errorf("hand over: %w", ErrInvalid)
 		}

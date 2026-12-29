@@ -1,5 +1,6 @@
 // Package tailnet makes Kandoo a device of its own in the user's Tailscale
-// network. Only the port for messages is open on it.
+// network. Only the port for messages is open on it, and during a call the same
+// one for its packets.
 package tailnet
 
 import (
@@ -237,6 +238,20 @@ func (n *Net) Dial(ctx context.Context, node string) (net.Conn, error) {
 		return nil, fmt.Errorf("address %q: %w", node, err)
 	}
 	return srv.Dial(ctx, "tcp", net.JoinHostPort(ip, port))
+}
+
+// ListenPacket opens the way for the sound and the picture of a call with the
+// device at peer.
+func (n *Net) ListenPacket(_ context.Context, peer netip.Addr) (net.PacketConn, error) {
+	srv, err := n.server()
+	if err != nil {
+		return nil, err
+	}
+	own, six := srv.TailscaleIPs()
+	if peer.Is6() {
+		own = six
+	}
+	return srv.ListenPacket("udp", net.JoinHostPort(own.String(), port))
 }
 
 // Forget deletes the keys of this device from the disk. Net must not run.

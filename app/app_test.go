@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -56,6 +57,9 @@ func (l *loopback) Dial(ctx context.Context, node string) (net.Conn, error) {
 	}
 	return (&net.Dialer{}).DialContext(ctx, "tcp", node)
 }
+func (l *loopback) ListenPacket(ctx context.Context, _ netip.Addr) (net.PacketConn, error) {
+	return (&net.ListenConfig{}).ListenPacket(ctx, "udp4", "127.0.0.1:0")
+}
 func (l *loopback) Run(ctx context.Context) { <-ctx.Done() }
 func (l *loopback) State() tailnet.State {
 	return tailnet.State{Running: true, Name: "Ali", Login: "ali@example.org"}
@@ -71,6 +75,7 @@ type spy struct {
 	path      string // what the next dialog returns
 	newer     string // the version the update server has
 	fetched   int
+	rings     bool
 	out       map[login]bool // agents without a sign-in
 	card      func(core.Role) (string, error)
 }
@@ -89,6 +94,7 @@ func (s *spy) Withdraw(id string) {
 	defer s.mu.Unlock()
 	s.withdrawn = append(s.withdrawn, id)
 }
+func (s *spy) Calling(rings, _ bool)                       { s.mu.Lock(); defer s.mu.Unlock(); s.rings = rings }
 func (s *spy) Badge(int, bool)                             {}
 func (s *spy) SaveAs(string) (string, error)               { return s.path, nil }
 func (s *spy) PickBackup() (string, error)                 { return s.path, nil }

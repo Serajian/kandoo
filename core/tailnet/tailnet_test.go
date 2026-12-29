@@ -5,8 +5,11 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
@@ -75,6 +78,29 @@ func TestNet_TwoDevicesReachEachOther(t *testing.T) {
 	if string(got) != "salam" {
 		t.Errorf("want salam, got %q", got)
 	}
+
+	at := func(n *tailnet.Net) netip.Addr {
+		_, ip, _ := strings.Cut(n.Node(), "@")
+		return netip.MustParseAddr(ip)
+	}
+	ends := map[*tailnet.Net]net.PacketConn{}
+	for n, other := range map[*tailnet.Net]*tailnet.Net{a: b, b: a} {
+		pc, err := n.ListenPacket(t.Context(), at(other))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer pc.Close()
+		ends[n] = pc
+	}
+	packet := make([]byte, 2000)
+	wait(t, "a packet gets from b to a", func() bool {
+		if _, err := ends[b].WriteTo([]byte("alo"), ends[a].LocalAddr()); err != nil {
+			t.Fatal(err)
+		}
+		ends[a].SetReadDeadline(time.Now().Add(time.Second))
+		n, from, err := ends[a].ReadFrom(packet)
+		return err == nil && string(packet[:n]) == "alo" && from.String() == ends[b].LocalAddr().String()
+	})
 }
 
 func TestNet_ShowsWhereToLogIn(t *testing.T) {

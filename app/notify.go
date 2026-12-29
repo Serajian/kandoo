@@ -27,6 +27,7 @@ type notifier struct {
 	asks   map[string]bool
 	shown  map[string]bool
 	unread map[string]int // chat messages by person, as far as they were told
+	rang   string         // the call that was told
 }
 
 type news struct {
@@ -41,6 +42,7 @@ type news struct {
 	shares   []core.Share
 	skills   map[string]bool // the roles whose newer skill waits for a yes
 	reading  string          // the person whose chat is in front of the user
+	call     *CallView
 }
 
 func (n *notifier) step(ctx context.Context) error {
@@ -69,7 +71,7 @@ func (n *notifier) step(ctx context.Context) error {
 		}
 	}
 	n.app.mu.Lock()
-	in.reading = n.app.reading
+	in.reading, in.call = n.app.reading, n.app.calling.view()
 	n.app.mu.Unlock()
 	in.names = namesOf(n.app.lang(in.settings), roles, channels, peers)
 	n.record(ctx, in)
@@ -118,6 +120,8 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 	}
 	words := in.names
 	notes, gone = n.lookChats(in, first)
+	ring, quiet := n.lookCall(in)
+	notes, gone = append(notes, ring...), append(gone, quiet...)
 	// place says whether a side wants to be told, and whether it is held back.
 	place := func(channelID, roleID string) (notify, held bool) {
 		r := words.roles[roleID]

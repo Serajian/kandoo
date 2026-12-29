@@ -102,6 +102,9 @@ func run(dir string, log *slog.Logger, logs *app.Logs) error {
 			OnSecondInstanceLaunch: func(application.SecondInstanceData) { s.show("") },
 		},
 		OnShutdown: func() {
+			if s.ui.host != nil {
+				s.ui.host.HangUp()
+			}
 			cancel()
 			log.Info("Kandoo stops")
 			if s.ui.host != nil {

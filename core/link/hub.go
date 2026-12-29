@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"net"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -21,7 +22,7 @@ import (
 // What this version speaks. A newer one keeps minProtocol low enough to talk to
 // the versions before it.
 const (
-	protocol    = core.ProtocolTopics
+	protocol    = core.ProtocolCalls
 	minProtocol = 1
 )
 
@@ -41,6 +42,9 @@ type Hub struct {
 
 	// Handle answers a call from another device of the user.
 	Handle func(ctx context.Context, method string, args json.RawMessage) (any, error)
+	// Hear takes what the device of another person says about a call. The next
+	// frame waits for it.
+	Hear func(ctx context.Context, personID, deviceID string, body json.RawMessage)
 
 	mu     sync.Mutex
 	conns  map[string]*conn // by device
@@ -65,6 +69,40 @@ func (h *Hub) Online(deviceID string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.conns[deviceID] != nil
+}
+
+// Lines lists the devices of a person that are connected and can take a call,
+// each with its address in this network.
+func (h *Hub) Lines(personID string) map[string]netip.Addr {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	out := map[string]netip.Addr{}
+	for id, c := range h.conns {
+		if c.person != personID || c.own() || c.protocol < core.ProtocolCalls {
+			continue
+		}
+		if at, err := netip.ParseAddrPort(c.tls.RemoteAddr().String()); err == nil {
+			out[id] = at.Addr().Unmap()
+		}
+	}
+	return out
+}
+
+// Signal says something about a call to a device, now or never.
+// shortcut: it waits while a file is on its way over the same connection, give
+// calls their own connection if that is felt.
+func (h *Hub) Signal(deviceID string, body any) error {
+	h.mu.Lock()
+	c := h.conns[deviceID]
+	h.mu.Unlock()
+	if c == nil {
+		return ErrDeviceOff
+	}
+	b, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	return c.send(frame{Type: "signal", Body: b}, nil)
 }
 
 // Run listens and dials until ctx ends, and returns when all connections are
@@ -415,6 +453,7 @@ func (h *Hub) run(ctx context.Context, c *conn, it hello) error {
 	outer := ctx
 	ctx, c.stop = context.WithCancelCause(ctx)
 	defer c.stop(nil)
+	c.protocol = it.Protocol
 	c.acks, c.have, c.calls = make(chan frame, 1), make(chan map[string]string, 1), map[string]chan frame{}
 	if c.own() && it.Node != "" && it.Node != c.device.Node {
 		c.device.Node = it.Node
@@ -557,6 +596,10 @@ func (h *Hub) receive(ctx context.Context, c *conn, wg *sync.WaitGroup) error {
 			}
 		case "shares":
 			h.receiveShares(ctx, c, f)
+		case "signal":
+			if h.Hear != nil && !c.own() {
+				h.Hear(ctx, c.person, c.device.ID, f.Body)
+			}
 		case "have", "rows", "call", "result":
 			if !c.own() {
 				return fmt.Errorf("%s from another person: %w", f.Type, core.ErrNotAllowed)

@@ -64,7 +64,8 @@ type wireTopic struct {
 
 // topics finds the topics of a chat in its messages, in their order.
 func topics(ctx context.Context, q querier, peerID string) ([]ChatTopic, []Chat, error) {
-	all, err := chats(ctx, q, `WHERE c.peer_id = ?`, peerID)
+	// A call has another id at the other end, so it is no place for a mark.
+	all, err := chats(ctx, q, `WHERE c.peer_id = ? AND c.call = ''`, peerID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -122,7 +123,7 @@ func (c *Core) StartTopic(ctx context.Context, n NewChatTopic) error {
 				return fmt.Errorf("channel: %w", ErrNotFound)
 			}
 		}
-		all, err := chats(ctx, tx, `WHERE c.peer_id = ?`, n.PeerID)
+		all, err := chats(ctx, tx, `WHERE c.peer_id = ? AND c.call = ''`, n.PeerID)
 		if err != nil {
 			return err
 		}

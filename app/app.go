@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -40,6 +42,7 @@ type Shell interface {
 	Notify(Note)
 	Withdraw(id string) // takes a notification back
 	Badge(waiting int, trouble bool)
+	Calling(rings, busy bool) // a call wants to be heard, and nothing may end the app during one
 	OpenAtLogin(on bool) error
 	CheckUpdate(ctx context.Context) (version string, err error)
 	InstallUpdate(ctx context.Context) error // gets it ready
@@ -52,6 +55,8 @@ type Network interface {
 	Run(ctx context.Context)
 	State() tailnet.State
 	Logout(ctx context.Context) error
+	// ListenPacket opens the way for a call with the device at peer.
+	ListenPacket(ctx context.Context, peer netip.Addr) (net.PacketConn, error)
 }
 
 type Config struct {
@@ -86,6 +91,7 @@ type App struct {
 	within func(context.Context) (context.Context, context.CancelFunc) // ends a call with the app
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
+	callMu sync.Mutex // the shell hears of a call in the right order
 	poke   chan struct{}
 
 	moreCards chan struct{}
@@ -102,6 +108,8 @@ type App struct {
 	cards      []string          // roles whose card is being written, the first one right now
 	cardErrors map[string]string // why the last try failed, by role
 	reading    string            // the person whose chat is in front of the user
+	calling    *liveCall         // the one call there is
+	callOver   CallOver
 }
 
 func open(ctx context.Context, cfg Config, dir string, test bool) (*App, error) {
@@ -120,7 +128,7 @@ func open(ctx context.Context, cfg Config, dir string, test bool) (*App, error) 
 	a.agents = agent.Installer{Command: command, Dir: dir, Homes: a.homesOf}
 	a.net = cfg.Network(dir, hostname(c.DeviceName(ctx), test), a.changed)
 	a.hub = link.NewHub(c, a.net, cfg.Version, cfg.Log)
-	a.hub.Handle = a.answer
+	a.hub.Handle, a.hub.Hear = a.answer, a.hear
 	a.stores = store.NewManager(c, a.hub.Online, cfg.Log)
 
 	ctx, a.cancel = context.WithCancel(ctx)
@@ -146,6 +154,7 @@ func open(ctx context.Context, cfg Config, dir string, test bool) (*App, error) 
 func (a *App) stop() {
 	a.cancel()
 	a.wg.Wait()
+	a.hangUp() // one that came in the last moment
 }
 
 func (a *App) changed() {

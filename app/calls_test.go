@@ -1,0 +1,168 @@
+package app
+
+import (
+	"net"
+	"testing"
+	"time"
+
+	"github.com/Serajian/kandoo/core"
+)
+
+// person is the other one as this desk knows them.
+func (d *desk) person() string { return d.state().Peers[0].ID }
+
+func (d *desk) lastCall() core.Chat {
+	all := must[ChatTalk](d, "chat.list", obj{"ID": d.person()}).Messages
+	if len(all) == 0 {
+		return core.Chat{}
+	}
+	return all[len(all)-1]
+}
+
+func (d *desk) ring(video bool) string {
+	d.t.Helper()
+	return must[byID](d, "call.start", obj{"PeerID": d.person(), "Video": video}).ID
+}
+
+// callers is two people with a channel who are both there.
+func callers(t *testing.T) (ali, sara *desk) {
+	t.Helper()
+	ali, sara = newDesk(t), newDesk(t)
+	ws := must[core.Workspace](ali, "workspace.add", obj{"Name": "Work"})
+	project := ali.project("Shop", ws.ID)
+	role := func(d *desk, name string) core.Role {
+		return must[[]core.Role](d, "roles.add", obj{"ProjectID": project, "Folders": []obj{{"Path": t.TempDir(), "Agents": []string{"claude"}, "Name": name}}})[0]
+	}
+	backend := role(ali, "backend")
+	must[any](sara, "invite.accept", obj{"Link": must[struct{ Link string }](ali, "share.new", obj{"WorkspaceID": ws.ID, "Here": true}).Link})
+	must[any](sara, "ask.new", obj{"RoleID": role(sara, "frontend").ID, "RemoteID": backend.ID})
+	eventually(t, "the request", func() bool { s := ali.state().Shares; return len(s) == 1 && len(s[0].Asks) == 1 })
+	side := must[struct{ Side core.Side }](ali, "channel.defaults", obj{"ID": backend.ID}).Side
+	must[any](ali, "ask.accept", obj{"ID": ali.state().Shares[0].Asks[0].ID, "Side": side})
+	for _, d := range []*desk{ali, sara} {
+		eventually(t, "a line between them", func() bool {
+			s := d.state()
+			return len(s.Chats) == 1 && s.Chats[0].Open && s.Chats[0].Calls && len(d.app.hub.Lines(d.person())) == 1
+		})
+	}
+	return ali, sara
+}
+
+func (d *desk) rung() bool {
+	d.shell.mu.Lock()
+	defer d.shell.mu.Unlock()
+	return d.shell.rings
+}
+
+func TestCall_RingsCarriesThePacketsAndStaysInBothChats(t *testing.T) {
+	ali, sara := callers(t)
+	id := sara.ring(true)
+	eventually(t, "it rings", func() bool { c := ali.state().Call; return c.rings() && c.ID == id && c.Video && ali.rung() })
+	eventually(t, "a note outside of the window", func() bool { return ali.shell.noted("call:" + id) })
+	if _, err := call[any](sara, "call.start", obj{"PeerID": sara.person()}); codeOf(err) != "in_call" {
+		t.Errorf("second call: want in_call, got %v", err)
+	}
+	if _, err := call[any](sara, "call.answer", obj{"ID": id}); err == nil {
+		t.Error("want no answer from the one who calls")
+	}
+	must[any](ali, "call.answer", obj{"ID": id})
+	if ali.rung() {
+		t.Error("want silence after the answer")
+	}
+	eventually(t, "both have a way", func() bool { return sara.state().Call.Bridge != "" && ali.state().Call.Bridge != "" })
+
+	page := map[*desk]net.Conn{}
+	for _, d := range []*desk{ali, sara} {
+		c, err := net.Dial("udp4", d.state().Call.Bridge)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		page[d] = c
+	}
+	eventually(t, "a packet from page to page", func() bool {
+		page[ali].Write([]byte("here is ali"))
+		page[sara].Write([]byte("salam"))
+		page[ali].SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+		b := make([]byte, 100)
+		n, err := page[ali].Read(b)
+		return err == nil && string(b[:n]) == "salam"
+	})
+	must[any](sara, "call.say", obj{"ID": id, "Text": "offer"})
+	eventually(t, "the word of the other page", func() bool { s := ali.state().Call.Said; return len(s) == 1 && s[0] == "offer" })
+
+	must[any](ali, "call.end", obj{"ID": id})
+	eventually(t, "the end at the other one", func() bool { return sara.state().Call == nil })
+	if got := sara.state().CallOver; got.ID != id || got.Why != whyEnded {
+		t.Errorf("want the plain end of %s, got %+v", id, got)
+	}
+	for d, mine := range map[*desk]bool{ali: false, sara: true} {
+		eventually(t, "the call in the chat", func() bool { m := d.lastCall(); return m.Call == core.VideoCall && m.CallSecs > 0 && m.Mine == mine })
+		if got := d.state().Chats[0].Unread; got != 0 {
+			t.Errorf("want nothing unread after a call, got %d", got)
+		}
+	}
+}
+
+func TestCall_ThatNobodyTookIsMissedOnlyWhereTheUserDoesNotKnow(t *testing.T) {
+	ali, sara := callers(t)
+	rings := func(id string) {
+		t.Helper()
+		eventually(t, "it rings", func() bool { return ali.state().Call.rings() && ali.state().Call.ID == id })
+	}
+	for _, c := range []struct {
+		name   string
+		end    func(id string)
+		why    string // at the one who called
+		unread int
+	}{
+		{"declined", func(id string) { must[any](ali, "call.end", obj{"ID": id}) }, whyDeclined, 0},
+		{"given up", func(id string) { must[any](sara, "call.end", obj{"ID": id}) }, whyEnded, 1},
+		{"no answer in time", func(id string) { sara.app.finish(id, whyNobody, true) }, whyNobody, 2},
+	} {
+		id := sara.ring(false)
+		rings(id)
+		c.end(id)
+		for _, d := range []*desk{ali, sara} {
+			eventually(t, c.name+": over", func() bool { return d.state().Call == nil && !d.rung() })
+		}
+		eventually(t, c.name+": noted", func() bool { return ali.state().Chats[0].Unread == c.unread })
+		if got := sara.state().CallOver; got.Why != c.why {
+			t.Errorf("%s: want why %q, got %q", c.name, c.why, got.Why)
+		}
+		if m := ali.lastCall(); m.Call != core.VoiceCall || m.CallSecs != 0 {
+			t.Errorf("%s: want a call without a length, got %+v", c.name, m)
+		}
+	}
+}
+
+func TestCall_AtTheSameTimeLeavesTheSameOneAtBothEnds(t *testing.T) {
+	ali, sara := callers(t)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		call[any](ali, "call.start", obj{"PeerID": ali.app.core.Identity().ID()}) // not a colleague
+		call[byID](ali, "call.start", obj{"PeerID": ali.person()})
+	}()
+	call[byID](sara, "call.start", obj{"PeerID": sara.person()})
+	<-done
+	eventually(t, "one rings at the other", func() bool {
+		a, s := ali.state().Call, sara.state().Call
+		return a != nil && s != nil && a.ID == s.ID && a.Mine != s.Mine
+	})
+}
+
+func TestCall_EndsWhenOneOfThemQuits(t *testing.T) {
+	ali, sara := callers(t)
+	id := sara.ring(false)
+	eventually(t, "it rings", func() bool { return ali.state().Call.rings() })
+	must[any](ali, "call.answer", obj{"ID": id})
+	eventually(t, "both have a way", func() bool { return sara.state().Call.Bridge != "" })
+	if err := ali.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the end at the other one", func() bool { return sara.state().Call == nil })
+	if m := sara.lastCall(); m.CallSecs == 0 {
+		t.Errorf("want the length of the call, got %+v", m)
+	}
+}

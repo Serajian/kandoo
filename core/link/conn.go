@@ -45,6 +45,8 @@ type conn struct {
 	device core.Device
 	dialer string // id of the device that dialed
 
+	protocol int // what the other end speaks
+
 	write sync.Mutex
 	acks  chan frame
 	have  chan map[string]string // what the other device already has, see own.go

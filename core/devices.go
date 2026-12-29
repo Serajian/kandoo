@@ -26,10 +26,12 @@ const (
 	ProblemUpdateThere = "update.there"
 )
 
-// The first protocol with a chat in it, and the first with topics in the chat.
+// The first protocol with a chat in it, the first with topics in the chat, and
+// the first with calls.
 const (
 	ProtocolChat   = 2
 	ProtocolTopics = 3
+	ProtocolCalls  = 4
 )
 
 const settingDeviceID = "device_id"

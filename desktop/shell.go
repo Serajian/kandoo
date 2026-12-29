@@ -9,11 +9,13 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -40,8 +42,11 @@ type shell struct {
 	notes         *notifications.NotificationService // nil outside of a bundle
 	updates       bool                               // the updater is set up
 
+	inCall atomic.Bool
+
 	mu         sync.Mutex
 	categories map[string]bool
+	hush       context.CancelFunc // while it rings
 }
 
 var _ app.Shell = (*shell)(nil)
@@ -54,7 +59,7 @@ func (s *shell) windows(quiet bool) {
 		Name: "main", Title: "Kandoo", Width: 1180, Height: 780, MinWidth: 860, MinHeight: 560, URL: "/", Hidden: quiet, EnableFileDrop: true,
 		Mac: application.MacWindow{TitleBar: application.MacTitleBarHidden, InvisibleTitleBarHeight: 38},
 		// Only our own page runs here. The system still asks the user.
-		Permissions: map[application.PermissionType]application.Permission{application.PermissionMicrophone: application.PermissionAllow},
+		Permissions: map[application.PermissionType]application.Permission{application.PermissionMicrophone: application.PermissionAllow, application.PermissionCamera: application.PermissionAllow},
 	})
 	s.popover = s.wails.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name: "popover", Title: "Kandoo", Width: 380, Height: 500, URL: "/#popover", Hidden: true,
@@ -151,6 +156,34 @@ func (s *shell) Badge(waiting int, trouble bool) {
 		label += "!"
 	}
 	s.tray.SetLabel(label)
+}
+
+// Calling rings, and keeps an update from ending the app in the middle of a call.
+func (s *shell) Calling(rings, busy bool) {
+	s.inCall.Store(busy)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.hush != nil && !rings {
+		s.hush()
+		s.hush = nil
+	}
+	if rings && s.hush == nil {
+		var ctx context.Context
+		ctx, s.hush = context.WithCancel(context.Background())
+		go s.ring(ctx)
+	}
+}
+
+func (s *shell) ring(ctx context.Context) {
+	for ctx.Err() == nil {
+		if err := exec.CommandContext(ctx, "/usr/bin/afplay", "/System/Library/Sounds/Submarine.aiff").Run(); err != nil && ctx.Err() == nil {
+			s.log.Warn("ring", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(1500 * time.Millisecond):
+		}
+	}
 }
 
 /* ---------- notifications ---------- */
@@ -281,7 +314,7 @@ func (s *shell) InstallUpdate(ctx context.Context) error {
 }
 
 func (s *shell) renew() {
-	if s.updates && s.wails.Updater.State() == updater.StateReady && !s.main.IsVisible() && !s.popover.IsVisible() {
+	if s.updates && s.wails.Updater.State() == updater.StateReady && !s.inCall.Load() && !s.main.IsVisible() && !s.popover.IsVisible() {
 		if err := os.WriteFile(s.quietly, []byte(Version), 0o600); err != nil {
 			s.log.Warn("mark a quiet restart", "error", err)
 		}

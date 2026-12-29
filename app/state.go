@@ -49,6 +49,8 @@ type State struct {
 	Snoozes    map[string]time.Time
 	Commands   []core.Command // decisions that wait for another device
 	Chats      []core.ChatRoom
+	Call       *CallView // nil most of the time
+	CallOver   CallOver
 }
 
 type NetView struct {
@@ -131,6 +133,7 @@ func (a *App) State(ctx context.Context) (State, error) {
 	a.mu.Lock()
 	s.Problem, s.SignedOut, s.Homes = a.problem, maps.Clone(a.signedOut), slices.Clone(a.homes)
 	cards, cardErrors := slices.Clone(a.cards), maps.Clone(a.cardErrors)
+	s.Call, s.CallOver = a.calling.view(), a.callOver
 	a.mu.Unlock()
 	s.Net = netView(a.net.State())
 	s.Net.Node, s.Net.Token = a.net.Node(), a.secret(core.SecretTailscale) != ""

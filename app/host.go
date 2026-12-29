@@ -46,6 +46,7 @@ func Start(ctx context.Context, cfg Config, dir string) (*Host, error) {
 
 // Stop ends all work and closes the data.
 func (h *Host) Stop() error {
+	h.HangUp()
 	h.cancelCalls()
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -62,6 +63,15 @@ func (h *Host) testDir() string  { return strings.TrimRight(h.dir, "/") + " Test
 func (h *Host) testMark() string { return filepath.Join(h.dir, "test-mode") }
 func (h *Host) testMode() bool   { _, err := os.Stat(h.testMark()); return err == nil }
 
+// HangUp ends a call while the way to the other Kandoo is still open.
+func (h *Host) HangUp() {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	if h.app != nil {
+		h.app.hangUp()
+	}
+}
+
 func (h *Host) cancelCalls() {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
@@ -73,6 +83,7 @@ func (h *Host) cancelCalls() {
 // exchange closes the app, lets between work on the closed data, and opens the
 // app again. between has to close the core.
 func (h *Host) exchange(between func(old *App) error) error {
+	h.HangUp()
 	h.cancelCalls()
 	h.mu.Lock()
 	defer h.mu.Unlock()

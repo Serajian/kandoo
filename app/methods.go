@@ -196,6 +196,10 @@ func init() {
 		"chat.show":    {run: act((*App).showChatFile)},
 		"chat.heard":   {run: act(func(a *A, ctx C, in struct{ ID, Text string }) error { return a.core.HearChat(ctx, in.ID, in.Text) })},
 		"chat.wipe":    {run: do(func(a *A, ctx C, in core.ChatWipe) (any, error) { return a.core.WipeChats(ctx, in) })},
+		"call.start":   {run: do((*App).startCall)},
+		"call.answer":  {run: act((*App).answerCall)},
+		"call.say":     {run: act((*App).sayInCall)},
+		"call.end":     {run: act((*App).endCall)},
 		"chat.hand": {run: act(func(a *A, ctx C, in struct {
 			RoleID, Note string
 			IDs          []string
@@ -288,7 +292,7 @@ var codes = []struct {
 }{
 	{core.ErrElsewhere, "elsewhere"}, {core.ErrClosed, "closed"}, {core.ErrBlocked, "blocked"}, {core.ErrTooBig, "too_big"},
 	{core.ErrWrongStatus, "too_late"}, {core.ErrReminderCap, "reminders"}, {core.ErrPassword, "password"},
-	{link.ErrOffline, "offline"}, {link.ErrInvite, "invite"}, {link.ErrDeviceOff, "device_off"},
+	{link.ErrOffline, "offline"}, {link.ErrInvite, "invite"}, {link.ErrDeviceOff, "device_off"}, {errInCall, "in_call"},
 	{ErrNeedToken, "need_token"}, {tailnet.ErrToken, "ts_token"}, {ErrNetwork, "no_answer"}, {ErrStillShared, "still_shared"}, {ErrDownload, "download"},
 	{repo.ErrToken, "token"}, {repo.ErrAccess, "access"},
 	{core.ErrNotAllowed, "not_allowed"}, {core.ErrConflict, "exists"}, {core.ErrNotFound, "not_found"}, {core.ErrInvalid, "invalid"},

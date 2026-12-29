@@ -99,6 +99,28 @@ func (a *App) showChatFile(ctx context.Context, in byID) error {
 	return a.Shell.Reveal(path)
 }
 
+// lookCall tells that somebody calls, as long as they do.
+func (n *notifier) lookCall(in news) (notes []Note, gone []string) {
+	id := ""
+	if in.call.rings() && !in.held[core.SnoozeAll] && on(in.settings, "notify_mac") {
+		id = in.call.ID
+	}
+	if id == n.rang {
+		return nil, nil
+	}
+	if n.rang != "" {
+		gone = append(gone, "call:"+n.rang)
+	}
+	if n.rang = id; id != "" {
+		body := in.names.say("تماس صوتی", "Voice call")
+		if in.call.Video {
+			body = in.names.say("تماس تصویری", "Video call")
+		}
+		notes = append(notes, Note{ID: "call:" + id, Title: in.names.say("%s زنگ می‌زند", "%s is calling", strings.TrimSpace(in.names.peers[in.call.PeerID].Name)), Body: body, Page: "chat:" + in.call.PeerID})
+	}
+	return notes, gone
+}
+
 // lookChats tells once for each person who wrote, and never what they wrote.
 func (n *notifier) lookChats(in news, first bool) (notes []Note, gone []string) {
 	if n.unread == nil {
@@ -118,7 +140,9 @@ func (n *notifier) lookChats(in news, first bool) (notes []Note, gone []string) 
 			continue
 		}
 		body := in.names.say("پیام تازه در گفتگو", "New message in your chat")
-		if r.Unread > 1 {
+		if r.Last != nil && r.Last.Call != "" {
+			body = in.names.say("تماس بی‌پاسخ", "Missed call")
+		} else if r.Unread > 1 {
 			body = in.names.say("%d پیام تازه در گفتگو", "%d new messages in your chat", r.Unread)
 		}
 		notes = append(notes, Note{ID: id, Title: strings.TrimSpace(in.names.peers[r.PeerID].Name), Body: body, Page: id})

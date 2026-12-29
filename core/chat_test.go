@@ -327,3 +327,38 @@ func TestHandOverAll_GivesTheWholeChatAndMarksOnlyItsLastMessage(t *testing.T) {
 		t.Errorf("want the text gone with the chat, got %v", err)
 	}
 }
+
+func TestNoteCall_CountsAMissedCallAndKeepsCallsOutOfTopicsAndHandovers(t *testing.T) {
+	t.Parallel()
+	x := chatting(t)
+	peer := x.ali.Identity().ID()
+	first := say(t, x.sara, x.ali, core.NewChat{Body: "hello"})
+	for _, c := range []struct {
+		kind   core.Call
+		talked time.Duration
+		missed bool
+	}{{core.VideoCall, 90 * time.Second, false}, {core.VoiceCall, 0, true}} {
+		if err := x.sara.NoteCall(t.Context(), peer, c.kind, false, c.talked, c.missed); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all := talk(t, x.sara, x.ali)
+	if len(all) != 3 || all[1].Call != core.VideoCall || all[1].CallSecs != 90 || all[2].Call != core.VoiceCall || all[2].CallSecs != 0 {
+		t.Fatalf("want a video call of 90 seconds and a missed voice call, got %+v", all)
+	}
+	if got := room(t, x.sara); got.Unread != 1 || got.Calls {
+		t.Errorf("want one unread and no calls with an old Kandoo, got %+v", got)
+	}
+	if err := x.sara.StartTopic(t.Context(), core.NewChatTopic{PeerID: peer, Name: "x", From: all[1].ID}); !errors.Is(err, core.ErrNotFound) {
+		t.Errorf("topic from a call: want %v, got %v", core.ErrNotFound, err)
+	}
+	if err := x.sara.StartTopic(t.Context(), core.NewChatTopic{PeerID: peer, Name: "x", From: first.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if ts, err := x.sara.Topics(t.Context(), peer); err != nil || len(ts) != 1 || ts[0].Count != 1 {
+		t.Errorf("want a topic with the one message, got %+v, %v", ts, err)
+	}
+	if err := x.sara.HandOver(t.Context(), x.saraRole.ID, "", []string{all[1].ID}); !errors.Is(err, core.ErrInvalid) {
+		t.Errorf("hand over a call: want %v, got %v", core.ErrInvalid, err)
+	}
+}

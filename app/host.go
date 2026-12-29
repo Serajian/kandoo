@@ -19,6 +19,7 @@ type Host struct {
 	cfg  Config
 	dir  string
 	open func(test bool) (*App, error)
+	life context.Context // until the program ends
 
 	mu  sync.RWMutex // held for writing while the app is exchanged
 	app *App
@@ -32,7 +33,7 @@ var errNotOpen = errors.New("Kandoo could not open its data")
 
 // Start opens the data folder in the mode it was left in.
 func Start(ctx context.Context, cfg Config, dir string) (*Host, error) {
-	h := &Host{cfg: cfg, dir: dir}
+	h := &Host{cfg: cfg, dir: dir, life: ctx}
 	h.open = func(test bool) (*App, error) {
 		if test {
 			return open(ctx, cfg, h.testDir(), true)
@@ -116,6 +117,7 @@ func (h *Host) State(ctx context.Context) (State, error) {
 		return State{}, errNotOpen
 	}
 	s, err := h.app.State(ctx)
+	s.Speech = h.cfg.Speech.Packs()
 	h.small.Lock()
 	defer h.small.Unlock()
 	s.Link, s.Update = h.link, h.update
@@ -178,6 +180,9 @@ func init() {
 		"link.done":      onHost(func(h *Host, _ context.Context, _ none) (any, error) { h.OpenLink(""); return nil, nil }),
 		"logs.read":      onHost((*Host).readLogs),
 		"logs.save":      onHost((*Host).saveLogs),
+		"speech.packs":   onHost(func(h *Host, _ context.Context, _ none) (any, error) { return h.cfg.Speech.Packs(), nil }),
+		"speech.install": onHost((*Host).installSpeech),
+		"speech.remove":  onHost((*Host).removeSpeech),
 		"update.check":   onHost(func(h *Host, ctx context.Context, _ none) (any, error) { return h.CheckUpdate(ctx) }),
 		"update.install": onHost(func(h *Host, ctx context.Context, _ none) (any, error) { return nil, h.InstallUpdate(ctx) }),
 		"update.restart": onHost(func(h *Host, ctx context.Context, _ none) (any, error) { return nil, h.cfg.Shell.Restart(ctx) }),
@@ -258,7 +263,7 @@ func (h *Host) logout(ctx context.Context, in struct{ Wipe bool }) (any, error) 
 		if err != nil {
 			h.cfg.Log.WarnContext(ctx, "clean the folders of the roles", "error", err)
 		}
-		return errors.Join(old.core.Erase(ctx), h.cfg.Logs.Clear())
+		return errors.Join(old.core.Erase(ctx), h.cfg.Logs.Clear(), h.cfg.Speech.Clear())
 	})
 }
 

@@ -4,7 +4,8 @@ import {D, I, S, T, t, fa, esc, zero, when, exact, bytes, finds, roleName, chSta
 import {btn, face} from './views.js';
 import {canMove} from './motion.js';
 import {callButtons, callLine, callName, onStage, stage} from './call.js';
-import {tape, words, spoken, canHear} from './mic.js';
+import {tape, words} from './mic.js';
+import {canHear, langName, langs, spoken} from './speech.js';
 
 const svg = d => `<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ROBOT = svg('<rect x="4" y="7" width="12" height="9" rx="2.2"/><path d="M10 7V4M8 11v1.4M12 11v1.4M2.2 10.6v2.6M17.8 10.6v2.6"/><circle cx="10" cy="3.4" r=".8"/>');
@@ -25,7 +26,7 @@ const PICTURE = /\.(png|jpe?g|gif|webp|heic)$/i, LARGE = 10 << 20;
 // What the page holds beside the state from Go. It lasts through a redraw.
 export const C = {
   peer:'', all:[], topics:[], shown:STEP, drafts:{}, files:{}, reply:{}, // of the open conversation, and what is not sent yet by person
-  find:null, at:0, picked:null, flash:'', goto:'', media:{}, img:{}, anchor:'', rec:null, audio:null, hearing:new Set(),
+  find:null, at:0, picked:null, flash:'', goto:'', media:{}, img:{}, anchor:'', rec:null, audio:null, hearing:new Set(), heardAs:{},
   topic:null, list:false, // the topic that is being started, and whether the topics are listed
   end:true, top:0, below:0, older:false, looking:'',
 };
@@ -99,13 +100,15 @@ const ico = (icon, action, label, on) => `<button class="ico ${on ? 'on' : ''}" 
 function content(m){
   const f = m.File;
   if(!f) return '';
-  // What was heard stays when the recording is cleared. The other language is a click away, because nobody says which one was spoken.
-  const en = /[\u0600-\u06FF]/.test(m.Heard), busy = C.hearing.has(m.ID);
+  // What was heard stays when the recording is cleared. Another language is a click away, because nobody says which one was spoken.
+  const busy = C.hearing.has(m.ID), was = C.heardAs[m.ID] || (/[\u0600-\u06FF]/.test(m.Heard) ? 'fa' : 'en'), others = langs().filter(x => x !== was);
+  const again = others.length === 1 ? `<button class="again" data-a="chear|${m.ID}|${esc(others[0])}">${T(`${langName(others[0])} بود، دوباره بنویس`, `It was ${langName(others[0])}, write it again`)}</button>`
+    : others.length ? `<select class="again" data-change="heardAs" data-folder="${m.ID}" aria-label="${T('زبان دیگری بود', 'It was another language')}"><option value="">${T('زبان دیگری بود؟', 'Another language?')}</option>${others.map(x => `<option value="${esc(x)}">${esc(langName(x))}</option>`).join('')}</select>` : '';
   const heard = m.Heard ? `<div class="btxt heard" dir="auto">${marked(m.Heard)}</div>` : '';
   if(!f.Here) return `<div class="hint">${CLIP} <bdi>${m.Voice ? T('پیام صوتی', 'Voice message') : esc(f.Name)}</bdi> · ${T('از این مک پاک شده', 'cleared from this Mac')}</div>${heard}`;
   if(m.Voice){
     const on = C.audio?.id === f.ID && !C.audio.el.paused;
-    return `<div class="voice" dir="ltr">${ico(on ? PAUSE : PLAY, 'cplay|' + f.ID + '|' + m.Voice, on ? T('توقف', 'Pause') : T('پخش پیام صوتی', 'Play the voice message'))}<span class="prog"><i data-play="${f.ID}" style="width:${C.audio?.id === f.ID ? C.audio.done : 0}%"></i></span><span class="mt">${clock(m.Voice)}</span>${busy ? `<span class="spin" role="status" aria-label="${T('در حال نوشتن', 'Writing it down')}"></span>` : canHear && !m.Heard ? ico(WRITE, 'chear|' + m.ID, T('متنش را بنویس', 'Write it down')) : ''}</div>${heard}${heard && canHear && !busy ? `<button class="again" data-a="chear|${m.ID}|${en ? 'en' : 'fa'}">${en ? T('انگلیسی بود، دوباره بنویس', 'It was English, write it again') : T('فارسی بود، دوباره بنویس', 'It was Persian, write it again')}</button>` : ''}`;
+    return `<div class="voice" dir="ltr">${ico(on ? PAUSE : PLAY, 'cplay|' + f.ID + '|' + m.Voice, on ? T('توقف', 'Pause') : T('پخش پیام صوتی', 'Play the voice message'))}<span class="prog"><i data-play="${f.ID}" style="width:${C.audio?.id === f.ID ? C.audio.done : 0}%"></i></span><span class="mt">${clock(m.Voice)}</span>${busy ? `<span class="spin" role="status" aria-label="${T('در حال نوشتن', 'Writing it down')}"></span>` : canHear && !m.Heard ? ico(WRITE, 'chear|' + m.ID, T('متنش را بنویس', 'Write it down')) : ''}</div>${heard}${heard && canHear && !busy ? again : ''}`;
   }
   if(PICTURE.test(f.Name) && f.Size <= LARGE && C.media[f.ID] !== 'bad') return C.img[f.ID]
     ? `<button class="pic" data-a="open|pic|${f.ID}" aria-label="${T('بزرگ دیدن ', 'Enlarge ')}${esc(f.Name)}"><img src="${C.img[f.ID].src}" ${fit(C.img[f.ID])} alt="${esc(f.Name)}"></button>`
@@ -163,7 +166,7 @@ export function vChats(){
 }
 
 /* ---------- behaviour ---------- */
-export function chatting({call, render, toast, open, close, pop}){
+export function chatting({call, render, toast, open, close, install, pop}){
   const $ = id => document.getElementById(id), talk = () => document.querySelector('.talk');
   const reach = id => { const i = C.all.findIndex(m => m.ID === id); if(i >= 0) C.shown = Math.max(C.shown, C.all.length - i + 20); C.goto = id; };
   const toHit = () => { const m = hits()[C.at]; if(m) reach(m.ID); };
@@ -336,10 +339,14 @@ export function chatting({call, render, toast, open, close, pop}){
     chear:async (id, lang) => {
       const m = C.all.find(m => m.ID === id), to = lang || spoken();
       if(!m || C.hearing.has(id)) return;
+      if(!to) return install();
       C.hearing.add(id); render();
       try {
         const sound = await loaded(m.File.ID);
-        const text = await words(sound, to) || !lang && await words(sound, to === 'fa' ? 'en' : 'fa');
+        // Nobody chose the language: when it hears nothing, the next one may.
+        let text = '', as = to;
+        for(as of lang ? [to] : [to, ...langs().filter(x => x !== to)].slice(0, 3)) if(text = await words(sound, as)) break;
+        C.heardAs[id] = as;
         if(text) await call('chat.heard', {ID:id, Text:text}); else toast(T('حرفی شنیده نشد', 'No words were heard'), true);
       } catch(e){ console.error('speech', e); toast(T('متن این پیام صوتی نوشته نشد', 'This voice message could not be written down'), true); }
       C.hearing.delete(id);

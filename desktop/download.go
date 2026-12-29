@@ -15,14 +15,19 @@ import (
 
 // patient fetches over a slow or shaky line. It has no limit for the whole, as
 // the client of the updater has: it gives up when nothing moves for a while,
-// and goes on from the byte it reached. The updater checks digest and signature
-// of the result.
+// and goes on from the byte it reached. Who asks for a file
+// checks what comes: the updater its digest and signature, speech its sum.
 // shortcut: GitHub signs the address of a file for an hour, start from the first address when files take longer.
 type patient struct {
 	next  http.RoundTripper
 	stall time.Duration // without a byte
 	pause time.Duration // before another try, longer each time
 	tries int           // in a row without a byte
+}
+
+// slowly is a client for large files.
+func slowly() *http.Client {
+	return &http.Client{Transport: patient{next: http.DefaultTransport, stall: 30 * time.Second, pause: 2 * time.Second, tries: 5}}
 }
 
 func (p patient) RoundTrip(r *http.Request) (*http.Response, error) {

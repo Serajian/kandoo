@@ -68,12 +68,12 @@ func TestAssets_CallTheServiceByItsRealName(t *testing.T) {
 }
 
 func TestAssets_ServePagesAndSpeechUnderTheSamePolicy(t *testing.T) {
-	assets, err := Assets(fstest.MapFS{"tinyasr.wasm": {Data: []byte("model")}})
+	assets, err := Assets(fstest.MapFS{"tinyasr.wasm": {Data: []byte("engine")}}, fstest.MapFS{"en-fa.tzf.gz": {Data: []byte("model")}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	h := assets.Middleware(assets.Handler)
-	for path, want := range map[string]string{"/speech/tinyasr.wasm": "model", "/hear.js": "WebAssembly"} {
+	for path, want := range map[string]string{"/speech/engine/tinyasr.wasm": "engine", "/speech/en-fa.tzf.gz": "model", "/hear.js": "WebAssembly"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
 		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), want) {

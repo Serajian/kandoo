@@ -6,6 +6,7 @@ import {sidebar, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar,
 import {vChats, chatting} from './chat.js';
 import {calls, callBar, ringCard} from './call.js';
 import {dictation} from './mic.js';
+import {speaking, speechBar} from './speech.js';
 import {morph, play, canMove} from './motion.js';
 import {modal, onboarding, paletteHits, spacePicked, first, homeOf} from './dialogs.js';
 
@@ -71,6 +72,7 @@ async function load(){
 function arrived(){
   if(POP) return;
   phone.follow();
+  speech.follow();
   if(S.test !== undefined && S.test !== D.Test){ S.ob = null; if(S.view !== 'prefs') show('all'); } // other data, other pages
   S.test = D.Test;
   if(D.Settings.welcomed !== '1' && !D.Roles.length && !D.Peers.length) S.ob ||= {step:1, folders:null, agent:'claude'};
@@ -99,7 +101,7 @@ function crumb(){
 function page(){
   if(POP) return popover();
   const problem = D.Problem ? `<div class="testbar" role="alert" style="color:var(--bad)"><span>${T('ایجنت‌ها به کندو وصل نمی‌شوند: ', 'Agents cannot reach Kandoo: ')}<bdi>${esc(D.Problem)}</bdi></span></div>` : '';
-  return `<div class="tbar"><span class="ttl">${t('brand')} · ${esc(crumb())}</span></div>${D.Test ? testBar() : ''}${problem}${callBar()}
+  return `<div class="tbar"><span class="ttl">${t('brand')} · ${esc(crumb())}</span></div>${D.Test ? testBar() : ''}${problem}${speechBar()}${callBar()}
     ${S.ob ? onboarding() : `<div class="body">${sidebar()}${(VIEW[S.view] || vAll)()}</div>`}`;
 }
 
@@ -235,6 +237,9 @@ const OPEN = { // what a dialog starts with
 // reveal brings the project that was just opened, and so its roles, into sight.
 const reveal = () => setTimeout(() => document.querySelector('.picklist [aria-expanded="true"]')?.scrollIntoView({block:'start', behavior:canMove() ? 'smooth' : 'auto'}), 230); // once it is open
 
+// welcomed ends the first run. Whoever starts now never had the model inside the app, so they are not told to install it again.
+const welcomed = async () => { await call('setting', {Key:'speech_told', Value:'1'}); return call('setting', {Key:'welcomed', Value:'1'}); };
+
 const DO = {
   reload:() => load(), quit:() => go('Quit'), window:page => go('ShowWindow', page || ''),
   close, open:(name, id) => open(name, OPEN[name]?.(id) || {id}), set:(k, v) => { S[k] = v; if(k === 'editName' && v) S.focus = 'pname'; if(k === 'cardEdit' && v) S.focus = 'card'; if(k.endsWith('Tab')){ S.msg = {}; S.sel = ''; S.rq = ''; } render(); },
@@ -364,7 +369,7 @@ const DO = {
     const r = await call('invite.accept', {Link:m.link, Side:m.side});
     m.waiting = false;
     if(!r.ok) return render();
-    if(S.ob){ await call('setting', {Key:'welcomed', Value:'1'}); S.ob = null; }
+    if(S.ob){ await welcomed(); S.ob = null; }
     await load();
     if(!m.info.Space){
       if(S.m === m) showChannel(r.value.ID);
@@ -425,7 +430,7 @@ const DO = {
   adddev:async () => { const m = {}; open('adddev', m); const r = await call('device.link'); if(r.ok){ m.link = r.value; render(); } else if(S.m === m) close(); },
   join:async () => {
     if(!(await call('device.join', {Link:val('j-link')})).ok) return;
-    await call('setting', {Key:'welcomed', Value:'1'});
+    await welcomed();
     S.ob = null; close(); toast(T('این مک وصل شد. صندوقت تا چند لحظهٔ دیگر اینجاست', 'This Mac is joined. Your mailbox is here in a moment'));
   },
   rmdev:async () => { if((await call('device.remove', {ID:S.m.id})).ok) close(); },
@@ -487,12 +492,13 @@ const DO = {
   },
   obname:async () => { if((await call('profile.set', {Name:val('ob-name')})).ok) DO.ob(3); },
   obroles:async () => { if(await addFolders(S.ob)) DO.ob(5); else render(); },
-  obdone:async next => { await call('setting', {Key:'welcomed', Value:'1'}); S.ob = null; await load(); show(D.Projects[0] && next ? 'project' : 'all', {project:D.Projects[0]?.ID || ''}); if(next === 'wiz') DO.wiz(); if(next === 'invite') open('invite', {}); },
+  obdone:async next => { await welcomed(); S.ob = null; await load(); show(D.Projects[0] && next ? 'project' : 'all', {project:D.Projects[0]?.ID || ''}); if(next === 'wiz') DO.wiz(); if(next === 'invite') open('invite', {}); },
 };
-const chat = chatting({call, render, toast, open, close, pop:POP});
+const speech = speaking({call, go, open, render, load, toast});
+const chat = chatting({call, render, toast, open, close, install:speech.ask, pop:POP});
 const phone = calls({call, render, toast, show});
-Object.assign(DO, chat.DO, phone.DO);
-dictation({call, toast});
+Object.assign(DO, chat.DO, phone.DO, speech.DO);
+dictation({call, toast, install:speech.ask});
 // leftover offers to take the Tailscale access away once nothing with a person is open.
 async function leftover(id){
   if(!id || !D.Net.Token) return;
@@ -508,7 +514,8 @@ const SAVE = { // fields that save when the user leaves them
   cap:(_, v) => call('channel.cap', {ID:S.m.id, MB:whole(v)}), device:(_, v) => call('setting', {Key:'device_name', Value:v.trim()}),
 };
 const CHANGE = {roleHome:v => setRole({Home:v}), folderHome:(v, i) => { const f = area().folders[i]; (f.home ||= {})[first(f)] = v; render(); },
-  moveTo:v => move([S.project], v), chanStore:v => call('channel.store', {ID:S.m.id, StoreID:v}), lookStore:v => { S.m.store = v; render(); }};
+  moveTo:v => move([S.project], v), chanStore:v => call('channel.store', {ID:S.m.id, StoreID:v}), lookStore:v => { S.m.store = v; render(); },
+  speechPack:v => { S.m.pack = v; render(); }, heardAs:(v, id) => v && DO.chear(id, v)};
 
 // What was started and is not done yet, so that a second click does not do it
 // twice. Not kept on the button: a new page brings a new one.
@@ -569,6 +576,7 @@ document.addEventListener('input', e => {
   const live = e.target.dataset?.live;
   if(live === 'q'){ S.q = e.target.value; render(); }
   if(live === 'rq'){ S.rq = e.target.value; render(); }
+  if(live === 'spq'){ S.spq = e.target.value; render(); }
   if(live === 'mq'){ const m = area(); m.q = e.target.value; m.at = 0; render(); }
   if(e.target.dataset?.folder && !e.target.dataset.change) area().folders[e.target.dataset.folder].name = e.target.value;
 });
@@ -698,7 +706,7 @@ if(window._wails) for(const [name, at] of [['handleDragOver', 0], ['handlePlatfo
   const was = _wails[name];
   _wails[name] = (...a) => { for(const i of [at, at + 1]) a[i] = Math.round(a[i] / (S.zoom || 1)); return was?.(...a); };
 }
-Events.On('page', e => { if(!POP && D && !S.ob){ const p = [].concat(e.data)[0]; if(I.msg[p]) DO.gomsg(p); else if(p?.startsWith('chat:')){ show('chats'); DO.chat(p.slice(5)); } else if(p === 'update') DO.prefs('gen'); else if(p) show(p); } });
+Events.On('page', e => { if(!POP && D && !S.ob){ const p = [].concat(e.data)[0]; if(I.msg[p]) DO.gomsg(p); else if(p?.startsWith('chat:')){ show('chats'); DO.chat(p.slice(5)); } else if(p === 'update') DO.prefs('gen'); else if(p === 'speech') DO.prefs('speech'); else if(p) show(p); } });
 setInterval(() => document.hidden || render(), 60000); // “yesterday” and a snooze end by themselves
 document.addEventListener('visibilitychange', () => document.hidden || load());
 load();

@@ -23,7 +23,7 @@ rm -r "$out/arm64" "$out/amd64"
 
 packaging/speech.sh build/speech
 mkdir "$app/Contents/Resources/speech"
-cp build/speech/* "$app/Contents/Resources/speech/"
+cp build/speech/tinyasr.wasm "$app/Contents/Resources/speech/"
 cp desktop/icons/app.icns "$app/Contents/Resources/"
 cp packaging/fa.lproj/InfoPlist.strings "$app/Contents/Resources/fa.lproj/"
 cp packaging/Info.plist "$app/Contents/"

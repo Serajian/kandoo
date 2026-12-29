@@ -10,6 +10,7 @@ import (
 	"github.com/Serajian/kandoo/core"
 	"github.com/Serajian/kandoo/core/discover"
 	"github.com/Serajian/kandoo/core/repo"
+	"github.com/Serajian/kandoo/core/speech"
 	"github.com/Serajian/kandoo/core/tailnet"
 )
 
@@ -25,6 +26,7 @@ type State struct {
 	Homes     []discover.Home // config folders of the agents next to the usual ones
 	Link      string          // a kandoo:// link that waits for the user
 	Update    Update
+	Speech    []speech.Pack // the models that turn speech into text
 
 	Me         core.Profile
 	DeviceID   string
@@ -109,7 +111,7 @@ type DeviceView struct {
 
 // publicSettings are what the interface may read and set.
 var publicSettings = []string{"theme", "language", "badge", "notify_mac", "notify_agents", "notify_devices", "notify_repo", "notify_channels", "chat_notify", core.SettingChatSeen,
-	"auto_update", settingLogin, core.SettingAutoDelete, "device_name", "welcomed", "zoom", "speech_lang"}
+	"auto_update", settingLogin, core.SettingAutoDelete, "device_name", "welcomed", "zoom", "speech_lang", "speech_told"}
 
 const settingLogin = "open_at_login"
 

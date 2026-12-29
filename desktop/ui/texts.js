@@ -101,7 +101,7 @@ export const L = {
  outside:['بیرون','Outside'], sameSpace:['همین فضا','This workspace'], insideProj:['داخل پروژه','Inside project'],
  legacy:['از قبل','Grandfathered'],
  tabGen:['عمومی','General'], connTs:['Tailscale','Tailscale'], tabDevices:['دستگاه‌ها','Devices'], tabConn:['اتصال‌ها','Connections'],
- tabChat:['گفتگو','Chat'], chats:['گفتگوها','Chats'], handTo:['سپردن به ایجنت','Hand to an agent'],
+ tabChat:['گفتگو','Chat'], tabSpeech:['زبان‌های گفتار','Speech'], chats:['گفتگوها','Chats'], handTo:['سپردن به ایجنت','Hand to an agent'],
  tabNotifs:['اعلان‌ها','Notifications'], tabLogs:['لاگ‌ها','Logs'], tabAdv:['پیشرفته','Advanced'],
  tsOn:['وارد شده‌ای','Signed in'], tsShared:['به اشتراک گذاشته شده با','Shared with'],
  tsSharedNote:['کسانی که کانال بیرونی با تو دارند','The people who have an outside channel with you'],

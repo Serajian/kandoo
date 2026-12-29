@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net"
+	"net/http"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/Serajian/kandoo/core"
 	"github.com/Serajian/kandoo/core/secrets"
+	"github.com/Serajian/kandoo/core/speech"
 	"github.com/Serajian/kandoo/core/tailnet"
 )
 
@@ -137,7 +139,7 @@ func newDesk(t *testing.T) *desk {
 		Version: "1.0.0", Command: command, Home: root, Lang: "en",
 		Secrets: func(test bool) core.Secrets { return keys[test] },
 		Network: func(string, string, func()) Network { return d.net },
-		Shell:   d.shell, Log: slog.New(logs.Handler()), Logs: logs, Changed: func() {}, SignedOut: d.shell.signedOut, WriteCard: d.shell.writeCard,
+		Shell:   d.shell, Log: slog.New(logs.Handler()), Logs: logs, Speech: &speech.Store{Dir: d.dir + " Speech", HTTP: &http.Client{Transport: nowhere{}}}, Changed: func() {}, SignedOut: d.shell.signedOut, WriteCard: d.shell.writeCard,
 	}, d.dir)
 	if err != nil {
 		t.Fatal(err)
@@ -145,6 +147,11 @@ func newDesk(t *testing.T) *desk {
 	t.Cleanup(func() { d.Stop() })
 	return d
 }
+
+// nowhere is the internet of a computer that is offline.
+type nowhere struct{}
+
+func (nowhere) RoundTrip(*http.Request) (*http.Response, error) { return nil, errors.New("offline") }
 
 // call goes the way of the interface: through JSON, there and back.
 func call[T any](d *desk, method string, args any) (T, error) {
@@ -514,6 +521,22 @@ func TestLookForUpdate_TellsOnceAndFetchesOnlyWhenAllowed(t *testing.T) {
 	want := Update{Version: "1.1.0", Ready: true}
 	if u := must[Update](d, "update.check", obj{}); u != want || d.state().Update != want {
 		t.Errorf("a check forgot the version that is ready: %+v", u)
+	}
+}
+
+func TestInstallSpeech_TellsTheUserWhenItDidNotWork(t *testing.T) {
+	d := newDesk(t)
+	must[any](d, "speech.install", obj{"ID": "tr-az", "Name": "Turkish"})
+	eventually(t, "a note about the model", func() bool { return d.shell.noted("speech") })
+	d.shell.mu.Lock()
+	n := d.shell.notes[0]
+	d.shell.mu.Unlock()
+	if n.Page != "speech" || !strings.Contains(n.Title, "Turkish was not installed") {
+		t.Errorf("the note is %+v", n)
+	}
+	i := slices.IndexFunc(d.state().Speech, func(p speech.Pack) bool { return p.ID == "tr-az" })
+	if p := d.state().Speech[i]; p.Busy || p.Here || !p.Broke {
+		t.Errorf("the state has %+v, want one that broke off", p)
 	}
 }
 

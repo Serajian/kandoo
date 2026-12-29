@@ -9,13 +9,11 @@ import (
 	"encoding/base64"
 	"errors"
 	"log/slog"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -29,6 +27,7 @@ import (
 	"github.com/Serajian/kandoo/core"
 	"github.com/Serajian/kandoo/core/agent"
 	"github.com/Serajian/kandoo/core/secrets"
+	"github.com/Serajian/kandoo/core/speech"
 	"github.com/Serajian/kandoo/core/tailnet"
 )
 
@@ -71,7 +70,8 @@ func run(dir string, log *slog.Logger, logs *app.Logs) error {
 	if err != nil {
 		return err
 	}
-	assets, err := Assets(os.DirFS(resource(exe, "speech")))
+	models := &speech.Store{Dir: dir + " Speech", HTTP: slowly()}
+	assets, err := Assets(os.DirFS(resource(exe, "speech")), os.DirFS(models.Dir))
 	if err != nil {
 		return err
 	}
@@ -127,7 +127,7 @@ func run(dir string, log *slog.Logger, logs *app.Logs) error {
 	s.windows(quiet)
 
 	s.ui.host, s.ui.err = app.Start(ctx, app.Config{
-		Version: Version, Command: command(exe), Home: home, Lang: language(ctx), Shell: s, Log: log, Logs: logs,
+		Version: Version, Command: command(exe), Home: home, Lang: language(ctx), Shell: s, Log: log, Logs: logs, Speech: models,
 		Secrets: func(test bool) core.Secrets { return secrets.Keychain{Service: keychain(dir, test)} },
 		Network: func(dir, hostname string, changed func()) app.Network {
 			return &tailnet.Net{Dir: filepath.Join(dir, "tailscale"), Hostname: hostname, Log: log, Changed: changed}
@@ -186,8 +186,7 @@ func (s *shell) setUpdater() error {
 	if !s.inBundle() || Version == "0.0.0" {
 		return nil // a build for trying things out
 	}
-	from, err := endpoint.New(endpoint.Config{URL: updateURL, HTTPClient: &http.Client{
-		Transport: patient{next: http.DefaultTransport, stall: 30 * time.Second, pause: 2 * time.Second, tries: 5}}})
+	from, err := endpoint.New(endpoint.Config{URL: updateURL, HTTPClient: slowly()})
 	if err != nil {
 		return err
 	}

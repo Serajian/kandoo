@@ -5,6 +5,7 @@ import {D, I, S, T, t, fa, esc, txt, count, when, bytes, SEP, iso, names, KINDS,
 import {sw, seg, lrow, tog, btn, inp, face, diff, threadBody, tokenForm, theirFace, finder, homeSelect} from './views.js';
 import {C, roomName, quoted, topicOf, ofTopic, fresh, written} from './chat.js';
 import {MARKS, markName, mark} from './marks.js';
+import {speechAsk, speechTitle} from './speech.js';
 
 const close = () => btn(T('بستن', 'Close'), 'close', 'quiet');
 const cancel = () => btn(t('cancel'), 'close', 'quiet');
@@ -384,6 +385,7 @@ const DIALOGS = {
     ${row2(btn(t('snoozeHour'), 'snz|1|' + m.scope, 'pri') + btn(t('snoozeTomorrow'), 'snz|2|' + m.scope) + (held ? btn(t('snoozeOff'), 'unsnooze|' + m.scope, 'quiet') : ''))}<p class="hint" style="margin-top:12px">${T('برای نگه داشتن فقط یک کانال، از تنظیمات همان کانال.', 'To hold a single channel, use the settings of that channel.')}</p>`, {w:460}); },
   keys:() => { const k = (key, l) => `<div class="lrow"><span class="l">${l}</span><span class="v"><kbd dir="ltr" style="border:1px solid var(--line2);border-radius:3px;padding:1px 6px">${key}</kbd></span></div>`;
     return box(t('shortcuts'), `<div class="rows" style="margin-top:14px">${k('↑ ↓', t('keyNav'))}${k('↵', t('keyOk'))}${k('⌫', t('keyNo'))}${k('⌘K', t('keyPal'))}${k('⌘N', t('keyNew'))}${k('⌘,', t('prefs'))}${k('⇧⌘D', t('keySay'))}${k('⌘ +', t('keyIn'))}${k('⌘ −', t('keyOut'))}${k('⌘ 0', t('keyZero'))}${k('?', t('keyHelp'))}${k('Esc', t('keyEsc'))}</div>${row2(close())}`, {w:460}); },
+  speech:m => box(speechTitle(), speechAsk(m, close()), {w:460}),
   palette:() => box(t('keyPal'), `<input id="pq" placeholder="${t('palettePh')}" aria-label="${t('palettePh')}" value="${esc(S.m.q || '')}" data-live="mq" autocomplete="off"><div class="rows">${paletteHits().map(([k, n, a], i) => `<button class="lrow ${i === (S.m.at || 0) ? 'on' : ''}" data-a="${a}" style="margin:0;border-radius:0"><span class="l">${txt(n)}</span><span class="v">${k}</span></button>`).join('') || `<p class="quiet" style="padding:14px">${t('emptySearch')}</p>`}</div>`, {bare:true, top:true, cls:'pal', w:520}),
 };
 export const modal = () => S.modal ? DIALOGS[S.modal]?.(S.m) || '' : '';

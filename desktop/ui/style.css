@@ -228,6 +228,8 @@ textarea.field{display:block;min-height:110px;resize:vertical;line-height:1.8}
 .testbar{display:flex;align-items:center;gap:10px;padding:7px 14px;font-size:var(--t1);
   background:var(--accent-soft);color:var(--accent-ink);border-bottom:1px solid var(--accent)}
 .testbar .x{margin-inline-start:auto}
+.tell{font-size:var(--t2);line-height:1.7;padding-block:10px}
+.tell .x{flex:none}
 .att{display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px solid var(--line);border-radius:var(--r1);margin-top:8px;font-size:var(--t2)}
 .att .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .att .s{color:var(--mut);font-size:var(--t1)}
@@ -385,6 +387,7 @@ button.quote:hover{color:var(--ink)}
 .voice .spin{margin:8px}
 .heard{margin-top:4px}
 .again{font-size:var(--t1);color:var(--mut);padding:2px 0}
+.again:is(select){font:inherit;font-size:var(--t1);border:0;background:none;max-width:200px}
 .again:hover{color:var(--ink);text-decoration:underline}
 .prog{flex:1;height:4px;border-radius:99px;background:var(--line2);overflow:hidden}
 .prog i{display:block;height:100%;border-radius:inherit;background:var(--tint);transition:width .25s linear}
@@ -418,6 +421,8 @@ button.quote:hover{color:var(--ink)}
 #dict.show{display:flex}
 #dict.off{visibility:hidden}
 #dict.on{background:var(--panel);border:1px solid var(--line2);padding-inline:9px 2px;color:var(--ink)}
+#dict select{font:inherit;color:inherit;background:none;border:0;max-width:130px;height:24px;border-radius:7px}
+#dict select:hover{background:var(--sel)}
 #dict button{display:grid;place-items:center;min-width:26px;height:24px;border-radius:7px}
 #dict button:hover{background:var(--sel);color:var(--ink)}
 #dict.ask .go{opacity:.5}

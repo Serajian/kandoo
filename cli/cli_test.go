@@ -742,3 +742,66 @@ func TestTasks_ShowThoseOfAColleagueToReadAndNoteButNotToStart(t *testing.T) {
 		}
 	}
 }
+
+func TestTaskNew_WithStartPutsWhatTheSessionBeginsWithInWork(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.hook(t, w.api, "s1", "SessionStart", "")
+	_, out, errs := w.run(t, w.api, "", "task", "new", "-title", "Fix the header", "-start")
+	all, err := w.core.Jobs(t.Context())
+	if err != nil || len(all) != 1 {
+		t.Fatalf("want one task, got %+v, %v", all, err)
+	}
+	if j := all[0]; j.State != core.JobDoing || j.Session != "s1" || j.RoleID != w.api.ID || !strings.Contains(out, "it is yours") {
+		t.Errorf("want it in work in s1, got %+v, %q, %q", j, out, errs)
+	}
+}
+
+func TestTaskNew_WithStartKeepsTheCardWhenTheSessionHasOtherWork(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.hook(t, w.api, "s1", "SessionStart", "")
+	w.run(t, w.api, "", "task", "new", "-title", "Fix the header", "-start")
+	status, out, _ := w.run(t, w.api, "", "task", "new", "-title", "Fix the footer", "-start")
+	all, err := w.core.Jobs(t.Context())
+	if err != nil || len(all) != 2 {
+		t.Fatalf("want two tasks, got %+v, %v", all, err)
+	}
+	if status != 0 || !strings.Contains(out, "not started") || !strings.Contains(out, "Fix the header") {
+		t.Errorf("want to hear what is in the way, got %d, %q", status, out)
+	}
+}
+
+func TestTaskNew_RefusesToStartWhatIsForSomebodyElse(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	if status, out, _ := w.run(t, w.api, "", "task", "new", "-title", "Fix the header", "-start", "-open"); status == 0 {
+		t.Errorf("want an error, got %q", out)
+	}
+	if all, err := w.core.Jobs(t.Context()); err != nil || len(all) != 0 {
+		t.Errorf("want no task, got %+v, %v", all, err)
+	}
+}
+
+func TestPromptHook_TellsTheAgentWhereItsWorkStandsOnTheBoard(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.hook(t, w.api, "s1", "SessionStart", "")
+	w.hook(t, w.api, "s2", "SessionStart", "")
+	if _, out, _ := w.hook(t, w.api, "s1", "UserPromptSubmit", "fix the header"); !strings.Contains(out, "no task in work") {
+		t.Errorf("without a task: got %q", out)
+	}
+	j, err := w.core.AddJob(t.Context(), core.NewJob{RoleID: w.api.ID, FromRole: w.api.ID, Title: "Fix the header"})
+	if err == nil {
+		_, err = w.core.StartJob(t.Context(), j.ID, w.api.ID, "s1")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, out, _ := w.hook(t, w.api, "s1", "UserPromptSubmit", "go on"); !strings.Contains(out, "Fix the header") || !strings.Contains(out, "in work") {
+		t.Errorf("with a task: got %q", out)
+	}
+	if _, out, _ := w.hook(t, w.api, "s2", "UserPromptSubmit", "hello"); strings.Contains(out, "Fix the header") {
+		t.Errorf("another session: got %q", out)
+	}
+}

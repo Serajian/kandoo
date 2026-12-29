@@ -143,7 +143,10 @@ func (s *Server) hook(ctx context.Context, role core.Role, r Request) (string, e
 		if strings.Contains(r.Prompt, messageTag) {
 			return "", nil // our own delivery, the claim noted the work already
 		}
-		return "", s.core.SessionBusy(ctx, r.Session, firstLine(r.Prompt))
+		if err := s.core.SessionBusy(ctx, r.Session, firstLine(r.Prompt)); err != nil {
+			return "", err
+		}
+		return s.boardWord(ctx, r.Session)
 	case "PostToolUse":
 		// Only what is about the work itself may interrupt: later it would be too late.
 		return s.claim(ctx, r.Session, core.Cancel, core.FromNote)

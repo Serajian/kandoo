@@ -48,12 +48,14 @@ type taskArgs struct {
 }
 
 type newTaskArgs struct {
-	Title  string   `json:"title" jsonschema:"one line that makes sense in a list"`
-	Body   string   `json:"body,omitempty" jsonschema:"everything a new session needs to do it from this text alone"`
-	Checks []string `json:"conditions,omitempty" jsonschema:"what must be true when it is done, one per item"`
-	Urgent bool     `json:"urgent,omitempty"`
-	After  []string `json:"after,omitempty" jsonschema:"tasks that have to end first"`
-	Open   bool     `json:"open,omitempty" jsonschema:"true when it is not for this role; it then waits until somebody is chosen"`
+	Title   string   `json:"title" jsonschema:"one line that makes sense in a list"`
+	Body    string   `json:"body,omitempty" jsonschema:"everything a new session needs to do it from this text alone"`
+	Checks  []string `json:"conditions,omitempty" jsonschema:"what must be true when it is done, one per item"`
+	Urgent  bool     `json:"urgent,omitempty"`
+	After   []string `json:"after,omitempty" jsonschema:"tasks that have to end first"`
+	Open    bool     `json:"open,omitempty" jsonschema:"true when it is not for this role; it then waits until somebody is chosen"`
+	Start   bool     `json:"start,omitempty" jsonschema:"true when you begin with it now"`
+	Session string   `json:"session,omitempty" jsonschema:"your Kandoo session id, as told at the start of the session"`
 }
 
 type stepArgs struct {
@@ -153,9 +155,13 @@ func serveMCP(ctx context.Context, client *agent.Client, folder string, t mcp.Tr
 		func(ctx context.Context, _ *mcp.CallToolRequest, a taskArgs) (*mcp.CallToolResult, any, error) {
 			return run(ctx, "task", agent.Request{Job: &agent.Task{Task: a.Task}})
 		})
-	mcp.AddTool(s, &mcp.Tool{Name: "create_task", Description: "Put work for this project on the board, for later. Work for another role goes with send_message and kind task."},
+	mcp.AddTool(s, &mcp.Tool{Name: "create_task", Description: "Put work for this project on the board: with start what you begin with now, without it what is for later. Work for another role goes with send_message and kind task."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, a newTaskArgs) (*mcp.CallToolResult, any, error) {
-			return run(ctx, "task_new", agent.Request{Job: &agent.Task{Title: &a.Title, Body: &a.Body, Checks: &a.Checks, Urgent: &a.Urgent, After: &a.After, Open: a.Open}})
+			t := agent.Task{Title: &a.Title, Body: &a.Body, Checks: &a.Checks, Urgent: &a.Urgent, After: &a.After, Open: a.Open}
+			if a.Start {
+				t.State = "start"
+			}
+			return run(ctx, "task_new", agent.Request{Session: a.Session, Job: &t})
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "update_task", Description: "Write the steps, a report or a note on a task, or change its text. What you leave out stays."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, a editTaskArgs) (*mcp.CallToolResult, any, error) {

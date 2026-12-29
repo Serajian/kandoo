@@ -33,7 +33,7 @@ var usage = `kandoo lets the agent of this folder talk to other projects.
   kandoo card [TEXT]              show the role card of this folder, or propose a new one
   kandoo tasks [-state STATE] [-search WORDS]   the board of this project
   kandoo task show N              read a task in full
-  kandoo task new -title "…" [-body "…"] [-if "condition"]… [-urgent] [-after N]… [-open]
+  kandoo task new -title "…" [-body "…"] [-if "condition"]… [-urgent] [-after N]… [-open] [-start]
   kandoo task edit N [-step "…"]… [-done-step "…"]… [-report "…"] [-note "…"] [-title "…"] [-body "…"] [-if "…"]…
   kandoo task start N             take a task, when your user says so
   kandoo task wait N -reason "…"                       something outside Kandoo holds it up
@@ -257,6 +257,9 @@ func parseTask(args []string) (op string, r agent.Request, err error) {
 		return err
 	})
 	fs.BoolVar(&t.Open, "open", false, "")
+	if verb == "new" {
+		fs.BoolFunc("start", "", func(string) error { t.State = "start"; return nil })
+	}
 	fs.BoolVar(&t.ForUser, "for-user", false, "")
 	fs.StringVar(&t.Text, "reason", "", "")
 	fs.StringVar(&t.Text, "report", "", "")

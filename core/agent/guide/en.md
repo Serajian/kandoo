@@ -185,6 +185,7 @@ Tell the agent in the folder of that role, in plain words:
 - read your tasks
 - do task 12
 - put this on the board
+Work you give the agent right there comes on the board too: it makes the card itself and puts it under “In progress”. A question or something very small gets no card.
 The agent reads the card, writes its steps on it and reports the result at the end. If it asks something or wants permission on the way, you can answer in Kandoo as well.
 ### review | tasks | Who checks finished work?
 > go|tasks | Tasks

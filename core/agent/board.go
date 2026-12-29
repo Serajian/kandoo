@@ -296,6 +296,25 @@ func (s *Server) readyTasks(ctx context.Context, role core.Role) (string, error)
 	return fmt.Sprintf(" The board has %d open tasks for this role (list_tasks). Start one only when your user or Kandoo says so.", n), nil
 }
 
+// boardWord keeps the board true with work that the user gives in the session
+// itself: only the agent can tell work from a question.
+func (s *Server) boardWord(ctx context.Context, session string) (string, error) {
+	open, err := s.core.OpenWork(ctx, session)
+	if err != nil {
+		return "", err
+	}
+	if len(open) == 0 {
+		return "Kandoo board: this session has no task in work. If your user asks for work now, put it there before you begin: create_task with start, or move_task to start when it is on the board already. A question or a quick look needs no task.", nil
+	}
+	var b strings.Builder
+	b.WriteString("Kandoo board, the tasks of this session:\n")
+	for _, j := range open {
+		fmt.Fprintf(&b, "- task %d, %q: %s\n", j.Num, j.Title, stateText[j.State])
+	}
+	b.WriteString("Keep them true. If your user goes on with one that waits, take it with move_task to start. If they ask for other work, that is a task of its own; finish the present one or let it wait first.")
+	return b.String(), nil
+}
+
 // openTasks lists what is open for a role, and the messages that have a card.
 func (s *Server) openTasks(ctx context.Context, role core.Role) (lines []string, onBoard map[string]bool, err error) {
 	all, err := s.core.Jobs(ctx)
@@ -386,6 +405,9 @@ func (s *Server) taskIDs(ctx context.Context, role core.Role, tasks []string) ([
 
 func (s *Server) newTask(ctx context.Context, role core.Role, r Request) (string, error) {
 	t := r.task()
+	if t.Open && t.State == "start" {
+		return "", fmt.Errorf("a task you start is your own, so leave out open: %w", core.ErrInvalid)
+	}
 	n := core.NewJob{ProjectID: role.ProjectID, RoleID: role.ID, FromRole: role.ID}
 	if t.Open {
 		n.RoleID = ""
@@ -412,7 +434,18 @@ func (s *Server) newTask(ctx context.Context, role core.Role, r Request) (string
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("Task %d is on the board: %s.", j.Num, stateText[j.State]), nil
+	text := fmt.Sprintf("Task %d is on the board: ", j.Num)
+	if t.State != "start" {
+		return text + stateText[j.State] + ".", nil
+	}
+	session, err := s.session(ctx, role, r.Session)
+	if err == nil {
+		_, err = s.core.StartJob(ctx, j.ID, role.ID, session)
+	}
+	if err != nil { // the card is there, so a second one must not follow
+		return fmt.Sprintf("%s%s. It is not started: %v. Start it with move_task when that is settled.", text, stateText[j.State], err), nil
+	}
+	return text + "in work, and it is yours. Write your steps on it with update_task and end it with finish_task.", nil
 }
 
 func (s *Server) editTask(ctx context.Context, role core.Role, r Request) (string, error) {

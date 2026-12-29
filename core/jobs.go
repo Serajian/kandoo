@@ -837,6 +837,11 @@ func workOf(ctx context.Context, q querier, session, but string) (*Job, error) {
 	return &all[0], nil
 }
 
+// OpenWork is what a session has in work or let wait.
+func (c *Core) OpenWork(ctx context.Context, session string) ([]Job, error) {
+	return jobs(ctx, c.db, `WHERE j.session = ? AND j.state IN (?, ?)`, session, JobDoing, JobWaiting)
+}
+
 // FinishJob is the agent that did the work and says what came out. A role that
 // asked for it gets the report as a message and checks it.
 func (c *Core) FinishJob(ctx context.Context, id, roleID, session, report string) (Job, error) {

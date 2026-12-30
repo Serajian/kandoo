@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -89,8 +90,7 @@ func (s *shell) windows(quiet bool) {
 	s.main.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		e.Cancel()
 		s.main.Hide()
-		s.dock.HideAppIcon()
-		s.renew()
+		s.rest("")
 	})
 	// A click on the Dock shows every hidden window, and the popover is not meant.
 	s.popover.OnWindowEvent(events.Common.WindowShow, func(*application.WindowEvent) {
@@ -110,6 +110,68 @@ func (s *shell) windows(quiet bool) {
 		s.wanted.Store(true)
 		s.tray.ShowWindow()
 	})
+}
+
+// rest leaves the Dock when the last window is away. closing is one that still counts as open.
+func (s *shell) rest(closing string) {
+	if s.main.IsVisible() || s.parts(closing) > 0 {
+		return
+	}
+	s.dock.HideAppIcon()
+	s.renew(closing)
+}
+
+/* ---------- windows of their own ---------- */
+
+// A part of a project or role in a window of its own is the page of Kandoo once
+// more, with nothing else on it. The name of the window says which part it is.
+const partName = "part "
+
+var partPage = regexp.MustCompile(`^(project|role)/[\w-]+/(msg|set|jobs|card|rset):[\w-]+(/\w+)?$`)
+
+func (s *shell) openPart(part string) error {
+	if !partPage.MatchString(part) {
+		return fmt.Errorf("open a window for %q: %w", part, core.ErrInvalid)
+	}
+	if w, ok := s.wails.Window.GetByName(partName + part); ok {
+		w.UnMinimise()
+		w.Show().Focus()
+		return nil
+	}
+	x, y := s.main.Position()
+	step := 36 * (s.parts("") + 1) // none lies right on another
+	w := s.wails.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name: partName + part, Title: "Kandoo", Width: 760, Height: 680, MinWidth: 420, MinHeight: 360, URL: "/#win/" + part,
+		InitialPosition: application.WindowXY, X: x + step, Y: y + step, Zoom: s.main.GetZoom(),
+		Mac: application.MacWindow{TitleBar: application.MacTitleBarHidden, InvisibleTitleBarHeight: 38},
+	})
+	w.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) { s.rest(partName + part) })
+	return nil
+}
+
+func (s *shell) closePart(part string) {
+	if w, ok := s.wails.Window.GetByName(partName + part); ok {
+		w.Close()
+	}
+}
+
+// parts counts the windows of their own, without the one named but.
+func (s *shell) parts(but string) int {
+	n := 0
+	for _, w := range s.wails.Window.GetAll() {
+		if strings.HasPrefix(w.Name(), partName) && w.Name() != but {
+			n++
+		}
+	}
+	return n
+}
+
+// front is the window that a dialog belongs to.
+func (s *shell) front() application.Window {
+	if w := s.wails.Window.Current(); w != nil && strings.HasPrefix(w.Name(), partName) {
+		return w
+	}
+	return s.main
 }
 
 // Dropped is what the user let go over a chat.
@@ -146,19 +208,19 @@ func (s *shell) Reveal(path string) error { return s.wails.Env.OpenFileManager(p
 func (s *shell) Copy(text string)         { s.wails.Clipboard.SetText(text) }
 
 func (s *shell) PickFolder() (string, error) {
-	return s.wails.Dialog.OpenFile().CanChooseDirectories(true).CanChooseFiles(false).AttachToWindow(s.main).PromptForSingleSelection()
+	return s.wails.Dialog.OpenFile().CanChooseDirectories(true).CanChooseFiles(false).AttachToWindow(s.front()).PromptForSingleSelection()
 }
 
 func (s *shell) PickFiles() ([]string, error) {
-	return s.wails.Dialog.OpenFile().CanChooseFiles(true).AttachToWindow(s.main).PromptForMultipleSelection()
+	return s.wails.Dialog.OpenFile().CanChooseFiles(true).AttachToWindow(s.front()).PromptForMultipleSelection()
 }
 
 func (s *shell) PickBackup() (string, error) {
-	return s.wails.Dialog.OpenFile().CanChooseFiles(true).AddFilter("Kandoo", "*.kandoo-backup").AttachToWindow(s.main).PromptForSingleSelection()
+	return s.wails.Dialog.OpenFile().CanChooseFiles(true).AddFilter("Kandoo", "*.kandoo-backup").AttachToWindow(s.front()).PromptForSingleSelection()
 }
 
 func (s *shell) SaveAs(name string) (string, error) {
-	return s.wails.Dialog.SaveFile().SetFilename(name).AttachToWindow(s.main).PromptForSingleSelection()
+	return s.wails.Dialog.SaveFile().SetFilename(name).AttachToWindow(s.front()).PromptForSingleSelection()
 }
 
 func (s *shell) Badge(waiting int, trouble bool) {
@@ -394,12 +456,12 @@ func (s *shell) InstallUpdate(ctx context.Context) error {
 	if err := s.wails.Updater.DownloadAndInstall(ctx); err != nil {
 		return plain(err)
 	}
-	s.renew()
+	s.renew("")
 	return nil
 }
 
-func (s *shell) renew() {
-	if s.updates && s.wails.Updater.State() == updater.StateReady && !s.inCall.Load() && !s.main.IsVisible() && !s.popover.IsVisible() {
+func (s *shell) renew(closing string) {
+	if s.updates && s.wails.Updater.State() == updater.StateReady && !s.inCall.Load() && s.parts(closing) == 0 && !s.main.IsVisible() && !s.popover.IsVisible() {
 		if err := os.WriteFile(s.quietly, nil, 0o600); err != nil {
 			s.log.Warn("mark a quiet restart", "error", err)
 		}

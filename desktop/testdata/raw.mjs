@@ -189,7 +189,7 @@ want(proj(lined).includes(PEN), 'project: no pen for somebody without a role');
 want(!proj({Channels:[]}).includes(PEN), 'project: a pen, but nobody to write to');
 
 // Windows stand side by side. A message takes the place of the one that is read, and only what is asked for goes.
-const {put:opens, drop, windows} = await import(new URL('desk.js', ui)), open = () => windows().map(x => x.w).join(' ');
+const {put:opens, drop, windows, partName} = await import(new URL('desk.js', ui)), open = () => windows().map(x => x.w).join(' ');
 show(own, {Messages:['w1', 'w2', 'w3', 'w4'].map(ID => ({...msg, ID, ThreadID:ID}))});
 Object.assign(S, {view:'project', project:'0a', pTab:'role', desks:{}});
 page = vProject();
@@ -206,6 +206,14 @@ Object.assign(data.I.role['0b'], {Name:X, Description:X});
 page = vRole(); want(open() === 'card:0b', 'desk: a role without messages does not show who it is'); safe('role', page);
 opens('rset:0b'); safe('role settings', vRole());
 Object.assign(S, {desks:{}, sel:''});
+
+// A window of its own reads from its address what the desk gave to Go.
+for(const part of ['project/0a/msg:w1', 'project/0a/set:0a/chan', 'role/0b/card:0b', 'prefs/0a/msg:w1', 'project/0a/msg:w1/a/b']){
+  globalThis.location = {hash:'#win/' + part};
+  const {PART, SIDE, POP} = await import(new URL('data.js?' + part, ui)), good = !/^prefs|\/a\/b$/.test(part);
+  want(!!PART === good && SIDE === good && !POP && (!good || partName(PART) === part), 'a window of its own: ' + part);
+}
+globalThis.location = none;
 
 // The map of a project has its own roles and those they are connected to. The others are in the dialog of a new channel.
 const {projMap} = await import(new URL('views.js', ui)), shared = {Projects:[{ID:'0a', Name:'P'}, {ID:'0z', Name:'Z'}], Links:[{A:'0a', B:'0z'}], Roles:[{ID:'0b', ProjectID:'0a', Name:'api', Folder:'/w/api', Agents:['claude']}, {ID:'0y', ProjectID:'0z', Name:'lonely', Folder:'/w/z', Agents:['claude']}]};

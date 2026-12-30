@@ -1,6 +1,6 @@
 // Calls with other people: ringing, the sound and the pictures, and what the user sees of them.
 // Go rings and carries the packets. The two pages agree on the rest with each other.
-import {D, I, S, POP, T, fa, esc, zero, when, exact, clock} from './data.js';
+import {D, I, S, SIDE, T, fa, esc, zero, when, exact, clock} from './data.js';
 import {btn, face} from './views.js';
 import {play} from './sounds.js';
 import {macSound} from './macsound.js';
@@ -21,8 +21,8 @@ const WHOLE = '<path d="M3.4 7V4.6a1.2 1.2 0 0 1 1.2-1.2H7M13 3.4h2.4a1.2 1.2 0 
 const PART = '<path d="M7 3.4v2.4A1.2 1.2 0 0 1 5.8 7H3.4M16.6 7h-2.4A1.2 1.2 0 0 1 13 5.8V3.4M13 16.6v-2.4a1.2 1.2 0 0 1 1.2-1.2h2.4M3.4 13h2.4A1.2 1.2 0 0 1 7 14.2v2.4"/>';
 const TIDY = '<rect x="3" y="3.4" width="4.2" height="5.6" rx="1"/><rect x="3" y="11.4" width="4.2" height="5.2" rx="1"/><rect x="9.6" y="3.4" width="7.4" height="13.2" rx="1"/>';
 
-const APART = '<path d="M8.4 4H5a1.6 1.6 0 0 0-1.6 1.6V15A1.6 1.6 0 0 0 5 16.6h9.4A1.6 1.6 0 0 0 16 15v-3.4M11.6 3.4h5v5M16.2 3.8 9.4 10.6"/>';
-const HOME = '<path d="M8.4 4H5a1.6 1.6 0 0 0-1.6 1.6V15A1.6 1.6 0 0 0 5 16.6h9.4A1.6 1.6 0 0 0 16 15v-3.4M14.6 10.6h-5v-5M10 10.2l6.8-6.8"/>';
+export const APART = '<path d="M8.4 4H5a1.6 1.6 0 0 0-1.6 1.6V15A1.6 1.6 0 0 0 5 16.6h9.4A1.6 1.6 0 0 0 16 15v-3.4M11.6 3.4h5v5M16.2 3.8 9.4 10.6"/>';
+export const HOME = '<path d="M8.4 4H5a1.6 1.6 0 0 0-1.6 1.6V15A1.6 1.6 0 0 0 5 16.6h9.4A1.6 1.6 0 0 0 16 15v-3.4M14.6 10.6h-5v-5M10 10.2l6.8-6.8"/>';
 
 const UP = '<path d="m6 12 4-4 4 4"/>', CHECK = '<path d="m4.6 10.6 3.6 3.6 7.2-8"/>';
 
@@ -31,14 +31,14 @@ const name = id => I.peer[id]?.Name || '?';
 
 // K is the call of this page: from the first click until somebody hangs up.
 let K = null, gone = '', known = '';
-const [sound, played] = POP ? [] : [0, 1].map(() => document.body.appendChild(Object.assign(document.createElement('audio'), {autoplay:true, hidden:true}))); // the voice, and what goes with their screen
+const [sound, played] = SIDE ? [] : [0, 1].map(() => document.body.appendChild(Object.assign(document.createElement('audio'), {autoplay:true, hidden:true}))); // the voice, and what goes with their screen
 
 /* ---------- what the user sees ---------- */
 // The call has its place in the window of Kandoo, or a window of its own.
 const doc = () => K?.win?.document || document;
 const here = () => K && !K.win && S.view === 'chats' && S.peer === K.peer && !S.ob;
 // onStage says that the call covers the chat with this person.
-export const onStage = () => !POP && !!here();
+export const onStage = () => !SIDE && !!here();
 
 // callButtons start a call. When they cannot, they are dim and say why.
 export function callButtons(room, online){
@@ -127,12 +127,12 @@ export function stage(){
 }
 
 // callBar keeps the call at hand on every other page.
-export const callBar = () => !K || POP || here() ? '' : `<div class="callbar" data-key="callbar">${face(I.peer[K.peer])}<span class="cut"><b><bdi>${esc(name(K.peer))}</bdi></b> <span class="mt">${time()}</span></span>${mic()}${K.win ? btn(BACK(), 'callwin', 'quiet') : btn(T('برگشت', 'Back'), 'callback', 'quiet')}${hang()}</div>`;
+export const callBar = () => !K || SIDE || here() ? '' : `<div class="callbar" data-key="callbar">${face(I.peer[K.peer])}<span class="cut"><b><bdi>${esc(name(K.peer))}</bdi></b> <span class="mt">${time()}</span></span>${mic()}${K.win ? btn(BACK(), 'callwin', 'quiet') : btn(T('برگشت', 'Back'), 'callback', 'quiet')}${hang()}</div>`;
 
 // ringCard is what rings, on whatever page the user is.
 export function ringCard(){
   const c = D.Call;
-  if(POP || K || !c || c.Mine || !zero(c.Since) || c.ID === gone) return '';
+  if(SIDE || K || !c || c.Mine || !zero(c.Since) || c.ID === gone) return '';
   return `<div class="ring" data-key="ring" role="alertdialog" aria-labelledby="ring-who" aria-describedby="ring-what">${face(I.peer[c.PeerID], true)}
     <h2 id="ring-who">${T(`<bdi>${esc(name(c.PeerID))}</bdi> زنگ می‌زند`, `<bdi>${esc(name(c.PeerID))}</bdi> is calling`)}</h2><p class="mt" id="ring-what">${c.Video ? T('تماس تصویری', 'Video call') : T('تماس صوتی', 'Voice call')}</p>
     <div class="row2">${c.Video ? btn(T('جواب با تصویر', 'Answer with video'), 'callyes|1', 'pri') + btn(T('فقط صدا', 'Voice only'), 'callyes') : btn(T('جواب', 'Answer'), 'callyes', 'pri')}${btn(T('رد کن', 'Decline'), 'callend', 'del')}</div></div>`;
@@ -278,7 +278,7 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
   const WHY = {declined:w => T(`${w} تماس را رد کرد`, `${w} declined the call`), busy:w => T(`${w} در تماس دیگری است`, `${w} is in another call`), nobody:w => T(`${w} جواب نداد`, `${w} did not answer`), lost:() => T('ارتباط تماس قطع شد', 'The connection of the call was lost')};
   // follow takes what Go knows about the call.
   function follow(){
-    if(POP) return;
+    if(SIDE) return;
     const c = D.Call, k = K;
     if(c && c.ID !== known){ known = c.ID; quiet(); } // a voice message gives way
     if(!k){
@@ -328,7 +328,7 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
       v.play().catch(e => { if(e.name === 'AbortError') return; if(K) K.trouble = id + ' ' + e.name; console.error('picture of the call', e); });
     }
   }
-  if(!POP) setInterval(() => K && [document, K.win?.document].forEach(d => d?.querySelectorAll('.calltime').forEach(x => { const now = state(); if(x.textContent !== now) x.textContent = now; })), 500);
+  if(!SIDE) setInterval(() => K && [document, K.win?.document].forEach(d => d?.querySelectorAll('.calltime').forEach(x => { const now = state(); if(x.textContent !== now) x.textContent = now; })), 500);
 
   function unshare(k){
     if(!k.screen) return;
@@ -472,7 +472,7 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
     if(!K.win && !onStage()) DO.callback();
     DO.callfull(main(windows()));
   }
-  if(!POP) listen(document);
+  if(!SIDE) listen(document);
 
   /* a window of its own */
   // The window is empty and belongs to this page, so the call stays here with its sound and only the pictures go there.
@@ -514,7 +514,7 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
     w.close();
     render();
   }
-  if(!POP) addEventListener('pagehide', () => K?.win?.close());
+  if(!SIDE) addEventListener('pagehide', () => K?.win?.close());
   const swap = (i, track) => K.out?.[i]?.replaceTrack(track);
   const DO = {
     callzoom:() => { K.zoom = null; render(); },

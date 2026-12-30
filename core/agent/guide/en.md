@@ -33,6 +33,7 @@ Beside the list of messages of a project or role, everything opens in a window o
 1. Press a message and it opens in place of the one before. With the icon of two columns on it (“Open beside the others”), or with a right click and “Open in a new window”, it opens beside them.
 2. The gear above the list opens the settings in a window. A role has “Profile” next to it, and a project “Open a window”, with the board of tasks in it.
 3. “Close” at the top of a window closes only that one.
+4. “Move to a window of its own” next to “Close” opens it in a separate window of the Mac. A right click on a message has “Open in a window of the Mac” too. “Back into Kandoo” puts it back.
 When they do not all fit, scroll sideways. Come back to a project or role later and its windows are still open.
 ### role | role project | How do I add a role?
 1. Open the project from the menu, press the gear above it and go to the “Roles” tab.

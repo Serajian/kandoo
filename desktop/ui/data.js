@@ -5,6 +5,11 @@ import {L} from './texts.js';
 export let D = null, LANG = 'fa';
 export const I = {}; // the state by id
 export const POP = location.hash === '#popover';
+// PART is what this window shows when it is one of its own, opened by desktop/shell.go: the page it came from and what stood there.
+const [, view, at, w, tab] = /^#win\/(project|role)\/([\w-]+)\/(\w+:[\w-]+)(?:\/(\w+))?$/.exec(location.hash) || [];
+export const PART = view && {view, at, w, tab};
+// Beside the main window there are the popover and those of their own. They ring for nobody and have no menu.
+export const SIDE = POP || !!PART;
 
 // NOFILTER lets every message through.
 export const NOFILTER = () => ({fDir:'all', fSt:'all', fKind:'', fBy:'', fProj:[], fWho:[], fRoles:[], q:''});

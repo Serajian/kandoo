@@ -41,10 +41,16 @@ func (u *UI) Call(ctx context.Context, method string, args json.RawMessage) app.
 }
 
 func (u *UI) ShowWindow(page string) { u.shell.show(page) }
-func (u *UI) Zoom(factor float64)    { u.shell.main.SetZoom(factor) }
-func (u *UI) HidePopover()           { u.shell.popover.Hide() }
-func (u *UI) Sharing(on bool)        { u.shell.Sharing(on) }
-func (u *UI) Quit()                  { u.shell.wails.Quit() }
+
+// OpenWindow gives a part of a project or role a window of its own, CloseWindow
+// takes it away.
+func (u *UI) OpenWindow(part string) error { return u.shell.openPart(part) }
+func (u *UI) CloseWindow(part string)      { u.shell.closePart(part) }
+
+func (u *UI) Zoom(factor float64) { u.shell.main.SetZoom(factor) }
+func (u *UI) HidePopover()        { u.shell.popover.Hide() }
+func (u *UI) Sharing(on bool)     { u.shell.Sharing(on) }
+func (u *UI) Quit()               { u.shell.wails.Quit() }
 
 // Access is what the user lets Kandoo do on this Mac.
 type Access struct {

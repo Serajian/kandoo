@@ -1,5 +1,5 @@
 // The languages that can be spoken: what is installed, the page and the dialog to install more, and what tells the user to.
-import {D, LANG, POP, S, T, t, bytes, esc, fa, finds} from './data.js';
+import {D, LANG, SIDE, S, T, t, bytes, esc, fa, finds} from './data.js';
 import {btn, finder, lrow} from './views.js';
 
 export const canHear = !!window.DecompressionStream && !!window.Worker; // not on macOS before 13.3
@@ -67,7 +67,7 @@ export function speaking({call, go, open, render, load, toast}){
   // follow comes after everything that arrives. It asks how far it is, as long as something is on its way.
   async function follow(){
     clearTimeout(timer);
-    if(POP || !D) return;
+    if(SIDE || !D) return;
     const seen = S.view === 'prefs' || S.modal === 'speech';
     // The Mac may not let Kandoo send notifications, so the window tells too.
     for(const p of D.Speech) if(!seen && going.includes(p.ID) && !p.Busy && (p.Here || p.Error)) toast(p.Here ? T(`${packName(p)} نصب شد`, `${packName(p)} is installed`) : T(`${packName(p)} نصب نشد`, `${packName(p)} was not installed`));
@@ -80,7 +80,7 @@ export function speaking({call, go, open, render, load, toast}){
     }, 700);
   }
   const told = () => D.Settings.speech_told === '1' || call('setting', {Key:'speech_told', Value:'1'});
-  const ask = () => POP ? go('ShowWindow', 'speech') : open('speech', {});
+  const ask = () => SIDE ? go('ShowWindow', 'speech') : open('speech', {});
   return {ask, follow, DO:{
     sptold:async () => { await told(); await load(); },
     spget:async id => { await call('speech.install', {ID:id, Name:packName(D.Speech.find(p => p.ID === id))}); await told(); await load(); if(S.view !== 'prefs' && !S.modal) toast(T('در حال نصب است. وقتی تمام شد خبرت می‌کنیم', 'It is being installed. You are told when it is done')); },

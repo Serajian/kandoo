@@ -13,7 +13,7 @@ import {speechPart} from './speech.js';
 import {checks, mine, jobOf, projTasks, who} from './tasks.js';
 import {undecided, wants, offeredName} from './far.js';
 import {way} from './way.js';
-import {CAM, MIC, SPEAKER, svg} from './call.js';
+import {APART, CAM, MIC, SPEAKER, svg} from './call.js';
 
 export const sw = (on, action, label, off) => `<button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" data-a="${action}" ${off ? 'disabled' : ''}><i></i></button>`;
 export const seg = (options, cur, action) => `<div class="seg">${options.map(([v, l]) =>
@@ -499,7 +499,7 @@ const PEN = () => ico(svg('<path d="M9.4 4H5.2a1.8 1.8 0 0 0-1.8 1.8v9a1.8 1.8 0
 // rowsOf is the list beside the windows. A row opens in place of the message that is read, its small button beside it.
 function rowsOf(ms, none){
   const list = threads(ms); S.list = list.map(th => th.id);
-  return list.map(th => `<div class="rbox ${isOpen('msg:' + th.id) ? 'up' : ''}" data-key="row ${th.id}">${threadRow(th)}${ico(svg(BESIDE, 15), T('باز کردن کنار بقیه', 'Open beside the others'), 'beside|' + th.id)}${S.nodeMenu === 'row ' + th.id ? `<div class="nmenu" data-key="rowmenu" role="menu" style="inset-inline-start:12px;top:40px"><button class="mi" role="menuitem" data-a="beside|${th.id}">${svg(BESIDE, 15)}<span class="l">${T('باز کردن در پنجرهٔ تازه', 'Open in a new window')}</span></button></div>` : ''}</div>`).join('') || none;
+  return list.map(th => `<div class="rbox ${isOpen('msg:' + th.id) ? 'up' : ''}" data-key="row ${th.id}">${threadRow(th)}${ico(svg(BESIDE, 15), T('باز کردن کنار بقیه', 'Open beside the others'), 'beside|' + th.id)}${S.nodeMenu === 'row ' + th.id ? `<div class="nmenu" data-key="rowmenu" role="menu" style="inset-inline-start:12px;top:40px"><button class="mi" role="menuitem" data-a="beside|${th.id}">${svg(BESIDE, 15)}<span class="l">${T('باز کردن در پنجرهٔ تازه', 'Open in a new window')}</span></button><button class="mi" role="menuitem" data-a="rowapart|${th.id}">${svg(APART, 15)}<span class="l">${T('باز کردن در پنجرهٔ جدای مک', 'Open in a window of the Mac')}</span></button></div>` : ''}</div>`).join('') || none;
 }
 const WIRE = svg('<circle cx="4.6" cy="10" r="2.2"/><circle cx="15.4" cy="10" r="2.2"/><path d="M6.8 10h6.4"/>', 13);
 const BESIDE = '<rect x="3" y="4" width="14" height="12" rx="1.8"/><path d="M10 4v12"/>', WINDOW = '<rect x="2.8" y="4" width="14.4" height="12" rx="1.8"/><path d="M2.8 7.4h14.4M5.2 5.7h.1M7.2 5.7h.1"/>';

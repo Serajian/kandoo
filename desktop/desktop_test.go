@@ -46,6 +46,25 @@ func TestLaunchAgent_KeepsAnOddPathWhole(t *testing.T) {
 	}
 }
 
+func TestPartPage_TakesOnlyThePartsOfAProjectOrRole(t *testing.T) {
+	for part, want := range map[string]bool{
+		"project/01a2-c4/msg:0m-1":     true,
+		"project/01a2/set:01a2/chan":   true,
+		"role/0b/card:0b":              true,
+		"":                             false,
+		"prefs/01a2/msg:0m":            false,
+		"project/01a2/page:0m":         false,
+		"project/01a2/msg:0m?x=1":      false,
+		"project/../msg:0m":            false,
+		"project/01a2/msg:0m\n":        false,
+		"https://x.test/project/a/b:c": false,
+	} {
+		if got := partPage.MatchString(part); got != want {
+			t.Errorf("%q: got %v, want %v", part, got, want)
+		}
+	}
+}
+
 func TestSendable_LeavesFoldersOut(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "order.json")

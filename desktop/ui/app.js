@@ -1,6 +1,6 @@
 // The window: asks Go for the state, draws it, and turns clicks into calls.
 import {Call, Events} from '/wails/runtime.js';
-import {D, I, S, NOFILTER, POP, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, chansOfRole, projRoles, projOf, chTitle, sideOf, canWipe, joins, between, asking, reach, link, apart} from './data.js';
+import {D, I, S, NOFILTER, POP, PART, SIDE, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, chansOfRole, projRoles, projOf, chTitle, sideOf, canWipe, joins, between, asking, reach, link, apart} from './data.js';
 import {L} from './texts.js';
 import {sidebar, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn, wsMap, projMap} from './views.js';
 import {vChats, chatting} from './chat.js';
@@ -11,7 +11,7 @@ import {speaking, speechBar} from './speech.js';
 import {vTasks, tasking, jobOf} from './tasks.js';
 import {picking} from './pick.js';
 import {helpDrawer, helping} from './help.js';
-import {desking, onDesk, put} from './desk.js';
+import {desk, desking, onDesk, partName, put, there, windows} from './desk.js';
 import {morph, play, canMove} from './motion.js';
 import {moving} from './map.js';
 import './tip.js';
@@ -66,7 +66,7 @@ async function load(){
       again = false;
       take(await go('State'));
       if(D.Update.Ready || D.Update.Error || !D.Update.Version) S.dl = null;
-      if(!POP && !S.zoom){ S.zoom = Number(D.Settings.zoom) || 1; if(S.zoom !== 1) go('Zoom', S.zoom); }
+      if(!SIDE && !S.zoom){ S.zoom = Number(D.Settings.zoom) || 1; if(S.zoom !== 1) go('Zoom', S.zoom); }
       arrived();
       render();
       chat.refresh();
@@ -79,7 +79,8 @@ async function load(){
 
 // What a new state changes in this window by itself.
 function arrived(){
-  if(POP) return;
+  if(PART){ if(S.view === 'role') S.project = I.role[S.role]?.ProjectID || ''; if(!windows().some(x => there(x.w))) go('CloseWindow', partName(PART)); } // what it showed is gone
+  if(SIDE) return;
   phone.follow();
   speech.follow();
   if(S.test !== undefined && S.test !== D.Test){ S.ob = null; if(S.view !== 'prefs') show('all'); } // other data, other pages
@@ -110,6 +111,7 @@ function crumb(){
 }
 function page(){
   if(POP) return popover();
+  if(PART) return `<div class="tbar"><span class="ttl">${esc(crumb())}</span></div><div class="body">${desk('')}</div>`;
   const problem = D.Problem ? `<div class="testbar" role="alert" style="color:var(--bad)"><span>${T('ایجنت‌ها به کندو وصل نمی‌شوند: ', 'Agents cannot reach Kandoo: ')}<bdi>${esc(D.Problem)}</bdi></span></div>` : '';
   return `<div class="tbar"><span class="ttl">${t('brand')} · ${esc(crumb())}</span></div>${D.Test ? testBar() : ''}${problem}${speechBar()}${callBar()}
     ${S.ob ? onboarding() : `<div class="body">${sidebar()}${(VIEW[S.view] || vAll)()}${helpDrawer()}</div>`}`;
@@ -186,6 +188,7 @@ function close(){
   if(back){ document.querySelector(`#shell [data-a="${CSS.escape(back)}"]`)?.focus({preventScroll:true}); back = null; }
 }
 function show(view, more = {}){
+  if(PART){ Object.assign(S, {modal:null, nodeMenu:null}); return render(); } // it stays what it is
   Object.assign(S, {view, modal:null, nodeMenu:null, cardEdit:false, editName:false, sel:'', rq:'', msg:{}, job:'', jobRole:[], jobWho:[], jobMore:{}, pickOn:false, pickQ:'', lit:'', jobWord:'', jobPast:false, past:0, fOpen:false, qOpen:false, ...NOFILTER()}, more);
   const p = view === 'project' || view === 'role' ? I.proj[S.project] : null;
   if(p?.WorkspaceID){ S.ws = p.WorkspaceID; S.open[S.ws] = true; }
@@ -565,12 +568,12 @@ const DO = {
   obdone:async next => { await welcomed(); S.ob = null; await load(); show(D.Projects[0] && next ? 'project' : 'all', {project:D.Projects[0]?.ID || ''}); if(next === 'wiz') DO.wiz(); if(next === 'invite') open('invite', {}); },
 };
 const speech = speaking({call, go, open, render, load, toast});
-const chat = chatting({call, render, toast, open, close, install:speech.ask, pop:POP, make:text => DO.newtask('', '', text)});
+const chat = chatting({call, render, toast, open, close, install:speech.ask, pop:SIDE, make:text => DO.newtask('', '', text)});
 const tasks = tasking({call, render, toast, open, close, show, setRole});
 const pick = picking({render});
 const phone = calls({call, go, render, toast, show, quiet:chat.quiet, clicked});
 const help = helping({call, render});
-const desks = desking({render, go});
+const desks = desking({render, go, toast, show:(view, id) => DO[view]?.(id)});
 widths({call, render});
 Object.assign(DO, chat.DO, phone.DO, speech.DO, tasks.DO, pick.DO, help.DO, desks.DO);
 dictation({call, toast, install:speech.ask});
@@ -599,13 +602,17 @@ const running = new Map();
 const workOf = el => [el.dataset.a, S.serial, S.project, S.role].join(' ');
 const showBusy = () => [document, phone.page()?.doc].forEach(d => d?.querySelectorAll('[data-a]').forEach(x => x.classList.toggle('busy', !!running.get(workOf(x)))));
 
+// AWAY are the clicks that lead to another page. In a window of its own they go to the main one.
+const AWAY = new Set(['go', 'prefs', 'sysview', 'project', 'role', 'rolecard', 'ws', 'projchans', 'gochan', 'gomsg', 'gojob', 'jobprefs', 'chat', 'winback']);
 async function clicked(e){
   if(e.target.dataset?.close) return close();
   const el = e.target.closest('[data-a]');
   if(!el){ if(S.nodeMenu){ S.nodeMenu = null; render(); } return; }
   const key = workOf(el);
   if(running.has(key)) return;
-  const [name, ...args] = el.dataset.a.split('|'), work = DO[name]?.(...args);
+  const [name, ...args] = el.dataset.a.split('|');
+  if(PART && AWAY.has(name) && !(name === 'gojob' && PART.w === 'jobs:' + I.job[args[0]]?.ProjectID)){ if(S.modal) close(); return go('ShowWindow', 'do:' + el.dataset.a); }
+  const work = DO[name]?.(...args);
   if(!(work instanceof Promise)) return;
   running.set(key, false);
   const slow = setTimeout(() => { running.set(key, true); showBusy(); }, 150); // only what takes a moment shows it
@@ -674,9 +681,9 @@ document.addEventListener('keydown', e => {
     if(maps.letGo()); else if(tasks.letGo()); else if(S.modal) close(); else if(S.no) keep(); else if(pick.back()); else if(help.back() || phone.back() || chat.back() || tasks.back()); else if(S.nodeMenu){ S.nodeMenu = null; render(); } else if(S.q || S.qOpen){ S.q = ''; S.qOpen = false; render(); } else if(POP) go('HidePopover'); else help.back(true);
     return;
   }
-  const step = cmd && !POP && ZOOM[e.code];
+  const step = cmd && !SIDE && ZOOM[e.code];
   if(step !== undefined && step !== false){ e.preventDefault(); return zoom(step && S.zoom + step); }
-  if(cmd && !POP && !S.ob && ['k', 'n', ','].includes(key)){
+  if(cmd && !POP && !S.ob && (PART ? ['n'] : ['k', 'n', ',']).includes(key)){
     e.preventDefault();
     if(key === 'k') open('palette', OPEN.palette()); else if(key === 'n') DO.compose(); else show('prefs');
     return;
@@ -696,7 +703,7 @@ document.addEventListener('keydown', e => {
   if(typing || cmd || e.altKey || S.ob) return;
   if(e.key === '?') return open('keys');
   const at = e.target.dataset?.a || '', onRow = !at || /^(sel|open\|msg)\|/.test(at) || POP && !/^(ok|no)\|/.test(at) && !e.target.matches('button');
-  const list = POP ? pending().map(m => m.ID) : ['all', 'pending'].includes(S.view) || S.view === 'ws' && S.wsTab === 'in' || onDesk() && !e.target.closest?.('.win:not(.msg)') ? S.list : [];
+  const list = POP ? pending().map(m => m.ID) : PART ? [S.sel].filter(Boolean) : ['all', 'pending'].includes(S.view) || S.view === 'ws' && S.wsTab === 'in' || onDesk() && !e.target.closest?.('.win:not(.msg)') ? S.list : [];
   if(!list.length) return;
   if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){
     e.preventDefault();
@@ -752,21 +759,22 @@ Object.assign(DO, maps.DO);
 
 /* ---------- start ---------- */
 if(POP) document.documentElement.classList.add('popover');
+if(PART){ Object.assign(S, {view:PART.view, [PART.view]:PART.at, pTab:PART.tab || 'role'}); put(PART.w); }
 Events.On('changed', load);
 // The updater says by itself how far the download is, also when Kandoo started it on its own.
-const fetching = (got, size) => { S.dl = {got, size}; if(!POP && S.view === 'prefs') render(); };
+const fetching = (got, size) => { S.dl = {got, size}; if(!SIDE && S.view === 'prefs') render(); };
 Events.On('wails:updater:download-started', () => fetching(0, 0));
 Events.On('wails:updater:download-progress', e => { const p = [].concat(e.data)[0]; fetching(p.written, p.total); });
-Events.On('dropped', e => (S.modal === 'task' ? tasks : chat).dropped([].concat(e.data)[0]));
+Events.On('dropped', e => SIDE || (S.modal === 'task' ? tasks : chat).dropped([].concat(e.data)[0]));
 document.addEventListener('paste', e => { if(S.modal === 'task' && tasks.pasted(e.clipboardData)) e.preventDefault(); });
 // Wails finds what lies under a held file by the points of the window, and a zoomed page has others. Go takes only whole ones.
 if(window._wails) for(const [name, at] of [['handleDragOver', 0], ['handlePlatformFileDrop', 1]]){
   const was = _wails[name];
   _wails[name] = (...a) => { for(const i of [at, at + 1]) a[i] = Math.round(a[i] / (S.zoom || 1)); return was?.(...a); };
 }
-Events.On('page', e => { if(!POP && D && !S.ob){ const p = [].concat(e.data)[0]; if(I.msg[p]) DO.gomsg(p); else if(p?.startsWith('no:')){ const m = I.msg[p.slice(3)]; if(m && needsMe(m)){ show('pending', {sel:m.ID, scroll:true}); DO.no(m.ID); } else show('pending'); } else if(p?.startsWith('chat:')){ show('chats'); DO.chat(p.slice(5)); } else if(p?.startsWith('job:')) DO.gojob(p.slice(4)); else if(p === 'update') DO.prefs('gen'); else if(p === 'speech') DO.prefs('speech'); else if(p) show(p); } });
+Events.On('page', e => { if(!SIDE && D && !S.ob){ const p = [].concat(e.data)[0]; if(p?.startsWith('do:')){ const [name, ...args] = p.slice(3).split('|'); if(AWAY.has(name)) DO[name](...args); } else if(I.msg[p]) DO.gomsg(p); else if(p?.startsWith('no:')){ const m = I.msg[p.slice(3)]; if(m && needsMe(m)){ show('pending', {sel:m.ID, scroll:true}); DO.no(m.ID); } else show('pending'); } else if(p?.startsWith('chat:')){ show('chats'); DO.chat(p.slice(5)); } else if(p?.startsWith('job:')) DO.gojob(p.slice(4)); else if(p === 'update') DO.prefs('gen'); else if(p === 'speech') DO.prefs('speech'); else if(p) show(p); } });
 setInterval(() => document.hidden || render(), 60000); // “yesterday” and a snooze end by themselves
 document.addEventListener('visibilitychange', () => document.hidden || load());
-if(!POP) window.addEventListener('focus', () => D && S.view === 'prefs' && access());
+if(!SIDE) window.addEventListener('focus', () => D && S.view === 'prefs' && access());
 load();
-if(!POP) import('./splash.js').then(s => s.splash());
+if(!SIDE) import('./splash.js').then(s => s.splash());

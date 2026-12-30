@@ -192,18 +192,20 @@ function question(j, a){
     <pre class="jcode" dir="ltr" tabindex="0" aria-label="${T('همهٔ آنچه اجرا می‌شود', 'All that will run')}">${esc(bare(a.Text))}</pre>
     <span class="hint">${T('پوشه: ', 'Folder: ')}<bdi>${esc(I.proj[j.ProjectID]?.Name)}</bdi> / <bdi>${esc(roleName(j.RoleID))}</bdi>${a.Folder ? `<span class="path">${esc(a.Folder)}</span>` : ''}</span>
     <div class="row2" style="margin-top:10px">${btn(T('همین یک بار اجازه بده', 'Allow it this once'), `joballow|${j.ID}|1`, 'pri')}${btn(T('رد کن', 'Say no'), `joballow|${j.ID}|`)}</div><span class="hint">${terminal}</span>`;
-  const at = picks(a);
+  const at = picks(a), {own} = S.jobPick, one = a.Questions.length === 1;
+  // Where there is something to choose from, the field for another answer comes only when it is asked for.
+  const other = i => a.Questions[i].Options?.length ? `<button class="wordbtn" data-a="jobown|${i}" aria-expanded="${!!own[i]}">${own[i] ? T('بستن', 'Close') : T('جواب دیگری دارم', 'I have another answer')}</button>` : '';
   return a.Questions.map((q, i) => `<div data-key="q${i}" role="group" aria-label="${esc(q.Text)}"><p>${txt(q.Text)}</p>${q.Pictures?.length ? attached(q.Pictures, absent(j)) : ''}
       ${(q.Options || []).map((o, k) => {
         const b = `<button class="jopt" aria-pressed="${at[i].includes(k)}" data-a="jobpick|${i}|${k}"><b>${txt(o.Label)}</b>${o.Note ? ` · ${txt(o.Note)}` : ''}</button>`;
         return o.Picture ? `<div class="joptp">${b}${attached([o.Picture], absent(j))}</div>` : b;
       }).join('')}
-      <label class="flab" for="jans-${a.ID}-${i}">${q.Options?.length ? T('یا جواب خودت', 'Or your own answer') : T('جواب تو', 'Your answer')}</label>${inp(`jans-${a.ID}-${i}`, '', {w:'none', label:T('جواب خودت', 'Your own answer'), ph:T('بنویس یا بگو', 'Write or say it'), enter:'jobanswer'})}</div>`).join('')
-    + `<div class="row2" style="margin-top:10px">${btn(T('جواب بده', 'Answer'), 'jobanswer', 'pri')}</div><span class="hint">${a.Hook ? terminal : working(j) ? T('سشن باز است و همان‌جا ادامه می‌دهد.', 'The session is open and goes on right there.') : T('سشنش بسته است. جواب روی کارت می‌ماند و سشن بعدی آن را می‌خواند.', 'Its session is closed. The answer stays on the card for the next one.')}</span>`;
+      ${q.Options?.length && !own[i] ? '' : `<label class="flab" for="jans-${a.ID}-${i}">${q.Options?.length ? T('جواب خودت', 'Your own answer') : T('جواب تو', 'Your answer')}</label>${inp(`jans-${a.ID}-${i}`, '', {w:'none', label:T('جواب خودت', 'Your own answer'), ph:T('بنویس یا بگو', 'Write or say it'), enter:'jobanswer'})}`}${one || !q.Options?.length ? '' : `<div class="row2" style="margin-top:8px">${other(i)}</div>`}</div>`).join('')
+    + `<div class="row2" style="margin-top:10px">${btn(T('جواب بده', 'Answer'), 'jobanswer', 'pri')}${one ? other(0) : ''}</div><span class="hint">${a.Hook ? terminal : working(j) ? T('سشن باز است و همان‌جا ادامه می‌دهد.', 'The session is open and goes on right there.') : T('سشنش بسته است. جواب روی کارت می‌ماند و سشن بعدی آن را می‌خواند.', 'Its session is closed. The answer stays on the card for the next one.')}</span>`;
 }
 // picks is what the user has pressed so far, one list for each question.
 function picks(a){
-  if(S.jobPick?.id !== a.ID) S.jobPick = {id:a.ID, at:a.Questions.map(() => [])};
+  if(S.jobPick?.id !== a.ID) S.jobPick = {id:a.ID, at:a.Questions.map(() => []), own:[]};
   return S.jobPick.at;
 }
 
@@ -420,7 +422,12 @@ export function tasking({call, render, toast, open:dialog, close, show, setRole}
     jobpick:(i, k) => {
       const a = asking(I.job[S.job]), at = picks(a), q = a.Questions[i], had = at[i].includes(+k);
       at[i] = q.Multi ? had ? at[i].filter(x => x !== +k) : [...at[i], +k] : had ? [] : [+k];
-      if(!q.Multi && !had) document.getElementById(`jans-${a.ID}-${i}`).value = '';
+      if(!q.Multi && !had) S.jobPick.own[i] = false;
+      render();
+    },
+    jobown:i => {
+      const a = asking(I.job[S.job]), at = picks(a), {own} = S.jobPick;
+      if(own[i] = !own[i]){ S.focus = `jans-${a.ID}-${i}`; if(!a.Questions[i].Multi) at[i] = []; }
       render();
     },
     // What is written counts more than what is pressed. Where several can be pressed it is one more.

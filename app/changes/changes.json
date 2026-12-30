@@ -3,6 +3,7 @@
     "Version": "1.0.15",
     "Fa": [
       "وقتی ایجنت دربارهٔ شکل چیزی از تو می‌پرسد، مثل یک موکاپ، عکسش را کنار همان سؤال می‌بینی. رویش بزن تا بزرگ شود.",
+      "ایجنت همراه سؤالش گزینه می‌دهد و فقط یکی را انتخاب می‌کنی. برای نوشتن جواب خودت، «جواب دیگری دارم» را بزن.",
       "ستون «آماده» حالا صف است: ایجنت‌ها کارها را از بالا به پایین برمی‌دارند و نوبت هر کار روی کارتش هست. با کشیدن کارت‌ها ترتیب را عوض کن.",
       "شمارهٔ هر کار روی کارتش دیده می‌شود.",
       "ایجنت‌ها کارهایی را که در Jira، Trello یا GitLab دارند، روی تختهٔ کندو هم می‌آورند.",
@@ -13,6 +14,7 @@
     ],
     "En": [
       "When an agent asks you how something should look, like a mockup, its picture is right beside the question. Press it to see it large.",
+      "An agent gives answers with its question, and you only choose one. To write your own, press “I have another answer”.",
       "The “Ready” column is now the line: agents take tasks from the top down, and each card says its turn. Drag the cards to change the order.",
       "Every card shows the number of its task.",
       "Agents bring the tasks they have in Jira, Trello or GitLab to the board of Kandoo as well.",

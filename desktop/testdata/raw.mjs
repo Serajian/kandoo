@@ -86,6 +86,11 @@ const asked = show({...own, State:'waiting', ForUser:true, Ask:{ID:'0k', Questio
 safe('pictures of a question', asked);
 want(/Which<\/bdi>\?<\/p><div class="shots"><button class="shot"[^>]*data-shot="0p"/.test(asked) && /One<\/bdi><\/b><\/button><div class="shots"><button class="shot"[^>]*data-shot="0s"/.test(asked), 'question: a picture is not where it belongs');
 
+want(!asked.includes('id="jans-0k-0"') && asked.includes('jobown|0'), 'question: the field stands beside the answers before anybody asks for it');
+S.jobPick.own[0] = true;
+want(show({...own, State:'waiting', ForUser:true, Ask:{ID:'0k', Questions:[{Text:'Which?', Options:[{Label:'One'}]}]}}).includes('id="jans-0k-0"'), 'question: the field for another answer does not open');
+want(show({...own, State:'waiting', ForUser:true, Ask:{ID:'0l', Questions:[{Text:'Its name?'}]}}).includes('id="jans-0l-0"'), 'question: nothing to choose and no field');
+
 // What is new in a version that is out comes from the internet; what the running one brought opens with a press.
 const was = {Update:data.D.Update, Changes:data.D.Changes}, ver = Version => ({Version, Fa:[X], En:[X]});
 Object.assign(S, {view:'prefs', prefTab:'gen'}); Object.assign(data.D, {Update:{Version:'9.0.2', Changes:[ver('9.0.2'), ver(X)]}, Changes:ver('9.0.0')});

@@ -231,7 +231,7 @@ If you want to see the end of all your tasks yourself, press the gear above the 
 ### stuck | tasks | A task is stuck or left unfinished. What can I do?
 > go|tasks | Task board
 Open the card. At the top it says what it waits for.
-- Asks you: choose one of the answers or write your own, and press “Answer”. When the question has pictures they are right there; press one to see it large.
+- Asks you: choose one of the answers and press “Answer”. To write your own, press “I have another answer” first. When the question has pictures they are right there; press one to see it large.
 - Wants permission: the agent wants to run a command. Read all of it, then press “Allow it this once” or “Say no”.
 - Waits for another task or reply: it goes on by itself when all of them are over. “Stop waiting” starts it earlier.
 - Left unfinished: its session was closed. “Go on from there” hands it to the agent again.

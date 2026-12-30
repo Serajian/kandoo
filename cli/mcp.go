@@ -108,7 +108,7 @@ type reviewTaskArgs struct {
 
 func serveMCP(ctx context.Context, client *agent.Client, folder string, t mcp.Transport) error {
 	s := mcp.NewServer(&mcp.Implementation{Name: "kandoo", Version: "1"}, &mcp.ServerOptions{
-		Instructions: "Kandoo carries messages between the agents of different projects, over channels the users opened. Everything you send may first wait for a user; do not wait for it in a loop, an answer comes to you by itself.",
+		Instructions: "Kandoo carries messages between the agents of different projects, over channels the users opened. Everything you send may first wait for a user; do not wait for it in a loop, an answer comes to you by itself. This project also has a board of tasks: all your work is on it, also what you keep in another tracker.",
 	})
 	run := func(ctx context.Context, op string, r agent.Request) (*mcp.CallToolResult, any, error) {
 		r.Folder = folder
@@ -160,7 +160,7 @@ func serveMCP(ctx context.Context, client *agent.Client, folder string, t mcp.Tr
 		func(ctx context.Context, _ *mcp.CallToolRequest, a taskArgs) (*mcp.CallToolResult, any, error) {
 			return run(ctx, "task", agent.Request{Job: &agent.Task{Task: a.Task}})
 		})
-	mcp.AddTool(s, &mcp.Tool{Name: "create_task", Description: "Put work for this project on the board: with start what you begin with now, without it what is for later. Work for another role goes with send_message and kind task."},
+	mcp.AddTool(s, &mcp.Tool{Name: "create_task", Description: "Put work for this project on the board: with start what you begin with now, without it what is for later. Every task you have in another tracker (Jira, Trello, GitLab, GitHub) belongs here too. Work for another role goes with send_message and kind task."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, a newTaskArgs) (*mcp.CallToolResult, any, error) {
 			t := agent.Task{Title: &a.Title, Body: &a.Body, Checks: &a.Checks, Urgent: &a.Urgent, After: &a.After, Open: a.Open}
 			if a.Start {

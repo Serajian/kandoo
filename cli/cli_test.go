@@ -792,9 +792,11 @@ func TestTaskNew_RefusesToStartWhatIsForSomebodyElse(t *testing.T) {
 func TestPromptHook_TellsTheAgentWhereItsWorkStandsOnTheBoard(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	w.hook(t, w.api, "s1", "SessionStart", "")
+	if _, out, _ := w.hook(t, w.api, "s1", "SessionStart", ""); !strings.Contains(out, "any other tracker") {
+		t.Errorf("an empty board: want a new session told to keep its tasks here too, got %q", out)
+	}
 	w.hook(t, w.api, "s2", "SessionStart", "")
-	if _, out, _ := w.hook(t, w.api, "s1", "UserPromptSubmit", "fix the header"); !strings.Contains(out, "no task in work") {
+	if _, out, _ := w.hook(t, w.api, "s1", "UserPromptSubmit", "fix the header"); !strings.Contains(out, "no task in work") || !strings.Contains(out, "any other tracker") {
 		t.Errorf("without a task: got %q", out)
 	}
 	j, err := w.core.AddJob(t.Context(), core.NewJob{RoleID: w.api.ID, FromRole: w.api.ID, Title: "Fix the header"})

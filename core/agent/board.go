@@ -298,10 +298,14 @@ func (s *Server) readyTasks(ctx context.Context, role core.Role) (string, error)
 		}
 	}
 	if n == 0 {
-		return "", nil
+		return " " + elsewhere, nil
 	}
-	return fmt.Sprintf(" The board has %d open tasks for this role (list_tasks). Start one only when your user or Kandoo says so.", n), nil
+	return fmt.Sprintf(" The board has %d open tasks for this role (list_tasks). Start one only when your user or Kandoo says so. %s", n, elsewhere), nil
 }
+
+// elsewhere is said wherever an agent hears of the board. Kandoo cannot see the
+// other place, so it can only ask for it.
+const elsewhere = "A task you create, take, change or close in any other tracker (Jira, Trello, GitLab, GitHub or the like) must be on this board too, in the same state."
 
 // boardWord keeps the board true with work that the user gives in the session
 // itself: only the agent can tell work from a question.
@@ -311,14 +315,14 @@ func (s *Server) boardWord(ctx context.Context, session string) (string, error) 
 		return "", err
 	}
 	if len(open) == 0 {
-		return "Kandoo board: this session has no task in work. If your user asks for work now, put it there before you begin: create_task with start, or move_task to start when it is on the board already. A question or a quick look needs no task.", nil
+		return "Kandoo board: this session has no task in work. If your user asks for work now, put it there before you begin: create_task with start, or move_task to start when it is on the board already. A question or a quick look needs no task. " + elsewhere, nil
 	}
 	var b strings.Builder
 	b.WriteString("Kandoo board, the tasks of this session:\n")
 	for _, j := range open {
 		fmt.Fprintf(&b, "- task %d, %q: %s\n", j.Num, j.Title, stateOf(j))
 	}
-	b.WriteString("Keep them true. If your user goes on with one that waits, take it with move_task to start. If they ask for other work, that is a task of its own; finish the present one or let it wait first.")
+	b.WriteString("Keep them true. If your user goes on with one that waits, take it with move_task to start. If they ask for other work, that is a task of its own; finish the present one or let it wait first. " + elsewhere)
 	return b.String(), nil
 }
 

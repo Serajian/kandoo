@@ -37,11 +37,11 @@ packaging/speech.sh bin/speech
 ## انتشار نسخهٔ تازه
 
 ```bash
-packaging/build.sh 1.0.12
+packaging/build.sh 1.0.13
 ```
 
 ```bash
-packaging/release.sh 1.0.12
+packaging/release.sh 1.0.13
 ```
 
 دستور اول بستهٔ مک‌های Apple silicon را در `dist` می‌سازد، یک zip و یک dmg. دستور دوم آن‌ها را امضا و در ریپوی عمومی `Serajian/homebrew-tap` منتشر می‌کند. نصب با brew و کندوهای نصب‌شده نسخهٔ تازه را از همان‌جا می‌گیرند.

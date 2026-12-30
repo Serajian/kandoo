@@ -50,23 +50,24 @@ type Request struct {
 
 // Task is what an agent wants with the board. What is nil stays as it is.
 type Task struct {
-	Task    string        `json:"task,omitempty"` // a number on the board of the project, or an id
-	State   string        `json:"state,omitempty"`
-	Search  string        `json:"search,omitempty"`
-	Title   *string       `json:"title,omitempty"`
-	Body    *string       `json:"body,omitempty"`
-	Checks  *[]string     `json:"checks,omitempty"`
-	Steps   *[]core.Check `json:"steps,omitempty"`
-	Urgent  *bool         `json:"urgent,omitempty"`
-	After   *[]string     `json:"after,omitempty"`
-	Replies []string      `json:"replies,omitempty"` // messages whose reply it waits for
-	Options []core.Option `json:"options,omitempty"` // answers the user can choose
-	Open    bool          `json:"open,omitempty"`    // a new task for whoever takes it
-	Text    string        `json:"text,omitempty"`    // a report, a note or a reason
-	Note    string        `json:"note,omitempty"`
-	ForUser bool          `json:"for_user,omitempty"`
-	OK      bool          `json:"ok,omitempty"`
-	Failed  []int         `json:"failed,omitempty"`
+	Task     string         `json:"task,omitempty"` // a number on the board of the project, or an id
+	State    string         `json:"state,omitempty"`
+	Search   string         `json:"search,omitempty"`
+	Title    *string        `json:"title,omitempty"`
+	Body     *string        `json:"body,omitempty"`
+	Checks   *[]string      `json:"checks,omitempty"`
+	Steps    *[]core.Check  `json:"steps,omitempty"`
+	Urgent   *bool          `json:"urgent,omitempty"`
+	After    *[]string      `json:"after,omitempty"`
+	Replies  []string       `json:"replies,omitempty"`  // messages whose reply it waits for
+	Options  []core.Option  `json:"options,omitempty"`  // answers the user can choose
+	Pictures []core.Picture `json:"pictures,omitempty"` // what the question is about
+	Open     bool           `json:"open,omitempty"`     // a new task for whoever takes it
+	Text     string         `json:"text,omitempty"`     // a report, a note or a reason
+	Note     string         `json:"note,omitempty"`
+	ForUser  bool           `json:"for_user,omitempty"`
+	OK       bool           `json:"ok,omitempty"`
+	Failed   []int          `json:"failed,omitempty"`
 }
 
 // Reply carries text the agent reads as it is.

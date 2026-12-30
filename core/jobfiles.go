@@ -49,6 +49,9 @@ func (c *Core) look(files []File) {
 func (c *Core) lookAll(all []Job) {
 	for _, j := range all {
 		c.look(j.Files)
+		for _, f := range j.Ask.Pictures() {
+			f.Here = c.hasFile(f.ID)
+		}
 		for _, w := range j.Wishes {
 			if w.Files != nil {
 				c.look(*w.Files)

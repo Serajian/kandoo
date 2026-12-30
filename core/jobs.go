@@ -1015,7 +1015,7 @@ func (c *Core) move(ctx context.Context, tx *sql.Tx, j *Job, who string, to JobS
 		}
 		return c.toReady(ctx, tx, j, who, note)
 	case JobWaiting:
-		return c.hold(ctx, tx, j, who, Hold{Text: note})
+		return c.hold(ctx, tx, j, who, Hold{Text: note}, AskQuestion{})
 	case JobDone:
 		if who != "" {
 			return fmt.Errorf("an agent finishes a task with a report: %w", ErrNotAllowed)

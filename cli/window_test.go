@@ -2,11 +2,16 @@ package cli_test
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/Serajian/kandoo/cli"
 	"github.com/Serajian/kandoo/core"
+	"github.com/Serajian/kandoo/core/agent"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 const askInput = `{"questions":[{"question":"Which gateway?","header":"Gateway","multiSelect":false,"options":[{"label":"One","description":"the old one"},{"label":"Two","description":""}]}]}`
@@ -202,4 +207,48 @@ func TestTaskWait_AsksTheUserAndComesBackWithTheAnswer(t *testing.T) {
 		}
 	}
 	w.until(t, j.ID, working)
+}
+
+func TestTaskWait_ShowsThePicturesWhereTheyBelong(t *testing.T) {
+	t.Parallel()
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg"/>`
+	outside := filepath.Join(t.TempDir(), "two.svg") // an agent draws in a folder of its own
+	w := newWorld(t)
+	for _, path := range []string{outside, filepath.Join(w.api.Folder, "now.svg")} {
+		if err := os.WriteFile(path, []byte(svg), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(j core.Job) {
+		t.Helper()
+		q := j.Ask.Questions[0]
+		if len(q.Pictures) != 1 || q.Pictures[0].Name != "now.svg" || q.Options[0].Picture != nil || q.Options[1].Picture == nil || q.Options[1].Picture.Name != "two.svg" {
+			t.Errorf("want now.svg at the question and two.svg at the second answer, got %+v", q)
+		}
+	}
+	j := w.working(t, "s")
+	status, _, errOut := w.run(t, w.api, "", "task", "wait", "1", "-for-user", "-reason", "Which one?", "-picture", "now.svg", "-option", "One", "-option", "Two", "-picture", outside)
+	if status != 0 {
+		t.Fatalf("want it to wait, got %d, %q", status, errOut)
+	}
+	check(w.until(t, j.ID, asks))
+	if status, _, errOut = w.run(t, w.api, "", "task", "wait", "1", "-for-user", "-reason", "Which one?", "-picture", "gone.svg"); status == 0 || !strings.Contains(errOut, "gone.svg") {
+		t.Errorf("a picture that is not there: want its name in the error, got %d, %q", status, errOut)
+	}
+	if _, err := w.core.StartJob(t.Context(), j.ID, w.api.ID, "s"); err != nil {
+		t.Fatal(err)
+	}
+	here, there := mcp.NewInMemoryTransports()
+	go cli.ServeMCP(t.Context(), agent.NewClient(w.dir), w.api.Folder, there)
+	s, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil).Connect(t.Context(), here, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	res, err := s.CallTool(t.Context(), &mcp.CallToolParams{Name: "move_task", Arguments: map[string]any{"task": "1", "to": "waiting", "for_user": true, "reason": "Which one?",
+		"pictures": []string{"now.svg"}, "options": []map[string]any{{"label": "One"}, {"label": "Two", "picture": outside}}}})
+	if err != nil || res.IsError {
+		t.Fatalf("want it to wait, got %+v, %v", res, err)
+	}
+	check(w.until(t, j.ID, asks))
 }

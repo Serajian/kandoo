@@ -1,6 +1,8 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/Serajian/kandoo/core"
@@ -56,6 +58,32 @@ func TestMediaType_GoesByTheContentAndKnowsNothingThatCanRun(t *testing.T) {
 	} {
 		if got := mediaType([]byte(in)); got != want {
 			t.Errorf("mediaType(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestLookAtFile_DrawsOnlyWhatAnAgentOfTheUserShows(t *testing.T) {
+	t.Parallel()
+	d := newDesk(t)
+	r, _, _ := d.twoRoles()
+	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`)
+	path := filepath.Join(t.TempDir(), "a.svg")
+	if err := os.WriteFile(path, svg, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	j, err := d.app.core.AddJob(t.Context(), core.NewJob{RoleID: r.ID, Title: "Login", Files: []string{path}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j, err = d.app.core.HoldJob(t.Context(), j.ID, r.ID, core.Hold{Text: "Like this?", ForUser: true, Pictures: []core.Picture{{Name: "a.svg", Data: svg}}}); err != nil {
+		t.Fatal(err)
+	}
+	if m := must[Media](d, "file.look", obj{"Key": j.Ask.Questions[0].Pictures[0].ID}); m.Type != "image/svg+xml" || string(m.Data) != string(svg) {
+		t.Errorf("want the drawing, got %q %q", m.Type, m.Data)
+	}
+	for _, key := range []string{j.Files[0].ID, path} { // an attachment can come from anybody
+		if m, err := call[Media](d, "file.look", obj{"Key": key}); err == nil {
+			t.Errorf("%s: want no drawing, got %q", key, m.Type)
 		}
 	}
 }

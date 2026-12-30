@@ -702,6 +702,14 @@ button.where:hover{background:var(--sel2);color:var(--ink)}
 .jask [role=group]+[role=group]{margin-top:16px}
 .jopt{display:block;width:100%;margin-top:6px;padding:8px 11px;border:1px solid var(--line2);border-radius:8px;background:var(--panel);font-size:var(--t2);line-height:1.6;overflow-wrap:anywhere}
 .jopt b{font-weight:600}
+/* the pictures of a question are what it is about, so they are as wide as there is room */
+.jask [role=group] .shot{width:100%;height:auto;min-height:80px}
+.jask [role=group] .shot img{height:auto;max-height:340px;object-fit:contain}
+.joptp{margin-top:6px;border:1px solid var(--line2);border-radius:8px;background:var(--panel);overflow:hidden}
+.joptp .jopt{margin:0;border:0;border-radius:0;background:none}
+.joptp .shots,.joptp .att{margin:0 8px 8px}
+.joptp:has(.jopt:hover){border-color:var(--tint)}
+.joptp:has([aria-pressed=true]){border-color:var(--tint);background:linear-gradient(var(--tint-soft),var(--tint-soft)),var(--panel)}
 .jopt:hover{border-color:var(--tint)}
 .jopt[aria-pressed=true]{border-color:var(--tint);background:linear-gradient(var(--tint-soft),var(--tint-soft)),var(--panel)}
 .jcode{max-height:260px;overflow:auto;padding:9px 11px;border:1px solid var(--line2);border-radius:8px;background:var(--panel);font:var(--t2)/1.6 ui-monospace,Menlo,monospace;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}

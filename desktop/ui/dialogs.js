@@ -7,7 +7,7 @@ import {C, roomName, quoted, CROSS, topicOf, ofTopic, fresh, written} from './ch
 import {MARKS, markName, mark} from './marks.js';
 import {speechAsk, speechTitle} from './speech.js';
 import {taskForm} from './tasks.js';
-import {picSrc} from './pics.js';
+import {filesOf, picSrc} from './pics.js';
 import {farWay} from './way.js';
 import {boardAsk, boardSwitch, boardTitle, offeredName, sees, third} from './far.js';
 import {picked, hits, token, offers, field, lately} from './pick.js';
@@ -441,7 +441,7 @@ const DIALOGS = {
     <div class="rows" style="margin-top:12px;max-height:380px;overflow:auto">${m.pairs.map(([a, b]) => `<button class="lrow" data-a="pair|${a}|${b}"><span class="l"><b>${esc(iso(roleName(a)) + ' ↔ ' + iso(roleName(b)))}</b><span class="path" style="direction:inherit">${esc(iso(projOf(a)?.Name) + ' ↔ ' + iso(projOf(b)?.Name))}</span></span><span class="v">${t('make')}</span></button>`).join('')}</div>`),
   boardask:m => { const s = I.share[m.id]; return s && !s.Board ? box(boardTitle(s), boardAsk(s), {w:480}) : ''; },
   task:m => taskForm(m, box, cancel), wiz:newChannel, share, sharein, remote, askin, invite, chanprefs:chanPrefs, compose, write, store:storeForm, space, look, hand, chatwipe:chatWipe,
-  shot:m => { const f = D.Jobs.flatMap(j => [...j.Files || [], ...(j.Wishes || []).flatMap(w => w.Files || [])]).find(f => f.ID === m.id); return f && picSrc(m.id) ? box(f.Name, `<img class="large" src="${picSrc(m.id)}" alt="${esc(f.Name)}">${row2(btn(T('نشان دادن در Finder', 'Show in Finder'), 'file|' + m.id), 14)}`, {cls:'wide'}) : ''; },
+  shot:m => { const f = D.Jobs.flatMap(filesOf).find(f => f.ID === m.id); return f && picSrc(m.id) ? box(f.Name, `<img class="large" src="${picSrc(m.id)}" alt="${esc(f.Name)}">${row2(btn(T('نشان دادن در Finder', 'Show in Finder'), 'file|' + m.id), 14)}`, {cls:'wide'}) : ''; },
   pic:m => { const f = C.all.find(x => x.File?.ID === m.id)?.File; return f && C.media[m.id] ? box(f.Name, `<img class="large" src="${C.media[m.id]}" alt="${esc(f.Name)}">${row2(btn(T('نشان دادن در Finder', 'Show in Finder'), 'cshow|' + m.id), 14)}`, {cls:'wide'}) : ''; },
   newws:() => box(t('newSpace'), `<p class="quiet" style="margin-top:8px">${T('حالا فقط نامش را بگو. پروژه‌ها را بعد از ساختن، داخل خودش اضافه می‌کنی.', 'Only name it now. You add the projects inside it afterwards.')}</p><div class="rows" style="margin-top:14px">${lrow(t('nameLbl'), '', inp('nw-name', '', {label:t('wsName')}))}</div>${row2(btn(t('make'), 'mkws', 'pri') + cancel())}`),
   addroles:m => box(t('addRole'), `<p class="quiet" style="margin-top:8px">${T('هر پوشه یک نقش در پروژهٔ ' + iso(esc(I.proj[m.project]?.Name)) + ' می‌شود و MCP و hook و اسکیل کندو در آن نصب می‌شود.', 'Each folder becomes a role in ' + iso(esc(I.proj[m.project]?.Name)) + ', and Kandoo installs its MCP, hook and skill there.')}</p>${folders(m)}${row2(btn(T('افزودن', 'Add'), 'addroles', 'pri', m.folders?.some(f => f.on) ? '' : 'disabled') + cancel())}`, {cls:'wide'}),

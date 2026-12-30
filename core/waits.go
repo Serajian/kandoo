@@ -1,10 +1,14 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/xml"
 	"errors"
 	"fmt"
+	"net/http"
+	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -29,14 +33,16 @@ type Wait struct {
 
 // Option is an answer the user can choose.
 type Option struct {
-	Label string
-	Note  string
+	Label   string
+	Note    string
+	Picture *File `json:",omitempty"` // what it would look like
 }
 
 type AskQuestion struct {
-	Text    string
-	Options []Option
-	Multi   bool // more than one may be chosen
+	Text     string
+	Options  []Option
+	Multi    bool   // more than one may be chosen
+	Pictures []File `json:",omitempty"`
 }
 
 // JobAsk is what the session on a job wants from the user: an answer, or the
@@ -52,6 +58,25 @@ type JobAsk struct {
 	Answer    *AskAnswer // on its way to the session
 }
 
+// Pictures are all that the user is shown with the questions.
+func (a *JobAsk) Pictures() (out []*File) {
+	if a == nil {
+		return nil
+	}
+	for i := range a.Questions {
+		q := &a.Questions[i]
+		for k := range q.Pictures {
+			out = append(out, &q.Pictures[k])
+		}
+		for _, o := range q.Options {
+			if o.Picture != nil {
+				out = append(out, o.Picture)
+			}
+		}
+	}
+	return out
+}
+
 // AskAnswer is what the user says to a JobAsk: a text for each question, or yes or no.
 type AskAnswer struct {
 	Texts []string
@@ -62,11 +87,88 @@ type AskAnswer struct {
 // Hold is an agent that cannot go on. With After or Replies the text only
 // explains; without them it is the reason itself.
 type Hold struct {
-	Text    string
-	ForUser bool     // Text is a question to the user
-	Options []Option // answers to choose from
-	After   []string // jobs
-	Replies []string // messages
+	Text     string
+	ForUser  bool      // Text is a question to the user
+	Options  []Option  // answers to choose from
+	Pictures []Picture // what the question is about
+	After    []string  // jobs
+	Replies  []string  // messages
+}
+
+// Picture comes from an agent with its content, not with a path: Kandoo reads
+// with the rights of the user, and the agent may have fewer.
+type Picture struct {
+	Name   string
+	Data   []byte
+	Option int // the number of the answer it belongs to, 0 for the question
+}
+
+const (
+	maxPictures  = 8
+	MaxPictureMB = 5
+)
+
+// takePictures keeps the pictures of a question and gives each its place.
+func (c *Core) takePictures(h Hold) (q AskQuestion, taken []File, err error) {
+	q = AskQuestion{Text: h.Text, Options: slices.Clone(h.Options)}
+	for i := range q.Options {
+		q.Options[i].Picture = nil
+	}
+	if len(h.Pictures) > 0 && !h.ForUser {
+		return q, nil, fmt.Errorf("pictures go with a question to the user: %w", ErrInvalid)
+	}
+	if len(h.Pictures) > maxPictures {
+		return q, nil, fmt.Errorf("a question can have %d pictures: %w", maxPictures, ErrInvalid)
+	}
+	for _, p := range h.Pictures {
+		f, err := c.takePicture(p, len(q.Options))
+		if err != nil {
+			c.removeFiles(taken)
+			return q, nil, fmt.Errorf("picture %s: %w", p.Name, err)
+		}
+		taken = append(taken, f)
+		if p.Option == 0 {
+			q.Pictures = append(q.Pictures, f)
+		} else {
+			q.Options[p.Option-1].Picture = &f
+		}
+	}
+	return q, taken, nil
+}
+
+func (c *Core) takePicture(p Picture, options int) (File, error) {
+	name := filepath.Base(p.Name)
+	if p.Option < 0 || p.Option > options || name == "." || name == ".." || name == string(filepath.Separator) {
+		return File{}, ErrInvalid
+	}
+	switch http.DetectContentType(p.Data) {
+	case "image/png", "image/jpeg", "image/gif", "image/webp":
+	default:
+		if !IsSVG(p.Data) {
+			return File{}, fmt.Errorf("neither PNG, JPEG, GIF, WebP nor an SVG with its xmlns: %w", ErrInvalid)
+		}
+	}
+	return c.keepFile(File{ID: newID(), Name: name, Size: int64(len(p.Data))}, bytes.NewReader(p.Data), MaxPictureMB)
+}
+
+// IsSVG says whether the data is a drawing that a page can show. One with
+// entities of its own is none, a few lines of them can fill the memory.
+func IsSVG(data []byte) bool {
+	d := xml.NewDecoder(bytes.NewReader(data))
+	for {
+		t, err := d.Token()
+		if err != nil {
+			return false
+		}
+		switch t := t.(type) {
+		case xml.Directive:
+			if bytes.Contains(t, []byte("ENTITY")) {
+				return false
+			}
+		case xml.StartElement:
+			return t.Name.Local == "svg" && t.Name.Space == "http://www.w3.org/2000/svg"
+		}
+	}
 }
 
 func waitsJSON(j *Job) string {
@@ -203,10 +305,18 @@ func (c *Core) setAfter(ctx context.Context, q querier, j *Job, after []string) 
 
 // HoldJob lets a job wait. An agent has to say what for.
 func (c *Core) HoldJob(ctx context.Context, id, who string, h Hold) (Job, error) {
-	return c.change(ctx, id, func(tx *sql.Tx, j *Job) error { return c.hold(ctx, tx, j, who, h) })
+	q, taken, err := c.takePictures(h)
+	if err != nil {
+		return Job{}, err
+	}
+	j, err := c.change(ctx, id, func(tx *sql.Tx, j *Job) error { return c.hold(ctx, tx, j, who, h, q) })
+	if err != nil {
+		c.removeFiles(taken)
+	}
+	return j, err
 }
 
-func (c *Core) hold(ctx context.Context, tx *sql.Tx, j *Job, who string, h Hold) error {
+func (c *Core) hold(ctx context.Context, tx *sql.Tx, j *Job, who string, h Hold, q AskQuestion) error {
 	if j.State != JobReady && j.State != JobDoing && j.State != JobWaiting {
 		return ErrWrongStatus
 	}
@@ -236,7 +346,7 @@ func (c *Core) hold(ctx context.Context, tx *sql.Tx, j *Job, who string, h Hold)
 	kind := "move"
 	if h.ForUser {
 		kind, j.Reason = "question", ""
-		j.Ask = &JobAsk{ID: newID(), Session: j.Session, Questions: []AskQuestion{{Text: h.Text, Options: h.Options}}}
+		j.Ask = &JobAsk{ID: newID(), Session: j.Session, Questions: []AskQuestion{q}}
 	} else if h.Text == "" && !named {
 		j.Reason = ReasonHeld
 	}

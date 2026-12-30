@@ -966,7 +966,33 @@ func (a *App) lookAtFile(ctx context.Context, in struct{ Key string }) (any, err
 	case info.Size() > chatPicture:
 		return nil, core.ErrTooBig
 	}
-	return media(path)
+	m, err := media(path)
+	if err != nil && !filepath.IsAbs(in.Key) {
+		return a.drawing(ctx, in.Key)
+	}
+	return m, err
+}
+
+// drawing gives the page an SVG, but only one that an agent of this user showed
+// with a question. A colleague cannot send one that is drawn.
+func (a *App) drawing(ctx context.Context, id string) (any, error) {
+	jobs, err := a.core.Jobs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, j := range jobs {
+		for _, f := range j.Ask.Pictures() {
+			if f.ID != id {
+				continue
+			}
+			b, err := os.ReadFile(a.core.FilePath(id))
+			if err == nil && !core.IsSVG(b) {
+				err = core.ErrInvalid
+			}
+			return Media{Type: "image/svg+xml", Data: b}, err
+		}
+	}
+	return nil, fmt.Errorf("no picture: %w", core.ErrInvalid)
 }
 
 // attachment finds a file of a message or a task that is on this computer.
@@ -985,6 +1011,9 @@ func (a *App) attachment(ctx context.Context, id string) (f core.File, err error
 	}
 	for _, j := range jobs {
 		files = append(files, j.Files...)
+		for _, f := range j.Ask.Pictures() {
+			files = append(files, *f)
+		}
 		for _, w := range j.Wishes {
 			if w.Files != nil {
 				files = append(files, *w.Files...)

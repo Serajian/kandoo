@@ -81,6 +81,11 @@ const form = taskForm({id:'0c', role:'0b', text:'a', files:['0p', '/tmp/a.txt'],
 safe('form of a task', form);
 want(form.includes('unfile|0') && form.includes('unfile|1') && form.includes('a.txt') && !form.includes('/tmp/a.txt<'), 'form: want both files, each with a way to take it away');
 
+// The pictures of a question are with it, and each answer has its own.
+const asked = show({...own, State:'waiting', ForUser:true, Ask:{ID:'0k', Questions:[{Text:'Which?', Pictures:[pic], Options:[{Label:'One', Picture:{...pic, ID:'0s'}}, {Label:'Two'}]}]}});
+safe('pictures of a question', asked);
+want(/Which<\/bdi>\?<\/p><div class="shots"><button class="shot"[^>]*data-shot="0p"/.test(asked) && /One<\/bdi><\/b><\/button><div class="shots"><button class="shot"[^>]*data-shot="0s"/.test(asked), 'question: a picture is not where it belongs');
+
 // A new task chooses no project, and a role only where there is just one.
 const blank = (more, ids, m) => {
   show(own, {Projects:[{ID:'0a', Name:'P'}, {ID:'1a', Name:'Q'}], Roles:ids.map(ID => ({ID, ProjectID:'0a', Name:'r' + ID, Agents:[]})), ...more});

@@ -38,7 +38,7 @@ var usage = `kandoo lets the agent of this folder talk to other projects.
   kandoo task start N             take a task, when your user says so
   kandoo task wait N -reason "…"                       something outside Kandoo holds it up
   kandoo task wait N -after N… -for-reply MESSAGE…      goes on when those tasks are done and the replies there
-  kandoo task wait N -for-user -reason "question" [-option "answer | what it means"]…
+  kandoo task wait N -for-user -reason "question" [-picture PATH]… [-option "answer | what it means" [-picture PATH]]…
   kandoo task ready N [-reason "…"]
   kandoo task drop N [-reason "…"]
   kandoo task finish N -report "…"
@@ -51,6 +51,7 @@ Kinds: question, answer, task, result, status, notice, cancel.
 A task needs at least one -if "condition": what must be true when it is done.
 States: inbox, ready, doing, waiting, review, done, dropped.
 Avatars: ` + strings.Join(core.Marks, ", ") + `, or auto.
+A picture is a PNG, JPEG, GIF, WebP or SVG file. After an -option it shows that answer, before them the question.
 A photo is a PNG or JPEG file inside this folder. Kandoo cuts a square out of its middle.
 With "-body -" the text is read from standard input. The Kandoo app must be open.
 `
@@ -190,7 +191,7 @@ func parse(name string, args []string, e Env) (op string, r agent.Request, err e
 		}
 		return name, r, nil
 	case "task":
-		return parseTask(args)
+		return parseTask(e.Folder, args)
 	}
 	return "", r, fmt.Errorf("unknown command %q, see kandoo help", name)
 }
@@ -202,7 +203,7 @@ var taskOps = map[string][2]string{
 	"start": {"task_move", "start"}, "wait": {"task_move", "waiting"}, "ready": {"task_move", "ready"}, "drop": {"task_move", "drop"},
 }
 
-func parseTask(args []string) (op string, r agent.Request, err error) {
+func parseTask(folder string, args []string) (op string, r agent.Request, err error) {
 	if len(args) == 0 {
 		return "", r, errors.New("task needs a word: show, new, edit, start, wait, ready, drop, finish, ok or back")
 	}
@@ -237,6 +238,7 @@ func parseTask(args []string) (op string, r agent.Request, err error) {
 		t.Options = append(t.Options, core.Option{Label: strings.TrimSpace(label), Note: strings.TrimSpace(note)})
 		return nil
 	})
+	fs.Func("picture", "", func(p string) error { return addPicture(t, folder, p, len(t.Options)) }) // after an option it belongs to that
 	fs.Func("if", "", func(s string) error {
 		if t.Checks == nil {
 			t.Checks = &[]string{}
@@ -281,6 +283,27 @@ func parseTask(args []string) (op string, r agent.Request, err error) {
 		return "", r, fmt.Errorf("unexpected argument %q", fs.Arg(0))
 	}
 	return what[0], r, nil
+}
+
+// addPicture reads a picture with the rights of the agent. It belongs to the
+// answer with that number, or to the question for 0.
+func addPicture(t *agent.Task, folder, path string, option int) error {
+	path = inFolder(folder, path)
+	info, err := os.Stat(path)
+	switch {
+	case err != nil:
+		return err
+	case !info.Mode().IsRegular():
+		return fmt.Errorf("%s is not a file", path)
+	case info.Size() > core.MaxPictureMB<<20:
+		return fmt.Errorf("%s is larger than %d MB", path, core.MaxPictureMB)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	t.Pictures = append(t.Pictures, core.Picture{Name: filepath.Base(path), Data: data, Option: option})
+	return nil
 }
 
 // inFolder makes a path absolute. The app runs somewhere else, and the agent

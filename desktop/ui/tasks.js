@@ -193,8 +193,11 @@ function question(j, a){
     <span class="hint">${T('پوشه: ', 'Folder: ')}<bdi>${esc(I.proj[j.ProjectID]?.Name)}</bdi> / <bdi>${esc(roleName(j.RoleID))}</bdi>${a.Folder ? `<span class="path">${esc(a.Folder)}</span>` : ''}</span>
     <div class="row2" style="margin-top:10px">${btn(T('همین یک بار اجازه بده', 'Allow it this once'), `joballow|${j.ID}|1`, 'pri')}${btn(T('رد کن', 'Say no'), `joballow|${j.ID}|`)}</div><span class="hint">${terminal}</span>`;
   const at = picks(a);
-  return a.Questions.map((q, i) => `<div data-key="q${i}" role="group" aria-label="${esc(q.Text)}"><p>${txt(q.Text)}</p>
-      ${(q.Options || []).map((o, k) => `<button class="jopt" aria-pressed="${at[i].includes(k)}" data-a="jobpick|${i}|${k}"><b>${txt(o.Label)}</b>${o.Note ? ` · ${txt(o.Note)}` : ''}</button>`).join('')}
+  return a.Questions.map((q, i) => `<div data-key="q${i}" role="group" aria-label="${esc(q.Text)}"><p>${txt(q.Text)}</p>${q.Pictures?.length ? attached(q.Pictures, absent(j)) : ''}
+      ${(q.Options || []).map((o, k) => {
+        const b = `<button class="jopt" aria-pressed="${at[i].includes(k)}" data-a="jobpick|${i}|${k}"><b>${txt(o.Label)}</b>${o.Note ? ` · ${txt(o.Note)}` : ''}</button>`;
+        return o.Picture ? `<div class="joptp">${b}${attached([o.Picture], absent(j))}</div>` : b;
+      }).join('')}
       <label class="flab" for="jans-${a.ID}-${i}">${q.Options?.length ? T('یا جواب خودت', 'Or your own answer') : T('جواب تو', 'Your answer')}</label>${inp(`jans-${a.ID}-${i}`, '', {w:'none', label:T('جواب خودت', 'Your own answer'), ph:T('بنویس یا بگو', 'Write or say it'), enter:'jobanswer'})}</div>`).join('')
     + `<div class="row2" style="margin-top:10px">${btn(T('جواب بده', 'Answer'), 'jobanswer', 'pri')}</div><span class="hint">${a.Hook ? terminal : working(j) ? T('سشن باز است و همان‌جا ادامه می‌دهد.', 'The session is open and goes on right there.') : T('سشنش بسته است. جواب روی کارت می‌ماند و سشن بعدی آن را می‌خواند.', 'Its session is closed. The answer stays on the card for the next one.')}</span>`;
 }

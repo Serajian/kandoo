@@ -2,7 +2,7 @@
 import {T, t, esc, bytes, CLIP} from './data.js';
 import {btn} from './views.js';
 
-const PICTURE = /\.(png|jpe?g|gif|webp|heic)$/i, LARGE = 10 << 20;
+const PICTURE = /\.(png|jpe?g|gif|webp|heic|svg)$/i, LARGE = 10 << 20;
 export const MOST = 20, MB = 100;
 
 // shortcut: a picture that was loaded stays until Kandoo closes, let go of the oldest if that is ever felt.
@@ -16,6 +16,9 @@ const parted = (files, pic, other) => {
   const pics = files.filter(isPic), rest = files.filter(f => !isPic(f));
   return (pics.length ? `<div class="shots">${pics.map(pic).join('')}</div>` : '') + rest.map(other).join('');
 };
+
+// filesOf are all the files that a card can show: its own, those of what waits for a yes, and the pictures of a question.
+export const filesOf = j => [...j.Files || [], ...(j.Wishes || []).flatMap(w => w.Files || []), ...(j.Ask?.Questions || []).flatMap(q => [...q.Pictures || [], ...(q.Options || []).flatMap(o => o.Picture || [])])];
 
 // chosen are the files in the form. Each can be taken away.
 export const chosen = files => parted(files, f => `<div class="shot" data-key="f ${esc(f.ID)}" data-shot="${esc(f.ID)}">${img(f)}<button data-a="unfile|${files.indexOf(f)}" aria-label="${T('برداشتن ', 'Remove ')}${esc(f.Name)}">✕</button></div>`,

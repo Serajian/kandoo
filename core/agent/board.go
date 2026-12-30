@@ -512,7 +512,7 @@ func (s *Server) moveTask(ctx context.Context, role core.Role, r Request) (strin
 		return "The task is yours.\n\n" + n.task(s.core, j) + "\n\n" + howToWork, err
 	}
 	if to == core.JobWaiting {
-		h := core.Hold{Text: t.Text, ForUser: t.ForUser, Options: t.Options, Replies: t.Replies}
+		h := core.Hold{Text: t.Text, ForUser: t.ForUser, Options: t.Options, Pictures: t.Pictures, Replies: t.Replies}
 		if t.After != nil {
 			if h.After, err = s.taskIDs(ctx, role, *t.After); err != nil {
 				return "", err

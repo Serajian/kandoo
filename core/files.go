@@ -181,6 +181,7 @@ func (c *Core) tidyFiles(ctx context.Context) error {
 	}
 	keep, err := list(ctx, c.db, scanString, `SELECT id FROM attachment WHERE here UNION SELECT file_id FROM chat WHERE file_here
 		UNION SELECT f.value ->> 'ID' FROM job, json_each(job.files) f
+		UNION SELECT a.value FROM job, json_tree(job.ask) a WHERE a.key = 'ID'
 		UNION SELECT f.value ->> 'ID' FROM job_wish, json_each(job_wish.body, '$.Files') f`)
 	if err != nil {
 		return err

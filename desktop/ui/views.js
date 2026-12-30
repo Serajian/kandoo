@@ -56,19 +56,22 @@ const nav = (on, more = '') => `class="nav ${more} ${on ? 'on' : ''}" ${on ? 'ar
 const dotSays = state => state ? `<span class="vh">${{err:T('خطا', 'Problem'), live:T('ایجنت باز', 'Agent open'), wait:T('منتظر تو', 'Waits for you')}[state]}</span>` : '';
 const roleState = r => r.InstallError ? 'err' : sessions(r.ID).length ? 'live' : '';
 export function sidebar(){
+  // mated are the roles of colleagues in a project that have a channel to it, and chanAt says whether the page shows that of one of them.
+  const mated = p => { const mates = remotesOf(p.ID); return theirRoles(p.ID).filter(cs => mates.some(r => r.RoleID === cs[0].Remote.RoleID)); };
+  const chanAt = (p, cs) => S.view === 'project' && S.pTab === 'chan' && isOpen('set:' + p.ID) && cs.some(x => x.ID === S.chan);
   const projRow = p => {
     const on = (S.view === 'project' || S.view === 'role') && S.project === p.ID, n = pendP(p.ID), state = errP(p.ID) ? 'err' : projRoles(p.ID).some(r => sessions(r.ID).length) ? 'live' : '';
-    return `<button ${nav(on && S.view === 'project', on ? 'sub in' : 'sub')} draggable="${!p.DeviceID}" data-drag="${p.ID}" data-a="project|${p.ID}" data-tip="${esc(elsewhere(p))}">
+    return `<button ${nav(on && S.view === 'project' && !mated(p).some(cs => chanAt(p, cs)), on ? 'sub in' : 'sub')} draggable="${!p.DeviceID}" data-drag="${p.ID}" data-a="project|${p.ID}" data-tip="${esc(elsewhere(p))}">
       ${mark(p, '', state)}<span class="l" dir="auto">${esc(p.Name)}</span>${dotSays(state)}
       ${n ? `<span class="cnt">${fa(n)}</span>` : ''}</button>` + (on ? `<div class="tree" data-key="in ${p.ID}">${projRoles(p.ID).map(r => `
       <button ${nav(S.view === 'role' && S.role === r.ID, 'sub')} data-a="role|${r.ID}">${roleMark(r)}<span class="l" dir="auto">${esc(r.Name)}</span>${dotSays(roleState(r))}
         ${r.CardNew || r.Skill ? '<span class="bell"></span>' + dotSays('wait') : ''}</button>`).join('')}${theirs(p)}</div>` : '');
   };
   // Only who belongs to the project. A role of another project that has a channel with it is under its channels.
-  const theirs = p => { const mates = remotesOf(p.ID), all = theirRoles(p.ID).filter(cs => mates.some(r => r.RoleID === cs[0].Remote.RoleID)); return all.map(cs => {
-    const c = cs[0], who = peerName(c), at = S.view === 'project' && S.pTab === 'chan' && isOpen('set:' + p.ID) && cs.some(x => x.ID === S.chan);
+  const theirs = p => { const mates = remotesOf(p.ID), all = mated(p); return all.map(cs => {
+    const c = cs[0], who = peerName(c);
     const own = cs.map(x => roleName(sideOf(x, p.ID).RoleID)).join(T('، ', ', ')), tip = T(`نقش ${who}، کانال با ${own}`, `A role of ${who}, channel with ${own}`);
-    return `<button class="nav sub ${at ? 'on' : ''}" data-a="gochan|${c.ID}" data-tip="${esc(tip)}"><span aria-hidden="true" style="display:flex">${theirFace(c.PeerID, c.Remote)}</span><span class="l" dir="auto">${esc(c.Remote.Role)}</span>
+    return `<button ${nav(chanAt(p, cs), 'sub')} data-a="gochan|${c.ID}" data-tip="${esc(tip)}"><span aria-hidden="true" style="display:flex">${theirFace(c.PeerID, c.Remote)}</span><span class="l" dir="auto">${esc(c.Remote.Role)}</span>
       ${cs.some(chBad) ? '<span class="pdot err"></span>' + dotSays('err') : ''}<span class="who"><bdi>${esc(who)}</bdi></span></button>`; }).join('') + mates.filter(r => !all.some(cs => cs[0].Remote.RoleID === r.RoleID)).map(r => { // and those without a channel to this project
     const who = esc(I.peer[r.peer]?.Name || '?');
     return `<button class="nav sub far" data-a="remote|${r.RoleID}" data-tip="${T(`نقش ${who} در این پروژه`, `A role of ${who} in this project`)}"><span aria-hidden="true" style="display:flex">${theirFace(r.peer, r)}</span><span class="l" dir="auto">${esc(r.Role)}<small><bdi>${who}</bdi> · ${linked(r) ? T('کانال باز', 'open channel') : T('بدون کانال', 'no channel')}</small></span></button>`; }).join(''); };
@@ -342,7 +345,7 @@ function asks(){
   return out;
 }
 // skillRow is what asks says about old skills. It stands under the messages, because nobody waits for it.
-const skillRow = ([l, n]) => `<div class="lrow" data-key="skills" style="margin-top:14px"><span class="bell"></span><span class="l"><b>${l}</b><span class="path" style="direction:inherit">${txt(n)}</span></span>
+const skillRow = ([l, n]) => `<div class="lrow" data-key="skills" style="margin-top:14px;padding-inline-end:20px"><span class="bell"></span><span class="l"><b>${l}</b><span class="path" style="direction:inherit">${txt(n)}</span></span>
     <span class="row2">${btn(T('دیدن', 'Look'), 'skill')}${btn(oldSkills().length === 1 ? T('نصب کن', 'Install') : T('نصب همه', 'Install all'), 'skillinstall', 'pri')}</span></div>`;
 
 /* ---------- workspace ---------- */

@@ -242,6 +242,10 @@ const end = (ID, RoleID, Role) => ({ID, PeerID:'p', Open:true, Remote:{RoleID, R
 show(own, {Shares:[{ID:'0h', PeerID:'p', ProjectID:'0a', Theirs:{projects:[{id:'0a', roles:[mate('m1', 'mate'), mate('m2', 'quiet')]}]}}], Channels:[end('c1', 'm1', 'mate'), end('c2', 'x1', 'stranger')]});
 Object.assign(S, {view:'project', project:'0a'}); page = sidebar();
 want(page.includes('role|0b') && page.includes('gochan|c1') && page.includes('remote|m2') && !page.includes('stranger'), 'sidebar: want the roles of the project and no others');
+const grounds = () => [...sidebar().matchAll(/class="nav[^"]* on" aria-current="page"[^>]*?data-a="([^"]+)"/g)].map(m => m[1]).join(' ');
+want(grounds() === 'project|0a', 'sidebar: want the ground under the project, got ' + grounds());
+opens('set:0a'); Object.assign(S, {pTab:'chan', chan:'c1'}); want(grounds() === 'gochan|c1', 'sidebar: want it under the channel alone, got ' + grounds());
+Object.assign(S, {view:'role', role:'0b', pTab:'role', chan:'', desks:{}}); want(grounds() === 'role|0b', 'sidebar: want it under the role alone, got ' + grounds());
 
 // Under the map of a workspace are its projects and the people who share it or a part of it.
 show(own, {Workspaces:[{ID:'0s', Name:'W'}], Projects:[{ID:'0a', Name:X, WorkspaceID:'0s'}], Shares:[{ID:'0h', PeerID:'p', ProjectID:'0a', Theirs:{}}]});

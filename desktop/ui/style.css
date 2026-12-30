@@ -215,7 +215,7 @@ button.lrow:hover{background:var(--sel)}
 .btn{font-size:var(--t2);padding:8px 16px;border-radius:var(--r1);border:1px solid var(--line2);color:var(--sub);display:inline-flex;align-items:center;gap:8px}
 .btn:hover{background:var(--sel);color:var(--ink)}
 .btn.pri{background:var(--tint);border-color:var(--tint);color:var(--on-tint);font-weight:600}
-.btn.quiet{border-color:transparent}
+.btn.quiet{border-color:transparent;line-height:normal}
 .pane :is(.lrow,.row2)>.btn.quiet{border-color:var(--line2)} /* in the settings every button looks like one */
 :is(.prow,.mb .lrow):not(.on) kbd{display:none} /* the keys act on the chosen one only */
 .btn kbd{font:inherit;font-size:10px;border:1px solid currentColor;border-radius:3px;padding:0 4px;line-height:1.5}

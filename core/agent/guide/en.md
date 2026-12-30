@@ -25,7 +25,7 @@ Without it, channels between your own roles on this Mac still work.
 ## Projects and roles
 ### project | all ws | How do I make a project?
 > open|newproj | New project
-1. Press “New project” and write its name.
+1. In the menu at the side, press “+” next to “No workspace” and write the name of the project.
 2. Choose its workspace if you want one. You can also drag a project onto a workspace in the menu later.
 3. Inside the project, add your folders under the “Roles” tab.
 ### role | role project | How do I add a role?
@@ -89,7 +89,7 @@ A token works for 90 days at most and stays in the macOS Keychain. When it ends,
 If the link does not work, it is probably too old or used already. Ask for a new one.
 ### share | chan ws project | How do I share a project with my colleague?
 1. Open the project or workspace from the menu.
-2. Press “Share” at the top of the page.
+2. Press the icon “Share” at the top of the page.
 3. Type their name or email and choose them from what is offered, several people at once if you like. Then press “Send the invite”. No link is needed: the invite waits under “Needs you” in their Kandoo, and it is shared once they press “Accept”.
 4. If you never had a channel or a share with them, press “Invite link for somebody new”, then “Make the invite link”, and send them the link.
 5. They get the project without a role, see your roles in it and ask them for a channel. Their own role may be in this project or in any other one of theirs.

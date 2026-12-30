@@ -121,6 +121,8 @@ h1,h2,p{margin:0}
 .nav.drop,.gl.drop{outline:2px dashed var(--tint);outline-offset:-2px;border-radius:var(--r1)}
 .nav[draggable="true"]{cursor:grab}
 .gl{font-size:var(--t1);color:var(--mut);padding:18px 9px 5px}
+.gl.top{display:flex;align-items:center;justify-content:space-between;padding-block:14px 3px;padding-inline:9px 3px;font-weight:600;color:var(--accent-ink)}
+.gl.top .ico{width:24px;height:24px;color:inherit}
 .pdot{width:6px;height:6px;border-radius:50%;background:var(--mut);flex:0 0 6px;margin:0 1.5px}
 .pdot.live{background:var(--good)}
 .pdot.err{background:var(--bad)}
@@ -143,6 +145,8 @@ h1,h2,p{margin:0}
 .pane>.map,.pane>svg{max-width:100%}
 .head{padding-top:30px;padding-bottom:16px}
 .head h1{font-size:var(--t5);font-weight:700;letter-spacing:-.3px;text-wrap:balance}
+.htop{justify-content:space-between;flex-wrap:nowrap;align-items:flex-start}
+.icons{gap:2px;flex:none;flex-wrap:nowrap}
 .head .sub{font-size:var(--t2);color:var(--sub);margin-top:5px;line-height:1.7}
 .list .head{padding-top:26px;padding-bottom:10px}
 .list .head h1{font-size:20px}

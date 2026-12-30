@@ -70,7 +70,7 @@ export const L = {
  delHere:['پاک کردن از اینجا','Delete it'],
  reminders:['یادآوری‌ها','Reminders'], approvedOn:['تأیید شد از %1','Approved on %1'],
  replies:['رشتهٔ پیام','Thread'], reply:['جواب','Reply'],
- wsIn:['ورودی','Inbox'], wsMap:['نقشه','Map'], wsPrefs:['تنظیمات','Settings'],
+ wsIn:['پیام‌ها','Messages'], wsMap:['نقشه','Map'], wsPrefs:['تنظیمات','Settings'],
  inherit:['پیش‌فرض‌هایی که پروژه‌ها ارث می‌برند','Defaults every project inherits'],
  storage:['فضای ذخیره‌سازی','Storage'], incoming:['پیام‌های ورودی از بیرون','Incoming from outside'],
  withOk:['با تأیید','Ask me'], direct:['مستقیم','Direct'], outgoing:['جواب‌های خروجی','Outgoing replies'],

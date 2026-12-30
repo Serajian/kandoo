@@ -33,8 +33,11 @@ const roles = n => count(n, 'نقش', n === 1 ? 'role' : 'roles'), rolesIn = id 
 const withWhom = id => { const who = sharedWith(id); return who.length ? SEP() + T('مشترک با ', 'shared with ') + few(who) : ''; };
 // lookBtn is the avatar of something, and opens the dialog that changes it.
 const lookBtn = x => `<button class="look" data-a="look|${x.ID}" data-tip="${t('changeLook')}" aria-label="${t('changeLook')}">${mark(x, 'big')}</button>`;
+// ico is a button that is only a picture, with its name as a tip.
+const ico = (icon, label, action, on, attr = '') => `<button class="ico ${on ? 'on' : ''}" data-a="${action}" data-tip="${label}" aria-label="${label}" ${attr}>${icon}</button>`;
+const SHARE = svg('<circle cx="8" cy="6.6" r="3"/><path d="M2.8 16.4a5.2 5.2 0 0 1 10.4 0M15.4 7.4v5M12.9 9.9h5"/>', 18), PLUS = svg('<path d="M10 4.4v11.2M4.4 10h11.2"/>', 14);
 // head is the top of a workspace or a project. What sits on another device of the user is shared there.
-const spaceHead = (x, kind, sub, more = '') => `<div class="head"><div class="row2" style="justify-content:space-between"><h1 class="withmk">${lookBtn(x)}<span>${esc(x.Name)}</span></h1><span class="row2" style="gap:6px;flex:none">${x.DeviceID ? '' : btn(t('share'), `share|${kind}|${x.ID}`, 'quiet')}${more}</span></div><p class="sub">${sub}${withWhom(x.ID)}</p></div>`;
+const spaceHead = (x, kind, sub, more = '') => `<div class="head"><div class="row2 htop"><h1 class="withmk">${lookBtn(x)}<span>${esc(x.Name)}</span></h1><span class="row2 icons">${more}${x.DeviceID ? '' : ico(SHARE, t('share'), `share|${kind}|${x.ID}`)}</span></div><p class="sub">${sub}${withWhom(x.ID)}</p></div>`;
 const elsewhere = x => x?.DeviceID ? T('روی ', 'on ') + deviceName(x.DeviceID) : '';
 
 const roleMark = (r, size = '') => mark(r, size, r.InstallError ? 'err' : sessions(r.ID).length ? 'live' : '');
@@ -70,12 +73,10 @@ export function sidebar(){
     <button class="nav ${S.view === 'all' ? 'on' : ''}" data-a="go|all"><span class="pdot ${anyErr() ? 'err' : ''}"></span><span class="l">${t('all')}</span>${nAll ? `<span class="n">${fa(nAll)}</span>` : ''}</button>
     <button class="nav ${S.view === 'tasks' ? 'on' : ''}" data-a="go|tasks"><span class="navico">${BOARD}</span><span class="l">${t('taskBoard')}</span>${mine() ? `<span class="cnt">${fa(mine())}</span>` : ''}</button>
     <button class="nav ${S.view === 'chats' ? 'on' : ''}" data-a="go|chats"><span class="navico">${TALK}</span><span class="l">${t('chats')}</span>${unread ? `<span class="cnt">${fa(unread)}</span>` : ''}</button>
-    <div class="gl">${t('spaces')}</div>
+    <div class="gl top"><span>${t('spaces')}</span>${ico(PLUS, t('newSpace'), 'open|newws')}</div>
     ${D.Workspaces.map(wsBlock).join('')}
-    <button class="nav" data-a="open|newws" style="margin-top:6px"><span class="l" style="color:var(--tint)">${t('newSpace')}</span></button>
-    <div class="gl" data-drop="">${t('noSpace')}</div>
+    <div class="gl top" data-drop=""><span>${t('noSpace')}</span>${ico(PLUS, t('newProject'), 'open|newproj')}</div>
     ${loose.length ? loose.map(projRow).join('') : D.Projects.length ? `<p class="hint" style="padding:0 9px">${t('dragHint')}</p>` : ''}
-    <button class="nav" data-a="open|newproj" style="margin-top:6px"><span class="l" style="color:var(--tint)">${t('newProject')}</span></button>
     <div class="foot">
       <button class="ico ${S.view === 'prefs' ? 'on' : ''}" data-a="go|prefs" data-tip="${t('prefs')}" aria-label="${t('prefs')}">${GEAR}</button>
       <button class="ico ${until ? 'on' : ''}" data-a="open|snooze" data-tip="${hold}" aria-label="${hold}">${HUSH}</button>
@@ -435,7 +436,7 @@ function chanRow(c, p){
     <span class="v">${[c.Legacy ? t('legacy') : '', c.Test ? t('testLabel') : '', snoozed('channel:' + c.ID) ? `<span role="img" aria-label="${t('snooze')}" data-tip="${t('snooze')}">${HUSH}</span>` : ''].filter(Boolean).join(' · ')}</span></button>`;
 }
 
-const PEN = () => `<button class="ico on" data-a="compose" data-tip="${t('newMsg')}" aria-label="${t('newMsg')}">${svg('<path d="M9.4 4H5.2a1.8 1.8 0 0 0-1.8 1.8v9a1.8 1.8 0 0 0 1.8 1.8h9a1.8 1.8 0 0 0 1.8-1.8v-4.2"/><path d="M14.9 3.1A1.5 1.5 0 0 1 17 5.2l-6.6 6.6-2.8.7.7-2.8Z"/>', 18)}</button>`;
+const PEN = () => ico(svg('<path d="M9.4 4H5.2a1.8 1.8 0 0 0-1.8 1.8v9a1.8 1.8 0 0 0 1.8 1.8h9a1.8 1.8 0 0 0 1.8-1.8v-4.2"/><path d="M14.9 3.1A1.5 1.5 0 0 1 17 5.2l-6.6 6.6-2.8.7.7-2.8Z"/>', 18), t('newMsg'), 'compose', true);
 export function vProject(){
   const p = I.proj[S.project];
   if(!p) return vAll();

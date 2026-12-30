@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -72,6 +73,10 @@ func run(dir string, log *slog.Logger, logs *app.Logs) error {
 		return err
 	}
 	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	pages, err := fs.Sub(files, "ui")
 	if err != nil {
 		return err
 	}
@@ -141,6 +146,7 @@ func run(dir string, log *slog.Logger, logs *app.Logs) error {
 		SignedOut: agent.SignedOut,
 		WriteCard: agent.WriteCard,
 		AskGuide:  agent.AskGuide,
+		Pages:     pages,
 	}, dir)
 	if s.ui.err != nil {
 		log.Error("open the data", "error", s.ui.err)

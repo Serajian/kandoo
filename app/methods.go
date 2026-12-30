@@ -189,10 +189,18 @@ func init() {
 		}) (any, error) {
 			return a.core.AcceptAsk(ctx, in.ID, in.Side)
 		})},
-		"ask.decline":   {run: act(func(a *A, ctx C, in byID) error { return a.core.DeclineAsk(ctx, in.ID) })},
-		"device.link":   {run: do(func(a *A, _ C, _ none) (any, error) { return linkView(a.hub.NewDeviceLink()) })},
+		"ask.decline": {run: act(func(a *A, ctx C, in byID) error { return a.core.DeclineAsk(ctx, in.ID) })},
+		"device.link": {run: do(func(a *A, _ C, _ none) (any, error) {
+			address, err := a.hub.NewDeviceLink()
+			if err != nil {
+				return nil, err
+			}
+			return linkView(address), nil
+		})},
 		"device.join":   {run: act((*App).join)},
 		"device.remove": {run: act((*App).removeDevice)},
+		"phone.answer":  {run: act(func(a *A, ctx C, in answer) error { return a.phones.allow(ctx, in.ID, in.Yes) })},
+		"phone.remove":  {run: act(func(a *A, ctx C, in byID) error { return a.phones.remove(ctx, in.ID) })},
 
 		"message.send": {about: "FromRole", run: do((*App).send)},
 		"message.write": {run: do(func(a *A, ctx C, in struct {
@@ -693,15 +701,14 @@ func (a *App) setChannelStore(ctx context.Context, in struct{ ID, StoreID string
 	return a.stores.Use(ctx, in.StoreID, in.ID)
 }
 
-// linkView shows a link, and as a QR code when it is short enough for one.
-func linkView(address string, err error) (any, error) {
-	if err != nil {
-		return nil, err
-	}
-	out := struct {
-		Link, QR string // QR is a path for an SVG
-		Size     int
-	}{Link: address}
+// LinkView is a link, and as a QR code when it is short enough for one.
+type LinkView struct {
+	Link, QR string // QR is a path for an SVG
+	Size     int
+}
+
+func linkView(address string) LinkView {
+	out := LinkView{Link: address}
 	if q, err := qrcode.New(address, qrcode.Low); err == nil {
 		dots := q.Bitmap()
 		var path strings.Builder
@@ -714,7 +721,7 @@ func linkView(address string, err error) (any, error) {
 		}
 		out.QR, out.Size = path.String(), len(dots)
 	}
-	return out, nil
+	return out
 }
 
 // shareNode makes a Tailscale link for somebody who cannot reach this device yet.
@@ -745,7 +752,7 @@ func (a *App) newShare(ctx context.Context, in struct {
 	if err != nil {
 		return nil, err
 	}
-	return linkView(i.Link(), nil)
+	return linkView(i.Link()), nil
 }
 
 func (a *App) newInvite(ctx context.Context, in struct {
@@ -761,7 +768,7 @@ func (a *App) newInvite(ctx context.Context, in struct {
 	if err != nil {
 		return nil, err
 	}
-	return linkView(i.Link(), nil)
+	return linkView(i.Link()), nil
 }
 
 func (a *App) readInvite(ctx context.Context, in struct{ Link string }) (any, error) {

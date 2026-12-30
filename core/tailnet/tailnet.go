@@ -1,6 +1,6 @@
 // Package tailnet makes Kandoo a device of its own in the user's Tailscale
-// network. Only the port for messages is open on it, and during a call the same
-// one for its packets.
+// network. Only the port for messages is open on it, during a call the same one
+// for its packets, and the one for HTTPS while the user has Kandoo on a phone.
 package tailnet
 
 import (
@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"tailscale.com/envknob"
 	"tailscale.com/ipn"
 	"tailscale.com/ipn/ipnstate"
+	"tailscale.com/tailcfg"
 	"tailscale.com/tsnet"
 )
 
@@ -36,7 +38,9 @@ type State struct {
 	Avatar      string // address of the picture
 	Tailnet     string
 	KeyExpiry   time.Time // when the user has to log in again, zero for never
+	WebName     string    // the name of this device for HTTPS, empty while that is off in the tailnet
 	node        string
+	user        tailcfg.UserID
 }
 
 // Net is a link.Network over Tailscale.
@@ -123,7 +127,10 @@ func stateOf(st *ipnstate.Status) State {
 		return s
 	}
 	s.LoginURL = ""
-	s.DeviceID = string(st.Self.ID)
+	s.DeviceID, s.user = string(st.Self.ID), st.Self.UserID
+	if len(st.CertDomains) > 0 {
+		s.WebName = st.CertDomains[0]
+	}
 	if len(st.TailscaleIPs) > 0 {
 		s.node = address(s.DeviceID, st.TailscaleIPs[0])
 	}
@@ -252,6 +259,63 @@ func (n *Net) ListenPacket(_ context.Context, peer netip.Addr) (net.PacketConn, 
 		own = six
 	}
 	return srv.ListenPacket("udp", net.JoinHostPort(own.String(), port))
+}
+
+// ErrStranger means that a device is not one of the user's own.
+var ErrStranger = errors.New("not a device of the user")
+
+// Peer is a device that called.
+type Peer struct {
+	ID, Name string
+	Addrs    []netip.Prefix
+}
+
+// Has says whether a packet from addr came from this device. It can use another
+// of its addresses each time.
+func (p Peer) Has(addr netip.Addr) bool {
+	return slices.ContainsFunc(p.Addrs, func(x netip.Prefix) bool { return x.Contains(addr) })
+}
+
+// ListenWeb opens the door for the browsers of the user's own devices, with a
+// certificate they trust. To get the first one takes up to a minute.
+func (n *Net) ListenWeb(ctx context.Context) (net.Listener, error) {
+	srv, err := n.server()
+	if err != nil {
+		return nil, err
+	}
+	lc, err := srv.LocalClient()
+	if err != nil {
+		return nil, err
+	}
+	name := n.State().WebName
+	if name == "" {
+		return nil, errors.New("HTTPS is off in the tailnet")
+	}
+	if _, _, err := lc.CertPair(ctx, name); err != nil {
+		return nil, fmt.Errorf("get a certificate: %w", err)
+	}
+	return srv.ListenTLS("tcp", ":443")
+}
+
+// Own tells which device of the user calls from remote. One that somebody shared,
+// or that belongs to a machine and not to a person, is a stranger.
+func (n *Net) Own(ctx context.Context, remote string) (Peer, error) {
+	srv, err := n.server()
+	if err != nil {
+		return Peer{}, err
+	}
+	lc, err := srv.LocalClient()
+	if err != nil {
+		return Peer{}, err
+	}
+	who, err := lc.WhoIs(ctx, remote)
+	if err != nil {
+		return Peer{}, err
+	}
+	if user := n.State().user; who.Node == nil || who.UserProfile == nil || user == 0 || who.UserProfile.ID != user || who.Node.IsTagged() {
+		return Peer{}, ErrStranger
+	}
+	return Peer{ID: string(who.Node.StableID), Name: who.Node.DisplayName(false), Addrs: who.Node.Addresses}, nil
 }
 
 // Forget deletes the keys of this device from the disk. Net must not run.

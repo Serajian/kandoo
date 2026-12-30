@@ -17,8 +17,12 @@ func TestGuide_NamesOnlyWhatTheInterfaceShows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	phone, err := fs.Glob(files, "ui/phone/*.js")
+	if err != nil {
+		t.Fatal(err)
+	}
 	var all strings.Builder
-	for _, p := range pages {
+	for _, p := range append(pages, phone...) {
 		raw, err := files.ReadFile(p)
 		if err != nil {
 			t.Fatal(err)

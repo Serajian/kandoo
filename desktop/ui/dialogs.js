@@ -29,7 +29,8 @@ const sideForm = (s, cap) => `<div class="sect">${t('mySide')}</div><div class="
     ${lrow(t('outgoing'), T('چیزی که ایجنتت می‌نویسد', 'What your agent writes'), seg([[true, t('withOk')], [false, t('auto')]], s.AskOut, 'side|AskOut'))}
     ${cap || ''}</div>${s.AskIn ? '' : delivers()}`;
 
-export const linkBox = l => `${l.QR ? `<div style="display:flex;justify-content:center;margin-top:16px"><svg viewBox="-2 -2 ${l.Size + 4} ${l.Size + 4}" width="230" height="230" role="img" aria-label="QR" shape-rendering="crispEdges"><rect x="-2" y="-2" width="${l.Size + 4}" height="${l.Size + 4}" fill="#fff"/><path d="${l.QR}" fill="#1B1915"/></svg></div>` : ''}
+export const qr = l => l.QR ? `<div style="display:flex;justify-content:center;margin-top:16px"><svg viewBox="-2 -2 ${l.Size + 4} ${l.Size + 4}" width="230" height="230" role="img" aria-label="QR" shape-rendering="crispEdges"><rect x="-2" y="-2" width="${l.Size + 4}" height="${l.Size + 4}" fill="#fff"/><path d="${l.QR}" fill="#1B1915"/></svg></div>` : '';
+export const linkBox = l => `${qr(l)}
   ${row2(`<span class="link" style="white-space:nowrap;font-size:var(--t2);font-weight:500">${esc(l.Link)}</span>${btn(T('کپی', 'Copy'), 'copylink', 'pri')}`, 14)}
   <p class="hint" style="margin-top:7px">${T('یک‌بارمصرف · تا ۱۰ دقیقه معتبر · تا آن موقع کندو را باز نگه دار', 'One time · expires in 10 minutes · keep Kandoo open until then')}</p>`;
 

@@ -13,6 +13,7 @@ import {speechPart} from './speech.js';
 import {checks, mine, jobOf, projTasks, who} from './tasks.js';
 import {undecided, wants, offeredName} from './far.js';
 import {way} from './way.js';
+import {phonePart} from './phones.js';
 import {APART, CAM, MIC, SPEAKER, svg} from './call.js';
 
 export const sw = (on, action, label, off) => `<button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" data-a="${action}" ${off ? 'disabled' : ''}><i></i></button>`;
@@ -787,6 +788,7 @@ export function vPrefs(){
   let inner;
   if(S.prefTab === 'gen') inner = prefsGen();
   else if(S.prefTab === 'dev') inner = prefsDev();
+  else if(S.prefTab === 'phone') inner = phonePart();
   else if(S.prefTab === 'conn') inner = `<div class="tabs" style="margin-top:12px">${[['ts', 'connTs'], ['git', 'gitAccounts'], ['store', 'storeSpaces']].map(([k, x]) => `<button class="${S.connTab === k ? 'on' : ''}" aria-pressed="${S.connTab === k}" data-a="set|connTab|${k}">${t(x)}</button>`).join('')}</div>`
     + (S.connTab === 'ts' ? netPart() : S.connTab === 'git' ? gitPart() : storePart());
   else if(S.prefTab === 'chat') inner = chatPart();
@@ -805,7 +807,7 @@ export function vPrefs(){
     <div class="rows">${lrow(t('backup'), T('پیام‌ها، کانال‌ها و کلیدها. پیوست‌ها داخلش نیستند.', 'Messages, channels and keys. Attachments are not in it.'), btn(t('backupMake'), 'open|backup', 'quiet') + btn(t('backupRestore'), 'open|restore', 'quiet'), said('backup'))}
       ${lrow(t('techReport'), t('techNote'), btn(t('make'), 'report', 'quiet'), said('report'))}</div>`;
   return `<section class="pane"><div class="head"><h1>${t('prefs')}</h1><p class="sub">${T('چیزهایی که به همهٔ فضاهای کاری مربوط‌اند', 'Everything that applies across workspaces')}</p></div>
-    <div class="tabs">${tb('gen', 'tabGen')}${tb('dev', 'tabDevices')}${tb('conn', 'tabConn')}${tb('chat', 'tabChat')}${tb('jobs', 'tabJobs')}${tb('speech', 'tabSpeech')}${tb('notif', 'tabNotifs')}<button class="${S.prefTab === 'logs' ? 'on' : ''}" aria-pressed="${S.prefTab === 'logs'}" data-a="logs|">${t('tabLogs')}</button>${tb('adv', 'tabAdv')}</div>${inner}</section>`;
+    <div class="tabs">${tb('gen', 'tabGen')}${tb('dev', 'tabDevices')}${tb('phone', 'tabPhone')}${tb('conn', 'tabConn')}${tb('chat', 'tabChat')}${tb('jobs', 'tabJobs')}${tb('speech', 'tabSpeech')}${tb('notif', 'tabNotifs')}<button class="${S.prefTab === 'logs' ? 'on' : ''}" aria-pressed="${S.prefTab === 'logs'}" data-a="logs|">${t('tabLogs')}</button>${tb('adv', 'tabAdv')}</div>${inner}</section>`;
 }
 
 /* ---------- menu bar popover ---------- */

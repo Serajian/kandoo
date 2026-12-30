@@ -83,6 +83,10 @@ func TestNet_TwoDevicesReachEachOther(t *testing.T) {
 		_, ip, _ := strings.Cut(n.Node(), "@")
 		return netip.MustParseAddr(ip)
 	}
+	// Each of them has a user of its own here.
+	if p, err := a.Own(t.Context(), netip.AddrPortFrom(at(b), 1).String()); !errors.Is(err, tailnet.ErrStranger) {
+		t.Errorf("the device of somebody else: want ErrStranger, got %+v, %v", p, err)
+	}
 	ends := map[*tailnet.Net]net.PacketConn{}
 	for n, other := range map[*tailnet.Net]*tailnet.Net{a: b, b: a} {
 		pc, err := n.ListenPacket(t.Context(), at(other))
@@ -101,6 +105,26 @@ func TestNet_TwoDevicesReachEachOther(t *testing.T) {
 		n, from, err := ends[a].ReadFrom(packet)
 		return err == nil && string(packet[:n]) == "alo" && from.String() == ends[b].LocalAddr().String()
 	})
+}
+
+func TestOwn_KnowsTheOtherDevicesOfTheUser(t *testing.T) {
+	netns.SetEnabled(false)
+	control := &testcontrol.Server{DERPMap: integration.RunDERPAndSTUN(t, logger.Discard, "127.0.0.1"), Logf: logger.Discard, AllNodesSameUser: true}
+	control.HTTPTestServer = httptest.NewServer(control)
+	t.Cleanup(control.HTTPTestServer.Close)
+	a, b := start(t, control.HTTPTestServer.URL), start(t, control.HTTPTestServer.URL)
+	wait(t, "both are connected", func() bool { return a.Node() != "" && b.Node() != "" })
+	id, ip, _ := strings.Cut(b.Node(), "@")
+	var got tailnet.Peer
+	var err error
+	defer func() { t.Log("last answer:", got, err) }()
+	wait(t, "a knows b", func() bool {
+		got, err = a.Own(t.Context(), net.JoinHostPort(ip, "1"))
+		return err == nil
+	})
+	if got.ID != id || !got.Has(netip.MustParseAddr(ip)) || got.Has(netip.MustParseAddr("100.64.99.99")) {
+		t.Errorf("want device %s at %s only, got %+v", id, ip, got)
+	}
 }
 
 func TestNet_ShowsWhereToLogIn(t *testing.T) {

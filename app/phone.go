@@ -1,0 +1,595 @@
+package app
+
+import (
+	"compress/gzip"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log"
+	"math/big"
+	"net"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Serajian/kandoo/core"
+	"github.com/Serajian/kandoo/core/tailnet"
+)
+
+const (
+	settingPhone  = "phone"  // "1" lets the user's own phones in
+	settingPhones = "phones" // the ones that were let in, as JSON
+	phoneCookie   = "__Host-kandoo"
+
+	phoneAsks  = 2 * time.Minute  // how long a phone that says nothing more stays in the question
+	phoneRetry = 20 * time.Second // after the door could not be opened
+)
+
+// phone is one that the user let in. Its token is known only to itself, and is
+// worth nothing on another device.
+type phone struct {
+	ID, Name string
+	Node     string // of the tailnet
+	Hash     string // of the token
+	At       time.Time
+}
+
+// phoneAsk is a phone that waits for the user to say yes on the Mac.
+type phoneAsk struct {
+	phone
+	number  int // the user compares it on both screens
+	seen    time.Time
+	refused bool
+}
+
+// phones is the door for the web version of Kandoo on the user's phones. It is
+// open to the own devices in the tailnet only, and each of them has to be let in
+// here once.
+type phones struct {
+	app *App
+
+	mu      sync.Mutex
+	stop    context.CancelFunc // nil while the door is closed
+	door    string             // what the phone opens, empty until it can
+	trouble string
+	asks    []*phoneAsk
+	streams map[chan struct{}]string // the pages that are open, with the ID of their phone
+}
+
+// PhoneView is what the settings show.
+type PhoneView struct {
+	NoHTTPS bool // it has to be switched on for the tailnet
+	Door    LinkView
+	Trouble string
+	Asks    []PhoneAsk
+	Phones  []PhoneRow
+}
+
+type PhoneAsk struct {
+	ID, Name string
+	Number   int
+}
+
+type PhoneRow struct {
+	ID, Name string
+	At       time.Time
+	Open     bool // Kandoo is open on it right now
+}
+
+func hashOf(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+func phonesOf(settings map[string]string) (out []phone, err error) {
+	if v := settings[settingPhones]; v != "" {
+		err = json.Unmarshal([]byte(v), &out)
+	}
+	return out, err
+}
+
+func (p *phones) list(ctx context.Context) ([]phone, error) {
+	v, err := p.app.core.Setting(ctx, settingPhones)
+	if err != nil {
+		return nil, err
+	}
+	return phonesOf(map[string]string{settingPhones: v})
+}
+
+// change is the only way the list changes. The caller holds mu.
+func (p *phones) change(ctx context.Context, f func([]phone) []phone) error {
+	all, err := p.list(ctx)
+	if err != nil {
+		return err
+	}
+	b, err := json.Marshal(f(all))
+	if err != nil {
+		return err
+	}
+	return p.app.core.SetSetting(ctx, settingPhones, string(b))
+}
+
+func (p *phones) view(settings map[string]string, n tailnet.State) (PhoneView, error) {
+	all, err := phonesOf(settings)
+	if err != nil {
+		return PhoneView{}, err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	v := PhoneView{NoHTTPS: n.Running && n.WebName == "", Trouble: p.trouble}
+	if p.door != "" {
+		v.Door = linkView(p.door + "#" + p.app.lang(settings))
+	}
+	for _, a := range p.waiting() {
+		if !a.refused {
+			v.Asks = append(v.Asks, PhoneAsk{ID: a.ID, Name: a.Name, Number: a.number})
+		}
+	}
+	for _, x := range all {
+		row := PhoneRow{ID: x.ID, Name: x.Name, At: x.At}
+		for _, id := range p.streams {
+			row.Open = row.Open || id == x.ID
+		}
+		v.Phones = append(v.Phones, row)
+	}
+	return v, nil
+}
+
+// waiting forgets the phones that went away. The caller holds mu.
+func (p *phones) waiting() []*phoneAsk {
+	p.asks = slices.DeleteFunc(p.asks, func(a *phoneAsk) bool { return time.Since(a.seen) > phoneAsks })
+	return p.asks
+}
+
+// tend opens or closes the door after a change.
+func (p *phones) tend(ctx context.Context) error {
+	want, err := p.app.core.Setting(ctx, settingPhone)
+	if err != nil {
+		return err
+	}
+	n := p.app.net.State()
+	open := want == "1" && n.Running && n.WebName != ""
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if open == (p.stop != nil) {
+		return nil
+	}
+	if !open {
+		p.stop()
+		p.stop, p.door, p.trouble, p.asks = nil, "", "", nil
+		return nil
+	}
+	ctx, p.stop = context.WithCancel(ctx)
+	p.app.wg.Go(func() { p.keepOpen(ctx, n.WebName) })
+	return nil
+}
+
+func (p *phones) keepOpen(ctx context.Context, name string) {
+	for ctx.Err() == nil {
+		ln, err := p.app.net.ListenWeb(ctx)
+		if err == nil {
+			p.tell(ctx, name, nil)
+			err = p.serve(ctx, ln, name)
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		p.app.Log.WarnContext(ctx, "the door for phones", "error", err)
+		p.tell(ctx, name, err)
+		select {
+		case <-ctx.Done():
+		case <-time.After(phoneRetry):
+		}
+	}
+}
+
+// tell shows the user whether a phone can come.
+func (p *phones) tell(ctx context.Context, name string, trouble error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if ctx.Err() != nil {
+		return // another door may be open already
+	}
+	p.door, p.trouble = "", ""
+	if trouble != nil {
+		p.trouble = trouble.Error()
+	} else {
+		p.door = "https://" + name + "/"
+	}
+	p.app.changed()
+}
+
+func (p *phones) serve(ctx context.Context, ln net.Listener, host string) error {
+	srv := &http.Server{
+		Handler:           p.handler(host),
+		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute, WriteTimeout: time.Minute, IdleTimeout: 2 * time.Minute,
+		BaseContext: func(net.Listener) context.Context { return ctx },
+		ErrorLog:    log.New(io.Discard, "", 0), // a phone that gives up a connection is no news
+	}
+	failed := make(chan error, 1)
+	go func() { failed <- srv.Serve(ln) }()
+	select {
+	case err := <-failed:
+		srv.Close()
+		return err
+	case <-ctx.Done():
+	}
+	last, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(last); err != nil {
+		return srv.Close()
+	}
+	return nil
+}
+
+// changed wakes the pages that are open on a phone.
+func (p *phones) changed() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for ch := range p.streams {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+}
+
+/* ---------- what a phone can ask for ---------- */
+
+// Messages come from other people, so the pages load nothing from outside and
+// run no script but their own.
+const phonePolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+
+func (p *phones) handler(host string) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /pair", p.pair)
+	mux.HandleFunc("GET /state", p.known(p.giveState))
+	mux.HandleFunc("GET /events", p.known(p.events))
+	mux.HandleFunc("POST /call", p.known(p.take))
+	mux.HandleFunc("POST /leave", p.known(p.leave))
+	mux.Handle("GET /", p.pages())
+	guarded := http.NewCrossOriginProtection().Handler(mux)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", phonePolicy)
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Cache-Control", "no-store")
+		if r.Host != host { // a foreign name that points here
+			http.Error(w, "not here", http.StatusMisdirectedRequest)
+			return
+		}
+		own, err := p.app.net.Own(r.Context(), r.RemoteAddr)
+		if err != nil {
+			p.app.Log.InfoContext(r.Context(), "a device was not let in", "error", err)
+			http.Error(w, "this page is private", http.StatusForbidden)
+			return
+		}
+		guarded.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ownKey{}, own)))
+	})
+}
+
+type ownKey struct{}
+
+// ownOf is the device that asks. handler put it there.
+func ownOf(r *http.Request) tailnet.Peer { return r.Context().Value(ownKey{}).(tailnet.Peer) }
+
+// pages are the same for every phone and hold nothing of the user.
+func (p *phones) pages() http.Handler {
+	files := http.FileServerFS(p.app.Pages)
+	tag := sync.OnceValue(func() string { return tagOf(p.app.Pages) })
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache") // it asks each time, and gets only what is new
+		w.Header().Set("ETag", tag())
+		switch path := r.URL.Path; {
+		case path == "/":
+			http.ServeFileFS(w, r, p.app.Pages, "phone/index.html")
+		case path == "/sw.js": // only from the top it may answer for the whole site
+			http.ServeFileFS(w, r, p.app.Pages, "phone/sw.js")
+		case strings.HasSuffix(path, "/"):
+			http.NotFound(w, r)
+		default:
+			if strings.HasSuffix(path, ".webmanifest") {
+				w.Header().Set("Content-Type", "application/manifest+json")
+			}
+			files.ServeHTTP(w, r)
+		}
+	})
+}
+
+// tagOf changes with any of the files.
+func tagOf(files fs.FS) string {
+	sum := sha256.New()
+	_ = fs.WalkDir(files, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := fs.ReadFile(files, path)
+		fmt.Fprintf(sum, "%s %d ", path, len(b))
+		sum.Write(b)
+		return err
+	})
+	return fmt.Sprintf(`"%x"`, sum.Sum(nil)[:12])
+}
+
+type phoneKey struct{}
+
+// known lets a phone through that the user said yes to.
+func (p *phones) known(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		x, err := p.find(r)
+		if errors.Is(err, core.ErrNotFound) {
+			http.Error(w, "this phone is not connected", http.StatusUnauthorized)
+			return
+		}
+		if err != nil {
+			p.fail(w, r, err)
+			return
+		}
+		next(w, r.WithContext(context.WithValue(r.Context(), phoneKey{}, x.ID)))
+	}
+}
+
+func (p *phones) find(r *http.Request) (phone, error) {
+	c, err := r.Cookie(phoneCookie)
+	if err != nil {
+		return phone{}, core.ErrNotFound
+	}
+	all, err := p.list(r.Context())
+	if err != nil {
+		return phone{}, err
+	}
+	for _, x := range all {
+		if same(x, c.Value, ownOf(r).ID) {
+			return x, nil
+		}
+	}
+	return phone{}, core.ErrNotFound
+}
+
+func same(x phone, token, node string) bool {
+	return x.Node == node && subtle.ConstantTimeCompare([]byte(x.Hash), []byte(hashOf(token))) == 1
+}
+
+func (p *phones) fail(w http.ResponseWriter, r *http.Request, err error) {
+	if r.Context().Err() == nil {
+		p.app.Log.ErrorContext(r.Context(), "answer a phone", "path", r.URL.Path, "error", err)
+	}
+	http.Error(w, "Kandoo has a problem", http.StatusInternalServerError)
+}
+
+// give sends what may be long, so it goes small over a mobile network.
+func (p *phones) give(w http.ResponseWriter, r *http.Request, v any) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		p.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if len(b) < 1<<10 || !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		w.Write(b)
+		return
+	}
+	w.Header().Set("Content-Encoding", "gzip")
+	z := gzip.NewWriter(w)
+	z.Write(b)
+	z.Close()
+}
+
+func setToken(w http.ResponseWriter, token string) {
+	http.SetCookie(w, &http.Cookie{Name: phoneCookie, Value: token, Path: "/", MaxAge: 400 * 24 * 60 * 60, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+}
+
+// Pairing is how far a phone is with coming in.
+type Pairing struct {
+	In      bool
+	Refused bool
+	Number  int
+	Lang    string // of the Mac, until the phone has its own
+}
+
+// pair is asked again and again while the phone waits.
+func (p *phones) pair(w http.ResponseWriter, r *http.Request) {
+	own := ownOf(r)
+	switch _, err := p.find(r); {
+	case err == nil:
+		p.give(w, r, Pairing{In: true})
+		return
+	case !errors.Is(err, core.ErrNotFound):
+		p.fail(w, r, err)
+		return
+	}
+	settings, err := p.app.core.Settings(r.Context())
+	if err != nil {
+		p.fail(w, r, err)
+		return
+	}
+	lang, again := p.app.lang(settings), r.URL.Query().Has("again")
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if c, err := r.Cookie(phoneCookie); err == nil {
+		for _, a := range p.waiting() {
+			if same(a.phone, c.Value, own.ID) && !(a.refused && again) {
+				a.seen = time.Now()
+				p.give(w, r, Pairing{Refused: a.refused, Number: a.number, Lang: lang})
+				return
+			}
+		}
+	}
+	n, err := rand.Int(rand.Reader, big.NewInt(90))
+	if err != nil {
+		p.fail(w, r, err)
+		return
+	}
+	token := rand.Text()
+	a := &phoneAsk{phone: phone{ID: rand.Text(), Name: own.Name, Node: own.ID, Hash: hashOf(token)}, number: 10 + int(n.Int64()), seen: time.Now()}
+	p.asks = append(slices.DeleteFunc(p.asks, func(old *phoneAsk) bool { return old.Node == own.ID }), a)
+	setToken(w, token)
+	p.give(w, r, Pairing{Number: a.number, Lang: lang})
+	p.app.changed()
+}
+
+// allow lets a phone in that waits, or sends it away.
+func (p *phones) allow(ctx context.Context, id string, yes bool) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	i := slices.IndexFunc(p.waiting(), func(a *phoneAsk) bool { return a.ID == id && !a.refused })
+	if i < 0 {
+		return core.ErrNotFound
+	}
+	defer p.app.changed()
+	if !yes {
+		p.asks[i].refused = true
+		return nil
+	}
+	in := p.asks[i].phone
+	in.At = time.Now()
+	// The same phone may come once more, after its page was deleted from it.
+	err := p.change(ctx, func(all []phone) []phone {
+		return append(slices.DeleteFunc(all, func(x phone) bool { return x.Node == in.Node }), in)
+	})
+	if err == nil {
+		p.asks = slices.Delete(p.asks, i, i+1)
+		p.app.Log.InfoContext(ctx, "a phone was let in", "id", in.ID)
+	}
+	return err
+}
+
+func (p *phones) remove(ctx context.Context, id string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.app.Log.InfoContext(ctx, "a phone was removed", "id", id)
+	return p.change(ctx, func(all []phone) []phone {
+		return slices.DeleteFunc(all, func(x phone) bool { return x.ID == id })
+	})
+}
+
+func (p *phones) giveState(w http.ResponseWriter, r *http.Request) {
+	s, err := p.app.State(r.Context())
+	if err != nil {
+		p.fail(w, r, err)
+		return
+	}
+	// What only the settings of the Mac show stays there.
+	s.Homes, s.Git, s.SignedOut, s.Stores, s.Kept, s.Events, s.Changes, s.Phone = nil, nil, nil, nil, nil, nil, nil, PhoneView{}
+	s.Messages = phoneMessages(s.Messages, s.Jobs)
+	if c, err := r.Cookie(phoneCookie); err == nil {
+		setToken(w, c.Value) // a browser forgets one that is never renewed
+	}
+	p.give(w, r, s)
+}
+
+// phoneMessages are those that wait for the user and those the board speaks of.
+// The rest is long, and a phone shows none of it.
+func phoneMessages(all []core.Message, jobs []core.Job) []core.Message {
+	named := map[string]bool{}
+	for _, j := range jobs {
+		named[j.MessageID] = true
+		for _, w := range j.Waits {
+			named[w.Message] = true
+		}
+	}
+	return slices.DeleteFunc(all, func(m core.Message) bool {
+		return m.Status != core.Waiting && m.Status != core.Held && !named[m.ID]
+	})
+}
+
+func (p *phones) leave(w http.ResponseWriter, r *http.Request) {
+	if err := p.remove(r.Context(), r.Context().Value(phoneKey{}).(string)); err != nil {
+		p.fail(w, r, err)
+		return
+	}
+	p.app.changed()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// events tells a page that something changed, for as long as it is open.
+func (p *phones) events(w http.ResponseWriter, r *http.Request) {
+	id, ch := r.Context().Value(phoneKey{}).(string), make(chan struct{}, 1)
+	p.mu.Lock()
+	p.streams[ch] = id
+	p.mu.Unlock()
+	p.app.changed()
+	defer func() {
+		p.mu.Lock()
+		delete(p.streams, ch)
+		p.mu.Unlock()
+		p.app.changed()
+	}()
+	w.Header().Set("Content-Type", "text/event-stream")
+	out := http.NewResponseController(w)
+	beat := time.NewTicker(25 * time.Second)
+	defer beat.Stop()
+	for text := "data: 1\n\n"; ; {
+		if err := out.SetWriteDeadline(time.Now().Add(30 * time.Second)); err != nil {
+			return
+		}
+		if _, err := io.WriteString(w, text); err != nil || out.Flush() != nil {
+			return
+		}
+		select {
+		case <-r.Context().Done():
+			return
+		case <-ch:
+			if _, err := p.find(r); err != nil {
+				return // it was removed
+			}
+			text = "data: 1\n\n"
+		case <-beat.C:
+			text = ": \n\n"
+		}
+	}
+}
+
+// phoneMethods are what a phone may call: what its pages have a button for.
+// Nothing here takes a path or a token, or shows a file on the Mac.
+var phoneMethods = []string{
+	"message.approve", "message.reject",
+	"job.add", "job.ask", "job.raise", "job.move", "job.note", "job.answer", "job.review", "job.see", "wish.answer", "wish.forget",
+	"role.open", // work that is started needs its agent
+}
+
+func phoneMay(method string, args json.RawMessage) error {
+	switch method {
+	case "setting":
+		if in, err := decode[struct{ Key, Value string }](args); err != nil || in.Key != settingAside {
+			return core.ErrNotAllowed
+		}
+		return nil
+	case "job.add":
+		if in, err := decode[core.NewJob](args); err != nil || len(in.Files) > 0 {
+			return core.ErrNotAllowed
+		}
+	}
+	if !slices.Contains(phoneMethods, method) {
+		return core.ErrNotAllowed
+	}
+	return nil
+}
+
+func (p *phones) take(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Method string
+		Args   json.RawMessage
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	if err := phoneMay(in.Method, in.Args); err != nil {
+		p.give(w, r, Reply(nil, fmt.Errorf("%q from a phone: %w", in.Method, err)))
+		return
+	}
+	v, err := p.app.Call(r.Context(), in.Method, in.Args)
+	logFailed(r.Context(), p.app.Log, in.Method, err)
+	p.give(w, r, Reply(v, err))
+}

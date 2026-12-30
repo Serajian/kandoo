@@ -1,0 +1,294 @@
+package app
+
+import (
+	"bufio"
+	"encoding/json"
+	"io"
+	"net"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/Serajian/kandoo/core"
+)
+
+// handset is a phone in front of the door of a desk.
+type handset struct {
+	t      *testing.T
+	d      *desk
+	cookie string
+}
+
+// withPhone opens the door for the phone "p1" of the user.
+func withPhone(t *testing.T) (*desk, *handset) {
+	t.Helper()
+	d := newDesk(t)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln.Close()
+	d.net.mu.Lock()
+	d.net.web = ln.Addr().String()
+	d.net.mu.Unlock()
+	d.net.come("p1")
+	must[any](d, "setting", obj{"Key": "phone", "Value": "1"})
+	eventually(t, "the door is open", func() bool { return strings.HasPrefix(d.state().Phone.Door.Link, "https://"+d.net.web+"/#") })
+	return d, &handset{t: t, d: d}
+}
+
+func (l *loopback) come(id string) { l.mu.Lock(); defer l.mu.Unlock(); l.caller = id }
+
+func (h *handset) do(method, path, body string, change ...func(*http.Request)) *http.Response {
+	h.t.Helper()
+	r, err := http.NewRequestWithContext(h.t.Context(), method, "http://"+h.d.net.web+path, strings.NewReader(body))
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	if h.cookie != "" {
+		r.AddCookie(&http.Cookie{Name: phoneCookie, Value: h.cookie})
+	}
+	for _, f := range change {
+		f(r)
+	}
+	resp, err := http.DefaultClient.Do(r)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	h.t.Cleanup(func() { resp.Body.Close() })
+	for _, c := range resp.Cookies() {
+		if c.Name == phoneCookie {
+			if !c.Secure || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode {
+				h.t.Errorf("the token is not kept safe: %s", c)
+			}
+			h.cookie = c.Value
+		}
+	}
+	return resp
+}
+
+func (h *handset) pair(path string) (out Pairing) {
+	h.t.Helper()
+	if err := json.NewDecoder(h.do("POST", path, "").Body).Decode(&out); err != nil {
+		h.t.Fatal(err)
+	}
+	return out
+}
+
+// letIn goes the whole way of a phone that comes for the first time.
+func (h *handset) letIn() {
+	h.t.Helper()
+	h.pair("/pair")
+	must[any](h.d, "phone.answer", obj{"ID": h.d.state().Phone.Asks[0].ID, "Yes": true})
+	if !h.pair("/pair").In {
+		h.t.Fatal("the phone is not in after a yes")
+	}
+}
+
+func (h *handset) call(method string, args any) (out Answer) {
+	h.t.Helper()
+	body, err := json.Marshal(obj{"Method": method, "Args": args})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	if err := json.NewDecoder(h.do("POST", "/call", string(body)).Body).Decode(&out); err != nil {
+		h.t.Fatal(err)
+	}
+	return out
+}
+
+func TestPhone_ComesInOnlyAfterAYesOnTheMac(t *testing.T) {
+	d, h := withPhone(t)
+	if got := h.do("GET", "/state", "").StatusCode; got != http.StatusUnauthorized {
+		t.Errorf("before it asked: want 401, got %d", got)
+	}
+	first := h.pair("/pair")
+	if again := h.pair("/pair"); first.In || first.Number < 10 || again != first {
+		t.Errorf("want one number as long as it waits, got %+v and %+v", first, again)
+	}
+	asks := d.state().Phone.Asks
+	if len(asks) != 1 || asks[0].Number != first.Number || asks[0].Name != "pixel" {
+		t.Fatalf("want the same number on the Mac, got %+v", asks)
+	}
+	for _, path := range []string{"/state", "/events"} {
+		if got := h.do("GET", path, "").StatusCode; got != http.StatusUnauthorized {
+			t.Errorf("%s before the yes: want 401, got %d", path, got)
+		}
+	}
+	if got := h.do("POST", "/call", `{"Method":"job.see","Args":{"ID":"1"}}`).StatusCode; got != http.StatusUnauthorized {
+		t.Errorf("a call before the yes: want 401, got %d", got)
+	}
+
+	must[any](d, "phone.answer", obj{"ID": asks[0].ID, "Yes": true})
+	if !h.pair("/pair").In {
+		t.Error("want the phone in after the yes")
+	}
+	var s State
+	resp := h.do("GET", "/state", "")
+	if err := json.NewDecoder(resp.Body).Decode(&s); err != nil || resp.StatusCode != http.StatusOK || s.Version != "1.0.0" {
+		t.Errorf("want the state, got %s, %+v, %v", resp.Status, s, err)
+	}
+
+	d.net.come("p2")
+	if got := h.do("GET", "/state", "").StatusCode; got != http.StatusUnauthorized {
+		t.Errorf("the token on another device: want 401, got %d", got)
+	}
+	d.net.come("p1")
+	must[any](d, "phone.remove", obj{"ID": d.state().Phone.Phones[0].ID})
+	if got := h.do("GET", "/state", "").StatusCode; got != http.StatusUnauthorized {
+		t.Errorf("after it was removed: want 401, got %d", got)
+	}
+}
+
+func TestPhone_StaysOutAfterANoUntilTheUserTriesAgain(t *testing.T) {
+	d, h := withPhone(t)
+	h.pair("/pair")
+	id := d.state().Phone.Asks[0].ID
+	must[any](d, "phone.answer", obj{"ID": id, "Yes": false})
+	if got := h.pair("/pair"); !got.Refused || got.In || len(d.state().Phone.Asks) != 0 {
+		t.Errorf("want it refused and no question left, got %+v", got)
+	}
+	if _, err := call[any](d, "phone.answer", obj{"ID": id, "Yes": true}); err == nil {
+		t.Error("a yes after the no: want an error")
+	}
+	if got := h.pair("/pair?again"); got.Refused || len(d.state().Phone.Asks) != 1 {
+		t.Errorf("want a new question, got %+v", got)
+	}
+}
+
+func TestPhone_ShutsOutEverybodyElse(t *testing.T) {
+	d, h := withPhone(t)
+	h.letIn()
+	foreign := func(r *http.Request) { r.Host = "evil.example.org" }
+	if got := h.do("GET", "/", "", foreign).StatusCode; got != http.StatusMisdirectedRequest {
+		t.Errorf("under a foreign name: want 421, got %d", got)
+	}
+	site := func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "cross-site") }
+	if got := h.do("POST", "/call", `{}`, site).StatusCode; got != http.StatusForbidden {
+		t.Errorf("from another site: want 403, got %d", got)
+	}
+	d.net.come("")
+	for _, path := range []string{"/", "/state", "/sw.js"} {
+		if got := h.do("GET", path, "").StatusCode; got != http.StatusForbidden {
+			t.Errorf("%s for a stranger: want 403, got %d", path, got)
+		}
+	}
+}
+
+func TestPhone_CallsOnlyWhatItsPagesNeed(t *testing.T) {
+	d, h := withPhone(t)
+	h.letIn()
+	role, _, _ := d.twoRoles()
+	if got := h.call("job.add", obj{"ProjectID": role.ProjectID, "RoleID": role.ID, "Title": "From the phone"}); got.Code != "" || len(d.state().Jobs) != 1 {
+		t.Errorf("want the task on the board, got %+v", got)
+	}
+	if got := h.call("setting", obj{"Key": "aside", "Value": `["x"]`}); got.Code != "" {
+		t.Errorf("want a project set aside, got %+v", got)
+	}
+	for method, args := range map[string]obj{
+		"job.add":      {"ProjectID": role.ProjectID, "Title": "x", "Files": []string{"/etc/passwd"}},
+		"setting":      {"Key": "phone", "Value": "1"},
+		"repo.token":   {"RoleID": role.ID, "Token": "x"},
+		"phone.answer": {"ID": "x", "Yes": true},
+		"file.look":    {"Key": "/etc/passwd"},
+		"pick.files":   {},
+		"url.open":     {"URL": "https://example.org"},
+		"nothing":      {},
+	} {
+		if got := h.call(method, args); got.Code != "not_allowed" {
+			t.Errorf("%s(%v): want not_allowed, got %+v", method, args, got)
+		}
+	}
+}
+
+func TestPhone_GetsOnlyTheMessagesItShows(t *testing.T) {
+	got := phoneMessages([]core.Message{{ID: "old", Status: core.Delivered}, {ID: "asks", Status: core.Waiting}, {ID: "sends", Status: core.Held}, {ID: "work", Status: core.Delivered}, {ID: "asked", Status: core.Delivered}},
+		[]core.Job{{MessageID: "work", Waits: []core.Wait{{Message: "asked"}}}})
+	var ids []string
+	for _, m := range got {
+		ids = append(ids, m.ID)
+	}
+	if want := []string{"asks", "sends", "work", "asked"}; !slices.Equal(ids, want) {
+		t.Errorf("want %v, got %v", want, ids)
+	}
+}
+
+func TestPhone_CanLeaveByItself(t *testing.T) {
+	d, h := withPhone(t)
+	h.letIn()
+	if got := h.do("POST", "/leave", "").StatusCode; got != http.StatusNoContent {
+		t.Errorf("want 204, got %d", got)
+	}
+	if got := h.do("GET", "/state", "").StatusCode; got != http.StatusUnauthorized || len(d.state().Phone.Phones) != 0 {
+		t.Errorf("want it out and forgotten, got %d", got)
+	}
+}
+
+func TestPhone_HearsOfAChangeUntilItIsRemoved(t *testing.T) {
+	d, h := withPhone(t)
+	h.letIn()
+	stream := bufio.NewScanner(h.do("GET", "/events", "").Body)
+	next := func() bool {
+		for stream.Scan() {
+			if stream.Text() == "data: 1" {
+				return true
+			}
+		}
+		return false
+	}
+	if !next() {
+		t.Fatal("want a word at once, so that nothing is missed while it connects")
+	}
+	eventually(t, "the Mac sees that it is open", func() bool { return d.state().Phone.Phones[0].Open })
+	d.project("Shop", "")
+	if !next() {
+		t.Fatal("want a word after a change")
+	}
+	must[any](d, "phone.remove", obj{"ID": d.state().Phone.Phones[0].ID})
+	for next() {
+		// what was on its way
+	}
+	if err := stream.Err(); err != nil && err != io.ErrUnexpectedEOF {
+		t.Errorf("want the end of the stream, got %v", err)
+	}
+	eventually(t, "nobody is there any more", func() bool { return len(d.state().Phone.Phones) == 0 })
+}
+
+func TestPhone_FindsTheDoorClosedWhenTheUserSwitchesItOff(t *testing.T) {
+	d, h := withPhone(t)
+	h.letIn()
+	must[any](d, "setting", obj{"Key": "phone", "Value": "0"})
+	eventually(t, "nobody listens", func() bool {
+		c, err := net.Dial("tcp", d.net.web)
+		if err == nil {
+			c.Close()
+		}
+		return err != nil
+	})
+	if got := d.state().Phone; got.Door.Link != "" || len(got.Phones) != 1 {
+		t.Errorf("want no link and the phone still known, got %+v", got)
+	}
+}
+
+func TestPages_AreSentAgainOnlyWhenTheyChanged(t *testing.T) {
+	d, h := withPhone(t)
+	_ = d
+	resp := h.do("GET", "/", "")
+	if b, _ := io.ReadAll(resp.Body); string(b) != "<p>phone</p>" || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "default-src 'self'") {
+		t.Errorf("want the page of the phone and its policy, got %q %v", b, resp.Header)
+	}
+	known := func(r *http.Request) { r.Header.Set("If-None-Match", resp.Header.Get("ETag")) }
+	if got := h.do("GET", "/sw.js", "", known).StatusCode; got != http.StatusNotModified {
+		t.Errorf("what the phone has: want 304, got %d", got)
+	}
+	if got := h.do("GET", "/phone/", "").StatusCode; got != http.StatusNotFound {
+		t.Errorf("a folder: want 404, got %d", got)
+	}
+	if a, b := tagOf(fstest.MapFS{"a": {Data: []byte("1")}}), tagOf(fstest.MapFS{"a": {Data: []byte("2")}}); a == b {
+		t.Error("other files have the same tag")
+	}
+}
+
+var phonePages = fstest.MapFS{"phone/index.html": {Data: []byte("<p>phone</p>")}, "phone/sw.js": {Data: []byte("1")}}

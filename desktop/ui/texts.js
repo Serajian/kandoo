@@ -100,7 +100,7 @@ export const L = {
  closeChan:['بستن کانال','Close channel'],
  outside:['بیرون','Outside'], sameSpace:['همین فضا','This workspace'], insideProj:['داخل پروژه','Inside project'],
  legacy:['از قبل','Grandfathered'],
- tabGen:['عمومی','General'], connTs:['Tailscale','Tailscale'], tabDevices:['دستگاه‌ها','Devices'], tabConn:['اتصال‌ها','Connections'],
+ tabGen:['عمومی','General'], connTs:['Tailscale','Tailscale'], tabDevices:['دستگاه‌ها','Devices'], tabPhone:['گوشی','Phone'], tabConn:['اتصال‌ها','Connections'],
  tabChat:['گفتگو','Chat'], tabJobs:['کارها','Tasks'], tabSpeech:['زبان‌های گفتار','Speech'], chats:['گفتگوها','Chats'], handTo:['سپردن به ایجنت','Hand to an agent'],
  tabNotifs:['اعلان‌ها','Notifications'], tabLogs:['لاگ‌ها','Logs'], tabAdv:['پیشرفته','Advanced'],
  tsOn:['وارد شده‌ای','Signed in'], tsShared:['به اشتراک گذاشته شده با','Shared with'],

@@ -11,6 +11,9 @@ const ns = s => s.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
 // macOS leaves a margin of a tenth around the rounded square.
 const inner = ns(mark(620, 'cut', 5, .085)).replace('<svg ', '<svg x="202" y="202" ');
 const app = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><rect x="100" y="100" width="824" height="824" rx="186" fill="#F6F1E7"/>${inner}</svg>`;
+// A phone cuts the shape out itself, and leaves four fifths in sight.
+const full = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="#F6F1E7"/>${inner}</svg>`;
+for(const s of [192, 512]) png(full, s, `${here}../ui/phone/icon-${s}.png`);
 mkdirSync(dir + '/a.iconset');
 for(const s of [16, 32, 128, 256, 512]) for(const k of [1, 2]) png(app, s * k, `${dir}/a.iconset/icon_${s}x${s}${k > 1 ? '@2x' : ''}.png`);
 run('iconutil', ['-c', 'icns', dir + '/a.iconset', '-o', here + 'app.icns']);

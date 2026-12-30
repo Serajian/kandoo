@@ -511,6 +511,7 @@ const DO = {
   tstoken:off => afterChange('ts', call('net.token', {Token:off ? '' : val('ts-tok')}, true), off ? T('توکن پاک شد', 'The token is gone') : T('درست است و ذخیره شد', 'Works, saved')).then(ok => ok && wipeField('ts-tok')),
 
   setting:(k, v) => call('setting', {Key:k, Value:v}),
+  phoneanswer:(id, yes) => call('phone.answer', {ID:id, Yes:!!yes}), phoneremove:id => call('phone.remove', {ID:id}),
   aside:id => { const off = !isAside(id); if(off) S.open.aside = true; return call('setting', {Key:'aside', Value:JSON.stringify(off ? [...I.aside, id] : [...I.aside].filter(x => x !== id))}); },
   asideopen:() => { S.open.aside = !S.open.aside; render(); },
   savename:async () => { if((await call('profile.set', {Name:val('pname')})).ok){ S.editName = false; await load(); } },

@@ -45,8 +45,11 @@ func TestMain(m *testing.M) {
 // loopback is a network on this computer that can be switched off.
 type loopback struct {
 	addr string
-	mu   sync.Mutex
-	off  bool
+
+	mu     sync.Mutex
+	web    string // where phones come, "" while HTTPS is off
+	off    bool
+	caller string // the own device that comes, "" for a stranger
 }
 
 func (l *loopback) Node() string { return l.addr }
@@ -67,9 +70,23 @@ func (l *loopback) ListenPacket(ctx context.Context, _ netip.Addr) (net.PacketCo
 }
 func (l *loopback) Run(ctx context.Context) { <-ctx.Done() }
 func (l *loopback) State() tailnet.State {
-	return tailnet.State{Running: true, Name: "Ali", Login: "ali@example.org"}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return tailnet.State{Running: true, Name: "Ali", Login: "ali@example.org", WebName: l.web}
 }
 func (l *loopback) Logout(context.Context) error { return nil }
+func (l *loopback) ListenWeb(ctx context.Context) (net.Listener, error) {
+	return (&net.ListenConfig{}).Listen(ctx, "tcp", l.State().WebName)
+}
+
+func (l *loopback) Own(context.Context, string) (tailnet.Peer, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.caller == "" {
+		return tailnet.Peer{}, tailnet.ErrStranger
+	}
+	return tailnet.Peer{ID: l.caller, Name: "pixel"}, nil
+}
 
 // spy is a desktop that writes down what it was asked for.
 type spy struct {
@@ -148,7 +165,7 @@ func newDesk(t *testing.T) *desk {
 		Version: "1.0.0", Command: command, Home: root, Lang: "en",
 		Secrets: func(test bool) core.Secrets { return keys[test] },
 		Network: func(string, string, func()) Network { return d.net },
-		Shell:   d.shell, Log: slog.New(logs.Handler()), Logs: logs, Speech: &speech.Store{Dir: d.dir + " Speech", HTTP: &http.Client{Transport: nowhere{}}}, Changed: func() {}, SignedOut: d.shell.signedOut, WriteCard: d.shell.writeCard, AskGuide: d.shell.askGuide,
+		Shell:   d.shell, Log: slog.New(logs.Handler()), Logs: logs, Speech: &speech.Store{Dir: d.dir + " Speech", HTTP: &http.Client{Transport: nowhere{}}}, Changed: func() {}, SignedOut: d.shell.signedOut, WriteCard: d.shell.writeCard, AskGuide: d.shell.askGuide, Pages: phonePages,
 	}, d.dir)
 	if err != nil {
 		t.Fatal(err)

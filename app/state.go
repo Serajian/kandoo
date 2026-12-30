@@ -60,6 +60,7 @@ type State struct {
 	Chats      []core.ChatRoom
 	Call       *CallView // nil most of the time
 	CallOver   CallOver
+	Phone      PhoneView
 }
 
 type NetView struct {
@@ -120,7 +121,7 @@ type DeviceView struct {
 
 // publicSettings are what the interface may read and set.
 var publicSettings = []string{"theme", "language", "badge", "notify_mac", "notify_agents", "notify_devices", "notify_repo", "notify_channels", "chat_notify", core.SettingChatSeen,
-	"auto_update", settingLogin, core.SettingAutoDelete, core.SettingJobCheck, "device_name", "welcomed", "zoom", "speech_lang", "speech_told", "side", "list", "people", "drawer", "noise", "maps", "board", settingAside}
+	"auto_update", settingLogin, core.SettingAutoDelete, core.SettingJobCheck, "device_name", "welcomed", "zoom", "speech_lang", "speech_told", "side", "list", "people", "drawer", "noise", "maps", "board", settingAside, settingPhone}
 
 // boardKeeps is how long a task that ended stays on the board.
 const boardKeeps = 7 * 24 * time.Hour
@@ -163,7 +164,11 @@ func (a *App) State(ctx context.Context) (State, error) {
 	cards, cardErrors := slices.Clone(a.cards), maps.Clone(a.cardErrors)
 	s.Call, s.CallOver = a.calling.view(), a.callOver
 	a.mu.Unlock()
-	s.Net = netView(a.net.State())
+	n := a.net.State()
+	s.Net = netView(n)
+	if s.Phone, l.err = a.phones.view(settings, n); l.err != nil {
+		return State{}, l.err
+	}
 	s.Net.Node, s.Net.Token = a.net.Node(), a.secret(core.SecretTailscale) != ""
 	s.Net.TokenEnd = endOf(settings)
 	for _, k := range publicSettings {
@@ -214,9 +219,9 @@ func (a *App) State(ctx context.Context) (State, error) {
 			s.OldPeers = append(s.OldPeers, p.ID)
 		}
 	}
-	n := namesOf(s.Lang, roles, channels, s.Peers)
+	words := namesOf(s.Lang, roles, channels, s.Peers)
 	for _, e := range events {
-		v := EventView{Event: e, Text: n.sentence(e)}
+		v := EventView{Event: e, Text: words.sentence(e)}
 		if e.Topic == core.RepoTopic && len(e.Args) == 5 {
 			v.URL = e.Args[4]
 		}

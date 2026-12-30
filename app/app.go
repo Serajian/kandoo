@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -58,6 +59,10 @@ type Network interface {
 	Logout(ctx context.Context) error
 	// ListenPacket opens the way for a call with the device at peer.
 	ListenPacket(ctx context.Context, peer netip.Addr) (net.PacketConn, error)
+	// ListenWeb opens the door for the browsers of the user's own devices, and
+	// Own tells which of them calls from an address.
+	ListenWeb(ctx context.Context) (net.Listener, error)
+	Own(ctx context.Context, remote string) (tailnet.Peer, error)
 }
 
 type Config struct {
@@ -73,6 +78,7 @@ type Config struct {
 	Speech  *speech.Store
 	// HearsMac says that this Mac lets Kandoo listen to its other programs.
 	HearsMac bool
+	Pages    fs.FS  // the interface, for a phone
 	Changed  func() // the state is not what it was
 	// SignedOut asks an agent whether the user has to sign in to it.
 	SignedOut func(ctx context.Context, a core.Agent, home string) bool
@@ -92,6 +98,7 @@ type App struct {
 	hub    *link.Hub
 	stores *store.Manager
 	agents agent.Installer
+	phones phones
 	test   bool
 
 	within func(context.Context) (context.Context, context.CancelFunc) // ends a call with the app
@@ -125,6 +132,7 @@ func open(ctx context.Context, cfg Config, dir string, test bool) (*App, error) 
 	}
 	a := &App{Config: cfg, core: c, test: test, poke: make(chan struct{}, 1), moreCards: make(chan struct{}, 1),
 		tokens: map[string]string{}, repos: map[string]*watched{}, cardErrors: map[string]string{}}
+	a.phones = phones{app: a, streams: map[chan struct{}]string{}}
 	command, err := copyCommand(cfg.Command, dir)
 	if err != nil {
 		cfg.Log.ErrorContext(ctx, "copy the kandoo command", "error", err)
@@ -246,13 +254,14 @@ func (a *App) follow(ctx context.Context) {
 	defer tick.Stop()
 	n := notifier{app: a}
 	for {
-		for _, step := range []func(context.Context) error{a.fillProfile, a.learnTokenEnd, a.remind, a.core.WipeClosedThreads, a.sweep, n.step} {
+		for _, step := range []func(context.Context) error{a.fillProfile, a.learnTokenEnd, a.remind, a.core.WipeClosedThreads, a.sweep, a.phones.tend, n.step} {
 			if err := step(ctx); err != nil && ctx.Err() == nil {
 				a.Log.ErrorContext(ctx, "after a change", "error", err)
 			}
 		}
 		if ctx.Err() == nil {
 			a.Changed()
+			a.phones.changed()
 		}
 		select {
 		case <-ctx.Done():

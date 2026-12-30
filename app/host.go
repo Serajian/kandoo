@@ -127,14 +127,19 @@ func (h *Host) State(ctx context.Context) (State, error) {
 // Call runs what the user asked for.
 func (h *Host) Call(ctx context.Context, method string, args json.RawMessage) (any, error) {
 	v, err := h.call(ctx, method, args)
-	if err != nil {
-		level := slog.LevelInfo // the user is told, and can do something about it
-		if codeOf(err) == "" {
-			level = slog.LevelError
-		}
-		h.cfg.Log.Log(ctx, level, "call failed", "method", method, "error", err)
-	}
+	logFailed(ctx, h.cfg.Log, method, err)
 	return v, err
+}
+
+func logFailed(ctx context.Context, log *slog.Logger, method string, err error) {
+	if err == nil {
+		return
+	}
+	level := slog.LevelInfo // the user is told, and can do something about it
+	if codeOf(err) == "" {
+		level = slog.LevelError
+	}
+	log.Log(ctx, level, "call failed", "method", method, "error", err)
 }
 
 func (h *Host) call(ctx context.Context, method string, args json.RawMessage) (any, error) {

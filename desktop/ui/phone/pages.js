@@ -1,7 +1,7 @@
 // The pages of the phone once it is in: what waits for the user, and the board.
 // What stands in them comes from the same functions that draw the window.
 import {D, I, S, T, t, fa, esc, txt, when, names, kind, route, whoWrote, isOut, needsMe, pending, projOf, projRoles, roleName, isAside, lent, iso, LANG, LAPTOP, BOARD, MAG, TALK} from '../data.js';
-import {asks, btn, conditions, decide, fileList, whyNot} from '../views.js';
+import {asks, btn, conditions, decide, face as person, fileList, whyNot} from '../views.js';
 import {acts, asking, calls, COLS, doer, doingWhat, flagged, flags, inColumn, inside, lined, needs, onBoard, PAGE, question, stateName, theirs, who} from '../tasks.js';
 import {doing, owner, wants} from '../far.js';
 import {picSrc} from '../pics.js';
@@ -67,10 +67,10 @@ const VIEW = {
   },
   job:id => { const j = I.job[id]; return head(txt(j.Title)) + pane(inside(j), 'pjob'); },
   photo:id => head(T('عکس', 'Picture')) + pane(`<img class="pshot" src="${C.img[id].src}" alt="">`),
-  chats:() => top(t('chats')) + pane(whom(unread()) + (onRoles() ? roles() : rooms().map(r => `<button class="pcard proom" data-key="r ${r.PeerID}" data-a="go|chat|${r.PeerID}"><b><bdi>${esc(roomName(r.PeerID))}</bdi></b><span class="pm rwhen">${r.Last ? when(r.Last.CreatedAt) : ''}</span>
+  chats:() => top(t('chats')) + pane(whom(unread()) + (onRoles() ? roles() : rooms().map(r => `<button class="pcard proom" data-key="r ${r.PeerID}" data-a="go|chat|${r.PeerID}">${person(I.peer[r.PeerID], true)}<b><bdi>${esc(roomName(r.PeerID))}</bdi></b><span class="pm rwhen">${r.Last ? when(r.Last.CreatedAt) : ''}</span>
       <span class="pm cut" dir="auto">${r.Last ? esc((r.Last.Mine ? T('تو: ', 'You: ') : '') + snippet(r.Last)) : T('هنوز پیامی نیست', 'No messages yet')}</span>${r.Unread ? `<span class="new">${fa(r.Unread)}</span>` : ''}</button>`).join('') || `<p class="none">${T('با هر کسی که کانال باز داشته باشی، اینجا می‌توانی گفتگو کنی.', 'You can chat here with everybody you have an open channel with.')}</p>`)),
   mate:id => head(mateTitle(id)) + pane(matePage(id), 'pchat'),
-  chat:id => head(`<bdi>${esc(roomName(id))}</bdi>`, I.room[id].Open ? callButtons(I.room[id], line(id)?.Online) : '') + pane(talk(C.peer === id ? C.all : []) + composer(I.room[id]), 'pchat'),
+  chat:id => head(`<span class="pwith">${person(I.peer[id], true)}<bdi>${esc(roomName(id))}</bdi></span>`, I.room[id].Open ? callButtons(I.room[id], line(id)?.Online) : '') + pane(talk(C.peer === id ? C.all : []) + composer(I.room[id]), 'pchat'),
   shot:id => head(T('عکس', 'Picture')) + pane(`<img class="pshot" src="${picSrc(id)}" alt="">`),
 
   board:() => {

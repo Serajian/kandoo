@@ -1,7 +1,7 @@
 // Messages between the user and a role, on the phone. A role of the user's own gets them at once, one of a colleague once
 // that colleague allows it.
 import {D, I, S, T, t, bytes, esc, fa, finds, isAside, iso, kind, statusText, when, CLIP, MAG} from '../data.js';
-import {btn, seg} from '../views.js';
+import {btn, face, seg} from '../views.js';
 import {attached} from '../pics.js';
 import {mark} from '../marks.js';
 import {theirs} from '../tasks.js';
@@ -18,6 +18,8 @@ export function mate(id){
   if(r && !r.Removed && I.proj[r.ProjectID]) return {id, name:r.Name, pic:r.Avatar, proj:r.ProjectID, own:r};
   if(far?.shares.length && I.proj[far.project]) return {id, name:far.Role, pic:far.Avatar, proj:far.project, far, who:I.peer[far.peer]?.Name || '?'};
 }
+// As on the Mac: a role of a colleague without a picture has the face of that colleague.
+const picture = m => m.far && !m.pic ? face(I.peer[m.far.peer], true) : mark({ID:m.id, Name:m.name, Avatar:m.pic}, 'big');
 const mates = () => [...D.roles.map(r => r.ID), ...Object.keys(I.remote)].map(mate).filter(Boolean);
 
 /* ---------- what was said ---------- */
@@ -54,7 +56,7 @@ const badge = n => n ? `<span class="new">${fa(n)}</span>` : '';
 const flat = m => (mine(m) ? T('تو: ', 'You: ') : '') + (m.Wiped ? t('cleared') : m.Title);
 function row(m){
   const last = said(m.id).at(-1);
-  return `<button class="pcard pmate" data-key="m ${m.id}" data-a="go|mate|${m.id}">${mark({ID:m.id, Name:m.name, Avatar:m.pic}, 'big')}<span class="l"><b><bdi>${esc(m.name)}</bdi></b><span class="pm">${where(m)}</span>${last ? `<span class="pm cut" dir="auto">${esc(flat(last))}</span>` : ''}</span>
+  return `<button class="pcard pmate" data-key="m ${m.id}" data-a="go|mate|${m.id}">${picture(m)}<span class="l"><b><bdi>${esc(m.name)}</bdi></b><span class="pm">${where(m)}</span>${last ? `<span class="pm cut" dir="auto">${esc(flat(last))}</span>` : ''}</span>
     <span class="pr">${last ? `<span class="pm rwhen">${when(last.CreatedAt)}</span>` : ''}${badge(fresh(m.id))}</span></button>`;
 }
 export const tabs = people => !mates().length ? '' : seg([['people', T('همکارها', 'People') + badge(people)], ['roles', T('نقش‌ها', 'Roles') + badge(unheard())]], onRoles() ? 'roles' : 'people', 'mates');
@@ -91,7 +93,7 @@ function how({far, own, who}){
   return `<span>${agentHint(own)} ${at === 'waking' ? '' : own.OpenSession && at !== 'deaf' ? T('با رسیدن پیام، کندو روی مک بازش می‌کند.', 'Kandoo opens it on the Mac once a message is there.') : T('پیام تا آن موقع می‌ماند.', 'Until then the message waits.')}</span>${agentBtn(own)}`;
 }
 const fits = m => !I.proj[m.proj].DeviceID && (m.own ? !m.own.DeviceID : theirs(m.proj).some(r => r.RoleID === m.id));
-export function mateTitle(id){ const m = mate(id); return `<span class="pwith">${mark({ID:id, Name:m.name, Avatar:m.pic}, 'big')}<span><bdi>${esc(m.name)}</bdi><span class="pm">${where(m)}</span></span></span>`; }
+export function mateTitle(id){ const m = mate(id); return `<span class="pwith">${picture(m)}<span><bdi>${esc(m.name)}</bdi><span class="pm">${where(m)}</span></span></span>`; }
 export function matePage(id){
   const m = mate(id), all = said(id), files = C.files[id] || [];
   return `<div class="phow">${how(m)}${fits(m) ? btn(T('به‌جایش کار جدید برای این نقش', 'A new task for this role instead'), 'matetask') : ''}</div>

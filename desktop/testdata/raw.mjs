@@ -476,6 +476,11 @@ const words = phone('chat', '0e', own, talks);
 safe('phone, chat', words);
 want(words.includes('href="/chat/0f"') && !/data-a="(cshow|chand|ctopic|chear)/.test(words), 'phone, chat: want a file to save, and nothing that only the Mac can do');
 want(words.includes('data-a="callgo|"'), 'phone, chat: want a button that calls');
+const pictured = {...talks, Peers:[{ID:'0e', Name:X, Avatar:'data:image/png;base64,"' + X}], Projects:[{ID:'0a', Name:X}], Channels:[{ID:'0k', PeerID:'0e', Open:true, Sides:[]}]};
+for(const [name, out] of [['chats', phone('chats', '', own, pictured)], ['chat', phone('chat', '0e', own, pictured)]]){
+  safe('phone, picture, ' + name, out);
+  want(out.includes('<img src="data:image/png'), 'phone, ' + name + ': the picture of the colleague is missing');
+}
 // Messages between the user and a role: what is new to this phone, and what a message is made of.
 globalThis.localStorage ||= {getItem:k => localStorage[k] ?? null, setItem(k, v){ this[k] = v; }};
 const {list, titled, next, took, hear, unheard} = await import(new URL('phone/roles.js', ui));

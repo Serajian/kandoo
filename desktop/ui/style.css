@@ -586,6 +586,13 @@ button.tok{flex:none}
 .drawer[data-gone]{animation:drawer .18s var(--ease) reverse both}
 @keyframes drawer{from{margin-inline-end:-340px;opacity:0}}
 .din{flex:1;min-width:0;overflow:auto;padding:16px 18px 20px}
+/* who a role is */
+.prof{display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:26px;text-align:center}
+.prof .look{border-radius:20px;margin-bottom:10px}
+.prof h1{font-size:22px;overflow-wrap:anywhere}
+.prof .sub{color:var(--sub);font-size:var(--t2)}
+.about{max-height:300px;overflow:auto;padding:14px 16px;background:var(--sel);border-radius:12px;outline-offset:2px}
+.about .p{max-width:none;font-size:var(--t3)}
 /* the channels of a project */
 .ccards{display:grid;gap:8px;margin:18px 0 10px}
 .ccard{border:1px solid var(--line2);border-radius:10px;overflow:hidden}

@@ -2,7 +2,7 @@
 import {grip} from './widths.js';
 import {D, I, S, T, t, fa, esc, txt, count, kind, zero, when, exact, bytes, SEP, iso, names, KINDS, AGENTS, GITS, STORES, LANG,
   roleName, projOf, projRoles, wsProjects, chansOf, chansOfRole, sessions, deviceName, chKind, sideOf, otherEnd, endName, chTitle, chState, chBad,
-  sharesOf, sharedWith, few, remotesOf, remoteName, theirRoles, between, linkedTo, peerName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, person, byHand, statusText, statusClass, threads, threadOf, pending, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
+  sharesOf, sharedWith, few, remotesOf, apart, remoteName, theirRoles, between, linkedTo, peerName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, person, byHand, statusText, statusClass, threads, threadOf, pending, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
   snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, HUSH, HELP, HEX, TALK, BOARD, homesOf, homeName, agentName, agentsOf, sessName, finds} from './data.js';
 import {helpOpen} from './help.js';
 import {mark} from './marks.js';
@@ -34,7 +34,7 @@ const withWhom = id => { const who = sharedWith(id); return who.length ? SEP() +
 // lookBtn is the avatar of something, and opens the dialog that changes it.
 const lookBtn = x => `<button class="look" data-a="look|${x.ID}" data-tip="${t('changeLook')}" aria-label="${t('changeLook')}">${mark(x, 'big')}</button>`;
 // head is the top of a workspace or a project. What sits on another device of the user is shared there.
-const spaceHead = (x, kind, sub) => `<div class="head"><div class="row2" style="justify-content:space-between"><h1 class="withmk">${lookBtn(x)}<span>${esc(x.Name)}</span></h1>${x.DeviceID ? '' : btn(t('share'), `share|${kind}|${x.ID}`, 'quiet')}</div><p class="sub">${sub}${withWhom(x.ID)}</p></div>`;
+const spaceHead = (x, kind, sub, more = '') => `<div class="head"><div class="row2" style="justify-content:space-between"><h1 class="withmk">${lookBtn(x)}<span>${esc(x.Name)}</span></h1><span class="row2" style="gap:6px;flex:none">${x.DeviceID ? '' : btn(t('share'), `share|${kind}|${x.ID}`, 'quiet')}${more}</span></div><p class="sub">${sub}${withWhom(x.ID)}</p></div>`;
 const elsewhere = x => x?.DeviceID ? T('روی ', 'on ') + deviceName(x.DeviceID) : '';
 
 const roleMark = (r, size = '') => mark(r, size, r.InstallError ? 'err' : sessions(r.ID).length ? 'live' : '');
@@ -435,13 +435,14 @@ function chanRow(c, p){
     <span class="v">${[c.Legacy ? t('legacy') : '', c.Test ? t('testLabel') : '', snoozed('channel:' + c.ID) ? `<span role="img" aria-label="${t('snooze')}" data-tip="${t('snooze')}">${HUSH}</span>` : ''].filter(Boolean).join(' · ')}</span></button>`;
 }
 
+const PEN = () => `<button class="ico on" data-a="compose" data-tip="${t('newMsg')}" aria-label="${t('newMsg')}">${svg('<path d="M9.4 4H5.2a1.8 1.8 0 0 0-1.8 1.8v9a1.8 1.8 0 0 0 1.8 1.8h9a1.8 1.8 0 0 0 1.8-1.8v-4.2"/><path d="M14.9 3.1A1.5 1.5 0 0 1 17 5.2l-6.6 6.6-2.8.7.7-2.8Z"/>', 18)}</button>`;
 export function vProject(){
   const p = I.proj[S.project];
   if(!p) return vAll();
   const w = I.ws[p.WorkspaceID], cs = chansOf(p.ID), rs = projRoles(p.ID);
   const near = w ? wsProjects(w.ID).filter(q => q.ID !== p.ID && q.DeviceID === p.DeviceID) : [];
   const tabs = `<div class="tabs">${[['msg', 'tabMsgs'], ['job', 'tasks'], ['role', 'tabRoles'], ['chan', 'tabChans'], ['prefs', 'tabPrefs']].map(([k, l]) => `<button class="${S.pTab === k ? 'on' : ''}" data-a="set|pTab|${k}">${t(l)}</button>`).join('')}</div>`;
-  const head = spaceHead(p, 'project', (w ? iso(esc(w.Name)) : t('noSpace')) + SEP() + rolesIn(p.ID) + SEP() + chans(cs.length) + (p.DeviceID ? SEP() + esc(elsewhere(p)) : '')) + tabs;
+  const head = spaceHead(p, 'project', (w ? iso(esc(w.Name)) : t('noSpace')) + SEP() + rolesIn(p.ID) + SEP() + chans(cs.length) + (p.DeviceID ? SEP() + esc(elsewhere(p)) : ''), S.pTab === 'msg' && (cs.length || apart(p.ID).length) ? PEN() : '') + tabs;
   if(S.pTab === 'msg'){
     const [rows, side] = listOf(msgsOf(p.ID), !rs.length ? lone(p) : empty(t('emptyInbox'), cs.length ? btn(t('newMsg'), 'compose|' + cs[0].ID, 'pri') : btn(t('newChannel'), 'wiz', 'pri')));
     return `<section class="list">${head}<div class="rows" style="margin-top:8px">${rows}</div></section>${grip('list')}${side}`;

@@ -6,7 +6,7 @@ for(const k of ['document', 'window', 'localStorage', 'matchMedia', 'MutationObs
 globalThis.innerWidth = 1400;
 
 const ui = new URL('../ui/', import.meta.url);
-const data = await import(new URL('data.js', ui)), {take, S} = data, {vTasks, taskForm} = await import(new URL('tasks.js', ui)), {threadBody, vPending, accessPart} = await import(new URL('views.js', ui)), {modal} = await import(new URL('dialogs.js', ui)), {boardAsk} = await import(new URL('far.js', ui)), {nearer} = await import(new URL('call.js', ui)), {placed, byPlace} = await import(new URL('sort.js', ui));
+const data = await import(new URL('data.js', ui)), {take, S} = data, {vTasks, taskForm} = await import(new URL('tasks.js', ui)), {threadBody, vPending, accessPart, vProject} = await import(new URL('views.js', ui)), {modal} = await import(new URL('dialogs.js', ui)), {boardAsk} = await import(new URL('far.js', ui)), {nearer} = await import(new URL('call.js', ui)), {placed, byPlace} = await import(new URL('sort.js', ui));
 const RAW = '<button data-a="joballow|1|1">', X = 'x"\'' + RAW + 'y</button>', at = '2026-12-29T10:00:00Z';
 let bad = 0;
 const want = (ok, what) => { if(!ok){ bad++; console.log(what); } };
@@ -182,6 +182,13 @@ for(let x = -50; x < 760; x += 37) for(let y = -30; y < 420; y += 23){
 }
 want(lie(room({x:263, y:148}, grid)) === '{"x":260,"y":150}', 'map: a free place is not kept');
 want(room({x:40, y:60}, [{x:40, y:20}]).x === 40, 'map: not the nearest free place');
+// The pen above the messages is there only when there is somebody to write to.
+const proj = (more, tab = 'msg') => { show(own, more); Object.assign(S, {view:'project', project:'0a', pTab:tab}); return vProject(); }, PEN = 'class="ico on" data-a="compose"';
+want(proj({}).includes(PEN), 'project: no pen above the messages');
+want(!proj({}, 'role').includes(PEN), 'project: a pen where no messages are');
+want(proj(lined).includes(PEN), 'project: no pen for somebody without a role');
+want(!proj({Channels:[]}).includes(PEN), 'project: a pen, but nobody to write to');
+
 // Only what was never asked can be asked; after a no the Mac has to be told in its own settings.
 S.access = [{Kind:'microphone', State:'given'}, {Kind:'camera', State:'unasked'}, {Kind:'sound', State:'denied'}, {Kind:X, State:X}];
 const part = accessPart();

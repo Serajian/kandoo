@@ -321,7 +321,7 @@ const DO = {
   wipe:async () => { const ids = I.thread[S.m.id].filter(canWipe).map(m => m.ID); if((await call('message.wipe', {IDs:ids})).ok) close(); },
 
   compose:id => {
-    const c = I.chan[id] || (S.view === 'project' && I.chan[S.chan]) || D.chans[0], far = apart(S.view === 'project' ? S.project : '');
+    const own = S.view === 'project' ? chansOf(S.project) : [], c = I.chan[id] || own.find(c => c.ID === S.chan) || own[0] || D.chans[0], far = apart(S.view === 'project' ? S.project : '');
     if(!id && far.length && (!c || S.view === 'project')) return DO.write(far[0].RoleID);
     open('compose', {chan:c?.ID, from:c && ofProject(c), fixed:!!id, kind:'notice', urgent:'', files:[]});
   },

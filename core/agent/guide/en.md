@@ -114,7 +114,7 @@ To block somebody, open “Channel settings”. The “Block” button is at the
 > compose | New message
 Usually the agent sends it. Tell it in Claude Code or Codex, for example: ask the backend role what type the price field has.
 To send one by hand:
-1. Press “New message”.
+1. Press “New message”. On the page of a project, “Messages” tab, the pen above the list does the same.
 2. Choose the channel, the message type and a subject, and write the text. Without a channel you choose the role of a colleague, and the message goes out in your own name.
 3. Add a file or press “Urgent” if you need to.
 ### approve | pending all | Why do messages wait for me?

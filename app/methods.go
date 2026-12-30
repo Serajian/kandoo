@@ -259,6 +259,7 @@ func init() {
 		}) error {
 			return a.core.OrderJobs(ctx, in.State, in.IDs)
 		})},
+		"job.stop": {run: act(func(a *A, ctx C, in struct{ IDs []string }) error { return a.core.StopLine(ctx, in.IDs) })},
 		"job.move": {about: "ID", run: act(func(a *A, ctx C, in struct {
 			ID, Note string
 			To       core.JobState

@@ -3,7 +3,7 @@ import {grip} from './widths.js';
 import {D, I, S, T, t, fa, esc, txt, when, names, iso, CLIP, GEAR, HELP, TALK, roleName, projRoles, otherEnd, remotesOf, isAside, sessions} from './data.js';
 import {btn, inp} from './views.js';
 import {attached, base64, chosen, fileAt, MB, MOST} from './pics.js';
-import {unseen, steps} from './way.js';
+import {unseen, steps, PAUSE} from './way.js';
 import {byPlace, lead, movable, sorting} from './sort.js';
 import {filterLine, lately, picked} from './pick.js';
 import {isOpen} from './desk.js';
@@ -114,18 +114,28 @@ export function flagged(j){
   return (tag ? `<span class="jflag">${TALK}<span>${tag}</span></span>` : '') + (f ? `${f[1] ? `<span class="jflag">${f[0]}<span>${f[1]}</span></span>` : ''}${f[2] ? `<span class="jwhy">${f[2]}</span>` : ''}` : '');
 }
 export const PAGE = 50; // cards of a column at a time
+// starts and stops say what the keys S and P do with a task: the same as its buttons.
+export const starts = j => !!j.RoleID && !j.PeerID && !j.Ended && !asking(j) && !!{inbox:!j.MessageID, ready:!j.Asked, doing:left(j), waiting:!open(j).length || j.ForUser}[j.State];
+// A role that works without stopping would take it again at once, so there it is held.
+export const stops = j => j.PeerID || j.Ended ? '' : j.State === 'doing' || j.State === 'ready' && lead(j) < 2 && I.role[j.RoleID]?.Nonstop ? 'waiting' : j.State === 'ready' && j.Asked ? 'ready' : '';
+const keyed = j => `<span class="jkeys" aria-hidden="true">${starts(j) ? `<span><kbd>S</kbd> ${started(j) ? T('ادامه', 'Go on') : T('شروع', 'Start')}</span>` : ''}${stops(j) ? `<span><kbd>P</kbd> ${T('توقف', 'Stop')}</span>` : ''}<span><kbd>↵</kbd> ${T('باز کردن', 'Open')}</span></span>`;
+// line is what "Stop the line" stops: what stands in line on the board that is shown.
+let line = [];
+const inLine = j => movable(j) && j.State === 'ready' && lead(j) < 2;
+export const stopping = ids => ids.filter(id => I.job[id] && inLine(I.job[id]));
 const mixed = () => D.Jobs.some(j => j.PeerID); // without a colleague the pictures say nothing new
 const card = j => j.Ended ? `<div class="jend" data-key="end ${j.ID}">${face(j)}${seen(j)}</div>` : face(j);
 const face = j => `<button class="jcard ${S.job === j.ID ? 'on' : ''} ${needs(j) || left(j) && !j.PeerID || wants(j).length ? 'calls' : ''} ${off(j) ? 'old' : ''}" data-key="${j.ID}" data-job="${j.State}" ${movable(j) ? 'data-move="1" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' : ''} ${j.State === 'ready' && lead(j) < 2 ? 'data-line="1"' : ''} data-a="job|${j.ID}" aria-expanded="${S.job === j.ID}">
-    <span class="jt" dir="auto">${txt(j.Title)}</span>${j.Ended ? '' : lined(j)}${flagged(j)}<span class="jf">${mixed() ? picture(j) : ''}<span class="cut" dir="auto">${j.RoleID ? esc(doing(j)) : T('بدون نقش', 'No role')}${j.PeerID ? `<span class="vh"> · ${T('نقش ', 'role of ')}${owner(j)}</span>` : ''}</span>${calls(j) ? `<i class="bell" role="img" aria-label="${T('منتظر تو', 'Waits for you')}"></i>` : ''}${j.Num ? `<span class="jn"><bdi dir="ltr">#${fa(j.Num)}</bdi></span>` : ''}</span></button>`;
+    <span class="jt" dir="auto">${txt(j.Title)}</span>${j.Ended ? '' : lined(j)}${flagged(j)}<span class="jf">${mixed() ? picture(j) : ''}<span class="cut" dir="auto">${j.RoleID ? esc(doing(j)) : T('بدون نقش', 'No role')}${j.PeerID ? `<span class="vh"> · ${T('نقش ', 'role of ')}${owner(j)}</span>` : ''}</span>${calls(j) ? `<i class="bell" role="img" aria-label="${T('منتظر تو', 'Waits for you')}"></i>` : ''}${j.Num ? `<span class="jn"><bdi dir="ltr">#${fa(j.Num)}</bdi></span>` : ''}</span>${S.phone ? '' : keyed(j)}</button>`;
 const SORT = {waiting:(a, b) => needs(b) - needs(a) || (a.Since < b.Since ? -1 : 1), done:(a, b) => a.DoneAt < b.DoneAt ? 1 : -1}; // the others keep the order in which agents take them
 export const inColumn = (jobs, s) => { const place = byPlace(s), js = jobs.filter(j => (j.Ended ? 'waiting' : j.State) === s); return s === 'ready' ? turns(js) : js.sort((a, b) => !!b.Ended - !!a.Ended || place(a, b) || (SORT[s]?.(a, b) ?? 0)); };
 function board(jobs){
   const shown = jobs.find(j => j.ID === S.job);
+  line = jobs.filter(inLine).map(j => j.ID);
   return `<div class="bwrap"><div class="cols" tabindex="-1">${COLS.map(s => {
     // The one that is open is always among those that are shown.
     const js = inColumn(jobs, s), n = Math.max(S.jobMore[s] || PAGE, js.findIndex(j => j.ID === S.job) + 1), rest = js.slice(n);
-    return `<section class="jcol" data-key="${s}" data-next="${rest.find(movable)?.ID || ''}" aria-label="${stateName(s)}"><h2><span>${stateName(s)}</span>${js.length ? `<span class="n">${fa(js.length)}</span>` : ''}</h2>${js.slice(0, n).map(card).join('')}${rest.length ? btn(T(`${fa(Math.min(PAGE, rest.length))} کار دیگر`, `${Math.min(PAGE, rest.length)} more`), 'jobmore|' + s, 'quiet more') : ''}</section>`;
+    return `<section class="jcol" data-key="${s}" data-next="${rest.find(movable)?.ID || ''}" aria-label="${stateName(s)}"><h2><span>${stateName(s)}</span>${js.length ? `<span class="n">${fa(js.length)}</span>` : ''}${s === 'ready' && line.length ? `<button class="btn quiet stopl" data-key="stopline" data-a="stopline" aria-keyshortcuts="Shift+P">${PAUSE}<span>${T('توقف صف', 'Stop the line')}</span><kbd dir="ltr">⇧P</kbd></button>` : ''}</h2>${js.slice(0, n).map(card).join('')}${rest.length ? btn(T(`${fa(Math.min(PAGE, rest.length))} کار دیگر`, `${Math.min(PAGE, rest.length)} more`), 'jobmore|' + s, 'quiet more') : ''}</section>`;
   }).join('')}</div>${shown ? drawer(shown) : ''}<p id="sorted" class="vh" role="status"></p></div>`;
 }
 export const newBtn = (p, r) => btn('+ ' + t('newTask'), `newtask|${p}|${r}`, 'pri', 'data-key="newtask"');
@@ -219,7 +229,7 @@ export function acts(j){
   if(asking(j)) return '';
   if(j.Ended) return seen(j, 'pri');
   if(j.PeerID) return j.State === 'review' && j.Direct && !j.AskedBy && !(j.Wishes || []).some(w => w.Kind === 'review' && w.Status !== 'refused') ? btn(T('درست است', 'It is good'), 'jobok|' + j.ID, 'pri') + ask('back') : '';
-  const go = l => j.RoleID ? btn(l, 'jobgo|' + j.ID, 'pri') : '';
+  const go = l => starts(j) ? btn(l, 'jobgo|' + j.ID, 'pri') : '';
   switch(j.State){
     case 'inbox': return I.msg[j.MessageID] ? btn(T('الان انجام بده', 'Do it now'), 'ok|' + j.MessageID, 'pri') + btn(T('برای بعد', 'For later'), 'later|' + j.MessageID) + ask('no') : j.MessageID ? '' : go(T('الان انجام بده', 'Do it now')) + btn(T('برای بعد', 'For later'), `jobmove|${j.ID}|ready`) + ask('no');
     // A role that works without stopping would take it again at once. "Hold" is for that.
@@ -423,6 +433,8 @@ export function tasking({call, render, toast, open:dialog, close, show, setRole}
       if((await setRole({Nonstop:!!on})).ok && on && D.Jobs.some(j => j.RoleID === r.ID && j.State === 'ready')) await wake(r.ID);
     },
     jobmove:(id, to) => call('job.move', {ID:id, To:to}),
+    stopline:() => line.length ? dialog('stopline', {ids:line}) : toast(T('کاری در صف نیست', 'Nothing is in line')),
+    stoplined:async () => { if((await call('job.stop', {IDs:S.m.ids})).ok && S.modal === 'stopline') close(); },
     jobpick:(i, k) => {
       const a = asking(I.job[S.job]), at = picks(a), q = a.Questions[i], had = at[i].includes(+k);
       at[i] = q.Multi ? had ? at[i].filter(x => x !== +k) : [...at[i], +k] : had ? [] : [+k];
@@ -509,5 +521,36 @@ export function tasking({call, render, toast, open:dialog, close, show, setRole}
   const sorts = sorting({call, render, column:s => inColumn(D.Jobs.filter(movable), s)});
   // typed is what the form holds, for a redraw that would lose it.
   const typed = () => ({text:document.getElementById('t-text').value, checks:document.getElementById('t-checks').value});
-  return {DO, edit, wake, flights, typed, attach, dropped, pasted, ...sorts, back:() => !!S.job && (S.jobWord ? (S.jobWord = '', render()) : shut(), true)};
+  // The keys of the board. They act on the card under the mouse, or on the one the keyboard is at, whichever moved last.
+  let last = '';
+  const root = document.documentElement, focused = () => document.activeElement?.closest?.('.jcard');
+  document.addEventListener('pointermove', () => delete root.dataset.bykeys, {passive:true});
+  document.addEventListener('keydown', e => { if(e.key === 'Tab') root.dataset.bykeys = 1; });
+  function key(e){
+    const cols = document.querySelector('.cols'), inside = e.target.closest?.('.drawer'), hovered = root.dataset.bykeys ? null : document.querySelector('.jcard:hover');
+    if(!cols) return false;
+    const card = hovered || focused(), by = {ArrowUp:[0, -1], ArrowDown:[0, 1], ArrowLeft:[-1, 0], ArrowRight:[1, 0]}[e.key];
+    if(by || e.key === 'Enter'){
+      if(inside || !card && S.view !== 'tasks' || !card && e.target !== document.body && !e.target.closest?.('.cols')) return false;
+      if(!by){ if(!card || e.target.closest?.('button:not(.jcard),a')) return false; e.preventDefault(); if(!e.repeat) DO.job(card.dataset.key); return true; }
+      e.preventDefault();
+      const all = [...cols.querySelectorAll('.jcol')].map(c => [...c.querySelectorAll('.jcard')].filter(n => !n.closest('[data-gone]'))).filter(c => c.length), from = card || last && byKey(last);
+      const x = all.findIndex(c => c.includes(from)), y = x < 0 ? 0 : all[x].indexOf(from), way = by[0] * (getComputedStyle(cols).direction === 'rtl' ? -1 : 1);
+      const col = all[x < 0 ? 0 : Math.max(0, Math.min(all.length - 1, x + way))], to = col?.[x < 0 ? 0 : Math.max(0, Math.min(col.length - 1, y + by[1]))];
+      if(!to) return true;
+      root.dataset.bykeys = 1; last = to.dataset.key;
+      to.focus({preventScroll:true}); to.scrollIntoView({block:'nearest', inline:'nearest'});
+      return true;
+    }
+    // On a Persian keyboard the place of the key counts.
+    const k = /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : {KeyS:'s', KeyP:'p', KeyC:'c'}[e.code], j = I.job[card?.dataset.key || S.job];
+    if(!'spc'.includes(k || '?') || e.repeat || e.shiftKey && k !== 'p') return false;
+    e.preventDefault();
+    if(k === 'c') document.querySelector('[data-key="newtask"]')?.click();
+    else if(e.shiftKey) DO.stopline();
+    else if(j && k === 's' && starts(j)) DO.jobgo(j.ID);
+    else if(j && k === 'p' && stops(j)) DO.jobmove(j.ID, stops(j));
+    return true;
+  }
+  return {DO, key, edit, wake, flights, typed, attach, dropped, pasted, ...sorts, back:() => !!S.job && (S.jobWord ? (S.jobWord = '', render()) : shut(), true)};
 }

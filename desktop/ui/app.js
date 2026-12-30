@@ -701,6 +701,7 @@ document.addEventListener('keydown', e => {
   }
   if(typing || cmd || e.altKey || S.ob) return;
   if(['?', '؟'].includes(e.key)) return open('keys');
+  if(!POP && tasks.key(e)) return;
   const at = e.target.dataset?.a || '', onRow = !at || /^(sel|open\|msg)\|/.test(at) || POP && !/^(ok|no)\|/.test(at) && !e.target.matches('button');
   const list = POP ? pending().map(m => m.ID) : PART ? [S.sel].filter(Boolean) : ['all', 'pending'].includes(S.view) || S.view === 'ws' && S.wsTab === 'in' || onDesk() && !e.target.closest?.('.win:not(.msg)') ? S.list : [];
   if(!list.length) return;

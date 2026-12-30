@@ -186,6 +186,40 @@ func TestClaim_TakesStartedJobsInTheOrderOfTheBoard(t *testing.T) {
 	}
 }
 
+func TestStopLine_TakesBackEveryStartButLeavesWhatAnAgentTook(t *testing.T) {
+	t.Parallel()
+	for name, nonstop := range map[string]bool{"nonstop": true, "one by one": false} {
+		p := newPair(t)
+		js := p.line(t, "a", "b", "c", "d")
+		for _, j := range js[:3] {
+			done(t)(p.c.AskJob(t.Context(), j.ID))
+		}
+		if nonstop {
+			p.nonstop(t)
+		}
+		p.session(t, p.api, "s")
+		if got := p.next(t, "s"); got != "a" {
+			t.Fatalf("%s: want a first, got %q", name, got)
+		}
+		done(t)(p.c.StartJob(t.Context(), js[0].ID, p.api.ID, "s"))
+		if err := p.c.StopLine(t.Context(), []string{js[0].ID, js[1].ID, js[3].ID}); err != nil {
+			t.Fatal(err)
+		}
+		if j := done(t)(p.c.Job(t.Context(), js[0].ID)); j.State != core.JobDoing {
+			t.Errorf("%s: want the one in work left alone, got %s", name, j.State)
+		}
+		if j := done(t)(p.c.Job(t.Context(), js[1].ID)); j.Asked || j.State != core.JobReady {
+			t.Errorf("%s: want b ready and not started, got %s, asked %v", name, j.State, j.Asked)
+		}
+		if j := done(t)(p.c.Job(t.Context(), js[2].ID)); !j.Asked {
+			t.Errorf("%s: c was not named and lost its start", name)
+		}
+		if r, err := p.c.Role(t.Context(), p.api.ID); err != nil || r.Nonstop {
+			t.Errorf("%s: the role would take them again at once, %v", name, err)
+		}
+	}
+}
+
 func TestOrderJobs_StartsWhatANonstopRoleHasInFrontOfAStartedJob(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {

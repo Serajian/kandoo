@@ -815,6 +815,30 @@ func (c *Core) OrderJobs(ctx context.Context, state JobState, ids []string) erro
 	})
 }
 
+// StopLine takes back the start of the named jobs, but for those an agent took
+// meanwhile. Their roles do not work nonstop any more: they would go on with the
+// same jobs at once.
+func (c *Core) StopLine(ctx context.Context, ids []string) error {
+	return c.inTx(ctx, func(tx *sql.Tx) error {
+		line, err := jobs(ctx, tx, `WHERE j.state = ? AND j.device_id = '' AND j.id IN (SELECT value FROM json_each(?))`, JobReady, toJSON(ids))
+		if err != nil {
+			return err
+		}
+		for _, j := range line {
+			if _, err := tx.ExecContext(ctx, `UPDATE role SET nonstop = 0 WHERE id = ?`, j.RoleID); err != nil {
+				return err
+			}
+			if !j.Asked {
+				continue
+			}
+			if err := c.move(ctx, tx, &j, "", JobReady, ""); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // StartJob is an agent that takes a job. A job without a role becomes its own.
 func (c *Core) StartJob(ctx context.Context, id, roleID, session string) (Job, error) {
 	return c.change(ctx, id, func(tx *sql.Tx, j *Job) error {

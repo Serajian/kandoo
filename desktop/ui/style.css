@@ -543,7 +543,7 @@ body:has(>.splash:not(.off)) .shell{opacity:0} /* the page does not show through
 .bwrap{flex:1;min-height:0;display:flex;border-top:1px solid var(--line);overflow:clip} /* not hidden: the focus on the drawer would scroll it while it comes in */
 .cols{flex:1;min-width:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(140px,270px);gap:8px;overflow:auto;padding:12px 26px 20px;outline:none}
 .jcol{min-width:0;background:var(--sel);border-radius:10px;padding:8px}
-.jcol h2{display:flex;justify-content:space-between;gap:6px;font-size:var(--t2);font-weight:600;color:var(--sub);position:sticky;top:-12px;z-index:1;background:linear-gradient(var(--sel),var(--sel)),var(--panel);border-radius:10px 10px 0 0;margin:-8px -8px 0;padding:8px 11px 2px}
+.jcol h2{display:flex;justify-content:space-between;gap:6px;font-size:var(--t2);font-weight:600;color:var(--sub);position:sticky;top:-12px;z-index:2;background:linear-gradient(var(--sel),var(--sel)),var(--panel);border-radius:10px 10px 0 0;margin:-8px -8px 0;padding:8px 11px 2px}
 .jcol h2 .n{font-weight:400;font-variant-numeric:tabular-nums}
 .jcard{display:block;position:relative;width:100%;margin-top:8px;padding:10px;background:var(--panel);border:1px solid var(--line2);border-radius:8px;font-size:var(--t2);line-height:1.6;overflow-wrap:anywhere}
 .jcard[data-move]{touch-action:none}
@@ -553,6 +553,15 @@ body:has(>.splash:not(.off)) .shell{opacity:0} /* the page does not show through
 .jcard.calls{border-color:var(--accent)}
 .jcard.old{border-style:dashed;border-color:var(--mut)}
 .jcard:hover,.jcard.on{border-color:var(--tint)}
+/* The keys of a card hang on its lower edge, so that nothing moves under the mouse. */
+.jkeys{display:none;position:absolute;inset-inline-end:8px;bottom:-11px;gap:9px;padding:1px 8px;border:1px solid var(--tint);border-radius:99px;background:var(--panel);color:var(--sub);font-size:var(--t1);line-height:18px;white-space:nowrap;pointer-events:none}
+.jkeys kbd,.stopl kbd{font:inherit;font-size:10px;border:1px solid var(--line2);border-radius:3px;padding:0 4px}
+:root:not([data-bykeys]) .jcard:hover,.jcard:focus-visible{z-index:1}
+:root:not([data-bykeys]) .jcard:hover .jkeys,:root[data-bykeys] .jcard:focus-visible .jkeys{display:flex}
+[data-sorting] .jkeys{display:none!important}
+.jcol h2:has(.stopl){flex-wrap:wrap;justify-content:flex-start;align-items:center}
+.stopl{display:flex;align-items:center;gap:5px;margin-inline-start:auto;padding:1px 7px;font-size:var(--t1);font-weight:400}
+.stopl svg{width:14px;height:14px}
 .jflag{display:inline-flex;align-items:center;gap:4px;margin-top:7px;padding:1px 6px;border-radius:9px;font-size:var(--t1);color:var(--sub);background:var(--sel2)}
 .calls .jflag{color:var(--accent-ink);background:var(--accent-soft)}
 .jcard .jflag.next{color:var(--ink);background:color-mix(in srgb,var(--good) 18%,transparent)}

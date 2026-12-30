@@ -186,6 +186,8 @@ Every task that is asked of one of your roles becomes a card by itself, and the 
 - Done: it is finished.
 To change the order, take a card with the mouse and move it up or down in its column. With the keyboard, go to a card and press ⌥↑ or ⌥↓. Under “Ready” the agent of a role takes the higher card first, and moving a card changes the turn written on it. Tasks that are “Not started” always stay below the line. In the other columns only the arrangement changes. The order of a colleague’s cards is up to them.
 To see the tasks of some projects or people, type their name in the line above the board and choose them. Several at once are fine, and × takes one out. “Me” stands for your own tasks. On the board of all projects Kandoo remembers what you chose, also after it was closed. A column shows 50 cards at first, the button below them brings the rest.
+To work with the keyboard, go to a card with the arrow keys, or point at it with the mouse. The keys of that card show at its bottom: S to start or go on, and P to stop. On the board inside a project point at a card first, because the arrow keys go between the messages there.
+If you change your mind about the tasks you put in line, press “Stop the line” above the “Ready” column, or ⇧P. All tasks in line on this board become “Not started” together, and nothing is deleted. If you filtered the board, only those you see. What an agent works on now goes on, and a role that worked without stopping waits for you from then on.
 Press a card and everything about it opens beside the board. The small number at the bottom of a card is the number of the task: use it to tell an agent which one to do. On the card of a colleague it is the number on their own board. The board of one project opens in the project too: “Open a window” above the list, then “Tasks”.
 ### sharedboard | tasks project ws | How does a board shared with a colleague work?
 > go|tasks | Task board
@@ -213,7 +215,7 @@ The profile of a role has the way of its tasks: what is finished, the task the a
 2. Press “Stops here until you say so” and it becomes “Goes on to the next without stopping”. From then on the agent starts the next task by itself whenever one ends.
 3. The arrow beside a task moves it further to the front.
 - It is off at first, and every role has its own. A role takes only one task at a time.
-- “Hold” stops the task it works on and turns this off as well. The task then lies “Beside the way”; press it to go on.
+- “Hold” stops the task it works on and turns this off as well, and so does “Stop the line” on the task board. The task then lies “Beside the way”; press it to go on.
 - Work that was left unfinished holds up the line until you say what happens with it.
 - Be careful: when the tasks of a channel need no approval, what your colleague sends is carried out before you see it. Kandoo says so when you turn this on.
 ### agenttask | tasks | How do I work with tasks from inside Claude Code?
@@ -396,6 +398,7 @@ The news are system messages. You see them under “All messages” with the “
 - ⇧⌘D: write by voice
 - ↑ and ↓: move between messages
 - ↵ and ⌫: approve and reject a message
+- On the task board: the arrow keys go between the cards, S starts, P stops, ⇧P stops the whole line, ↵ opens the card and C is a new task
 - ?: the full list of shortcuts
 
 ## When something is wrong

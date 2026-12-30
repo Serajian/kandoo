@@ -6,7 +6,8 @@ import {doing} from './far.js';
 import {working, left, asking, open, cardOf, flags, news, time, inTurn, newBtn} from './tasks.js';
 
 const svg = d => `<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-const TICK = svg('<path d="m4.4 10.6 3.8 3.8 7.4-8.4"/>'), PAUSE = svg('<path d="M7 4.5v11M13 4.5v11"/>'), NEXT = svg('<path d="m4 5 6 5-6 5zM10 5l6 5-6 5z"/>'), PLAY = svg('<path d="m6 4 9 6-9 6z"/>'),
+export const PAUSE = svg('<path d="M7 4.5v11M13 4.5v11"/>');
+const TICK = svg('<path d="m4.4 10.6 3.8 3.8 7.4-8.4"/>'), NEXT = svg('<path d="m4 5 6 5-6 5zM10 5l6 5-6 5z"/>'), PLAY = svg('<path d="m6 4 9 6-9 6z"/>'),
   UP = svg('<path d="M10 16V4.5M5 9l5-5 5 5"/>'), GLASS = svg('<path d="M5 3h10M5 17h10M6 3v2.5c0 2 4 3 4 4.5s-4 2.5-4 4.5V17M14 3v2.5c0 2-4 3-4 4.5s4 2.5 4 4.5V17"/>');
 
 // unseen says that somebody else can send this role a task which nobody has to approve.

@@ -233,6 +233,15 @@ for(const [got, wanted] of [
   [queue([['a', '0b', 1, false], ['b', '0b', 0, false], ['c', '0b', 0, true]], {nonstop:true}), 'c:Next in line, a:No. 2 in line, b:No. 3 in line'], // started: it goes first
 ]) want(got === wanted, `ready column: got ${got}, want ${wanted}`);
 
+// S and P do what the buttons of a task do, and nothing to a task of a colleague.
+const {starts, stops} = await import(new URL('tasks.js', ui)), keys = (j, nonstop) => { queue([['x', '0b', 0, false]], {nonstop}); const x = {...own, RoleID:'0b', Waits:[], ...j}; return (starts(x) ? 's' : '') + '/' + stops(x); };
+for(const [got, wanted] of [
+  [keys({State:'ready', Asked:false}), 's/'], [keys({State:'ready', Asked:true}), '/ready'], [keys({State:'ready', Asked:true}, true), '/waiting'], [keys({State:'ready', Asked:false}, true), 's/waiting'],
+  [keys({State:'doing', Session:'s0b'}), '/waiting'], [keys({State:'doing', Session:'gone'}), 's/waiting'], [keys({State:'waiting'}), 's/'], [keys({State:'waiting', Waits:[{Job:'y', Over:''}]}), '/'],
+  [keys({State:'ready', RoleID:''}), '/'], [keys({State:'review'}), '/'], [keys({State:'done'}), '/'], [keys({State:'inbox', MessageID:'m'}), '/'], [keys({State:'ready', Asked:true, PeerID:'p'}), '/'],
+  [keys({State:'ready', Asked:false, DeviceID:'d'}), 's/'], [keys({State:'ready', Asked:true, DeviceID:'d'}), '/ready'], // another Mac of the user does what this one asks
+]) want(got === wanted, `keys of a task: got ${got}, want ${wanted}`);
+
 // A card says its number, that of a colleague the one on their board. One that has none yet says nothing.
 const numbered = more => show({...own, Log:[], ...more}).match(/class="jn"><bdi[^>]*>([^<]*)/)?.[1];
 want(numbered({Num:12}) === '#12' && numbered({...far, Num:7}) === '#7' && numbered({...far, Num:0}) === undefined, 'card: not its number');

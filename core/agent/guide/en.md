@@ -15,7 +15,7 @@ Kandoo has no server. Tailscale opens the way between your Kandoo and that of yo
 2. Press “Sign in” and sign in to your account in the browser.
 Without it, channels between your own roles on this Mac still work.
 ### limits | all | What can Kandoo not do yet?
-- Kandoo is for the Mac only. There is no version for Windows, Linux, Android or iPhone.
+- Kandoo runs on a Mac. A phone reaches it through that Mac. There is no version for Windows or Linux.
 - Chats and calls are between two people, not for groups. Calls are not recorded.
 - A chat message cannot be edited once it is sent.
 - Tasks have no due date, labels or subtasks.
@@ -339,6 +339,22 @@ With a storage space, a message that waits for you stays there encrypted, and on
 2. Open Kandoo on the second Mac and sign in with the same Tailscale account.
 3. There, press “Join this Mac to it” and put in the link of the first Mac. If you are past the first run: Settings, “Devices”, “Join this Mac to my other Kandoo”.
 Both have to be on. Messages show on both, but a role only works on its own Mac. Give this link to nobody.
+### phone | prefs | How do I get Kandoo on my phone?
+> prefs|phone | Phone
+1. Install the Tailscale app on the phone and switch it on with the account of your Mac.
+2. In Settings, “Phone” tab, switch on “Kandoo on the phone”. If HTTPS is off in Tailscale, the way to switch it on is right there.
+3. Point the camera of the phone at the QR code and open the page.
+4. On the Mac, press “Allow” if the number is the one on your phone.
+5. Add Kandoo to the home screen: on an iPhone with the share button of Safari, on Android with “Install”. From then on open it with its icon.
+Only devices of your own Tailscale account can reach it. If you lose the phone, press “Disconnect” in the same tab.
+### onphone | prefs chats tasks | What can I do on the phone?
+> prefs|phone | Phone
+- Answer the questions of agents and messages, and check finished tasks.
+- See the board of every project and give new tasks.
+- Chat with your colleague: text, pictures, files and voice messages.
+- Call your colleague from the top of the chat. If you leave the page of the call for more than 15 seconds, the call ends.
+- Switch on “Notifications” under “This phone” to hear when something waits for you. It does not say what is in the message, and it does not come while notifications are off on the Mac.
+The Mac has to be on, with Kandoo open. When somebody calls you, only the Mac rings, and you can only show your screen from the Mac.
 ### backup | prefs | How do I make a backup?
 > prefs|adv | Advanced
 1. In Settings, “Advanced” tab, press “Create” beside “Encrypted backup”.

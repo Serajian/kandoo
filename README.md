@@ -56,6 +56,11 @@ Text, files, voice messages, video calls and screen sharing, for two people. Han
 
 Invite a colleague with a link, or share a whole project or workspace. They see the names and cards of your roles and the tasks, never your folders or your other messages.
 
+### On your phone
+<!-- guide: phone onphone -->
+
+Open Kandoo on your iPhone or Android phone, through your own Mac: answer your agents, follow the board, chat and call. There is nothing to get from a store. Your Mac has to be on, and the phone needs Tailscale with the same account.
+
 ## Privacy
 <!-- guide: where storage addstorage device backup logs logout -->
 
@@ -66,7 +71,7 @@ Invite a colleague with a link, or share a whole project or workspace. They see 
 ## Limits
 <!-- guide: limits -->
 
-- Mac only, no Windows, Linux or phones yet.
+- It runs on a Mac; a phone works through that Mac. No Windows or Linux yet.
 - Chats and calls are for two people. Calls are not recorded.
 - Tasks have no due dates, labels or subtasks.
 

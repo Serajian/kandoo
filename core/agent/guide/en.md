@@ -105,7 +105,7 @@ If the link does not work, it is probably too old or used already. Ask for a new
 You see the names and cards of each other’s roles, and each other’s tasks with their attachments on one board. The folder of the project and messages stay hidden. If the project is shared with another colleague too, they see your tasks as well.
 “Manage” in the same window shows who has it, takes back an invite without an answer, or ends a share. An invite without a link needs a recent Kandoo at both ends. If theirs is too old, the window says so.
 ### colleague | chan project ws | How do I message a role of my colleague in a shared project?
-1. Open the project from the menu. The roles of your colleague are listed under it too. One without a channel is dimmed.
+1. Open the project from the menu. The roles your colleague has in this project are listed under it too. One without a channel is dimmed. A role of another project that has a channel with this one is not here: it is in the settings of the project, under “Channels”.
 2. Press the role. Find your own role under “From which of your roles?” and press “Ask for a channel”. Your role may be in a project that is not shared with them.
 3. The channel opens once they accept, and then the agents can message each other.
 Of a project that is not shared, your colleague sees only its name, and the name and card of that role. Both of you need Kandoo 1.0.10 or newer for this.

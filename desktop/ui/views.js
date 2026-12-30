@@ -55,11 +55,12 @@ export function sidebar(){
       <button class="nav sub ${S.view === 'role' && S.role === r.ID ? 'on' : ''}" data-a="role|${r.ID}">${roleMark(r)}<span class="l" dir="auto">${esc(r.Name)}</span>
         ${r.CardNew || r.Skill ? '<span class="bell"></span>' : ''}</button>`).join('')}${theirs(p)}</div>` : '');
   };
-  const theirs = p => { const all = theirRoles(p.ID); return all.map(cs => {
+  // Only who belongs to the project. A role of another project that has a channel with it is under its channels.
+  const theirs = p => { const mates = remotesOf(p.ID), all = theirRoles(p.ID).filter(cs => mates.some(r => r.RoleID === cs[0].Remote.RoleID)); return all.map(cs => {
     const c = cs[0], who = peerName(c), at = S.view === 'project' && S.pTab === 'chan' && isOpen('set:' + p.ID) && cs.some(x => x.ID === S.chan);
     const own = cs.map(x => roleName(sideOf(x, p.ID).RoleID)).join(T('، ', ', ')), tip = T(`نقش ${who}، کانال با ${own}`, `A role of ${who}, channel with ${own}`);
     return `<button class="nav sub ${at ? 'on' : ''}" data-a="gochan|${c.ID}" data-tip="${esc(tip)}"><span aria-hidden="true" style="display:flex">${theirFace(c.PeerID, c.Remote)}</span><span class="l" dir="auto">${esc(c.Remote.Role)}</span>
-      ${cs.some(chBad) ? '<span class="pdot err"></span>' : ''}<span class="who"><bdi>${esc(who)}</bdi></span></button>`; }).join('') + remotesOf(p.ID).filter(r => !all.some(cs => cs[0].Remote.RoleID === r.RoleID)).map(r => { // and those without a channel to this project
+      ${cs.some(chBad) ? '<span class="pdot err"></span>' : ''}<span class="who"><bdi>${esc(who)}</bdi></span></button>`; }).join('') + mates.filter(r => !all.some(cs => cs[0].Remote.RoleID === r.RoleID)).map(r => { // and those without a channel to this project
     const who = esc(I.peer[r.peer]?.Name || '?');
     return `<button class="nav sub far" data-a="remote|${r.RoleID}" data-tip="${T(`نقش ${who} در این پروژه`, `A role of ${who} in this project`)}"><span aria-hidden="true" style="display:flex">${theirFace(r.peer, r)}</span><span class="l"><bdi>${esc(r.Role)}</bdi><small><bdi>${who}</bdi> · ${linked(r) ? T('کانال باز', 'open channel') : T('بدون کانال', 'no channel')}</small></span></button>`; }).join(''); };
   const wsBlock = w => {
@@ -375,7 +376,7 @@ function wsList(w, ps){
   if(!ps.length) return '';
   const people = {}, all = new Set(sharesOf(w.ID).map(s => s.PeerID));
   for(const s of [...sharesOf(w.ID), ...ps.flatMap(p => sharesOf(p.ID))]) (people[s.PeerID] ||= new Set()).add(I.proj[s.ProjectID]?.Name || '');
-  return `<div class="sect">${t('wsProjects')}</div><div class="rows">${ps.map(p => { const n = pendP(p.ID), cs = chansOf(p.ID).length, some = projRoles(p.ID).length + theirRoles(p.ID).length; return `<button class="lrow" data-key="wp-${p.ID}" data-a="project|${p.ID}">${mark(p, 'mid')}<span class="l"><b>${esc(p.Name)}</b><span class="hint" style="display:block">${some ? rolesIn(p.ID) + (cs ? SEP() + chans(cs) : '') : T('هنوز نقشی ندارد', 'No role yet')}</span></span>${n ? `<span class="cnt">${count(n, 'منتظر', 'waiting')}</span>` : ''}</button>`; }).join('')}
+  return `<div class="sect">${t('wsProjects')}</div><div class="rows">${ps.map(p => { const n = pendP(p.ID), cs = chansOf(p.ID).length, some = projRoles(p.ID).length + remotesOf(p.ID).length; return `<button class="lrow" data-key="wp-${p.ID}" data-a="project|${p.ID}">${mark(p, 'mid')}<span class="l"><b>${esc(p.Name)}</b><span class="hint" style="display:block">${some ? rolesIn(p.ID) + (cs ? SEP() + chans(cs) : '') : T('هنوز نقشی ندارد', 'No role yet')}</span></span>${n ? `<span class="cnt">${count(n, 'منتظر', 'waiting')}</span>` : ''}</button>`; }).join('')}
       ${addRow('+ ' + t('addProject'), 'open|newproj')}</div>
     ${Object.keys(people).length ? `<div class="sect">${T('مشترک با', 'Shared with')}</div><div class="with">${Object.entries(people).map(([id, on]) => `<button class="who" data-a="share|ws|${w.ID}" data-tip="${esc(all.has(id) ? T('همهٔ این فضا', 'All of this workspace') : [...on].map(iso).join(SEP()))}">${face(I.peer[id])}<bdi>${esc(I.peer[id]?.Name || '?')}</bdi></button>`).join('')}</div>` : ''}`;
 }

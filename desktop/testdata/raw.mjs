@@ -216,11 +216,17 @@ for(const part of ['project/0a/msg:w1', 'project/0a/set:0a/chan', 'role/0b/card:
 globalThis.location = none;
 
 // The map of a project has its own roles and those they are connected to. The others are in the dialog of a new channel.
-const {projMap} = await import(new URL('views.js', ui)), shared = {Projects:[{ID:'0a', Name:'P'}, {ID:'0z', Name:'Z'}], Links:[{A:'0a', B:'0z'}], Roles:[{ID:'0b', ProjectID:'0a', Name:'api', Folder:'/w/api', Agents:['claude']}, {ID:'0y', ProjectID:'0z', Name:'lonely', Folder:'/w/z', Agents:['claude']}]};
+const {projMap, sidebar} = await import(new URL('views.js', ui)), shared = {Projects:[{ID:'0a', Name:'P'}, {ID:'0z', Name:'Z'}], Links:[{A:'0a', B:'0z'}], Roles:[{ID:'0b', ProjectID:'0a', Name:'api', Folder:'/w/api', Agents:['claude']}, {ID:'0y', ProjectID:'0z', Name:'lonely', Folder:'/w/z', Agents:['claude']}]};
 show(own, shared); page = projMap(data.I.proj['0a']);
 safe('map', page); want(page.includes('data-node="0b"') && !page.includes('lonely'), 'map of a project: want only what is connected');
 show(own, {...shared, Channels:[{ID:'0q', PeerID:'', Remote:{}, Open:true, Sides:[{RoleID:'0b'}, {RoleID:'0y'}]}]});
 want(projMap(data.I.proj['0a']).includes('lonely'), 'map of a project: a connected role is missing');
+
+// Under a project in the sidebar is who belongs to it, whoever that is. A channel does not bring in a role of another project.
+const end = (ID, RoleID, Role) => ({ID, PeerID:'p', Open:true, Remote:{RoleID, Role}, Sides:[{RoleID:'0b'}]}), mate = (RoleID, Role) => ({RoleID, Role});
+show(own, {Shares:[{ID:'0h', PeerID:'p', ProjectID:'0a', Theirs:{projects:[{id:'0a', roles:[mate('m1', 'mate'), mate('m2', 'quiet')]}]}}], Channels:[end('c1', 'm1', 'mate'), end('c2', 'x1', 'stranger')]});
+Object.assign(S, {view:'project', project:'0a'}); page = sidebar();
+want(page.includes('role|0b') && page.includes('gochan|c1') && page.includes('remote|m2') && !page.includes('stranger'), 'sidebar: want the roles of the project and no others');
 
 // Under the map of a workspace are its projects and the people who share it or a part of it.
 show(own, {Workspaces:[{ID:'0s', Name:'W'}], Projects:[{ID:'0a', Name:X, WorkspaceID:'0s'}], Shares:[{ID:'0h', PeerID:'p', ProjectID:'0a', Theirs:{}}]});

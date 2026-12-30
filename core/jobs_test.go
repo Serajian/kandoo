@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Serajian/kandoo/core"
 )
@@ -447,5 +448,31 @@ func TestSync_ShowsTheCardsOnTheOtherDevice(t *testing.T) {
 	}
 	if _, err := other.NoteJob(t.Context(), j.ID, "", "hi"); !errors.Is(err, core.ErrElsewhere) {
 		t.Errorf("a change from here: want ErrElsewhere, got %v", err)
+	}
+}
+
+func TestTakeCompare_GivesOneTurnToEachRoleInEveryPeriod(t *testing.T) {
+	t.Parallel()
+	c := open(t, t.TempDir())
+	now := time.Now()
+	c.SetNow(func() time.Time { return now })
+	web, api := addRole(t, c, "Web"), addRole(t, c, "API")
+	for _, step := range []struct {
+		when  string
+		role  string
+		later time.Duration
+		want  bool
+	}{
+		{"the first time", web.ID, 0, true},
+		{"right after", web.ID, time.Second, false},
+		{"another role", api.ID, 0, true},
+		{"an hour before the day is over", web.ID, 23 * time.Hour, false},
+		{"a day later", web.ID, time.Hour, true},
+		{"right after that", web.ID, time.Second, false},
+	} {
+		now = now.Add(step.later)
+		if got, err := c.TakeCompare(t.Context(), step.role, 24*time.Hour); err != nil || got != step.want {
+			t.Errorf("%s: want %v, got %v, %v", step.when, step.want, got, err)
+		}
 	}
 }

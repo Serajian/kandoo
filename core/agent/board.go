@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Serajian/kandoo/core"
 )
@@ -306,6 +307,24 @@ func (s *Server) readyTasks(ctx context.Context, role core.Role) (string, error)
 // elsewhere is said wherever an agent hears of the board. Kandoo cannot see the
 // other place, so it can only ask for it.
 const elsewhere = "A task you create, take, change or close in any other tracker (Jira, Trello, GitLab, GitHub or the like) must be on this board too, in the same state."
+
+// compareWord asks one session of a role, once a day, to bring in what lies in
+// other places. Being told to keep new tasks on both was not enough: nobody
+// brought those that were there before, and what changed unseen stayed wrong.
+func (s *Server) compareWord(ctx context.Context, role core.Role) (string, error) {
+	if ok, err := s.core.TakeCompare(ctx, role.ID, 24*time.Hour); err != nil || !ok {
+		return "", err
+	}
+	word := "\n\nKandoo: compare the board with the other places where tasks of this role are, as one session does every day. Your user wants all of them on the board, also those from before Kandoo. Do what they ask you first, then see to this in the same turn. " +
+		"Look in the tracker this project uses, as far as you can reach it, and in its files: a TODO, a ROADMAP, a folder of tasks. Look for each open task with search in list_tasks, by its key, link or file, before you make a card. " +
+		"One that is missing gets create_task without start, with that key, link or file in the text and where it stands there. One that changed there changes here, one that is finished there gets finish_task here. Begin none of them. " +
+		"Tasks of other people and finished ones stay out, and so does anything secret: colleagues may see the board. If more than 30 are missing, bring those in work and the next ones, and ask your user about the rest. " +
+		"At the end tell your user in one line what you brought or changed, where you looked, and what you could not reach."
+	if role.Nonstop {
+		word += " This role takes every ready task by itself, so ask your user before you bring any."
+	}
+	return word, nil
+}
 
 // boardWord keeps the board true with work that the user gives in the session
 // itself: only the agent can tell work from a question.

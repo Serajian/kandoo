@@ -1204,3 +1204,22 @@ func freeSession(ctx context.Context, tx *sql.Tx, id string) error {
 	_, err := tx.ExecContext(ctx, `UPDATE session SET busy = 0, from_message = 0 WHERE id = ?`, id)
 	return err
 }
+
+// comparedAt is followed by the id of a role: when an agent of it was last asked
+// to compare the board with the other places where its tasks are.
+const comparedAt = "compared_at:"
+
+// TakeCompare reports whether it is time for the next comparison, and takes that
+// turn: of several sessions only one hears yes, and the others make no second
+// card for the same task.
+func (c *Core) TakeCompare(ctx context.Context, roleID string, every time.Duration) (bool, error) {
+	now := c.now()
+	res, err := c.db.ExecContext(ctx, `INSERT INTO setting (key, value) VALUES (?1, ?2)
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value WHERE CAST(value AS INTEGER) <= ?3`,
+		comparedAt+roleID, now.UnixMilli(), now.Add(-every).UnixMilli())
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}

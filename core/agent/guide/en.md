@@ -230,7 +230,7 @@ Tell the agent in the folder of that role, in plain words:
 - do task 12
 - put this on the board
 Work you give the agent right there comes on the board too: it makes the card itself and puts it under “In progress”. A question or something very small gets no card.
-Tasks the agent creates or takes in Jira, Trello, GitLab or anywhere else must have a card here too, and stay up to date. Kandoo tells this to every agent, but cannot see the other place itself. If one is missing, tell the agent: put your tasks in Kandoo as well.
+Tasks the agent creates or takes in Jira, Trello, GitLab or anywhere else must have a card here too, and stay up to date. Earlier tasks come too: once a day Kandoo asks one session of each role to compare the board with those places and with files like a TODO, to put what is missing under “Ready” and to update the rest. It starts none of them. Kandoo cannot see the other place itself, so if one is missing, tell the agent to compare the board.
 The agent reads the card, writes its steps on it and reports the result at the end. If it asks something or wants permission on the way, you can answer in Kandoo as well.
 ### review | tasks prefs | Who checks finished work?
 > go|tasks | Task board

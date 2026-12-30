@@ -857,6 +857,27 @@ func TestPromptHook_TellsTheAgentWhereItsWorkStandsOnTheBoard(t *testing.T) {
 	}
 }
 
+func TestHooks_AskOneSessionOfEachRoleADayToCompareTheBoard(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	const ask, careful = "compare the board", "before you bring any"
+	if _, out, _ := w.hook(t, w.api, "s1", "SessionStart", ""); !strings.Contains(out, ask) || strings.Contains(out, careful) {
+		t.Errorf("a new session: want it asked, and free to bring tasks, got %q", out)
+	}
+	for _, event := range []string{"SessionStart", "UserPromptSubmit"} {
+		if _, out, _ := w.hook(t, w.api, "s2", event, "go on"); strings.Contains(out, ask) {
+			t.Errorf("a second session, %s: want it left alone, got %q", event, out)
+		}
+	}
+	w.web.Nonstop = true
+	if err := w.core.SetRole(t.Context(), w.web); err != nil {
+		t.Fatal(err)
+	}
+	if _, out, _ := w.hook(t, w.web, "s3", "UserPromptSubmit", "go on"); !strings.Contains(out, ask) || !strings.Contains(out, careful) {
+		t.Errorf("another role, open before, that works nonstop: want it asked with care, got %q", out)
+	}
+}
+
 func TestHooks_AskOneSessionForEachMissingLogo(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)

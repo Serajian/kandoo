@@ -145,7 +145,11 @@ func (s *Server) hook(ctx context.Context, role core.Role, r Request) (string, e
 		if err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("This folder has a Kandoo mailbox as the role %q. Your Kandoo session id is %q: give it as session in every Kandoo tool. The kandoo skill says how to work with messages and tasks.%s%s", role.Name, r.Session, board, logo), nil
+		compare, err := s.compareWord(ctx, role)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("This folder has a Kandoo mailbox as the role %q. Your Kandoo session id is %q: give it as session in every Kandoo tool. The kandoo skill says how to work with messages and tasks.%s%s%s", role.Name, r.Session, board, compare, logo), nil
 	case "UserPromptSubmit":
 		if err := start(); err != nil { // Kandoo may have been started after the session
 			return "", err
@@ -161,8 +165,12 @@ func (s *Server) hook(ctx context.Context, role core.Role, r Request) (string, e
 		if err != nil {
 			return "", err
 		}
+		compare, err := s.compareWord(ctx, role) // for a session that stays open for days
+		if err != nil {
+			return "", err
+		}
 		logo, err := s.logoWord(ctx, role) // for a session that was open before Kandoo knew this
-		return board + logo, err
+		return board + compare + logo, err
 	case "PostToolUse":
 		// Only what is about the work itself may interrupt: later it would be too late.
 		return s.claim(ctx, r.Session, core.Cancel, core.FromNote)

@@ -83,6 +83,8 @@ type RoleView struct {
 	Writing   bool // Claude writes the card
 	CardError string
 	Logoless  bool // its agent can be asked for a logo
+	InClaude  bool // it has a session in the Claude app, which may be asleep
+	Deaf      bool // its session is open and hears nothing before the user writes in it
 }
 
 type RepoView struct {
@@ -182,12 +184,15 @@ func (a *App) State(ctx context.Context) (State, error) {
 	for _, k := range core.GitServices {
 		s.Git[k] = a.secret(core.SecretGit(k)) != ""
 	}
+	inApp := a.claude.Sessions()
 	for _, r := range roles {
 		v := RoleView{Role: r, Writing: slices.Contains(cards, r.ID), CardError: cardErrors[r.ID], Logoless: slices.Contains(logoless, r.ID)}
 		if !r.Removed && r.DeviceID == "" {
 			v.Repo = a.repoView(settings, r.ID)
 			_, _, changed, err := a.agents.SkillChange(r)
 			v.Skill = err == nil && changed
+			open := slices.DeleteFunc(slices.Clone(s.Sessions), func(x core.Session) bool { return x.RoleID != r.ID })
+			v.InClaude, v.Deaf = appSession(inApp, r, open) != "", a.deaf(r, open)
 		}
 		s.Roles = append(s.Roles, v)
 	}

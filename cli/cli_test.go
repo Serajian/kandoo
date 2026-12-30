@@ -535,7 +535,7 @@ func TestDeliverer_QueuesIntoAnIdleCodexSessionAndTakesBackWhatFails(t *testing.
 		}
 		return got.Status
 	}
-	d := agent.NewDeliverer(w.core, slog.New(slog.DiscardHandler))
+	d := agent.NewDeliverer(w.core, slog.New(slog.DiscardHandler), nil)
 	d.Queue = func(context.Context, string, core.Session, string) error { return os.ErrPermission }
 	if err := d.Step(t.Context()); err != nil {
 		t.Fatal(err)
@@ -544,7 +544,7 @@ func TestDeliverer_QueuesIntoAnIdleCodexSessionAndTakesBackWhatFails(t *testing.
 		t.Fatalf("after a failed queue: want approved, got %s", got)
 	}
 	var folder, text string
-	d = agent.NewDeliverer(w.core, slog.New(slog.DiscardHandler))
+	d = agent.NewDeliverer(w.core, slog.New(slog.DiscardHandler), nil)
 	d.Queue = func(_ context.Context, f string, _ core.Session, tx string) error { folder, text = f, tx; return nil }
 	if err := d.Step(t.Context()); err != nil {
 		t.Fatal(err)
@@ -562,8 +562,7 @@ func TestDeliverer_OpensOneSessionOnlyForARoleThatAllowsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	opened := 0
-	d := agent.NewDeliverer(w.core, slog.New(slog.DiscardHandler))
-	d.Open = func(context.Context, core.Role) error { opened++; return nil }
+	d := agent.NewDeliverer(w.core, slog.New(slog.DiscardHandler), func(context.Context, core.Role) error { opened++; return nil })
 	step := func() {
 		if err := d.Step(t.Context()); err != nil {
 			t.Fatal(err)

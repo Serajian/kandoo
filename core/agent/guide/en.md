@@ -168,8 +168,11 @@ Messages stay in line, no notification comes and nothing reaches an agent, excep
 1. Open the message under “All messages” and look at its step.
 2. “Sent”: the other Kandoo is off or not connected, and it arrives by itself once that is back. If it says “Waits for your yes to leave”, you have to allow it first.
 3. “Waiting”: the other side has not accepted it yet. For a question or a task you can press “Send a reminder”.
-4. If its status is “Approved, waits for an agent”: no session is open in the folder of the role that gets it. The agent has to be opened there, on your colleague’s Mac if the role is theirs. A task stays under “Ready” until it is started.
-5. If the agent is open but does not know Kandoo, close the session and open it again. Codex also has to trust the folder and the hooks of Kandoo.
+4. If its status is “Approved, waits for an agent”: it has not reached the agent of the role yet, because that is not awake or is busy. Press “Wake it up” or “Open in Terminal”. If the role is your colleague’s, they do that on their Mac. A task stays under “Ready” until it is started.
+5. “Agent asleep”: the Claude app keeps a few sessions awake at a time and puts the others to sleep. Such a session is still in the list of the app, but nothing reaches it. “Wake it up” opens that session. “Start” on a card does the same.
+6. “Did not wake up”: the Claude app had no room for one more agent. Press “Go to the session” and write “look at the board” there.
+7. “Open, but does not listen”: the session is open, but does not hear from Kandoo. Write anything in it, and it hears again.
+8. If the agent is open but does not know Kandoo, close the session and open it again. Codex also has to trust the folder and the hooks of Kandoo.
 ### delete | all prefs | How do I delete old messages?
 > prefs|conn|store | Storage spaces
 1. In Settings, open the “Connections” tab, then “Storage spaces”.
@@ -182,7 +185,7 @@ There you can also turn on “Clear a thread 7 days after it is closed”. The c
 > go|tasks | Task board
 Every task that is asked of one of your roles becomes a card by itself, and the agents move it on. In a shared project the tasks of your colleague are here too.
 - Inbox: work you have not allowed yet.
-- Ready: it waits to be started. “Next in line”, or a number in line, means that it was started, or that its role works without stopping, and says how soon it comes among the tasks of that role. “Not started” means that you have to press “Start” or tell the agent to do it. Once started, it waits until the agent is free, and “Do not start yet” takes that back. If no agent is open, press “Open the agent”.
+- Ready: it waits to be started. “Next in line”, or a number in line, means that it was started, or that its role works without stopping, and says how soon it comes among the tasks of that role. “Not started” means that you have to press “Start” or tell the agent to do it. Once started, it waits until the agent is free, and “Do not start yet” takes that back. If its agent is not awake, the card and the top of the board say so: press “Wake it up”.
 - In progress: an agent works on it.
 - Waiting: something holds it up, and the card says what. Cards with a coloured edge wait for you and come first.
 - Review: it is finished and has to be checked.

@@ -611,6 +611,13 @@ button.tok{flex:none}
 .logos>span{flex:1;min-width:240px}
 .logos .hint{display:block;max-width:none}
 .boardp>.bask{max-width:560px}
+.wakes .wtop{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:4px}
+.wakes .wtop b{flex:1;min-width:220px}
+.wakes .srch{width:170px;margin:0!important}
+.krow{display:flex;align-items:center;gap:10px;min-height:44px;padding:3px 0;border-top:1px solid var(--line)}
+.krow .l{flex:1;min-width:0;line-height:1.45}
+.krow .btn{padding:4px 10px}
+.krow .hint{display:block;max-width:none}
 .jend{position:relative}
 .jend .jcard{padding-bottom:44px}
 .jend>.btn{position:absolute;inset-inline-start:10px;bottom:9px;padding:3px 12px;font-size:var(--t1)}

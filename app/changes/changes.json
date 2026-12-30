@@ -1,5 +1,18 @@
 [
   {
+    "Version": "1.0.18",
+    "Fa": [
+      "کار تخته به سشن‌های خوابیدهٔ برنامهٔ Claude هم می‌رسد: «شروع» همان سشن خودت را باز و بیدار می‌کند، نه یک پنجرهٔ تازهٔ ترمینال.",
+      "بالای تخته می‌بینی کدام نقش‌ها کار در صف دارند و ایجنتشان بیدار نیست، با دکمهٔ «بیدار کن» و جستجو.",
+      "روی هر کارت نوشته می‌شود ایجنتش خوابیده، در حال بیدار شدن است، یا باز است ولی گوش نمی‌دهد، و چه کار باید کرد."
+    ],
+    "En": [
+      "Tasks also reach sessions that sleep in the Claude app: “Start” opens and wakes your own session, not a new Terminal window.",
+      "Above the board you see which roles have work in line while their agent is not awake, with a “Wake it up” button and a search.",
+      "Every card says whether its agent is asleep, waking up, or open but not listening, and what to do about it."
+    ]
+  },
+  {
     "Version": "1.0.17",
     "Fa": [
       "سشن‌های باز Claude Code بعد از بسته و باز شدن کندو، مثلاً برای آپدیت، دیگر از کار تازه و پیام‌ها جا نمی‌مانند.",

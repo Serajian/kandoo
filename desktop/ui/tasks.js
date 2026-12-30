@@ -7,6 +7,7 @@ import {unseen, steps, PAUSE} from './way.js';
 import {byPlace, lead, movable, sorting} from './sort.js';
 import {filterLine, lately, picked} from './pick.js';
 import {isOpen} from './desk.js';
+import {agentAt, agentBtn, agentHint, agentWord, waking, wakeStrip} from './wake.js';
 import {above, about, checks as canCheck, doing, off, onWay, owner, people, picture, seenBy, wants, watchers, wishBox} from './far.js';
 
 export const COLS = ['inbox', 'ready', 'doing', 'waiting', 'review', 'done'];
@@ -106,7 +107,7 @@ export function lined(j){
   const r = I.remote[j.RoleID] || I.role[j.RoleID];
   if(lead(j) > 1) return `<span class="jflag idle">${T('شروع نشده', 'Not started')}</span>`;
   const turn = D.Jobs.filter(x => x.State === 'ready' && x.RoleID === j.RoleID && lead(x) < 2).sort(inTurn).findIndex(x => x.ID === j.ID);
-  return `<span class="jflag next">${GO}<span>${turn ? T(`نوبت ${fa(turn + 1)}`, `No. ${turn + 1} in line`) : T('بعدی در صف', 'Next in line')}${turn || j.PeerID || r?.DeviceID || sessions(j.RoleID).length ? '' : T(' · ایجنت باز نیست', ' · no agent is open')}</span></span>`;
+  return `<span class="jflag next">${GO}<span>${turn ? T(`نوبت ${fa(turn + 1)}`, `No. ${turn + 1} in line`) : T('بعدی در صف', 'Next in line')}${turn || j.PeerID || ['', 'open'].includes(agentAt(r)) ? '' : ' · ' + agentWord(r)}</span></span>`;
 }
 export function flagged(j){
   if(j.Ended) return `<span class="jwhy bad">${CROSS} ${ending(j)}</span>`;
@@ -163,12 +164,12 @@ function logoStrip(){
 
 export function vTasks(){
   const of = j => j.ProjectID, [bar, jobs, at] = barOf({key:'jobProj', name:T('پروژه', 'Projects'), one:['پروژه', 'project', 'projects'], all:lately(D.projects, of)}, of, T('نام پروژه یا آدم', 'Name of a project or person'), '');
-  return `<section class="boardp"><div class="head"><h1>${t('taskBoard')}</h1></div>${bar}${logoStrip()}${above(at)}${board(jobs)}</section>`;
+  return `<section class="boardp"><div class="head"><h1>${t('taskBoard')}</h1></div>${bar}${wakeStrip()}${logoStrip()}${above(at)}${board(jobs)}</section>`;
 }
 // projTasks is the board of one project.
 export function projTasks(p){
   const of = j => j.RoleID, [bar, jobs] = barOf({key:'jobRole', name:T('نقش', 'Roles'), one:['نقش', 'role', 'roles'], all:lately(projRoles(p.ID), of)}, of, T('نام نقش یا آدم', 'Name of a role or person'), p.ID);
-  return `<div class="boardp" data-key="jobs ${p.ID}">${bar}${above(p.ID)}${board(jobs)}</div>`;
+  return `<div class="boardp" data-key="jobs ${p.ID}">${bar}${wakeStrip(p.ID)}${above(p.ID)}${board(jobs)}</div>`;
 }
 
 /* ---------- the drawer ---------- */
@@ -243,7 +244,7 @@ export function acts(j){
   switch(j.State){
     case 'inbox': return I.msg[j.MessageID] ? btn(T('الان انجام بده', 'Do it now'), 'ok|' + j.MessageID, 'pri') + btn(T('برای بعد', 'For later'), 'later|' + j.MessageID) + ask('no') : j.MessageID ? '' : go(T('الان انجام بده', 'Do it now')) + btn(T('برای بعد', 'For later'), `jobmove|${j.ID}|ready`) + ask('no');
     // A role that works without stopping would take it again at once. "Hold" is for that.
-    case 'ready': return !j.Asked ? go(T('شروع', 'Start')) : (sessions(j.RoleID).length ? '' : btn(T('باز کردن ایجنت', 'Open the agent'), 'openrole|' + j.RoleID, 'pri'))
+    case 'ready': return !j.Asked ? go(T('شروع', 'Start')) : agentBtn(I.role[j.RoleID], 'pri')
       + (I.role[j.RoleID]?.Nonstop ? '' : btn(T('فعلاً شروع نکن', 'Do not start yet'), `jobmove|${j.ID}|ready`));
     case 'doing': return left(j) ? go(T('از همان‌جا ادامه بده', 'Go on from there')) + btn(T('برگردان به آماده', 'Back to Ready'), `jobmove|${j.ID}|ready`) : '';
     case 'waiting': if(open(j).length && !j.ForUser) return '';
@@ -285,8 +286,8 @@ export function news(j){
   if(j.State === 'ready' && !j.RoleID) return T('تا نقش نگیرد شروع نمی‌شود. از «ویرایش» انتخابش کن.', 'It does not start without a role. Choose one under “Edit”.');
   if(!j.Asked) return j.State === 'ready' ? seenBy(j) : '';
   if(resumes(j)) return T('همان سشن که رویش کار می‌کرد، همین که آزاد شود ادامه می‌دهد.', 'The session that worked on it goes on as soon as it is free.');
-  const all = sessions(j.RoleID);
-  return !all.length ? T('منتظر باز شدن سشن این نقش است.', 'Waits for a session of this role to open.') : all.every(s => s.Busy) ? T('منتظر آزاد شدن ایجنت است. اولین سشن آزاد برش می‌دارد.', 'It waits until the agent is free. The first free session takes it.') : T('ایجنت همین الان برش می‌دارد.', 'The agent takes it now.');
+  const all = sessions(j.RoleID), r = I.role[j.RoleID];
+  return !['', 'open'].includes(agentAt(r)) ? agentHint(r) : !all.length ? T('منتظر باز شدن سشن این نقش است.', 'Waits for a session of this role to open.') : all.every(s => s.Busy) ? T('منتظر آزاد شدن ایجنت است. اولین سشن آزاد برش می‌دارد.', 'It waits until the agent is free. The first free session takes it.') : T('ایجنت همین الان برش می‌دارد.', 'The agent takes it now.');
 }
 
 const SAID = {__proto__:null, made:['ساخت', 'made it'], edit:['متن را عوض کرد', 'changed the text'], ask:['گفت شروع شود', 'said to start'], note:['یادداشت گذاشت', 'left a note'], report:['گزارش داد', 'reported'],
@@ -373,8 +374,9 @@ export function taskForm(m, box, cancel){
 export function tasking({call, render, toast, open:dialog, close, show, setRole}){
   const val = id => document.getElementById(id)?.value.trim() ?? '';
   const byKey = id => document.querySelector(`[data-key="${CSS.escape(id)}"][data-job]:not([data-gone])`);
-  // wake opens the agent of a role that has no session, unless Kandoo does that by itself for this role.
-  const wake = id => { const r = I.role[id]; if(r && !r.DeviceID && !r.OpenSession && !sessions(id).length) return call('role.open', {ID:id}); };
+  const awake = waking({call, render});
+  // wake opens the agent of a role that has no session. A second Terminal window is not opened where Kandoo opens one by itself.
+  const wake = id => { const r = I.role[id]; if(['asleep', 'stuck'].includes(agentAt(r)) || agentAt(r) === 'none' && !r.OpenSession) return awake.wake(id); };
   const parts = () => { const [title, ...rest] = val('t-text').split('\n'); return {Title:title.trim(), Body:rest.join('\n').trim()}; };
   const lines = id => val(id).split('\n').map(x => x.trim()).filter(Boolean);
   // lacks points at what the form still needs.
@@ -416,6 +418,7 @@ export function tasking({call, render, toast, open:dialog, close, show, setRole}
     return true;
   }
   const DO = {
+    ...awake.DO,
     job:id => {
       if(!id || S.job === id) return shut();
       Object.assign(S, {job:id, jobWord:'', jobPast:false, focus:'job-x'});

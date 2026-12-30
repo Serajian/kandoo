@@ -13,6 +13,7 @@ import {speechPart} from './speech.js';
 import {checks, mine, needs, jobOf, projTasks, who} from './tasks.js';
 import {undecided, wants, offeredName} from './far.js';
 import {way} from './way.js';
+import {agentAt, agentBtn, agentHint, agentWord} from './wake.js';
 import {phonePart} from './phones.js';
 import {APART, CAM, MIC, SPEAKER, svg} from './call.js';
 
@@ -181,7 +182,6 @@ export function fileList(m){
 // signedOut warns about the agents of a role on this device that nobody is signed in to.
 const signedOut = (r, agents) => r?.DeviceID || !r ? '' : agents.map(a => [a, a === r.DefaultAgent ? r.Home : '']).filter(([a, h]) => D.SignedOut[(a + ' ' + h).trim()]).map(([a, h]) => `<p class="errbox" style="margin:14px 0">${T(`به ${agentName(a, h)} وارد نشده‌ای. تا وارد نشوی به پیام‌ها جواب نمی‌دهد.`, `You are not signed in to ${agentName(a, h)}. It cannot answer messages until you are.`)}<br>
   ${btn(T('ورود در ترمینال', 'Sign in, in Terminal'), 'signin|' + a + '|' + esc(h), '', 'style="margin-top:8px"')}</p>`).join('');
-const openAgent = r => r.DeviceID ? '' : btn(T('باز کردن ایجنت', 'Open the agent'), 'openrole|' + r.ID);
 
 export function trail(m){
   const c = I.chan[m.ChannelID], to = I.role[m.ToRole], j = jobOf(m), out = [];
@@ -189,9 +189,9 @@ export function trail(m){
   if(m.Error) out.push(`<p class="errbox">${t('errRetry')}<br><bdi>${esc(m.Error)}</bdi></p>`);
   else if(m.Status === 'sent' && c && (!c.Online || c.Problem)) out.push(`<p class="hint">${esc(chState(c))}</p>`);
   if(m.Status === 'approved' && j && !j.Asked) out.push(`<p class="hint">${T('این کار روی تخته است و هنوز شروع نشده.', 'This task is on the board and has not started yet.')}</p><div class="row2" style="margin:10px 0">${btn(T('دیدن کار', 'Look at the task'), 'gojob|' + j.ID)}</div>`);
-  else if(m.Status === 'approved' && to && !sessions(m.ToRole).length) out.push(`<p class="hint">${to.OpenSession
-    ? T('سشنی باز نیست. کندو یک پنجرهٔ ترمینال برایش باز می‌کند.', 'No session is open. Kandoo opens a Terminal window for it.')
-    : T('سشنی در این پوشه باز نیست. پیام در صندوق می‌ماند تا ایجنت را باز کنی.', 'No session is open in this folder. The message stays in the mailbox until you open the agent.')}</p>${to.OpenSession ? '' : `<div class="row2" style="margin:10px 0">${openAgent(to)}</div>`}`);
+  else if(m.Status === 'approved' && to && !['', 'open'].includes(agentAt(to))) out.push(`<p class="hint">${agentHint(to)} ${agentAt(to) === 'waking' ? '' : to.OpenSession && agentAt(to) !== 'deaf'
+    ? T('کندو خودش بازش می‌کند.', 'Kandoo opens it by itself.')
+    : T('پیام تا آن موقع در صندوق می‌ماند.', 'Until then the message stays in the mailbox.')}</p><div class="row2" style="margin:10px 0">${agentBtn(to)}</div>`);
   if(m.Status === 'rejected' && m.Reason) out.push(`<p class="hint">${T('دلیل رد: ', 'Reason: ')}${txt(m.Reason)}</p>`);
   if(m.DecidedOn && m.DecidedOn !== D.DeviceName) out.push(`<p class="hint">${m.Status === 'rejected' ? T('رد شد از ', 'Rejected on ') : t('approvedOn', '')}<bdi>${esc(m.DecidedOn)}</bdi></p>`);
   if(m.Reminders.length) out.push(`<div class="sect">${t('reminders')}</div><p class="quiet">${m.Reminders.map(exact).join(' · ')}</p>`);
@@ -507,7 +507,7 @@ export function projMap(p){
     tags += `<button class="tag mid ${k === 'xp' ? 'on' : ''}" style="top:${ty - 11}px;left:${tx}px" data-a="chan|${c.ID}" aria-label="${esc(chTitle(c, p.ID))}">${me.AskIn ? t('withOk') : t('direct')}</button>`;
   });
   const right = mine.map(r => { const live = sessions(r.ID).length;
-    return `<button class="node mine ${r.InstallError ? 'bad' : live ? 'live' : ''}" style="top:${at[r.ID].y}px;left:${at[r.ID].x}px" data-join="${r.ID}"${hand(m, r.ID)} data-a="role|${r.ID}">${nodeBody(mark(r), esc(r.Name), r.InstallError ? T('نصب نشد', 'Not installed') : live ? T('ایجنت باز', 'Agent open') : T('سشنی باز نیست', 'No session'))}</button>`; }).join('');
+    return `<button class="node mine ${r.InstallError ? 'bad' : live ? 'live' : ''}" style="top:${at[r.ID].y}px;left:${at[r.ID].x}px" data-join="${r.ID}"${hand(m, r.ID)} data-a="role|${r.ID}">${nodeBody(mark(r), esc(r.Name), r.InstallError ? T('نصب نشد', 'Not installed') : agentWord(r))}</button>`; }).join('');
   return mapTop(m, p.ID) + mapBox(m, m.high, p.Name, lines, (m.moved ? '' : caps) + left + right + tags) +
     legend(Object.keys(first).length, T('نقش‌ها را با ماوس بکش و هر جا خواستی بچین. اگر یکی را روی دیگری رها کنی، بینشان کانال ساخته می‌شود.', 'Drag the roles with the mouse to where you want them. Drop one onto another to make a channel between the two.'),
       `<span style="color:var(--accent-ink)"><i class="ln x"></i>${T('به پروژهٔ دیگرِ خودت', 'To another project of yours')}</span><span><i class="ln"></i>${T('وصل', 'Connected')}</span><span><i class="ln d"></i>${T('آفلاین', 'Offline')}</span>`);
@@ -629,7 +629,7 @@ export const diff = (old, now) => `<div class="diff"><div><div class="hint">${T(
 function roleCard(r){
   const ai = !r.DeviceID && r.Agents.includes('claude'), done = D.Events.filter(e => e.RoleID === r.ID && e.Code === 'session.done').slice(0, 5);
   return `<div class="detail" data-key="card ${r.ID}">
-      <div class="prof">${lookBtn(r, 'huge')}<h1><bdi>${esc(r.Name)}</bdi></h1><p class="sub"><bdi>${esc(projOf(r.ID)?.Name)}</bdi> · ${agentsOf(r)} · ${sessions(r.ID).length ? T('ایجنت باز', 'Agent open') : T('سشنی باز نیست', 'No session')}</p></div>
+      <div class="prof">${lookBtn(r, 'huge')}<h1><bdi>${esc(r.Name)}</bdi></h1><p class="sub"><bdi>${esc(projOf(r.ID)?.Name)}</bdi> · ${agentsOf(r)} · ${agentWord(r)}</p></div>
       ${r.InstallError ? `<p class="errbox">${t('errInstall')}<br><bdi>${esc(r.InstallError)}</bdi><br>${btn(t('tryAgain'), 'reinstall', 'quiet', 'style="margin-top:8px"')}</p>` : ''}
       ${signedOut(r, r.Agents)}
       ${r.Skill ? `<div class="note">${T('نسخهٔ تازهٔ اسکیل کندو آماده است. اول تغییرش را ببین، بعد نصب کن.', 'A newer Kandoo skill is ready. Look at what changed, then install it.')} ${btn(T('دیدن تغییر', 'See the change'), 'skill|' + r.ID)}</div>` : ''}
@@ -658,8 +658,8 @@ function roleSet(r){
       ${ses.length ? `<p class="hint">${t('defSessionNote')}</p>` : ''}
       ${finder(ses.length, S.rq, 'rq', t('searchSessions'))}
       <div class="rows">${ses.length ? ses.filter(s => finds(S.rq, s.Name, s.Topic, AGENTS[s.Agent], homeName(s.Agent, s.Home))).map(s => { const def = s.ID === r.DefaultSession; return `<div class="lrow" data-key="s-${s.ID}"><span class="pdot live"></span><span class="l"><b>${txt(sessName(s))}</b><span class="path" style="direction:inherit">${agentName(s.Agent, s.Home)} · ${s.Busy ? T('مشغول کار', 'working') : T('بیکار', 'idle')}${s.Name && s.Topic ? ' · ' + txt(s.Topic) : ''}</span></span><button class="btn ${def ? '' : 'quiet'}" style="padding:3px 10px;font-size:var(--t1)" aria-pressed="${def}" data-a="roleset|DefaultSession|${def ? '' : s.ID}">${def ? '✓ ' + t('defSession') : t('makeDef')}</button><span class="v">${when(s.LastActive)}</span></div>`; }).join('') || noHit()
-        : `<p class="quiet">${T('هیچ سشنی باز نیست. پیام‌ها در صندوق می‌مانند تا ایجنت را در این پوشه باز کنی.', 'No session is open. Messages stay in the mailbox until you open the agent in this folder.')}</p><div class="row2" style="margin:10px 0">${openAgent(r)}</div>`}
-        ${tog(T('اگر سشنی باز نبود، خودش باز کند', 'Open a session when none is open'), r.OpenSession, 'roleset|OpenSession|' + !r.OpenSession, T('در یک پنجرهٔ ترمینال، وقتی پیامی تأیید شد', 'In a Terminal window, once a message was approved'))}
+        : `<p class="quiet">${far ? T('سشنی باز نیست.', 'No session is open.') : agentHint(r)} ${T('پیام‌ها تا آن موقع در صندوق می‌مانند.', 'Until then messages stay in the mailbox.')}</p><div class="row2" style="margin:10px 0">${agentBtn(r)}</div>`}
+        ${tog(T('اگر سشنی باز نبود، خودش باز کند', 'Open a session when none is open'), r.OpenSession, 'roleset|OpenSession|' + !r.OpenSession, T('وقتی پیام یا کاری برایش هست: سشنش در برنامهٔ Claude، و اگر نداشت یک پنجرهٔ ترمینال', 'Once there is a message or a task for it: its session in the Claude app, or a Terminal window when it has none'))}
         ${r.Agents.length > 1 ? lrow(t('defAgent'), T('ایجنتی که آن پنجره با آن باز می‌شود', 'The agent that window starts'), seg(r.Agents.map(a => [a, `<bdi>${AGENTS[a]}</bdi>`]), r.DefaultAgent, 'roleset|DefaultAgent')) : ''}
         ${!far && (homesOf(r.DefaultAgent).length || r.Home) ? lrow(t('whichHome'), t('whichHomeNote'), homeSelect('r-home', r.DefaultAgent, r.Home, 'data-change="roleHome"')) : ''}</div>
       <div class="sect">${t('roleCard')} ${T('و کانال‌ها', 'and channels')}</div>

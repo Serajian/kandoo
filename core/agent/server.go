@@ -29,7 +29,8 @@ type Server struct {
 	AskDelay time.Duration
 
 	mu      sync.Mutex
-	waiting map[string]*waiter   // by session
+	waiting map[string]*waiter // by session
+	born    time.Time
 	logos   map[string]time.Time // when an agent was asked for the logo of a role or project
 	asks    []*pending
 }
@@ -41,7 +42,7 @@ func NewServer(c *core.Core) *Server {
 		_, err := c.SetAvatar(ctx, id, avatar, "")
 		return err
 	}
-	return &Server{core: c, waiting: map[string]*waiter{}, logos: map[string]time.Time{}, AskDelay: 5 * time.Second, SetAvatar: set,
+	return &Server{core: c, waiting: map[string]*waiter{}, born: time.Now(), logos: map[string]time.Time{}, AskDelay: 5 * time.Second, SetAvatar: set,
 		SetPhoto: func(ctx context.Context, id, small, _ string) error { return set(ctx, id, small) }}
 }
 
@@ -233,6 +234,21 @@ func (s *Server) claim(ctx context.Context, session string, kinds ...core.Kind) 
 	}
 	n, err := readNames(ctx, s.core)
 	return n.deliver(s.core, m), err
+}
+
+// settle is how long a hook may take to wait again: after a turn, and after
+// Kandoo was closed.
+const settle = 30 * time.Second
+
+// Deaf reports an open session that nothing can reach before its user writes in
+// it: it is idle, and none of its hooks waits here.
+func (s *Server) Deaf(x core.Session) bool {
+	if x.Agent != core.Claude || x.Busy || time.Since(x.LastActive) < settle || time.Since(s.born) < settle {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.waiting[x.ID] == nil
 }
 
 func (s *Server) stopWaiting(session string) {

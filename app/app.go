@@ -101,6 +101,8 @@ type App struct {
 	hub    *link.Hub
 	stores *store.Manager
 	agents agent.Installer
+	claude *agent.ClaudeApp
+	server *agent.Server
 	phones phones
 	test   bool
 
@@ -142,6 +144,8 @@ func open(ctx context.Context, cfg Config, dir string, test bool) (*App, error) 
 		a.problem = err.Error()
 	}
 	a.homes = discover.Homes(cfg.Home)
+	a.claude = agent.NewClaudeApp(os.DirFS(filepath.Join(cfg.Home, "Library", "Application Support", "Claude", "claude-code-sessions")))
+	a.server = agent.NewServer(c)
 	a.agents = agent.Installer{Command: command, Dir: dir, Homes: a.homesOf}
 	a.net = cfg.Network(dir, hostname(c.DeviceName(ctx), test), a.changed)
 	a.hub = link.NewHub(c, a.net, cfg.Version, cfg.Log)
@@ -155,7 +159,12 @@ func open(ctx context.Context, cfg Config, dir string, test bool) (*App, error) 
 		return call, func() { stop(); cancel() }
 	}
 	a.wg.Go(func() { a.serveAgents(ctx) })
-	a.wg.Go(func() { agent.NewDeliverer(c, cfg.Log).Run(ctx) })
+	a.wg.Go(func() {
+		agent.NewDeliverer(c, cfg.Log, func(ctx context.Context, r core.Role) error {
+			_, err := a.openAgent(ctx, r, false)
+			return err
+		}).Run(ctx)
+	})
 	a.wg.Go(func() { a.net.Run(ctx) })
 	a.wg.Go(func() { a.hub.Run(ctx) })
 	a.wg.Go(func() { a.stores.Run(ctx) })
@@ -182,7 +191,7 @@ func (a *App) changed() {
 }
 
 func (a *App) serveAgents(ctx context.Context) {
-	s := agent.NewServer(a.core)
+	s := a.server
 	s.SetAvatar = func(ctx context.Context, id, avatar string) error { return a.changeAvatar(ctx, id, avatar, "") }
 	s.SetPhoto = a.agentPhoto
 	if err := s.Serve(ctx); err != nil && ctx.Err() == nil {

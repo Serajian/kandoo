@@ -128,7 +128,7 @@ const says = (more, role = {}, Sessions = []) => {
   const out = show({...own, Num:4, Log:[], ...more}, {Roles:[{ID:'0b', ProjectID:'0a', Name:'api', Agents:['claude'], ...role}], Sessions});
   return out.match(/class="jflag (?:next|idle)">.*?<\/span>/)?.[0].replace(/<svg.*?<\/svg>|<[^>]*>|^class[^>]*>/g, '');
 };
-for(const [got, wanted] of [[says({}), 'Not started'], [says({RoleID:''}), 'Not started'], [says({Asked:true}), 'Next in line · no agent is open'], [says({Asked:true}, {}, [{ID:'s', RoleID:'0b'}]), 'Next in line'],
+for(const [got, wanted] of [[says({}), 'Not started'], [says({RoleID:''}), 'Not started'], [says({Asked:true}), 'Next in line · No session'], [says({Asked:true}, {}, [{ID:'s', RoleID:'0b'}]), 'Next in line'],
   [says({}, {Nonstop:true}, [{ID:'s', RoleID:'0b'}]), 'Next in line'], [says({...far, Asked:true}), 'Next in line'], [says({State:'doing', Asked:true}), undefined]])
   want(got === wanted, `ready card: got ${got}, want ${wanted}`);
 
@@ -434,6 +434,23 @@ want(!arrange('w', usual).moved, 'map: a broken setting');
   want(under({x:400, y:400}, far, two, yes) === '', 'map: a card in a free place is joined to another');
 }
 want(wire(usual.a, usual.b).d === wire(usual.b, usual.a).d && wire(usual.a, usual.b).d.startsWith('M236 47'), 'map: line: ' + wire(usual.a, usual.b).d);
+// Work in line for a role whose agent is not awake: the board says so above the columns and offers what helps.
+{
+  const asleep = {ID:'0b', ProjectID:'0a', Name:X, Agents:['claude'], InClaude:true}, inLine = {...own, State:'ready', RoleID:'0b', Asked:true, PeerID:''};
+  const above = (role, more) => { show(inLine, {Projects:[{ID:'0a', Name:X}], Roles:[{...asleep, ...role}], Sessions:[], ...more}); return wakeStrip() + acts(inLine) + lined(inLine); };
+  const {wakeStrip, SOON} = await import(new URL('wake.js', ui)), {acts, lined} = await import(new URL('tasks.js', ui));
+  const has = (out, action, word, what) => { safe('asleep, ' + what, out); want(out.includes(word) && (action !== null ? out.split(`data-a="openrole|0b${action}"`).length === 3 : !out.includes('openrole')), 'asleep, ' + what + ': ' + out); };
+  S.waking = {};
+  has(above(), '', 'Agent asleep', 'a session in the Claude app');
+  S.waking = {'0b':Date.now()}; has(above(), null, 'Waking up', 'it was woken a moment ago');
+  S.waking = {'0b':Date.now() - SOON - 1}; has(above(), '|1', 'did not wake up', 'it did not wake up');
+  has(above({InClaude:false}), '', 'Open in Terminal', 'no session anywhere');
+  has(above({Deaf:true}, {Sessions:[{ID:'s', RoleID:'0b'}]}), '|1', 'does not listen', 'a session that hears nothing');
+  want(!S.waking['0b'], 'asleep: a role with a session is still waking');
+  want(!above({}, {Sessions:[{ID:'s', RoleID:'0b'}]}).includes('wakes'), 'asleep: an agent that is awake is listed');
+  show(inLine, {Projects:[{ID:'0a', Name:X}], Sessions:[], Roles:Array.from({length:200}, (_, i) => ({...asleep, ID:'r' + i, Name:'r' + i})), Jobs:Array.from({length:200}, (_, i) => ({...inLine, ID:'j' + i, RoleID:'r' + i}))});
+  want(wakeStrip().split('class="krow"').length === 4 && wakeStrip().includes('197 more roles') && wakeStrip().includes('data-live="wakeq"'), 'asleep: 200 roles are not cut to three with a search');
+}
 // The phone draws the same things on pages of its own, and has no button for what only the Mac can do.
 const {page:phonePage, at:spot, look, over, waiting} = await import(new URL('phone/pages.js', ui));
 S.phone = true; S.ob = null;

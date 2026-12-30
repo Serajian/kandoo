@@ -227,7 +227,7 @@ const DO = {
   tab:page => { if(page === at.page) return; if(!at.n) return go(page); if(page === 'home') return DO.back(); open({page, n:at.n}); history.replaceState({...at}, ''); },
   open:(what, id) => { if(what === 'shot') go('shot', id); if(what === 'pic') go('photo', id); },
   cfiles:() => files.click(),
-  gojob:id => go('job', id), openrole:id => call('role.open', {ID:id}),
+  gojob:id => go('job', id),
   ok:async id => {
     const job = jobOf(I.msg[id]);
     if(!(await call('message.approve', {ID:id})).ok) return;

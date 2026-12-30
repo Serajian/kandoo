@@ -26,12 +26,12 @@ type Deliverer struct {
 	opened map[string]time.Time // roles that got a new session, by id
 }
 
-func NewDeliverer(c *core.Core, log *slog.Logger) *Deliverer {
-	d := &Deliverer{Core: c, Log: log, failed: map[string]time.Time{}, opened: map[string]time.Time{}}
+// NewDeliverer takes how a session is opened for a role.
+func NewDeliverer(c *core.Core, log *slog.Logger, open func(context.Context, core.Role) error) *Deliverer {
+	d := &Deliverer{Core: c, Log: log, Open: open, failed: map[string]time.Time{}, opened: map[string]time.Time{}}
 	d.Queue = func(ctx context.Context, folder string, s core.Session, text string) error {
 		return runIn(ctx, folder, core.Codex, s.Home, "queue", "--thread", s.ID, "--message", text)
 	}
-	d.Open = func(ctx context.Context, r core.Role) error { return OpenTerminal(ctx, c.Dir(), r) }
 	return d
 }
 

@@ -146,21 +146,63 @@ func (a *App) tellSignIns(ctx context.Context, before, now, used map[login]bool)
 	return nil
 }
 
-func (a *App) openRole(ctx context.Context, in byID) error {
+// openRole tells where it opened the agent, see openAgent.
+func (a *App) openRole(ctx context.Context, in struct {
+	ID    string
+	Front bool // the user wants to go there
+}) (any, error) {
 	roles, err := a.core.Roles(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, r := range roles {
 		if r.ID != in.ID || r.Removed {
 			continue
 		}
 		if r.DeviceID != "" {
-			return core.ErrElsewhere
+			return nil, core.ErrElsewhere
 		}
-		return agent.OpenTerminal(ctx, a.core.Dir(), r)
+		return a.openAgent(ctx, r, in.Front)
 	}
-	return core.ErrNotFound
+	return nil, core.ErrNotFound
+}
+
+const (
+	inClaude   = "claude"
+	inTerminal = "terminal"
+)
+
+// openAgent opens the session that the user has in the Claude app. Only a role
+// without one gets a new session, in a Terminal window.
+func (a *App) openAgent(ctx context.Context, r core.Role, front bool) (string, error) {
+	open, err := a.core.RoleSessions(ctx, r.ID)
+	if err != nil {
+		return "", err
+	}
+	if id := appSession(a.claude.Sessions(), r, open); id != "" {
+		return inClaude, agent.OpenClaudeApp(ctx, id, front)
+	}
+	return inTerminal, agent.OpenTerminal(ctx, a.core.Dir(), r)
+}
+
+// appSession is the session in the Claude app that would get the work of a role:
+// the default one, or else the one of those open that was active last.
+func appSession(all agent.AppSessions, r core.Role, open []core.Session) string {
+	prefer := []string{r.DefaultSession}
+	for _, s := range open {
+		prefer = append(prefer, s.ID)
+	}
+	return all.Find(r, prefer...)
+}
+
+// deaf reports whether the session that would get the work of a role hears
+// nothing of it.
+func (a *App) deaf(r core.Role, open []core.Session) bool {
+	if len(open) == 0 {
+		return false
+	}
+	i := slices.IndexFunc(open, func(s core.Session) bool { return s.ID == r.DefaultSession })
+	return a.server.Deaf(open[max(i, 0)])
 }
 
 // loginName is what the user calls it, as in "Claude Code · work".

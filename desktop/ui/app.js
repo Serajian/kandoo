@@ -192,7 +192,7 @@ const whole = v => { const n = Number(digits(v.trim())); return v.trim() && Numb
 const NEVER = '0001-01-01T00:00:00Z';
 const until = k => { const d = new Date(); if(k === '1') d.setHours(d.getHours() + 1); else { d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); } return d.toISOString(); };
 
-const role = () => { const {Skill, Repo, Writing, CardError, Logoless, ...r} = I.role[S.role]; return r; };
+const role = () => { const {Skill, Repo, Writing, CardError, Logoless, InClaude, Deaf, ...r} = I.role[S.role]; return r; };
 const setRole = change => call('role.set', {...role(), ...change});
 const setProject = change => call('project.set', {...I.proj[S.project], ...change});
 const setSpace = change => call('workspace.set', {...I.ws[S.ws], ...change});
@@ -460,7 +460,7 @@ const DO = {
   },
   savecard:async () => { if((await call('role.card', {ID:S.role, Card:$('card').value.trim()})).ok){ S.cardEdit = false; await load(); } },
   cardok:() => call('role.card', {ID:S.role, Card:I.role[S.role].CardNew}), cardno:() => call('role.cardReject', {ID:S.role}), reinstall:() => call('role.install', {ID:S.role}),
-  openrole:id => call('role.open', {ID:id}), cardwrite:() => call('role.cardWrite', {ID:S.role}), signin:(a, home) => call('agent.signIn', {Agent:a, Home:home}),
+  cardwrite:() => call('role.cardWrite', {ID:S.role}), signin:(a, home) => call('agent.signIn', {Agent:a, Home:home}),
   // skill shows what is new for one role or for all, once for those who have the same old text.
   skill:async id => {
     const roles = oldSkills().filter(r => !id || r.ID === id), got = await Promise.all(roles.map(r => call('role.skill', {ID:r.ID}))), diffs = {};
@@ -662,6 +662,7 @@ document.addEventListener('input', e => {
   if(live === 'pick') pick.typed(e.target);
   if(live === 'help') help.typed(e.target.value);
   if(live === 'rq'){ S.rq = e.target.value; render(); }
+  if(live === 'wakeq'){ S.wakeq = e.target.value; S.wakeMax = 0; render(); }
   if(live === 'sideq'){ S.sideq = e.target.value; render(); }
   if(live === 'asideq'){ S.asideq = e.target.value; S.asideMax = 0; render(); }
   if(live === 'spq'){ S.spq = e.target.value; render(); }

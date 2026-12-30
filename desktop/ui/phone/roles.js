@@ -1,11 +1,12 @@
 // Messages between the user and a role, on the phone. A role of the user's own gets them at once, one of a colleague once
 // that colleague allows it.
-import {D, I, S, T, t, bytes, esc, fa, finds, isAside, iso, kind, sessions, statusText, when, CLIP, MAG} from '../data.js';
+import {D, I, S, T, t, bytes, esc, fa, finds, isAside, iso, kind, statusText, when, CLIP, MAG} from '../data.js';
 import {btn, seg} from '../views.js';
 import {attached} from '../pics.js';
 import {mark} from '../marks.js';
 import {theirs} from '../tasks.js';
 import {C} from '../chat.js';
+import {agentAt, agentBtn, agentHint} from '../wake.js';
 
 const FIRST = 20, MORE = 100; // roles of the list before and after the user asks for the others
 const PICTURE = /\.(png|jpe?g|gif|webp|heic)$/i;
@@ -85,9 +86,9 @@ function how({far, own, who}){
   const name = iso(esc(who || ''));
   if(far) return `<span>${I.share[far.share]?.OldLines ? T(`نسخهٔ کندوی ${name} قدیمی است. پیام در صف می‌ماند تا به‌روزش کند.`, `The Kandoo of ${name} is too old. The message waits until they update it.`) : T(`اول ${name} پیام را تأیید می‌کند، بعد به ایجنت این نقش می‌رسد.`, `${name} allows the message first, then the agent of this role gets it.`)}</span>`;
   if(own.DeviceID) return `<span>${T('این نقش روی مک دیگرت است.', 'This role is on another Mac of yours.')}</span>`;
-  if(sessions(own.ID).length) return `<span>${T('ایجنت باز است. پیام بین دو نوبت کارش به او می‌رسد.', 'The agent is open. It gets the message between two turns of its work.')}</span>`;
-  if(own.OpenSession) return `<span>${T('ایجنت این نقش بسته است. با رسیدن پیام، کندو روی مک بازش می‌کند.', 'The agent of this role is closed. Kandoo opens it on the Mac once a message is there.')}</span>`;
-  return `<span>${T('ایجنت این نقش بسته است. پیام می‌ماند تا باز شود.', 'The agent of this role is closed. The message waits until it is open.')}</span>${btn(T('باز کردن ایجنت روی مک', 'Open the agent on the Mac'), 'openrole|' + own.ID)}`;
+  const at = agentAt(own);
+  if(at === 'open') return `<span>${T('ایجنت باز است. پیام بین دو نوبت کارش به او می‌رسد.', 'The agent is open. It gets the message between two turns of its work.')}</span>`;
+  return `<span>${agentHint(own)} ${at === 'waking' ? '' : own.OpenSession && at !== 'deaf' ? T('با رسیدن پیام، کندو روی مک بازش می‌کند.', 'Kandoo opens it on the Mac once a message is there.') : T('پیام تا آن موقع می‌ماند.', 'Until then the message waits.')}</span>${agentBtn(own)}`;
 }
 const fits = m => !I.proj[m.proj].DeviceID && (m.own ? !m.own.DeviceID : theirs(m.proj).some(r => r.RoleID === m.id));
 export function mateTitle(id){ const m = mate(id); return `<span class="pwith">${mark({ID:id, Name:m.name, Avatar:m.pic}, 'big')}<span><bdi>${esc(m.name)}</bdi><span class="pm">${where(m)}</span></span></span>`; }

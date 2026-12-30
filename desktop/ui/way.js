@@ -1,8 +1,9 @@
 // The way of a role: the task it finished, the one it stands on, and those ahead of it, from top to bottom.
-import {D, I, T, t, fa, esc, txt, roleName, chansOfRole, sessions, sessName, snoozed} from './data.js';
+import {D, I, T, t, fa, esc, txt, roleName, chansOfRole, sessName, snoozed} from './data.js';
 import {btn, theirFace} from './views.js';
 import {mark} from './marks.js';
 import {doing} from './far.js';
+import {agentAt, agentBtn, agentHint} from './wake.js';
 import {working, left, asking, open, cardOf, flags, news, time, inTurn, newBtn} from './tasks.js';
 
 const svg = d => `<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -35,9 +36,9 @@ function stands(r, j, many){
 // rests is the agent without work: what it takes next, or that nothing is left.
 function rests(r, given, next, past){
   const j = given || next, hold = r.Nonstop && !given && next && (snoozed('all') || snoozed('project:' + r.ProjectID)), wait = given ? news(given) : hold ? T('پیام‌ها را نگه داشته‌ای. تا برداشته شود کار بعدی شروع نمی‌شود.', 'You hold messages back. The next task starts once that is over.')
-    : r.Nonstop && next && !sessions(r.ID).length ? T('منتظر باز شدن سشن این نقش است.', 'Waits for a session of this role to open.') : '';
+    : r.Nonstop && next && !['', 'open'].includes(agentAt(r)) ? agentHint(r) : '';
   return row('now idle', mark(r), `<div class="wcard"><div class="hint">${given ? T('به ایجنت سپرده شد', 'Handed to the agent') : T(`<bdi>${esc(r.Name)}</bdi> بیکار است`, `<bdi>${esc(r.Name)}</bdi> is idle`)}</div>
-    ${j ? `<div class="row2" style="margin-top:4px"><span style="flex:1;min-width:120px;font-weight:600">${given ? '' : T('بعدی: ', 'Next: ')}${txt(j.Title)}</span>${given ? '' : btn(PLAY + ' ' + T('شروع کن', 'Start'), 'jobgo|' + j.ID, 'pri')}</div>${wait ? `<p class="hint" role="status" style="margin-top:6px">${wait}</p>` : ''}`
+    ${j ? `<div class="row2" style="margin-top:4px"><span style="flex:1;min-width:120px;font-weight:600">${given ? '' : T('بعدی: ', 'Next: ')}${txt(j.Title)}</span>${given ? agentBtn(r, 'pri') : btn(PLAY + ' ' + T('شروع کن', 'Start'), 'jobgo|' + j.ID, 'pri')}</div>${wait ? `<p class="hint" role="status" style="margin-top:6px">${wait}</p>` : ''}`
       : `<div style="font-weight:600">${past ? T('همهٔ کارها تمام شد', 'All tasks are done') : T('کاری در صف نیست', 'Nothing is in line')}</div>`}</div>`, 'rest', 'now');
 }
 

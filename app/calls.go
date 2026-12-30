@@ -281,6 +281,8 @@ type callReport struct {
 	Shown               bool // the picture of the other one was playing
 	ShownWidth          int
 	Trouble             string // why there was no microphone, camera or picture
+	MicGone             int    // how often the microphone went away
+	MicQuiet            int    // seconds that an open microphone gave no sound
 	Lines               []callLine
 }
 
@@ -296,7 +298,7 @@ func (a *App) reportCall(ctx context.Context, in callReport) error {
 	if long || len(in.Trouble) > 60 || len(in.Lines) > 12 {
 		return core.ErrInvalid
 	}
-	a.Log.InfoContext(ctx, "call carried", "camera", in.Camera, "their_camera", in.TheirCamera, "shown", in.Shown, "shown_width", in.ShownWidth, "trouble", in.Trouble, "lines", in.Lines)
+	a.Log.InfoContext(ctx, "call carried", "camera", in.Camera, "their_camera", in.TheirCamera, "shown", in.Shown, "shown_width", in.ShownWidth, "trouble", in.Trouble, "mic_gone", in.MicGone, "mic_quiet", in.MicQuiet, "lines", in.Lines)
 	return nil
 }
 

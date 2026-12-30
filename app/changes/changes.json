@@ -7,7 +7,8 @@
       "روی هر کارت نوشته می‌شود ایجنتش خوابیده، در حال بیدار شدن است، یا باز است ولی گوش نمی‌دهد، و چه کار باید کرد.",
       "ایجنت‌ها کارهایی را که از قبل در Jira، GitLab، TODO یا جای دیگر دارند هم روی تخته می‌آورند، و روزی یک بار تخته را با آنجا مقایسه می‌کنند.",
       "عکس همکارت روی گوشی هم دیده می‌شود: در گفتگوها و کنار نقش‌هایش.",
-      "وقتی ایجنت Claude عکسی نشانت می‌دهد و درباره‌اش می‌پرسد، عکس کنار همان سؤال در کندو هم هست، روی گوشی هم."
+      "وقتی ایجنت Claude عکسی نشانت می‌دهد و درباره‌اش می‌پرسد، عکس کنار همان سؤال در کندو هم هست، روی گوشی هم.",
+      "اگر وسط تماس میکروفونت قطع شود، مثلاً هدفون بلوتوث جدا شود، تماس خودش میکروفون بعدی را برمی‌دارد و صدایت برمی‌گردد."
     ],
     "En": [
       "Tasks also reach sessions that sleep in the Claude app: “Start” opens and wakes your own session, not a new Terminal window.",
@@ -15,7 +16,8 @@
       "Every card says whether its agent is asleep, waking up, or open but not listening, and what to do about it.",
       "Agents also bring the tasks they already have in Jira, GitLab, a TODO or anywhere else to the board, and compare it with those places once a day.",
       "The picture of a colleague also shows on the phone: in the chats and beside their roles.",
-      "When a Claude agent shows you a picture and asks about it, the picture is with the question in Kandoo too, also on the phone."
+      "When a Claude agent shows you a picture and asks about it, the picture is with the question in Kandoo too, also on the phone.",
+      "When your microphone drops out during a call, for example because Bluetooth headphones disconnect, the call takes the next one by itself and your voice comes back."
     ]
   },
   {

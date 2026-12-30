@@ -174,7 +174,7 @@ func TestCall_EndsWhenOneOfThemQuits(t *testing.T) {
 
 func TestCallReport_IsRefusedWhenItIsMoreThanNumbers(t *testing.T) {
 	d := newDesk(t)
-	must[any](d, "call.report", obj{"Camera": true, "Trouble": "Camera NotAllowedError", "Lines": []obj{{"In": true, "Kind": "video", "Codec": "video/H264", "Packets": 3}}})
+	must[any](d, "call.report", obj{"Camera": true, "Trouble": "Camera NotAllowedError", "MicGone": 1, "MicQuiet": 5, "Lines": []obj{{"In": true, "Kind": "video", "Codec": "video/H264", "Packets": 3}}})
 	for name, bad := range map[string]obj{
 		"a long trouble": {"Trouble": strings.Repeat("x", 61)},
 		"a long codec":   {"Lines": []obj{{"Codec": strings.Repeat("x", 61)}}},

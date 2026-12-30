@@ -175,6 +175,8 @@ export const deviceName = id => id ? I.dev[id]?.Name || T('دستگاه دیگر
 export const chKind = c => c.PeerID ? 'ext' : new Set(c.Sides.map(s => I.role[s.RoleID]?.ProjectID)).size > 1 ? 'xp' : 'int';
 export const peerName = c => I.peer[c.PeerID]?.Name || '?';
 export const sideOf = (c, projectID) => c.Sides.find(s => I.role[s.RoleID]?.ProjectID === projectID) || c.Sides[0];
+// sender is the own role a message by hand goes out from: the chosen one, or the one of the open page.
+export const sender = (m, c) => c.Sides.find(s => s.RoleID === m.from) || S.view === 'role' && c.Sides.find(s => s.RoleID === S.role) || sideOf(c, ['project', 'role'].includes(S.view) && S.project);
 export function otherEnd(c, roleID){
   if(c.PeerID) return {who:peerName(c), role:c.Remote.Role, project:c.Remote.Project};
   const o = c.Sides.find(s => s.RoleID !== roleID) || c.Sides[0];

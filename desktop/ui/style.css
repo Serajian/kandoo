@@ -571,6 +571,10 @@ button.tok{flex:none}
 .pline>.hint{flex:0 0 58px}
 .pline .chips{flex:1;min-width:0;max-height:92px;overflow:auto}
 .tofield{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:40px;max-height:104px;overflow:auto;padding:6px 10px;border:1px solid var(--line2);border-radius:var(--r1)}
+.tofield.one .tok{max-width:100%}
+.tofield.one+.hint{margin-top:6px}
+.tofield.one~.hint:empty{display:none}
+.tofield.one+.tooffer .offer{max-width:100%}
 .tofield:focus-within{border-color:var(--tint)}
 .tofield input{flex:1 1 140px;min-width:100px;height:26px;border:0;background:none;outline:none;color:var(--ink);font-size:var(--t2)}
 .tooffer{min-height:30px;margin-top:10px}

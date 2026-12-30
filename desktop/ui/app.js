@@ -1,6 +1,6 @@
 // The window: asks Go for the state, draws it, and turns clicks into calls.
 import {Call, Events} from '/wails/runtime.js';
-import {D, I, S, NOFILTER, POP, PART, SIDE, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, chansOfRole, projRoles, projOf, chTitle, sideOf, canWipe, joins, between, asking, reach, link, apart} from './data.js';
+import {D, I, S, NOFILTER, POP, PART, SIDE, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, chansOfRole, projRoles, projOf, chTitle, sideOf, canWipe, joins, sender, between, asking, reach, link, apart} from './data.js';
 import {L} from './texts.js';
 import {sidebar, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn, wsMap, projMap} from './views.js';
 import {vChats, chatting} from './chat.js';
@@ -287,7 +287,7 @@ const welcomed = async () => { await call('setting', {Key:'speech_told', Value:'
 const DO = {
   reload:() => load(), quit:() => go('Quit'), window:page => go('ShowWindow', page || ''),
   close, open:(name, id) => open(name, OPEN[name]?.(id) || {id}), set:(k, v) => { S[k] = v; if(k === 'editName' && v) S.focus = 'pname'; if(k === 'cardEdit' && v) S.focus = 'card'; if(k.endsWith('Tab')){ S.msg = {}; S.rq = ''; if(k === 'pTab') S.look = 'win ' + windows().find(x => kindOf(x.w) === 'set')?.n; else S.sel = S.job = ''; } render(); },
-  m:(k, v) => { S.m[k] = v; if(k === 'chan') S.m.from = ''; if(S.ob && !S.modal) S.ob[k] = v; render(); },
+  m:(k, v) => { S.m[k] = v; if(S.ob && !S.modal) S.ob[k] = v; render(); },
   go:view => show(view), prefs:(a, b) => show('prefs', {prefTab:a, connTab:b || 'ts'}), sysview:() => show('all', {fDir:'sys'}),
   project:id => show('project', {project:id, pTab:projRoles(id).length ? S.pTab : 'role', chan:chansOf(id)[0]?.ID || ''}),
   role:id => show('role', {role:id, project:I.role[id].ProjectID}),
@@ -333,24 +333,27 @@ const DO = {
   wipe:async () => { const ids = I.thread[S.m.id].filter(canWipe).map(m => m.ID); if((await call('message.wipe', {IDs:ids})).ok) close(); },
 
   compose:id => {
-    const own = S.view === 'project' ? chansOf(S.project) : S.view === 'role' ? chansOfRole(S.role) : [], c = I.chan[id] || own.find(c => c.ID === S.chan) || own[0] || D.chans[0], far = apart(S.view === 'project' ? S.project : '');
-    if(!id && far.length && (!c || S.view === 'project')) return DO.write(far[0].RoleID);
-    open('compose', {chan:c?.ID, from:c && (S.view === 'role' && own.includes(c) ? S.role : ofProject(c)), fixed:!!id, kind:'notice', urgent:'', files:[]});
+    const own = S.view === 'project' ? chansOf(S.project) : S.view === 'role' ? chansOfRole(S.role) : [], only = all => all.length === 1 ? all[0] : null, far = apart(S.view === 'project' ? S.project : '');
+    if(!id && far.length && (!D.chans.length || S.view === 'project')) return DO.write(only(far)?.RoleID);
+    // Nothing is chosen for the user, unless there is only one.
+    open('compose', {chan:id || only(own.length ? own : D.chans)?.ID || '', from:'', fixed:!!id, kind:'notice', urgent:'', files:[]});
   },
   // write is a message to a role of a colleague from the user themself, who has no role there.
-  write:id => { S.focus = 'c-sub'; open('write', {to:id, kind:'question', urgent:'', files:[]}); },
+  write:id => { if(id) S.focus = 'c-sub'; open('write', {far:id || '', kind:'question', urgent:'', files:[]}); },
   sendself:async () => {
     const m = S.m, Title = val('c-sub');
+    if(!I.remote[m.far]?.shares.length){ m.bad = 'far'; S.focus = 'c-far'; return render(); }
     if(!Title){ m.bad = 'title'; S.focus = 'c-sub'; return render(); }
-    const r = await call('message.write', {RemoteID:m.to, Kind:m.kind, Urgent:!!m.urgent, Title, Body:$('c-body').value.trim(), Files:m.files});
+    const r = await call('message.write', {RemoteID:m.far, Kind:m.kind, Urgent:!!m.urgent, Title, Body:$('c-body').value.trim(), Files:m.files});
     if(r.ok){ close(); toast(T('پیام در راه است', 'The message is on its way')); }
   },
   reply:id => { const m = I.msg[id]; open('compose', {chan:m.ChannelID, from:m.ToRole, fixed:true, replyTo:id, kind:{task:'result', question:'answer'}[m.Kind] || 'question', urgent:'', files:[]}); },
   pickfiles:async () => { const r = await call('pick.files'); if(r.ok && r.value){ if(S.modal === 'task') return tasks.attach(r.value); S.m.files = [...new Set([...S.m.files, ...r.value])]; render(); } },
   unfile:i => { S.m.files.splice(i, 1); render(); },
   send:async () => {
-    const m = S.m, c = I.chan[m.chan] || D.chans[0], from = c.Sides.find(s => s.RoleID === m.from) || c.Sides[0];
-    const r = await call('message.send', {ChannelID:c.ID, FromRole:from.RoleID, Kind:m.kind, Urgent:!!m.urgent, Manual:true, Title:val('c-sub'), Body:$('c-body').value.trim(), ReplyTo:m.replyTo || '', Files:m.files});
+    const m = S.m, c = I.chan[m.chan];
+    if(!c){ m.bad = 'chan'; m.fixed = false; S.focus = 'c-chan'; return render(); }
+    const r = await call('message.send', {ChannelID:c.ID, FromRole:sender(m, c).RoleID, Kind:m.kind, Urgent:!!m.urgent, Manual:true, Title:val('c-sub'), Body:$('c-body').value.trim(), ReplyTo:m.replyTo || '', Files:m.files});
     if(r.ok){ close(); toast(T('پیام در راه است', 'The message is on its way')); }
   },
 

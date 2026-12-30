@@ -1,8 +1,8 @@
 // The dialogs and the first run. S.m holds what the user chose inside the open one.
 import {D, I, S, T, t, fa, esc, txt, count, when, bytes, SEP, iso, names, KINDS, AGENTS, STORES, ARROW, kind,
   roleName, projOf, projRoles, chansOfRole, deviceName, chKind, otherEnd, endName, chTitle, chState, chBad,
-  sharesOf, sharedWith, invitedTo, few, apart, reach, link, asking, near, threadOf, pending, needsMe, snoozed, sizeOf, inStore, canWipe, staying, HEX, CLIP, homesOf, homeName, sessName, finds} from './data.js';
-import {sw, seg, lrow, tog, btn, inp, face, diff, threadBody, tokenForm, theirFace, finder, homeSelect} from './views.js';
+  sharesOf, sharedWith, invitedTo, few, apart, reach, link, asking, near, threadOf, pending, needsMe, snoozed, sizeOf, inStore, canWipe, staying, HEX, CLIP, homesOf, homeName, sessName, finds, sender} from './data.js';
+import {sw, seg, lrow, tog, btn, inp, face, diff, threadBody, tokenForm, theirFace, finder, homeSelect, chanName} from './views.js';
 import {C, roomName, quoted, CROSS, topicOf, ofTopic, fresh, written} from './chat.js';
 import {MARKS, markName, mark} from './marks.js';
 import {speechAsk, speechTitle} from './speech.js';
@@ -294,21 +294,39 @@ function chatWipe(m){
     ${row2(btn(T('پاک کن', 'Clear'), 'cwipego', 'del', n?.Messages ? '' : 'disabled') + cancel(), 16)}`, {w:480});
 }
 
+// oneOf is the search line where one thing is chosen out of very many. rest is what it says when there is nothing else to say.
+function oneOf(g, id, hint, {bad = '', left, rest = ''}){
+  const on = picked(g)[0], q = S.pickQ.trim(), n = hits(g).length;
+  const says = bad || (q ? !n ? T('چیزی با این نام نیست.', 'There is nothing by that name.') : n > OFFER ? T(`${fa(n)} تا پیدا شد، بیشتر بنویس.`, `${n} found, type more.`) : '' : !on && n > OFFER ? left(OFFER, n) : '') || rest;
+  return `<div class="tofield one">${on ? token(g.key, on) : ''}${field(id, on ? '' : hint, g.key, hint)}</div>
+    ${on && !q ? '' : `<div class="chips tooffer">${offers(g, OFFER)}</div>`}<p class="hint" role="status" ${bad ? 'style="color:var(--bad)"' : ''}>${says}</p>`;
+}
+// channels are all that can be written in: those of the open page first, then those written in last.
+function channels(){
+  const last = {}, own = r => S.view === 'role' ? r === S.role : S.view === 'project' && projOf(r)?.ID === S.project;
+  D.Messages.forEach(x => { if(!(last[x.ChannelID] > x.CreatedAt)) last[x.ChannelID] = x.CreatedAt; });
+  const all = D.chans.map(c => { const me = sender({}, c); return {ID:c.ID, Name:chanName(c, me), at:projOf(me.RoleID)?.Name, own:c.Sides.some(s => own(s.RoleID)), Mail:[...c.Sides.map(s => projOf(s.RoleID)?.Name), c.Remote.Project].filter(Boolean).join(' ')}; });
+  const seen = {};
+  all.forEach(x => seen[x.Name] = (seen[x.Name] || 0) + 1);
+  return all.map(x => seen[x.Name] > 1 ? {...x, Name:x.Name + SEP() + iso(x.at)} : x).sort((a, b) => b.own - a.own || (last[b.ID] || '').localeCompare(last[a.ID] || ''));
+}
+const someChannels = (n, all) => T(`${fa(n)} تا از ${fa(all)} کانال. برای بقیه بنویس.`, `${n} of ${all} channels. Type for the others.`);
+
 function compose(m){
-  const c = I.chan[m.chan] || D.chans[0];
-  if(!c) return box(t('composeTitle'), none(t('emptyChans')) + row2(btn(t('newChannel'), 'wiz', 'pri')));
-  const from = c.Sides.find(s => s.RoleID === m.from) || c.Sides[0], re = I.msg[m.replyTo];
+  const c = I.chan[m.chan];
+  if(!D.chans.length) return box(t('composeTitle'), none(t('emptyChans')) + row2(btn(t('newChannel'), 'wiz', 'pri')));
+  const from = c && sender(m, c), re = I.msg[m.replyTo];
   return box(re ? t('reply') : t('composeTitle'), `
     ${re ? `<p class="hint" style="margin-top:8px">${T('در جواب: ', 'In reply to: ')}${txt(re.Title)}</p>` : ''}
-    <div class="sect">${c.Remote.Person || from.Person ? T('به', 'To') : t('toChan')}</div>${m.fixed ? `<div class="row2"><span class="where" style="font-size:var(--t2);padding:6px 12px">${esc(endName(c, from.RoleID))}</span>${re ? '' : btn(t('changeChan'), 'm|fixed|', 'quiet', 'style="padding:4px 10px"')}</div>`
-      : `<div class="chips">${D.chans.map(x => `<button class="chip ${x.ID === c.ID ? 'on' : ''}" aria-pressed="${x.ID === c.ID}" data-a="m|chan|${x.ID}">${esc(chTitle(x))}</button>`).join('')}</div>`}
-    ${c.Sides.length > 1 && !re ? `<div class="sect">${t('fromRole')}</div><div class="chips">${c.Sides.map(s => `<button class="chip ${s === from ? 'on' : ''}" aria-pressed="${s === from}" data-a="m|from|${s.RoleID}">${esc(roleName(s.RoleID))}</button>`).join('')}</div>` : ''}
-    <p class="hint" style="margin-top:8px">${iso(esc(roleName(from.RoleID)))} ${ARROW()} ${esc(endName(c, from.RoleID))} · ${txt(chState(c))}</p>
-    <div class="sect">${t('msgType')}</div>${seg((!re ? ['notice', 'question', 'task'] : {question:['answer', 'status'], task:['result', 'status']}[re.Kind] || ['question', 'notice', ...c.Remote.Person ? [] : ['task']]).map(k => [k, kind(k)]), m.kind, 'm|kind')}
+    <div class="sect">${c && (c.Remote.Person || from.Person) ? T('به', 'To') : T('به کدام کانال؟', 'To which channel?')}</div>${m.fixed && c ? `<div class="row2"><span class="where" style="font-size:var(--t2);padding:6px 12px">${esc(endName(c, from.RoleID))}</span>${re ? '' : btn(t('changeChan'), 'm|fixed|', 'quiet', 'style="padding:4px 10px"')}</div>`
+      : oneOf({key:'chan', all:channels()}, 'c-chan', T('نام نقش، پروژه یا آدم', 'Name of a role, project or person'), {left:someChannels, bad:m.bad === 'chan' && T('اول کانال را انتخاب کن.', 'Choose the channel first.')})}
+    ${c && c.Sides.length > 1 && !re ? `<div class="sect">${t('fromRole')}</div><div class="chips">${c.Sides.map(s => `<button class="chip ${s === from ? 'on' : ''}" aria-pressed="${s === from}" data-a="m|from|${s.RoleID}">${esc(roleName(s.RoleID))}</button>`).join('')}</div>` : ''}
+    ${c ? `<p class="hint" style="margin-top:8px">${iso(esc(roleName(from.RoleID)))} ${ARROW()} ${esc(endName(c, from.RoleID))} · ${txt(chState(c))}</p>` : ''}
+    <div class="sect">${t('msgType')}</div>${seg((!re ? ['notice', 'question', 'task'] : {question:['answer', 'status'], task:['result', 'status']}[re.Kind] || ['question', 'notice', ...c?.Remote.Person ? [] : ['task']]).map(k => [k, kind(k)]), m.kind, 'm|kind')}
     <div class="sect">${t('priority')}</div>${seg([['', t('normal')], ['1', t('urgent')]], m.urgent || '', 'm|urgent')}
     <div class="sect"><label for="c-sub">${t('subject')}</label></div><input id="c-sub" class="field" style="max-width:100%" dir="auto" value="${esc(re?.Title || '')}" placeholder="${T('یک خط، همین در فهرست طرف مقابل دیده می‌شود', 'One line, this is what they see in the list')}">
     <div class="sect"><label for="c-body">${t('bodyLbl')}</label></div><textarea id="c-body" class="field" style="max-width:100%" dir="auto"></textarea>
-    ${attached(m, c.FileCapMB)}
+    ${attached(m, c?.FileCapMB || 50)}
     <p class="hint" style="margin-top:12px">${t('manualNote')}</p>${row2(btn(t('send'), 'send', 'pri') + cancel())}`, {cls:'wide'});
 }
 
@@ -319,19 +337,20 @@ const attached = (m, most) => m.files.map((f, i) => `<div class="att"><span styl
 const WRITES = {question:['ایجنت این نقش جواب می‌دهد و جواب به خودت می‌رسد.', 'The agent of this role answers, and the answer comes to you.'],
   task:['روی تختهٔ کارها هم کارت می‌شود و پایانش به خودت خبر داده می‌شود.', 'It becomes a card on the board too, and you are told when it is done.'], notice:['فقط خبر است و جواب نمی‌خواهد.', 'It is only news and wants no answer.']};
 function write(m){
-  const all = apart(), r = I.remote[m.to];
-  if(!r?.shares.length) return box(t('composeTitle'), none(T('این نقش دیگر با تو مشترک نیست.', 'This role is not shared with you any more.')));
-  const who = iso(esc(I.peer[r.peer]?.Name || '?')), many = new Set(all.map(x => x.project)).size > 1, bad = m.bad === 'title';
+  const all = apart(), r = I.remote[m.far]?.shares.length ? I.remote[m.far] : null;
+  if(!all.length) return box(t('composeTitle'), none(T('این نقش دیگر با تو مشترک نیست.', 'This role is not shared with you any more.')));
+  const who = r && iso(esc(I.peer[r.peer]?.Name || '?')), many = new Set(all.map(x => x.project)).size > 1, bad = m.bad === 'title';
   return box(t('composeTitle'), `
-    <div class="sect" id="w-to">${T('به کدام نقش', 'To which role')}</div><div class="chips" role="group" aria-labelledby="w-to">${all.map(x => `<button class="chip ${x === r ? 'on' : ''}" aria-pressed="${x === r}" data-a="m|to|${x.RoleID}">${esc(names(I.peer[x.peer]?.Name, many && I.proj[x.project].Name, x.Role))}</button>`).join('')}</div>
+    <div class="sect">${T('به کدام نقش؟', 'To which role?')}</div>${oneOf({key:'far', all:all.map(x => ({ID:x.RoleID, Name:names(x.Role, many && I.proj[x.project].Name, I.peer[x.peer]?.Name)}))}, 'c-far', T('نام نقش، پروژه یا آدم', 'Name of a role, project or person'),
+      {left:(n, all) => T(`${fa(n)} تا از ${fa(all)} نقش. برای بقیه بنویس.`, `${n} of ${all} roles. Type for the others.`), bad:m.bad === 'far' && T('اول نقش را انتخاب کن.', 'Choose the role first.')})}
     <div class="sect">${T('از طرف', 'From')}</div><div class="row2">${face(D.Me)}<span><b><bdi>${esc(D.Me.Name)}</bdi></b> ${T('(خودت)', '(you)')}</span><span class="tagm">${T('بدون نقش', 'no role')}</span></div>
     <div class="sect">${t('msgType')}</div>${seg(Object.keys(WRITES).map(k => [k, kind(k)]), m.kind, 'm|kind')}<p class="hint" style="margin-top:6px" role="status">${T(...WRITES[m.kind])}</p>
     <div class="sect">${t('priority')}</div>${seg([['', t('normal')], ['1', t('urgent')]], m.urgent || '', 'm|urgent')}
     <div class="sect"><label for="c-sub">${t('subject')}</label></div><input id="c-sub" class="field" style="max-width:100%" dir="auto" aria-invalid="${bad}" aria-describedby="w-bad" placeholder="${T('یک خط، همین در فهرست طرف مقابل دیده می‌شود', 'One line, this is what they see in the list')}">
     <p id="w-bad" class="badtxt" role="alert" style="font-size:var(--t2)">${bad ? T('اول عنوان را بنویس.', 'First write the subject.') : ''}</p>
     <div class="sect"><label for="c-body">${t('bodyLbl')}</label></div><textarea id="c-body" class="field" style="max-width:100%" dir="auto"></textarea>
-    ${attached(m, r.cap || 50)}
-    <p class="hint" style="margin-top:12px">${I.share[r.share]?.OldLines ? T(`نسخهٔ کندوی ${who} قدیمی است. پیام در صف می‌ماند تا به‌روزش کند.`, `The Kandoo of ${who} is too old. The message waits until they update it.`) : T(`پیام اول به تأیید ${who} می‌رسد، بعد به ایجنت این نقش.`, `${who} allows the message first, then the agent of this role gets it.`)}</p>${row2(btn(t('send'), 'sendself', 'pri') + cancel())}`, {cls:'wide'});
+    ${attached(m, r?.cap || 50)}
+    <p class="hint" style="margin-top:12px">${!r ? '' : I.share[r.share]?.OldLines ? T(`نسخهٔ کندوی ${who} قدیمی است. پیام در صف می‌ماند تا به‌روزش کند.`, `The Kandoo of ${who} is too old. The message waits until they update it.`) : T(`پیام اول به تأیید ${who} می‌رسد، بعد به ایجنت این نقش.`, `${who} allows the message first, then the agent of this role gets it.`)}</p>${row2(btn(t('send'), 'sendself', 'pri') + cancel())}`, {cls:'wide'});
 }
 
 /* ---------- storage ---------- */
@@ -411,10 +430,11 @@ function lostPhotos(store){
 const gone = id => sharesOf(id).length ? T('اشتراک آن با ' + sharedWith(id).map(esc).join(SEP()) + ' تمام می‌شود و نسخهٔ او نزد خودش می‌ماند. ', 'It is no longer shared with ' + sharedWith(id).map(esc).join(SEP()) + ', who keeps their own copy. ') : '';
 
 const DIALOGS = {
-  newproj:m => { const out = m.ws ? D.Projects.filter(p => p.WorkspaceID !== m.ws && !p.DeviceID) : [];
+  newproj:m => { const spaces = D.Workspaces.filter(w => !w.DeviceID), out = m.ws ? D.Projects.filter(p => p.WorkspaceID !== m.ws && !p.DeviceID) : [];
     return box(t('newProject'), `<p class="quiet" style="margin-top:8px">${T('حالا فقط نامش را بگو. نقش‌ها را بعد از ساختن، داخل خود پروژه اضافه می‌کنی.', 'Only name it now. You add the roles inside the project afterwards.')}</p>
       <div class="rows" style="margin-top:14px">${lrow(t('nameLbl'), '', inp('np-name', '', {label:t('projName')}))}</div>
-      <div class="sect">${T('فضای کاری', 'Workspace')}</div>${seg([...D.Workspaces.filter(w => !w.DeviceID).map(w => [w.ID, esc(w.Name)]), ['', t('noSpace')]], m.ws, 'm|ws')}${row2(btn(t('make'), 'mkproj', 'pri') + cancel())}
+      ${spaces.length ? `<div class="sect">${T('فضای کاری', 'Workspace')}</div>${oneOf({key:'ws', all:spaces}, 'np-ws', T('نام فضای کاری', 'Name of a workspace'), {left:(n, all) => T(`${fa(n)} تا از ${fa(all)} فضای کاری. برای بقیه بنویس.`, `${n} of ${all} workspaces. Type for the others.`),
+        rest:m.ws ? T('اگر برداری، پروژه بدون فضای کاری ساخته می‌شود.', 'Take it out, and the project is made without a workspace.') : T('اگر انتخاب نکنی، پروژه بدون فضای کاری ساخته می‌شود.', 'Without one, the project is made without a workspace.')})}` : ''}${row2(btn(t('make'), 'mkproj', 'pri') + cancel())}
       ${out.length ? `<div class="sect">${T('یا یکی از پروژه‌های موجود را به اینجا بیاور', 'Or bring in a project you have')}</div><div class="rows">${out.map(p => `<button class="lrow" data-a="move|${p.ID}|${m.ws}"><span class="l"><b>${esc(p.Name)}</b><span class="path" style="direction:inherit">${p.WorkspaceID ? T('الان در ', 'now in ') + esc(I.ws[p.WorkspaceID]?.Name) : t('noSpace')}</span></span><span class="v">${T('آوردن', 'Move here')}</span></button>`).join('')}</div>` : ''}`); },
   endshare:m => { const s = I.share[m.id]; return s ? ask(T('پایان اشتراک', 'Stop sharing'), T(`«${esc((I.ws[s.WorkspaceID] || I.proj[s.ProjectID])?.Name)}» دیگر با ${esc(I.peer[s.PeerID]?.Name)} مشترک نیست. هر دو نسخهٔ خودتان را نگه می‌دارید و کانال‌های بازتان باز می‌مانند.`, `“${esc((I.ws[s.WorkspaceID] || I.proj[s.ProjectID])?.Name)}” is no longer shared with ${esc(I.peer[s.PeerID]?.Name)}. Both of you keep your own copy, and open channels stay open.`), T('پایان اشتراک', 'Stop sharing'), 'endshare', {bad:true}) : ''; },
   pair:m => box(t('newChannel'), `<p class="quiet" style="margin-top:8px">${T('کدام نقش با کدام نقش حرف بزند؟', 'Which role should talk to which?')}</p>

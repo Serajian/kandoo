@@ -489,7 +489,7 @@ const remoteRows = (p, whole) => sharesOf(p.ID).map(s => {
     || `<p class="quiet" style="padding:10px 0">${T('هنوز نقشی در این پروژه ندارد. وقتی اضافه کند همین‌جا می‌آید.', 'No role in this project yet. It shows up here once they add one.')}</p>`}</div>`;
 }).join('');
 // chanName says in a line what a channel connects: the own role, the one at the other end, and whose that is.
-function chanName(c, me){
+export function chanName(c, me){
   const o = otherEnd(c, me.RoleID), whose = c.PeerID ? o.who : o.project !== projOf(me.RoleID)?.Name ? o.project : '';
   return iso(roleName(me.RoleID)) + ' ↔ ' + iso(o.role) + (whose ? ` (${iso(whose)})` : '');
 }

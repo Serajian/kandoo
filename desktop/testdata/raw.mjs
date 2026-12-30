@@ -119,9 +119,24 @@ const dialog = (name, m) => { S.modal = name; S.m = m; return modal(); };
 let page = dialog('remote', {id:'0d'});
 safe('role of a colleague', page);
 want(page.includes('data-a="write|0d"') && page.includes('newtask|0a|0d'), 'role of a colleague: no way to write to it without a role');
-page = dialog('write', {to:'0d', kind:'question', urgent:'', files:[], bad:'title'});
+page = dialog('write', {far:'0d', kind:'question', urgent:'', files:[], bad:'title'});
 safe('message without a role', page);
 want(page.includes('First write the subject') && page.includes('Up to 7 MB') && !page.includes('m|kind|answer'), 'message without a role: want the missing subject, the limit of the project and no answer to nothing');
+want(dialog('write', {far:'', kind:'question', urgent:'', files:[]}).includes('pickadd|far|0d'), 'message without a role: does not offer the roles');
+
+// A new message asks for its channel: a few are picks, none is chosen before.
+const many = {Workspaces:Array.from({length:9}, (_, i) => ({ID:'s' + i, Name:X + i})), Channels:Array.from({length:30}, (_, i) => ({ID:'k' + i, PeerID:'p', Open:true, Remote:{Role:'far ' + i + X, Project:'shop'}, Sides:[{RoleID:'0b'}]}))};
+const picks = (out, key) => out.split(`data-a="pickadd|${key}|`).length - 1;
+show(own, many); Object.assign(S, {view:'all', pickQ:''});
+page = dialog('compose', {chan:'', from:'', kind:'notice', urgent:'', files:[]}); safe('new message', page);
+want(picks(page, 'chan') === 4 && page.includes('4 of 30') && !page.includes('pickrm|'), 'new message: want four offers of 30 and none chosen, got ' + picks(page, 'chan'));
+S.pickQ = 'shop 17'; want(picks(modal(), 'chan') === 1 && modal().includes('pickadd|chan|k17'), 'new message: two words do not find a channel by its project and role');
+S.pickQ = ''; page = dialog('compose', {chan:'k3', from:'', kind:'notice', urgent:'', files:[]});
+want(page.includes('pickrm|chan|k3') && !picks(page, 'chan'), 'new message: the chosen channel is not held alone');
+want(dialog('compose', {chan:'', bad:'chan', kind:'notice', urgent:'', files:[]}).includes('Choose the channel first'), 'new message: does not say that the channel is missing');
+page = dialog('newproj', {ws:'s8'}); safe('new project', page);
+want(page.includes('pickrm|ws|s8') && picks(dialog('newproj', {ws:''}), 'ws') === 4, 'new project: want the workspace of the page chosen, or four offers');
+S.modal = null;
 show(own, {...lined, Roles:[...lined.Roles, {ID:'0b', ProjectID:'0a', Name:'api', Agents:[]}]});
 want(!dialog('remote', {id:'0d'}).includes('write|0d'), 'role of a colleague: a user with a role here writes over a channel');
 const back = {...msg, ChannelID:'0l', ToRole:'0y', Kind:'answer', Status:'done', Checks:[]};

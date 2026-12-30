@@ -249,6 +249,16 @@ S.pickOn = 'fq';
 safe('filters', vAll());
 Object.assign(S, {pickOn:false, fOpen:false, ...data.NOFILTER()});
 
+// A page that Kandoo emptied by itself says so, and only that one.
+for(const [auto, wiped, wanted] of [['1', true, true], ['0', true, false], ['1', false, false]]){
+  show(own, {Settings:{auto_delete:auto}, Messages:wiped ? [put1('t1', {Status:'done', Wiped:true})] : []});
+  for(const [name, at, view] of [['project', {view:'project', project:'0a'}, vProject], ['role', {view:'role', role:'0b', project:'0a'}, vRole], ['all', {view:'all'}, vAll]]){
+    Object.assign(S, at);
+    const out = view();
+    want(out.includes('were cleared') === wanted && out.includes('data-a="prefs|conn|store"') === wanted, `empty ${name}, clearing ${auto}, cleared ${wiped}: want ${wanted}`);
+  }
+}
+
 // Only what was never asked can be asked; after a no the Mac has to be told in its own settings.
 S.access = [{Kind:'microphone', State:'given'}, {Kind:'camera', State:'unasked'}, {Kind:'sound', State:'denied'}, {Kind:X, State:X}];
 const part = accessPart();

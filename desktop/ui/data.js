@@ -41,6 +41,7 @@ export function take(state){
   I.role = by(D.Roles);
   // A cleared thread is gone for the user; only the core still knows its ids.
   const kept = new Set(D.Messages.filter(m => !m.Wiped || needsMe(m)).map(m => m.ThreadID));
+  D.Gone = D.Messages.filter(m => !kept.has(m.ThreadID));
   D.Messages = D.Messages.filter(m => kept.has(m.ThreadID));
   D.Messages.forEach(m => { m.Title ||= T('پیام پاک‌شده', 'Cleared message'); m.Files = m.Files.filter(f => f.Name); });
   I.ws = by(D.Workspaces); I.proj = by(D.Projects); I.chan = by(D.Channels); I.msg = by(D.Messages);
@@ -233,8 +234,8 @@ export function threads(ms){
 export const decided = () => D.Messages.filter(m => m.DecidedOn && !m.Wiped && !needsMe(m) && (isIn(m) || m.Status === 'rejected' && m.DecidedOn === D.DeviceName))
   .sort((a, b) => a.UpdatedAt < b.UpdatedAt ? 1 : -1);
 export const pending = () => D.Messages.filter(needsMe).sort((a, b) => b.Urgent - a.Urgent || (a.CreatedAt < b.CreatedAt ? 1 : -1));
-export const msgsOfRole = id => D.Messages.filter(m => m.FromRole === id || m.ToRole === id);
-export const msgsOf = id => D.Messages.filter(m => projOf(m.ToRole)?.ID === id || projOf(m.FromRole)?.ID === id);
+export const msgsOfRole = (id, all = D.Messages) => all.filter(m => m.FromRole === id || m.ToRole === id);
+export const msgsOf = (id, all = D.Messages) => all.filter(m => projOf(m.ToRole)?.ID === id || projOf(m.FromRole)?.ID === id);
 export const msgsOfWs = id => D.Messages.filter(m => projOf(m.ToRole)?.WorkspaceID === id || projOf(m.FromRole)?.WorkspaceID === id);
 // a message that waits counts where the one who has to decide sits
 export const pendP = id => D.Messages.filter(m => needsMe(m) && projOf(m.Status === 'held' ? m.FromRole : m.ToRole)?.ID === id).length;

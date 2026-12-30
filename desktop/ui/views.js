@@ -285,7 +285,7 @@ export function vAll(){
     const sel = es.find(e => e.ID === S.sel) || es[0];
     if(sel) S.sel = sel.ID;
     rows = es.length ? es.map(eventRow).join('') : empty(t('emptySearch')); side = eventDetail(sel);
-  } else [rows, side] = listOf(D.Messages.filter(match), D.Messages.length ? nothing() : start());
+  } else [rows, side] = listOf(D.Messages.filter(match), D.Messages.length ? nothing() : emptied(D.Gone) || start());
   return `<section class="list"><div class="head"><div class="row2" style="justify-content:space-between"><h1>${t('all')}</h1>
         <span class="row2" style="gap:2px"><button class="chip ${S.qOpen || S.q ? 'on' : ''}" data-a="qopen" aria-label="${t('search')}">${MAG}</button>${fbtn()}</span></div>
       <p class="sub">${t('allSub', fa(D.Messages.length), fa(D.Projects.length))}</p></div>
@@ -510,6 +510,9 @@ const winBtn = (icon, label, kind) => { const on = isOpen(kind + ':' + (S.view =
 const winMenu = () => { const on = S.nodeMenu === 'wins'; return `<span class="wmenu" data-key="wins">${ico(svg(WINDOW, 18), T('باز کردن پنجره', 'Open a window'), 'node|wins', on, `aria-haspopup="menu" aria-expanded="${on}"`)}${on ? `<div class="nmenu" data-key="winmenu"><button class="mi" data-a="win|jobs"><span class="navico">${BOARD}</span><span class="l">${t('tasks')}</span></button></div>` : ''}</span>`; };
 const openSome = () => T('از فهرست، پیامی را باز کن.', 'Open a message from the list.');
 
+// emptied stands where Kandoo cleared all there was by itself.
+const emptied = gone => D.Settings.auto_delete === '1' && gone.length ? empty(T('پیام‌های اینجا پاک شده‌اند، چون پاک شدن خودکار روشن است.', 'The messages here were cleared, because clearing by itself is on.'), btn(T('تنظیم پاک شدن', 'Setting for clearing'), 'prefs|conn|store')) : '';
+
 export function vProject(){
   const p = I.proj[S.project];
   if(!p) return vAll();
@@ -517,7 +520,7 @@ export function vProject(){
   first(ms.length ? 'msg:' + threads(ms)[0].id : rs.length ? '' : 'set:' + p.ID);
   const beside = desk(openSome()); // before the rows, which mark the message that is read there
   const head = spaceHead(p, 'project', (w ? iso(esc(w.Name)) : t('noSpace')) + SEP() + rolesIn(p.ID) + SEP() + chans(cs.length) + (p.DeviceID ? SEP() + esc(elsewhere(p)) : ''), talks ? PEN() : '', winBtn(GEAR, t('tabPrefs'), 'set') + winMenu());
-  const none = ms.length ? nothing() : talks ? empty(T('هنوز پیامی نیست.', 'No messages yet.'), btn(t('newMsg'), 'compose', 'pri')) : rs.length ? empty(t('emptyInbox'), btn(t('newChannel'), 'wiz', 'pri')) : noRoles(p);
+  const none = ms.length ? nothing() : emptied(msgsOf(p.ID, D.Gone)) || (talks ? empty(T('هنوز پیامی نیست.', 'No messages yet.'), btn(t('newMsg'), 'compose', 'pri')) : rs.length ? empty(t('emptyInbox'), btn(t('newChannel'), 'wiz', 'pri')) : noRoles(p));
   return `<section class="list">${head}${sift(ms)}<div class="rows" style="margin-top:8px">${rowsOf(ms.filter(match), none)}</div></section>${grip('list')}${beside}`;
 }
 // projSet is all there is to set in a project: its roles, its channels and the rest.
@@ -625,7 +628,7 @@ export function vRole(){
   const p = I.proj[r.ProjectID], ms = msgsOfRole(r.ID), cs = chansOfRole(r.ID);
   first(ms.length ? 'msg:' + threads(ms)[0].id : 'card:' + r.ID);
   const beside = desk(openSome()); // before the rows, which mark the message that is read there
-  const none = ms.length ? nothing() : cs.length ? empty(T('هنوز پیامی نیست.', 'No messages yet.'), btn(t('newMsg'), 'compose', 'pri')) : empty(t('emptyInbox'), btn(t('newChannel'), 'wiz|' + r.ID, 'pri'));
+  const none = ms.length ? nothing() : emptied(msgsOfRole(r.ID, D.Gone)) || (cs.length ? empty(T('هنوز پیامی نیست.', 'No messages yet.'), btn(t('newMsg'), 'compose', 'pri')) : empty(t('emptyInbox'), btn(t('newChannel'), 'wiz|' + r.ID, 'pri')));
   return `<section class="list"><div class="head"><div class="row2 htop"><h1 class="withmk">${lookBtn(r)}<span>${esc(r.Name)}</span></h1><span class="row2 icons">${cs.length ? PEN() : ''}${winBtn(svg(PERSON, 18), T('پروفایل', 'Profile'), 'card')}${winBtn(GEAR, t('tabPrefs'), 'rset')}</span></div><p class="sub"><bdi>${esc(p?.Name)}</bdi> · ${agentsOf(r)}${r.DeviceID ? SEP() + esc(elsewhere(r)) : ''}</p></div>
       ${sift(ms)}<div class="rows" style="margin-top:4px">${rowsOf(ms.filter(match), none)}</div></section>${grip('list')}${beside}`;
 }

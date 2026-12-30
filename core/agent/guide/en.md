@@ -160,7 +160,7 @@ Messages stay in line, no notification comes and nothing reaches an agent, excep
 1. In Settings, open the “Connections” tab, then “Storage spaces”.
 2. Press “Manage space”.
 3. Tick what you want gone and clear it.
-There you can also turn on “Clear a thread once it is closed”. The copy your colleague has stays.
+There you can also turn on “Clear a thread 7 days after it is closed”. The copy your colleague has stays.
 
 ## Tasks
 ### board | tasks project | How does the board of tasks work?

@@ -3,7 +3,7 @@ import {D, I, T, t, fa, esc, txt, roleName, chansOfRole, sessions, sessName, sno
 import {btn, theirFace} from './views.js';
 import {mark} from './marks.js';
 import {doing} from './far.js';
-import {working, left, asking, open, cardOf, flags, news, time, newBtn} from './tasks.js';
+import {working, left, asking, open, cardOf, flags, news, time, inTurn, newBtn} from './tasks.js';
 
 const svg = d => `<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const TICK = svg('<path d="m4.4 10.6 3.8 3.8 7.4-8.4"/>'), PAUSE = svg('<path d="M7 4.5v11M13 4.5v11"/>'), NEXT = svg('<path d="m4 5 6 5-6 5zM10 5l6 5-6 5z"/>'), PLAY = svg('<path d="m6 4 9 6-9 6z"/>'),
@@ -50,7 +50,7 @@ function beside(j){
 // farWay is the way of a role that a colleague has. It has nothing to press but the names of the tasks.
 export function farWay(r){
   const js = D.Jobs.filter(j => j.PeerID && j.RoleID === r.RoleID), who = `<bdi>${esc(I.peer[r.peer]?.Name || '?')}</bdi>`, lit = r.Nonstop ? 'lit' : '', pic = theirFace(r.peer, r);
-  const here = js.filter(j => j.State === 'doing'), line = js.filter(j => j.State === 'ready'), side = js.filter(j => j.State === 'waiting');
+  const here = js.filter(j => j.State === 'doing'), line = js.filter(j => j.State === 'ready').sort(inTurn), side = js.filter(j => j.State === 'waiting');
   const past = js.filter(j => ['done', 'review'].includes(j.State)).sort((a, b) => a.Since < b.Since ? 1 : -1)[0];
   const at = j => { const {bar, line} = steps(j); return row('now ' + (working(j) ? '' : 'idle'), pic, `<div class="wcard">${title(j)}${bar}<span class="hint">${line}</span></div>`, j.ID, 'now'); };
   return `<div class="wayw"><div class="way ${r.Nonstop && line.length ? 'on' : ''}">

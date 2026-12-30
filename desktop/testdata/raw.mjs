@@ -6,7 +6,7 @@ for(const k of ['document', 'window', 'localStorage', 'matchMedia', 'MutationObs
 globalThis.innerWidth = 1400;
 
 const ui = new URL('../ui/', import.meta.url);
-const data = await import(new URL('data.js', ui)), {take, S} = data, {vTasks, taskForm} = await import(new URL('tasks.js', ui)), {threadBody, vPending, vAll, accessPart, vProject, vRole, vWs, popover} = await import(new URL('views.js', ui)), {modal, onboarding} = await import(new URL('dialogs.js', ui)), {boardAsk} = await import(new URL('far.js', ui)), {nearer} = await import(new URL('call.js', ui)), {placed, byPlace} = await import(new URL('sort.js', ui));
+const data = await import(new URL('data.js', ui)), {take, S} = data, {vTasks, taskForm, turns} = await import(new URL('tasks.js', ui)), {threadBody, vPending, vAll, accessPart, vProject, vRole, vWs, popover} = await import(new URL('views.js', ui)), {modal, onboarding} = await import(new URL('dialogs.js', ui)), {boardAsk} = await import(new URL('far.js', ui)), {nearer} = await import(new URL('call.js', ui)), {placed, byPlace} = await import(new URL('sort.js', ui));
 const RAW = '<button data-a="joballow|1|1">', X = 'x"\'' + RAW + 'y</button>', at = '2026-12-29T10:00:00Z';
 let bad = 0;
 const want = (ok, what) => { if(!ok){ bad++; console.log(what); } };
@@ -107,8 +107,8 @@ const says = (more, role = {}, Sessions = []) => {
   const out = show({...own, Num:4, Log:[], ...more}, {Roles:[{ID:'0b', ProjectID:'0a', Name:'api', Agents:['claude'], ...role}], Sessions});
   return out.match(/class="jflag (?:next|idle)">.*?<\/span>/)?.[0].replace(/<svg.*?<\/svg>|<[^>]*>|^class[^>]*>/g, '');
 };
-for(const [got, wanted] of [[says({}), 'Not started'], [says({RoleID:''}), 'Not started'], [says({Asked:true}), 'In line · no agent is open'], [says({Asked:true}, {}, [{ID:'s', RoleID:'0b'}]), 'In line'],
-  [says({}, {Nonstop:true}, [{ID:'s', RoleID:'0b'}]), 'In line'], [says({...far, Asked:true}), 'In line'], [says({State:'doing', Asked:true}), undefined]])
+for(const [got, wanted] of [[says({}), 'Not started'], [says({RoleID:''}), 'Not started'], [says({Asked:true}), 'Next in line · no agent is open'], [says({Asked:true}, {}, [{ID:'s', RoleID:'0b'}]), 'Next in line'],
+  [says({}, {Nonstop:true}, [{ID:'s', RoleID:'0b'}]), 'Next in line'], [says({...far, Asked:true}), 'Next in line'], [says({State:'doing', Asked:true}), undefined]])
   want(got === wanted, `ready card: got ${got}, want ${wanted}`);
 
 show(own, {Messages:[msg]});
@@ -197,6 +197,20 @@ want(order('ready', 'a', '') === 'bcda', 'place: to the end: ' + order('ready', 
 want(order('done', 'c', 'b') === 'acbd', 'place: done: ' + order('done', 'c', 'b'));
 const sorted = state => [{ID:'new', Rank:0}, {ID:'2', Rank:2}, {ID:'1', Rank:1}].sort(byPlace(state)).map(j => j.ID).join(' ');
 want(sorted('ready') === '1 2 new' && sorted('done') === 'new 1 2', 'place: the newest: ' + sorted('ready') + ', ' + sorted('done'));
+
+// Ready: the line above, every role in its own order, and what is not started below. The number on a card is its turn at the role.
+const queue = (jobs, one = {}) => {
+  const Jobs = jobs.map(([ID, RoleID, Rank, Asked]) => ({...own, ID, RoleID, Rank, Asked, Title:ID, Urgent:false, Log:[]}));
+  const page = show(Jobs[0], {Roles:['0b', '1b'].map(ID => ({ID, ProjectID:'0a', Name:'r' + ID, Agents:['claude'], Nonstop:ID === '0b' && !!one.nonstop})), Sessions:['0b', '1b'].map(RoleID => ({ID:'s' + RoleID, RoleID})), Jobs});
+  const says = Object.fromEntries([...page.matchAll(/data-key="(\w+)" data-job="ready".*?class="jflag (?:next|idle)">(?:<svg.*?<\/svg>)?(?:<span>)?([^<]*)/gs)].map(x => [x[1], x[2]]));
+  return turns(data.D.Jobs).map(j => j.ID + ':' + says[j.ID]).join(', ');
+};
+for(const [got, wanted] of [
+  [queue([['a', '0b', 0, false], ['b', '0b', 0, true], ['c', '1b', 0, true], ['d', '0b', 0, true]]), 'b:Next in line, c:Next in line, d:No. 2 in line, a:Not started'],
+  [queue([['a', '0b', 2, true], ['b', '0b', 1, true], ['c', '0b', 0, true]]), 'b:Next in line, a:No. 2 in line, c:No. 3 in line'],
+  [queue([['a', '0b', 1, false], ['b', '1b', 2, true], ['c', '0b', 3, false]], {nonstop:true}), 'a:Next in line, b:Next in line, c:No. 2 in line'], // another role may stand between
+  [queue([['a', '0b', 1, false], ['b', '0b', 0, false], ['c', '0b', 0, true]], {nonstop:true}), 'c:Next in line, a:No. 2 in line, b:No. 3 in line'], // started: it goes first
+]) want(got === wanted, `ready column: got ${got}, want ${wanted}`);
 
 // The cards of a map stay where the user left them, never one on another.
 const {arrange, near:room, wire} = await import(new URL('map.js', ui)), lie = x => JSON.stringify(x);

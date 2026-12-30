@@ -264,7 +264,8 @@ func (c *Core) claim(ctx context.Context, roleID, sessionID string, kinds []Kind
 }
 
 // ready lists what may go to an agent of the role now: urgent first, then the
-// oldest, then the next job in line and changed cards, without what the user holds back.
+// oldest, then the next job in line and changed cards, without what the user
+// holds back. Jobs the user started keep the order of the board among themselves.
 func (c *Core) ready(ctx context.Context, q querier, roleID string) ([]Message, error) {
 	all, err := messages(ctx, q, `WHERE m.to_role = ? AND m.status = ? AND NOT m.wiped AND m.id NOT IN (SELECT message_id FROM job)`, roleID, Approved)
 	if err != nil {
@@ -323,6 +324,13 @@ func (c *Core) ready(ctx context.Context, q querier, roleID string) ([]Message, 
 		}
 		return cmp.Compare(a.ID, b.ID)
 	})
+	started := func(m Message) bool { return m.Kind == FromBoard && !m.InLine && !m.Job.goesOn() }
+	board = slices.DeleteFunc(board, func(m Message) bool { return !started(m) })
+	for i, m := range all {
+		if started(m) {
+			all[i], board = board[0], board[1:]
+		}
+	}
 	return all, nil
 }
 

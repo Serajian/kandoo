@@ -539,6 +539,7 @@ body:has(>.splash:not(.off)) .shell{opacity:0} /* the page does not show through
 .jcol h2 .n{font-weight:400;font-variant-numeric:tabular-nums}
 .jcard{display:block;position:relative;width:100%;margin-top:8px;padding:10px;background:var(--panel);border:1px solid var(--line2);border-radius:8px;font-size:var(--t2);line-height:1.6;overflow-wrap:anywhere}
 .jcard[data-move]{touch-action:none}
+[data-move]{user-select:none;-webkit-user-select:none}
 [data-sorting] :is(.jcard,.jend){cursor:grabbing;transition:transform .18s var(--ease)}
 [data-sorting] .jcard.held{z-index:2;border-color:var(--tint);box-shadow:0 8px 22px rgba(0,0,0,.2);transition:none}
 .jcard.calls{border-color:var(--accent)}

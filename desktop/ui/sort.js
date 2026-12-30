@@ -1,11 +1,13 @@
 // The cards of a column in the order the user likes: held and moved with the mouse, or with ⌥↑ and ⌥↓.
-import {T, fa} from './data.js';
+import {I, T, fa} from './data.js';
 import {canMove} from './motion.js';
 
 export const movable = j => !j.PeerID && !j.DeviceID; // the order of a colleague is theirs
 // Where the newest belongs on top, a card without a place comes before those that have one.
 const FRESH = ['waiting', 'done'];
 export const byPlace = state => (a, b) => (!a.Rank - !b.Rank) * (FRESH.includes(state) ? -1 : 1) || a.Rank - b.Rank;
+// lead tells what comes first under "Ready": what the user started, then the rest of a role that works nonstop, then what nobody started.
+export const lead = j => j.Asked ? 0 : (I.remote[j.RoleID] || I.role[j.RoleID])?.Nonstop ? 1 : 2;
 // placed names the cards that get a place when id goes in front of another, or to the end. In the other columns those
 // behind it stay without one, so that an urgent task still comes before them.
 export function placed(all, state, id, before){
@@ -17,6 +19,11 @@ export function placed(all, state, id, before){
 // sorting gets column(state): all cards of the user in a column, in order, also those a filter hides.
 export function sorting({call, render, column}){
   let held = null, dropped = false;
+  // A card that is not started stays below those in line, and the other way round.
+  const within = (card, spot) => {
+    const rest = cards(card.parentElement).filter(n => n !== card), line = rest.filter(n => n.dataset.line).length;
+    return card.dataset.job !== 'ready' ? spot : card.dataset.line ? Math.min(spot, line) : Math.max(spot, line);
+  };
   const cards = col => [...col.querySelectorAll(':scope>:is(.jcard,.jend):not([data-gone])')];
   const top = n => n.getBoundingClientRect().top;
 
@@ -30,10 +37,12 @@ export function sorting({call, render, column}){
     if(canMove()) for(const [n, y] of was) if(Math.abs(y - top(n)) > 1) n.animate({transform:[`translateY(${y - top(n)}px)`, 'none']}, {duration:200, easing:'cubic-bezier(.2,.7,.3,1)'});
     const js = column(state), ids = js.some(j => j.ID === id) ? placed(js, state, id, before) : [];
     if(!ids.length) return render(); // it left the column meanwhile
-    const old = js.map(j => [j, j.Rank]);
+    const old = js.map(j => [j, j.Rank, j.Asked]);
     js.forEach(j => j.Rank = ids.indexOf(j.ID) + 1);
+    // Go starts what a role that works nonstop has in front of a started one. The page does not wait for that.
+    if(state === 'ready') js.filter(j => j.Rank).forEach(j => { if(lead(j) === 1 && js.some(b => b.Asked && b.RoleID === j.RoleID && (!b.Rank || b.Rank > j.Rank))) j.Asked = true; });
     render();
-    if(!(await call('job.order', {State:state, IDs:ids})).ok){ old.forEach(([j, n]) => j.Rank = n); render(); }
+    if(!(await call('job.order', {State:state, IDs:ids})).ok){ old.forEach(([j, n, a]) => { j.Rank = n; j.Asked = a; }); render(); }
   }
   function clear(col){
     delete col.dataset.sorting;
@@ -87,6 +96,7 @@ export function sorting({call, render, column}){
     const h = held; held = null;
     if(!h?.on) return;
     clearInterval(h.timer); dropped = true; // the click that follows is none
+    h.spot = within(h.card, h.spot);
     if(h.spot === h.from){ clear(h.card.parentElement); render(); } else put(h.card, h.spot);
   });
   document.addEventListener('pointercancel', letGo);
@@ -98,7 +108,7 @@ export function sorting({call, render, column}){
     if(!card || !by || held) return;
     e.preventDefault();
     const all = cards(card.parentElement), to = all.indexOf(card) + by;
-    if(to < 0 || to >= all.length) return;
+    if(to < 0 || to >= all.length || within(card, to) !== to) return;
     put(card, to);
     card.scrollIntoView({block:'nearest'});
     const says = document.getElementById('sorted');

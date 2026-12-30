@@ -4,7 +4,7 @@ import {D, I, S, T, t, fa, esc, txt, when, names, iso, CLIP, GEAR, HELP, TALK, r
 import {btn, inp} from './views.js';
 import {attached, base64, chosen, fileAt, MB, MOST} from './pics.js';
 import {unseen, steps} from './way.js';
-import {byPlace, movable, sorting} from './sort.js';
+import {byPlace, lead, movable, sorting} from './sort.js';
 import {filterLine, lately, picked} from './pick.js';
 import {isOpen} from './desk.js';
 import {above, about, checks as canCheck, doing, off, onWay, owner, people, picture, seenBy, wants, watchers, wishBox} from './far.js';
@@ -92,12 +92,21 @@ const ending = j => ({refused:T(`${owner(j)} قبول نکرد`, `${owner(j)} di
 const seen = (j, cls) => btn(T('دیدم', 'Got it'), 'jobsee|' + j.ID, cls);
 
 /* ---------- the board ---------- */
-// lined says whether a task that is ready has its turn coming, or still has to be started. A role that works nonstop takes all of its own.
+// inTurn is how those that are ready are taken, from the top down. Those of one role are a line of their own.
+export const inTurn = (a, b) => lead(a) - lead(b) || byPlace('ready')(a, b);
+// turns puts them in one column: those in line, where every role has its own order and the user says which role is above, and below them what is not started.
+export const turns = js => {
+  const all = [...js].sort(byPlace('ready')), line = all.filter(j => lead(j) < 2), of = {};
+  [...line].sort(inTurn).forEach(j => (of[j.RoleID] ||= []).push(j));
+  return [...line.map(j => of[j.RoleID].shift()), ...all.filter(j => lead(j) > 1)];
+};
+// lined says when the turn of a task that is ready comes, or that it still has to be started. A role that works nonstop takes all of its own.
 function lined(j){
   if(j.State !== 'ready') return '';
   const r = I.remote[j.RoleID] || I.role[j.RoleID];
-  if(!j.Asked && !r?.Nonstop) return `<span class="jflag idle">${T('شروع نشده', 'Not started')}</span>`;
-  return `<span class="jflag next">${GO}<span>${T('در صف', 'In line')}${j.PeerID || r?.DeviceID || sessions(j.RoleID).length ? '' : T(' · ایجنت باز نیست', ' · no agent is open')}</span></span>`;
+  if(lead(j) > 1) return `<span class="jflag idle">${T('شروع نشده', 'Not started')}</span>`;
+  const turn = D.Jobs.filter(x => x.State === 'ready' && x.RoleID === j.RoleID && lead(x) < 2).sort(inTurn).findIndex(x => x.ID === j.ID);
+  return `<span class="jflag next">${GO}<span>${turn ? T(`نوبت ${fa(turn + 1)}`, `No. ${turn + 1} in line`) : T('بعدی در صف', 'Next in line')}${turn || j.PeerID || r?.DeviceID || sessions(j.RoleID).length ? '' : T(' · ایجنت باز نیست', ' · no agent is open')}</span></span>`;
 }
 function flagged(j){
   if(j.Ended) return `<span class="jwhy bad">${CROSS} ${ending(j)}</span>`;
@@ -107,10 +116,10 @@ function flagged(j){
 const PAGE = 50; // cards of a column at a time
 const mixed = () => D.Jobs.some(j => j.PeerID); // without a colleague the pictures say nothing new
 const card = j => j.Ended ? `<div class="jend" data-key="end ${j.ID}">${face(j)}${seen(j)}</div>` : face(j);
-const face = j => `<button class="jcard ${S.job === j.ID ? 'on' : ''} ${needs(j) || left(j) && !j.PeerID || wants(j).length ? 'calls' : ''} ${off(j) ? 'old' : ''}" data-key="${j.ID}" data-job="${j.State}" ${movable(j) ? 'data-move="1" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' : ''} data-a="job|${j.ID}" aria-expanded="${S.job === j.ID}">
+const face = j => `<button class="jcard ${S.job === j.ID ? 'on' : ''} ${needs(j) || left(j) && !j.PeerID || wants(j).length ? 'calls' : ''} ${off(j) ? 'old' : ''}" data-key="${j.ID}" data-job="${j.State}" ${movable(j) ? 'data-move="1" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' : ''} ${j.State === 'ready' && lead(j) < 2 ? 'data-line="1"' : ''} data-a="job|${j.ID}" aria-expanded="${S.job === j.ID}">
     <span class="jt" dir="auto">${txt(j.Title)}</span>${j.Ended ? '' : lined(j)}${flagged(j)}<span class="jf">${mixed() ? picture(j) : ''}<span class="cut" dir="auto">${j.RoleID ? esc(doing(j)) : T('بدون نقش', 'No role')}${j.PeerID ? `<span class="vh"> · ${T('نقش ', 'role of ')}${owner(j)}</span>` : ''}</span>${calls(j) ? `<i class="bell" role="img" aria-label="${T('منتظر تو', 'Waits for you')}"></i>` : ''}</span></button>`;
 const SORT = {waiting:(a, b) => needs(b) - needs(a) || (a.Since < b.Since ? -1 : 1), done:(a, b) => a.DoneAt < b.DoneAt ? 1 : -1}; // the others keep the order in which agents take them
-const inColumn = (jobs, s) => { const place = byPlace(s); return jobs.filter(j => (j.Ended ? 'waiting' : j.State) === s).sort((a, b) => !!b.Ended - !!a.Ended || place(a, b) || (SORT[s]?.(a, b) ?? 0)); };
+const inColumn = (jobs, s) => { const place = byPlace(s), js = jobs.filter(j => (j.Ended ? 'waiting' : j.State) === s); return s === 'ready' ? turns(js) : js.sort((a, b) => !!b.Ended - !!a.Ended || place(a, b) || (SORT[s]?.(a, b) ?? 0)); };
 function board(jobs){
   const shown = jobs.find(j => j.ID === S.job);
   return `<div class="bwrap"><div class="cols" tabindex="-1">${COLS.map(s => {

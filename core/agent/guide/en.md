@@ -172,12 +172,12 @@ There you can also turn on “Clear a thread 7 days after it is closed”. The c
 > go|tasks | Task board
 Every task that is asked of one of your roles becomes a card by itself, and the agents move it on. In a shared project the tasks of your colleague are here too.
 - Inbox: work you have not allowed yet.
-- Ready: it waits to be started. “In line” means that it was started, or that its role works without stopping, and its turn is coming. “Not started” means that you have to press “Start” or tell the agent to do it. Once started, it waits until the agent is free, and “Do not start yet” takes that back. If no agent is open, press “Open the agent”.
+- Ready: it waits to be started. “Next in line”, or a number in line, means that it was started, or that its role works without stopping, and says how soon it comes among the tasks of that role. “Not started” means that you have to press “Start” or tell the agent to do it. Once started, it waits until the agent is free, and “Do not start yet” takes that back. If no agent is open, press “Open the agent”.
 - In progress: an agent works on it.
 - Waiting: something holds it up, and the card says what. Cards with a coloured edge wait for you and come first.
 - Review: it is finished and has to be checked.
 - Done: it is finished.
-To change the order, take a card with the mouse and move it up or down in its column. With the keyboard, go to a card and press ⌥↑ or ⌥↓. Under “Ready” the agent of a role takes the higher card first. In the other columns only the arrangement changes. The order of a colleague’s cards is up to them.
+To change the order, take a card with the mouse and move it up or down in its column. With the keyboard, go to a card and press ⌥↑ or ⌥↓. Under “Ready” the agent of a role takes the higher card first, and moving a card changes the turn written on it. Tasks that are “Not started” always stay below the line. In the other columns only the arrangement changes. The order of a colleague’s cards is up to them.
 To see the tasks of some projects or people, type their name in the line above the board and choose them. Several at once are fine, and × takes one out. “Me” stands for your own tasks. On the board of all projects Kandoo remembers what you chose, also after it was closed. A column shows 50 cards at first, the button below them brings the rest.
 Press a card and everything about it opens beside the board. The board of one project opens in the project too: “Open a window” above the list, then “Tasks”.
 ### sharedboard | tasks project ws | How does a board shared with a colleague work?

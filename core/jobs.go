@@ -790,8 +790,29 @@ func (c *Core) RaiseJob(ctx context.Context, id string) (Job, error) {
 
 // OrderJobs gives the jobs of this device in one state their places, in the
 // order of ids. Those that are not named, or left the state meanwhile, get none.
+// What the user started goes before the rest of a line that does not stop, so
+// a job put in front of it is started as well.
 func (c *Core) OrderJobs(ctx context.Context, state JobState, ids []string) error {
-	return c.update(ctx, `UPDATE job SET rank = COALESCE((SELECT key + 1 FROM json_each(?) WHERE value = job.id), 0) WHERE state = ? AND device_id = ''`, toJSON(ids), state)
+	return c.inTx(ctx, func(tx *sql.Tx) error {
+		if err := mustAffect(tx.ExecContext(ctx, `UPDATE job SET rank = COALESCE((SELECT key + 1 FROM json_each(?) WHERE value = job.id), 0) WHERE state = ? AND device_id = ''`, toJSON(ids), state)); err != nil || state != JobReady {
+			return err
+		}
+		ahead, err := jobs(ctx, tx, `WHERE j.state = ?1 AND j.device_id = '' AND NOT j.asked AND j.rank > 0 AND j.role_id IN (SELECT id FROM role WHERE nonstop)
+			AND EXISTS (SELECT 1 FROM job b WHERE b.role_id = j.role_id AND b.state = ?1 AND b.device_id = '' AND b.asked AND (b.rank = 0 OR b.rank > j.rank))`, state)
+		if err != nil {
+			return err
+		}
+		for _, j := range ahead {
+			j.Asked = true
+			if err := saveJob(ctx, tx, j); err != nil {
+				return err
+			}
+			if err := c.logJob(ctx, tx, j, "", "ask", "", false); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // StartJob is an agent that takes a job. A job without a role becomes its own.

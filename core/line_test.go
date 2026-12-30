@@ -147,3 +147,67 @@ func TestOrderJobs_PutsTheNamedFirstAndForgetsThePlaceWithTheState(t *testing.T)
 		t.Errorf("back in line: want %v, got %v", want, got)
 	}
 }
+
+// next claims what comes now for a session, which must be a job.
+func (p pair) next(t *testing.T, session string) string {
+	t.Helper()
+	m, err := p.c.Claim(t.Context(), session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m.Title
+}
+
+func TestClaim_TakesStartedJobsInTheOrderOfTheBoard(t *testing.T) {
+	t.Parallel()
+	p := newPair(t)
+	js := p.line(t, "a", "b", "c")
+	now := done(t)(p.c.AddJob(t.Context(), core.NewJob{RoleID: p.api.ID, Title: "urgent", Urgent: true}))
+	for _, j := range append(js, now) {
+		done(t)(p.c.AskJob(t.Context(), j.ID))
+	}
+	if err := p.c.OrderJobs(t.Context(), core.JobReady, []string{js[2].ID, js[0].ID}); err != nil {
+		t.Fatal(err)
+	}
+	p.session(t, p.api, "s")
+	for _, want := range []string{"c", "a", "urgent", "b"} {
+		if got := p.next(t, "s"); got != want {
+			t.Fatalf("want %q, got %q", want, got)
+		}
+		all, err := p.c.Jobs(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, j := range all {
+			if j.State == core.JobDoing {
+				p.finish(t, j.ID)
+			}
+		}
+	}
+}
+
+func TestOrderJobs_StartsWhatANonstopRoleHasInFrontOfAStartedJob(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		nonstop bool
+		want    string
+	}{"nonstop": {true, "b"}, "one by one": {false, "c"}} {
+		p := newPair(t)
+		if c.nonstop {
+			p.nonstop(t)
+		}
+		js := p.line(t, "a", "b", "c")
+		done(t)(p.c.AskJob(t.Context(), js[2].ID))
+		if err := p.c.OrderJobs(t.Context(), core.JobReady, []string{js[1].ID, js[2].ID, js[0].ID}); err != nil {
+			t.Fatal(err)
+		}
+		p.session(t, p.api, "s")
+		if got := p.next(t, "s"); got != c.want {
+			t.Errorf("%s: want %q first, got %q", name, c.want, got)
+		}
+		j := done(t)(p.c.Job(t.Context(), js[0].ID))
+		if j.Asked {
+			t.Errorf("%s: the job behind the started one was started too", name)
+		}
+	}
+}

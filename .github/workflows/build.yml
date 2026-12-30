@@ -9,17 +9,21 @@ on:
       version:
         description: Version to put in the package, like 1.2.0
         required: true
+      runner:
+        description: Kind of Mac; the one with Xcode 27 can keep a build waiting
+        type: choice
+        options: [xcode-27, macos-26]
 
 permissions:
   contents: read
 
 jobs:
   mac:
-    runs-on: xcode-27
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 30
     env:
-      # The one the releases were built with so far.
-      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+      # 27.3 is what the releases were built with so far.
+      DEVELOPER_DIR: /Applications/Xcode_${{ inputs.runner == 'xcode-27' && '27.3' || '26.6' }}.app/Contents/Developer
       VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

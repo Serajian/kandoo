@@ -88,7 +88,8 @@ type moveTaskArgs struct {
 	To       string       `json:"to" jsonschema:"start, waiting, ready or drop"`
 	Reason   string       `json:"reason,omitempty" jsonschema:"for waiting: what it waits for, or the question to your user; also for a task that is opened again"`
 	ForUser  bool         `json:"for_user,omitempty" jsonschema:"true when reason is a question that your user has to answer"`
-	Options  []optionArgs `json:"options,omitempty" jsonschema:"with for_user: the answers to choose from, the one you recommend first; your user can always write another"`
+	Options  []optionArgs `json:"options,omitempty" jsonschema:"required with for_user: the answers to choose from, the one you recommend first; your user can always write another"`
+	OwnWords bool         `json:"own_words,omitempty" jsonschema:"with for_user, instead of options: true when only the own words of your user can answer, like a name or an address"`
 	Pictures []string     `json:"pictures,omitempty" jsonschema:"with for_user: paths of pictures the question is about, like a mockup or a screenshot; PNG, JPEG, GIF, WebP, or an SVG you write yourself"`
 	After    []string     `json:"after,omitempty" jsonschema:"for waiting: tasks that have to end first"`
 	Replies  []string     `json:"for_reply,omitempty" jsonschema:"for waiting: ids of the questions and tasks you sent whose reply you need"`
@@ -184,7 +185,7 @@ func serveMCP(ctx context.Context, client *agent.Client, folder string, t mcp.Tr
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "move_task", Description: "Start a task, let it wait, put it back to ready, or drop it. Start one only when your user or Kandoo says so. One task for a session at a time. A task that waits for your user, for tasks or for replies comes back to this session by itself; so end your turn."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, a moveTaskArgs) (*mcp.CallToolResult, any, error) {
-			t := agent.Task{Task: a.Task, State: a.To, Text: a.Reason, ForUser: a.ForUser, After: &a.After, Replies: a.Replies}
+			t := agent.Task{Task: a.Task, State: a.To, Text: a.Reason, ForUser: a.ForUser, OwnWords: a.OwnWords, After: &a.After, Replies: a.Replies}
 			for _, p := range a.Pictures {
 				if err := addPicture(&t, folder, p, 0); err != nil {
 					return nil, nil, err

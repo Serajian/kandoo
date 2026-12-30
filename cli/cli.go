@@ -38,7 +38,8 @@ var usage = `kandoo lets the agent of this folder talk to other projects.
   kandoo task start N             take a task, when your user says so
   kandoo task wait N -reason "…"                       something outside Kandoo holds it up
   kandoo task wait N -after N… -for-reply MESSAGE…      goes on when those tasks are done and the replies there
-  kandoo task wait N -for-user -reason "question" [-picture PATH]… [-option "answer | what it means" [-picture PATH]]…
+  kandoo task wait N -for-user -reason "question" [-picture PATH]… -option "answer | what it means" [-picture PATH]…
+  kandoo task wait N -for-user -reason "question" -own-words   when there is nothing to choose from
   kandoo task ready N [-reason "…"]
   kandoo task drop N [-reason "…"]
   kandoo task finish N -report "…"
@@ -267,6 +268,7 @@ func parseTask(folder string, args []string) (op string, r agent.Request, err er
 		fs.BoolFunc("start", "", func(string) error { t.State = "start"; return nil })
 	}
 	fs.BoolVar(&t.ForUser, "for-user", false, "")
+	fs.BoolVar(&t.OwnWords, "own-words", false, "")
 	fs.StringVar(&t.Text, "reason", "", "")
 	fs.StringVar(&t.Text, "report", "", "")
 	fs.StringVar(&t.Note, "note", "", "")

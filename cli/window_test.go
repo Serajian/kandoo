@@ -252,3 +252,18 @@ func TestTaskWait_ShowsThePicturesWhereTheyBelong(t *testing.T) {
 	}
 	check(w.until(t, j.ID, asks))
 }
+
+func TestTaskWait_WantsAnswersToChooseFrom(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	j := w.working(t, "s")
+	ask := []string{"task", "wait", "1", "-for-user", "-reason", "What is it called?"}
+	if status, _, errOut := w.run(t, w.api, "", ask...); status == 0 || !strings.Contains(errOut, "-own-words") {
+		t.Errorf("without options: want it refused with the way out, got %d, %q", status, errOut)
+	}
+	w.until(t, j.ID, working)
+	if status, _, errOut := w.run(t, w.api, "", append(ask, "-own-words")...); status != 0 {
+		t.Errorf("in their own words: want it to wait, got %d, %q", status, errOut)
+	}
+	w.until(t, j.ID, asks)
+}

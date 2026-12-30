@@ -65,6 +65,7 @@ type Task struct {
 	Open     bool           `json:"open,omitempty"`     // a new task for whoever takes it
 	Text     string         `json:"text,omitempty"`     // a report, a note or a reason
 	Note     string         `json:"note,omitempty"`
+	OwnWords bool           `json:"own_words,omitempty"` // no answers to choose from can be given
 	ForUser  bool           `json:"for_user,omitempty"`
 	OK       bool           `json:"ok,omitempty"`
 	Failed   []int          `json:"failed,omitempty"`

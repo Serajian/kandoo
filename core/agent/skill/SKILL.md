@@ -54,7 +54,7 @@ Every project has a board of tasks. A task you ask of another role with `send_me
 - **While you work**, write your steps with `update_task`, tick them off, and leave a short report when something important is done. Another session must be able to go on from the card alone.
 - **Other work** you come across is a task of its own: `create_task`, then go on with yours.
 - **Stuck?** `move_task` to `waiting`, then end your turn; the task comes back to you by itself. Do not wait in a loop.
-  - You need your user: `for_user`, with the question in `reason` and `options` to choose from, the one you recommend first. They answer in Kandoo or here; if here, take the task again with `start`.
+  - You need your user: `for_user`, with the question in `reason` and always `options` to choose from, the one you recommend first, also for a plain yes or no. Only a question that nothing but their own words can answer goes without, with `own_words`. They answer in Kandoo or here; if here, take the task again with `start`.
   - Your user reads that question on the board, often without this session in front of them. It has to make sense there by itself, so never point to something that is only here. When it is about how something looks (a mockup, a screen, a chart), show it: `pictures` for the question, `picture` for each of the `options` when they choose between looks. A screenshot, or an SVG you write yourself; save it outside the files of the project. A mockup that is HTML needs a screenshot first.
   - You need other tasks or replies: `after` with their numbers, `for_reply` with the ids of the messages you sent. Several at once are fine.
   - Something outside Kandoo holds it up: only `reason`. Nobody but you or your user ends that.

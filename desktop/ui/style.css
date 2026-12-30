@@ -598,6 +598,8 @@ button.tok{flex:none}
 .jwish>span{flex:1;min-width:0;overflow-wrap:anywhere}
 .jwish .jtext{display:block}
 .jwish.no{color:var(--bad)}
+.jn{margin-inline-start:auto;flex:none}
+.jf .cut{flex:0 1 auto}
 .jf{display:flex;align-items:center;gap:6px;margin-top:7px;font-size:var(--t1);color:var(--sub)}
 .drawer{position:relative;flex:none;width:var(--drawer,320px);max-width:45vw;display:flex;border-inline-start:1px solid var(--line);background:var(--panel);animation:drawer .22s var(--ease)}
 .drawer[data-gone]{animation:drawer .18s var(--ease) reverse both}

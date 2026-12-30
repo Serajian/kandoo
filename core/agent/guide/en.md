@@ -179,7 +179,7 @@ Every task that is asked of one of your roles becomes a card by itself, and the 
 - Done: it is finished.
 To change the order, take a card with the mouse and move it up or down in its column. With the keyboard, go to a card and press ⌥↑ or ⌥↓. Under “Ready” the agent of a role takes the higher card first, and moving a card changes the turn written on it. Tasks that are “Not started” always stay below the line. In the other columns only the arrangement changes. The order of a colleague’s cards is up to them.
 To see the tasks of some projects or people, type their name in the line above the board and choose them. Several at once are fine, and × takes one out. “Me” stands for your own tasks. On the board of all projects Kandoo remembers what you chose, also after it was closed. A column shows 50 cards at first, the button below them brings the rest.
-Press a card and everything about it opens beside the board. The board of one project opens in the project too: “Open a window” above the list, then “Tasks”.
+Press a card and everything about it opens beside the board. The small number at the bottom of a card is the number of the task: use it to tell an agent which one to do. On the card of a colleague it is the number on their own board. The board of one project opens in the project too: “Open a window” above the list, then “Tasks”.
 ### sharedboard | tasks project ws | How does a board shared with a colleague work?
 > go|tasks | Task board
 In a project that you share with a colleague, the tasks of both of you are on one board. The coloured circle on a card says whose role does it, and their name in the line above the board shows the tasks of that person only.

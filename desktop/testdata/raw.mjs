@@ -247,7 +247,7 @@ const numbered = more => show({...own, Log:[], ...more}).match(/class="jn"><bdi[
 want(numbered({Num:12}) === '#12' && numbered({...far, Num:7}) === '#7' && numbered({...far, Num:0}) === undefined, 'card: not its number');
 
 // The cards of a map stay where the user left them, never one on another.
-const {arrange, near:room, wire} = await import(new URL('map.js', ui)), lie = x => JSON.stringify(x);
+const {arrange, near:room, under, wire} = await import(new URL('map.js', ui)), lie = x => JSON.stringify(x);
 const grid = [0, 1, 2, 3, 4, 5].map(i => ({x:i % 2 ? 40 : 484, y:20 + Math.floor(i / 2) * 104})), clash = (a, b) => Math.abs(a.x - b.x) < 206 && Math.abs(a.y - b.y) < 64;
 for(let x = -50; x < 760; x += 37) for(let y = -30; y < 420; y += 23){
   const p = room({x, y}, grid);
@@ -391,6 +391,14 @@ want(put.moved && lie(put.at.a) === '{"x":480,"y":100}' && lie(put.at.b) === lie
 want(!put.at.gone && !clash(put.at.a, put.at.c) && put.at.c.y > 124, 'map: a later card lies on another: ' + lie(put.at));
 settings('{');
 want(!arrange('w', usual).moved, 'map: a broken setting');
+{
+  const far = {x:-1, y:-1}, two = [{id:'a', x:0, y:0}, {id:'b', x:0, y:80}], yes = () => true;
+  want(under({x:60, y:10}, far, two, yes) === 'a', 'map: a card that covers another, with the pointer beside it, is not joined to it');
+  want(under({x:0, y:50}, far, two, yes) === 'b', 'map: of two covered cards the less covered one is taken');
+  want(under({x:60, y:10}, far, two, () => false) === '', 'map: a card is held to one it cannot be joined to');
+  want(under({x:60, y:10}, {x:5, y:85}, two, () => false) === 'b', 'map: the card under the pointer does not come first');
+  want(under({x:400, y:400}, far, two, yes) === '', 'map: a card in a free place is joined to another');
+}
 want(wire(usual.a, usual.b).d === wire(usual.b, usual.a).d && wire(usual.a, usual.b).d.startsWith('M236 47'), 'map: line: ' + wire(usual.a, usual.b).d);
 // The phone draws the same things on pages of its own, and has no button for what only the Mac can do.
 const {page:phonePage, at:spot, look, over, waiting} = await import(new URL('phone/pages.js', ui));

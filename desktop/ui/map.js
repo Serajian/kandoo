@@ -56,6 +56,14 @@ export function wire(a, b, soft, cards = []){
     }};
 }
 
+// under is the card that the one in the hand is meant for: the one under the pointer, or else the one it covers most, from a quarter on, when can(id) says the two can be joined.
+export function under(card, tip, others, can){
+  const hit = others.find(o => tip.x >= o.x && tip.x <= o.x + W && tip.y >= o.y && tip.y <= o.y + H);
+  if(hit) return hit.id;
+  const lap = o => Math.max(0, W - Math.abs(card.x - o.x)) * Math.max(0, H - Math.abs(card.y - o.y)) / (W * H);
+  return others.map(o => [lap(o), o.id]).filter(([part, id]) => part >= .25 && can(id)).sort((a, b) => b[0] - a[0])[0]?.[1] || '';
+}
+
 // spotIn says where a point of the page lies on a map, which may be shown smaller.
 const spotIn = (box, x, y) => { const r = box.getBoundingClientRect(), k = r.width / WIDE || 1; return [(x - r.left) / k, (y - r.top) / k]; };
 // moving gets draw, which shows the map again, and join(from, to), which links two cards. pairs(from, to) says whether that is possible.
@@ -71,9 +79,9 @@ export function moving({call, render, draw, pairs, join}){
   // follow keeps the card under the pointer, also while the page scrolls below it.
   function follow(){
     const [x, y] = spotIn(held.box, held.x, held.y), {at} = shown;
-    const over = held.joins && Object.keys(at).find(id => id !== held.id && x >= at[id].x && x <= at[id].x + W && y >= at[id].y && y <= at[id].y + H);
-    Object.assign(S.hold, {x:Math.min(WIDE - W, Math.max(0, x - held.dx)), y:Math.max(0, y - held.dy),
-      over:over && [...held.box.querySelectorAll('[data-join]')].some(n => n.dataset.join === over) ? over : ''});
+    const card = {x:Math.min(WIDE - W, Math.max(0, x - held.dx)), y:Math.max(0, y - held.dy)};
+    const ends = held.joins ? [...held.box.querySelectorAll('[data-join]')].map(n => n.dataset.join).filter(id => id !== held.id && at[id]) : [];
+    Object.assign(S.hold, card, {over:under(card, {x, y}, ends.map(id => ({id, ...at[id]})), id => pairs(held.id, id).length > 0)});
     S.hold.can = !!S.hold.over && pairs(held.id, S.hold.over).length > 0;
     draw();
   }

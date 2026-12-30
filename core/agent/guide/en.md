@@ -73,7 +73,7 @@ On the map of a project you can also drag one role onto the other. On the map of
 ### map | ws project | How do I arrange the cards of a map myself?
 1. Open the map of a workspace, or the “Channels” tab in the settings of a project.
 2. Drag a card with the mouse and drop it on a free place. It stays there, and the lines follow.
-Dropped onto another card, the two are connected and the card goes back to its place. Until you drop it, Esc takes it back.
+Dropped onto another card, the two are connected and the card goes back to its place. It need not cover it fully: let go once you see “Connect them”. Until you drop it, Esc takes it back.
 With the keyboard: reach the card with Tab and move it with ⌥ and the arrow keys.
 The map of a project shows only your own roles and those connected to them.
 “Arrange by itself” above the map brings everything back to the first order. The arrangement is on this Mac only, your colleague does not see it.

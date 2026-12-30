@@ -507,9 +507,13 @@ func (c *Core) wipe(ctx context.Context, tx *sql.Tx, ids []string) (n int, gone 
 	return n, gone, err
 }
 
-// WipeClosedThreads clears every thread in which nothing is open any more. It
-// does nothing unless the user switched that on. What came for the user themself
-// stays: nothing says that they have read it.
+// closedKeeps is how long a closed thread stays. An agent can answer within a
+// minute, and the user would never see that somebody wrote.
+const closedKeeps = 7 * 24 * time.Hour
+
+// WipeClosedThreads clears every thread in which nothing is open any more and
+// nothing happened for a week. It does nothing unless the user switched that on.
+// What came for the user themself stays: nothing says that they have read it.
 func (c *Core) WipeClosedThreads(ctx context.Context) error {
 	if on, err := c.Setting(ctx, SettingAutoDelete); err != nil || on != "1" {
 		return err
@@ -517,7 +521,7 @@ func (c *Core) WipeClosedThreads(ctx context.Context) error {
 	ids, err := list(ctx, c.db, scanString, `SELECT id FROM message WHERE NOT wiped AND to_role NOT IN (SELECT id FROM role WHERE device_id <> '')
 		AND from_role NOT IN (SELECT id FROM role WHERE device_id <> '')
 		AND channel_id NOT IN (SELECT channel_id FROM side WHERE role_id IN (SELECT id FROM role WHERE person)) AND thread_id NOT IN
-		(SELECT thread_id FROM message WHERE status NOT IN (?, ?))`, Done, Rejected)
+		(SELECT thread_id FROM message WHERE status NOT IN (?, ?) OR updated_at > ?)`, Done, Rejected, c.now().Add(-closedKeeps).UnixMilli())
 	if err != nil || len(ids) == 0 {
 		return err
 	}

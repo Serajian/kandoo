@@ -220,7 +220,7 @@ func (c *Core) Settings(ctx context.Context) (map[string]string, error) {
 	return out, err
 }
 
-// SettingAutoDelete clears a thread once nothing in it is open any more.
+// SettingAutoDelete clears a thread a week after the last of it was closed.
 const SettingAutoDelete = "auto_delete"
 
 // SettingJobCheck leaves finished work in review until the user passes it.

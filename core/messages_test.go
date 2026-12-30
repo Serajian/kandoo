@@ -404,7 +404,7 @@ func TestSessionIdle_TellsWhenAnAgentLeavesATaskOfTheBoardOpen(t *testing.T) {
 	}
 }
 
-func TestWipeClosedThreads_WaitsUntilTheWholeThreadIsClosed(t *testing.T) {
+func TestWipeClosedThreads_WaitsAWeekAfterTheWholeThreadIsClosed(t *testing.T) {
 	t.Parallel()
 	p := newPair(t)
 	direct := func(s *core.Side) { s.AskIn = false }
@@ -422,17 +422,28 @@ func TestWipeClosedThreads_WaitsUntilTheWholeThreadIsClosed(t *testing.T) {
 		}
 		return get(t, p.c, q.ID).Wiped
 	}
+	later := func(d time.Duration) { p.c.SetNow(func() time.Time { return time.Now().Add(d) }) }
+	later(30 * 24 * time.Hour)
 	if wiped() {
-		t.Fatal("the answer was not read yet: want the question kept")
+		t.Fatal("the answer was not read yet: want the question kept, however old")
 	}
+	later(0)
 	if _, err := p.c.Claim(t.Context(), "asker"); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.c.SessionIdle(t.Context(), "asker"); err != nil {
 		t.Fatal(err)
 	}
+	if wiped() {
+		t.Error("the thread closed just now: want it kept for the user to see")
+	}
+	later(6 * 24 * time.Hour)
+	if wiped() {
+		t.Error("six days after the thread closed: want it kept")
+	}
+	later(8 * 24 * time.Hour)
 	if !wiped() {
-		t.Error("the thread is closed: want it cleared")
+		t.Error("a week after the thread closed: want it cleared")
 	}
 }
 

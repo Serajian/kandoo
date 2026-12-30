@@ -3,6 +3,7 @@ package core_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/Serajian/kandoo/core"
 )
@@ -272,6 +273,7 @@ func TestLine_CarriesNoChatAndKeepsWhatCameForThePerson(t *testing.T) {
 	if err := x.sara.SetSetting(t.Context(), core.SettingAutoDelete, "1"); err != nil {
 		t.Fatal(err)
 	}
+	x.sara.SetNow(func() time.Time { return time.Now().Add(30 * 24 * time.Hour) })
 	if err := x.sara.WipeClosedThreads(t.Context()); err != nil {
 		t.Fatal(err)
 	}

@@ -48,29 +48,33 @@ const SHARE = svg('<circle cx="8" cy="6.6" r="3"/><path d="M2.8 16.4a5.2 5.2 0 0
 const spaceHead = (x, kind, sub, more = '', after = '') => `<div class="head"><div class="row2 htop"><h1 class="withmk">${lookBtn(x)}<span>${esc(x.Name)}</span></h1><span class="row2 icons">${more}${x.DeviceID ? '' : ico(SHARE, t('share'), `share|${kind}|${x.ID}`)}${after}</span></div><p class="sub">${sub}${kind === 'ws' ? '' : withWhom(x.ID)}</p></div>`;
 const elsewhere = x => x?.DeviceID ? T('روی ', 'on ') + deviceName(x.DeviceID) : '';
 
-const roleMark = (r, size = '') => mark(r, size, r.InstallError ? 'err' : sessions(r.ID).length ? 'live' : '');
+const roleMark = (r, size = '') => mark(r, size, roleState(r));
 
 /* ---------- sidebar ---------- */
+// The open page is the only one with a ground. What a coloured dot means is said to those who do not see it.
+const nav = (on, more = '') => `class="nav ${more} ${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}`;
+const dotSays = state => state ? `<span class="vh">${{err:T('خطا', 'Problem'), live:T('ایجنت باز', 'Agent open'), wait:T('منتظر تو', 'Waits for you')}[state]}</span>` : '';
+const roleState = r => r.InstallError ? 'err' : sessions(r.ID).length ? 'live' : '';
 export function sidebar(){
   const projRow = p => {
-    const on = (S.view === 'project' || S.view === 'role') && S.project === p.ID, n = pendP(p.ID), live = projRoles(p.ID).some(r => sessions(r.ID).length);
-    return `<button class="nav sub ${on ? 'on' : ''}" draggable="${!p.DeviceID}" data-drag="${p.ID}" data-a="project|${p.ID}" data-tip="${esc(elsewhere(p))}">
-      ${mark(p, '', errP(p.ID) ? 'err' : live ? 'live' : '')}<span class="l" dir="auto">${esc(p.Name)}</span>
+    const on = (S.view === 'project' || S.view === 'role') && S.project === p.ID, n = pendP(p.ID), state = errP(p.ID) ? 'err' : projRoles(p.ID).some(r => sessions(r.ID).length) ? 'live' : '';
+    return `<button ${nav(on && S.view === 'project', on ? 'sub in' : 'sub')} draggable="${!p.DeviceID}" data-drag="${p.ID}" data-a="project|${p.ID}" data-tip="${esc(elsewhere(p))}">
+      ${mark(p, '', state)}<span class="l" dir="auto">${esc(p.Name)}</span>${dotSays(state)}
       ${n ? `<span class="cnt">${fa(n)}</span>` : ''}</button>` + (on ? `<div class="tree" data-key="in ${p.ID}">${projRoles(p.ID).map(r => `
-      <button class="nav sub ${S.view === 'role' && S.role === r.ID ? 'on' : ''}" data-a="role|${r.ID}">${roleMark(r)}<span class="l" dir="auto">${esc(r.Name)}</span>
-        ${r.CardNew || r.Skill ? '<span class="bell"></span>' : ''}</button>`).join('')}${theirs(p)}</div>` : '');
+      <button ${nav(S.view === 'role' && S.role === r.ID, 'sub')} data-a="role|${r.ID}">${roleMark(r)}<span class="l" dir="auto">${esc(r.Name)}</span>${dotSays(roleState(r))}
+        ${r.CardNew || r.Skill ? '<span class="bell"></span>' + dotSays('wait') : ''}</button>`).join('')}${theirs(p)}</div>` : '');
   };
   // Only who belongs to the project. A role of another project that has a channel with it is under its channels.
   const theirs = p => { const mates = remotesOf(p.ID), all = theirRoles(p.ID).filter(cs => mates.some(r => r.RoleID === cs[0].Remote.RoleID)); return all.map(cs => {
     const c = cs[0], who = peerName(c), at = S.view === 'project' && S.pTab === 'chan' && isOpen('set:' + p.ID) && cs.some(x => x.ID === S.chan);
     const own = cs.map(x => roleName(sideOf(x, p.ID).RoleID)).join(T('، ', ', ')), tip = T(`نقش ${who}، کانال با ${own}`, `A role of ${who}, channel with ${own}`);
     return `<button class="nav sub ${at ? 'on' : ''}" data-a="gochan|${c.ID}" data-tip="${esc(tip)}"><span aria-hidden="true" style="display:flex">${theirFace(c.PeerID, c.Remote)}</span><span class="l" dir="auto">${esc(c.Remote.Role)}</span>
-      ${cs.some(chBad) ? '<span class="pdot err"></span>' : ''}<span class="who"><bdi>${esc(who)}</bdi></span></button>`; }).join('') + mates.filter(r => !all.some(cs => cs[0].Remote.RoleID === r.RoleID)).map(r => { // and those without a channel to this project
+      ${cs.some(chBad) ? '<span class="pdot err"></span>' + dotSays('err') : ''}<span class="who"><bdi>${esc(who)}</bdi></span></button>`; }).join('') + mates.filter(r => !all.some(cs => cs[0].Remote.RoleID === r.RoleID)).map(r => { // and those without a channel to this project
     const who = esc(I.peer[r.peer]?.Name || '?');
     return `<button class="nav sub far" data-a="remote|${r.RoleID}" data-tip="${T(`نقش ${who} در این پروژه`, `A role of ${who} in this project`)}"><span aria-hidden="true" style="display:flex">${theirFace(r.peer, r)}</span><span class="l" dir="auto">${esc(r.Role)}<small><bdi>${who}</bdi> · ${linked(r) ? T('کانال باز', 'open channel') : T('بدون کانال', 'no channel')}</small></span></button>`; }).join(''); };
   const wsBlock = w => {
     const ps = wsProjects(w.ID), n = ps.reduce((sum, p) => sum + pendP(p.ID), 0);
-    return `<button class="nav ws ${S.view === 'ws' && S.ws === w.ID ? 'on' : ''}" data-a="ws|${w.ID}" data-drop="${w.ID}" aria-expanded="${!!S.open[w.ID]}">
+    return `<button ${nav(S.view === 'ws' && S.ws === w.ID, 'ws')} data-a="ws|${w.ID}" data-drop="${w.ID}" aria-expanded="${!!S.open[w.ID]}">
         ${mark(w)}<span class="l" dir="auto">${esc(w.Name)}</span>${n ? `<span class="cnt">${fa(n)}</span>` : ''}
         <span style="font-size:9px;color:var(--mut)" aria-hidden="true">${S.open[w.ID] ? '▾' : T('◂', '▸')}</span>
       </button>${S.open[w.ID] ? `<div class="tree" data-key="in ${w.ID}">${ps.map(projRow).join('')}</div>` : ''}`;
@@ -78,18 +82,19 @@ export function sidebar(){
   const np = pending().length + asks().length, nAll = Object.keys(I.thread).length, loose = D.Projects.filter(p => !I.ws[p.WorkspaceID]), until = snoozed('all'), unread = D.Chats.reduce((n, r) => n + r.Unread, 0);
   const hold = until ? t('snoozeOn', when(until)) : t('snooze');
   return `<aside class="side">
-    <button class="nav ${S.view === 'pending' ? 'on' : ''}" data-a="go|pending"><span class="bell ${np ? '' : 'off'}"></span><span class="l">${t('pending')}</span>${np ? `<span class="cnt">${fa(np)}</span>` : ''}</button>
-    <button class="nav ${S.view === 'all' ? 'on' : ''}" data-a="go|all"><span class="pdot ${anyErr() ? 'err' : ''}"></span><span class="l">${t('all')}</span>${nAll ? `<span class="n">${fa(nAll)}</span>` : ''}</button>
-    <button class="nav ${S.view === 'tasks' ? 'on' : ''}" data-a="go|tasks"><span class="navico">${BOARD}</span><span class="l">${t('taskBoard')}</span>${mine() ? `<span class="cnt">${fa(mine())}</span>` : ''}</button>
-    <button class="nav ${S.view === 'chats' ? 'on' : ''}" data-a="go|chats"><span class="navico">${TALK}</span><span class="l">${t('chats')}</span>${unread ? `<span class="cnt">${fa(unread)}</span>` : ''}</button>
+    <button ${nav(S.view === 'pending')} data-a="go|pending"><span class="bell ${np ? '' : 'off'}"></span><span class="l">${t('pending')}</span>${np ? `<span class="cnt">${fa(np)}</span>` : ''}</button>
+    <button ${nav(S.view === 'all')} data-a="go|all"><span class="pdot ${anyErr() ? 'err' : ''}"></span><span class="l">${t('all')}</span>${anyErr() ? dotSays('err') : ''}${nAll ? `<span class="n">${fa(nAll)}</span>` : ''}</button>
+    <button ${nav(S.view === 'tasks')} data-a="go|tasks"><span class="navico">${BOARD}</span><span class="l">${t('taskBoard')}</span>${mine() ? `<span class="cnt">${fa(mine())}</span>` : ''}</button>
+    <button ${nav(S.view === 'chats')} data-a="go|chats"><span class="navico">${TALK}</span><span class="l">${t('chats')}</span>${unread ? `<span class="cnt">${fa(unread)}</span>` : ''}</button>
     <div class="gl top"><span>${t('spaces')}</span>${ico(PLUS, t('newSpace'), 'open|newws')}</div>
     ${D.Workspaces.map(wsBlock).join('')}
     <div class="gl top" data-drop=""><span>${t('noSpace')}</span>${ico(PLUS, t('newProject'), 'open|newproj')}</div>
     ${loose.length ? loose.map(projRow).join('') : D.Projects.length ? `<p class="hint" style="padding:0 9px">${t('dragHint')}</p>` : ''}
     <div class="foot">
-      <button class="ico ${S.view === 'prefs' ? 'on' : ''}" data-a="go|prefs" data-tip="${t('prefs')}" aria-label="${t('prefs')}">${GEAR}</button>
+      <button class="ico ${S.view === 'prefs' ? 'on' : ''}" data-a="go|prefs" ${S.view === 'prefs' ? 'aria-current="page"' : ''} data-tip="${t('prefs')}" aria-label="${t('prefs')}">${GEAR}</button>
       <button class="ico ${until ? 'on' : ''}" data-a="open|snooze" data-tip="${hold}" aria-label="${hold}">${HUSH}</button>
       <button class="ico ${helpOpen() ? 'on' : ''}" data-a="help" data-tip="${T('راهنما', 'Help')}" aria-label="${T('راهنما', 'Help')}" aria-expanded="${helpOpen()}">${HELP}</button>
+      <button class="ico" data-a="open|palette" data-tip="${t('keyPal')}" data-keys="⌘K" aria-label="${t('keyPal')}">${MAG}</button>
       <button class="ver" data-a="prefs|gen" data-tip="${T('نسخهٔ کندو', 'Version of Kandoo')}">${T('نسخهٔ ', 'Version ')}<bdi>${esc(D.Version)}</bdi></button>
     </div>
   </aside>${grip('side')}`;
@@ -763,11 +768,11 @@ const jobPart = () => `<div class="rows ${S.lit === 'job_check' ? 'lit' : ''}" s
     T('کار تمام‌شده در «بررسی» می‌ماند تا خودت آن را به «انجام شد» ببری. کاری که همکارت خواسته با خود اوست.', 'A finished task stays in “Review” until you bring it to “Done”. What a colleague asked for is theirs to check.'))}</div>`;
 
 export function vPrefs(){
-  const tb = (k, x) => `<button class="${S.prefTab === k ? 'on' : ''}" data-a="set|prefTab|${k}">${t(x)}</button>`;
+  const tb = (k, x) => `<button class="${S.prefTab === k ? 'on' : ''}" aria-pressed="${S.prefTab === k}" data-a="set|prefTab|${k}">${t(x)}</button>`;
   let inner;
   if(S.prefTab === 'gen') inner = prefsGen();
   else if(S.prefTab === 'dev') inner = prefsDev();
-  else if(S.prefTab === 'conn') inner = `<div class="tabs" style="margin-top:12px">${[['ts', 'connTs'], ['git', 'gitAccounts'], ['store', 'storeSpaces']].map(([k, x]) => `<button class="${S.connTab === k ? 'on' : ''}" data-a="set|connTab|${k}">${t(x)}</button>`).join('')}</div>`
+  else if(S.prefTab === 'conn') inner = `<div class="tabs" style="margin-top:12px">${[['ts', 'connTs'], ['git', 'gitAccounts'], ['store', 'storeSpaces']].map(([k, x]) => `<button class="${S.connTab === k ? 'on' : ''}" aria-pressed="${S.connTab === k}" data-a="set|connTab|${k}">${t(x)}</button>`).join('')}</div>`
     + (S.connTab === 'ts' ? netPart() : S.connTab === 'git' ? gitPart() : storePart());
   else if(S.prefTab === 'chat') inner = chatPart();
   else if(S.prefTab === 'jobs') inner = jobPart();
@@ -785,7 +790,7 @@ export function vPrefs(){
     <div class="rows">${lrow(t('backup'), T('پیام‌ها، کانال‌ها و کلیدها. پیوست‌ها داخلش نیستند.', 'Messages, channels and keys. Attachments are not in it.'), btn(t('backupMake'), 'open|backup', 'quiet') + btn(t('backupRestore'), 'open|restore', 'quiet'), said('backup'))}
       ${lrow(t('techReport'), t('techNote'), btn(t('make'), 'report', 'quiet'), said('report'))}</div>`;
   return `<section class="pane"><div class="head"><h1>${t('prefs')}</h1><p class="sub">${T('چیزهایی که به همهٔ فضاهای کاری مربوط‌اند', 'Everything that applies across workspaces')}</p></div>
-    <div class="tabs">${tb('gen', 'tabGen')}${tb('dev', 'tabDevices')}${tb('conn', 'tabConn')}${tb('chat', 'tabChat')}${tb('jobs', 'tabJobs')}${tb('speech', 'tabSpeech')}${tb('notif', 'tabNotifs')}<button class="${S.prefTab === 'logs' ? 'on' : ''}" data-a="logs|">${t('tabLogs')}</button>${tb('adv', 'tabAdv')}</div>${inner}</section>`;
+    <div class="tabs">${tb('gen', 'tabGen')}${tb('dev', 'tabDevices')}${tb('conn', 'tabConn')}${tb('chat', 'tabChat')}${tb('jobs', 'tabJobs')}${tb('speech', 'tabSpeech')}${tb('notif', 'tabNotifs')}<button class="${S.prefTab === 'logs' ? 'on' : ''}" aria-pressed="${S.prefTab === 'logs'}" data-a="logs|">${t('tabLogs')}</button>${tb('adv', 'tabAdv')}</div>${inner}</section>`;
 }
 
 /* ---------- menu bar popover ---------- */
@@ -793,7 +798,7 @@ export function popover(){
   const ms = pending(), more = asks().length, all = ms.length + more, until = snoozed('all'), late = threads(D.Messages).filter(th => !th.ask).slice(0, 3);
   return `<div class="mb"><div class="h" style="color:var(--accent)">${HEX}<b style="flex:1;font-size:var(--t3);color:var(--ink)">${t('brand')}</b>${all ? `<span class="hint">${fa(all)} ${T('منتظر تأیید', 'waiting')}</span>` : ''}</div>
     ${D.Test ? testBar() : ''}
-    <div class="c" data-key="${S.mbAll ? 'all' : 'pending'}"><div class="chips" style="padding:8px 0 4px"><button class="chip ${S.mbAll ? '' : 'on'}" data-a="set|mbAll|">${t('pending')}</button><button class="chip ${S.mbAll ? 'on' : ''}" data-a="set|mbAll|1">${t('all')}</button>
+    <div class="c" data-key="${S.mbAll ? 'all' : 'pending'}"><div class="chips" style="padding:8px 0 4px"><button class="chip ${S.mbAll ? '' : 'on'}" aria-pressed="${!S.mbAll}" data-a="set|mbAll|">${t('pending')}</button><button class="chip ${S.mbAll ? 'on' : ''}" aria-pressed="${!!S.mbAll}" data-a="set|mbAll|1">${t('all')}</button>
         <button class="chip" data-a="${until ? 'unsnooze|all' : 'snooze1'}" style="margin-inline-start:auto">${until ? t('snoozeOff') : t('snooze') + ' · ' + t('snoozeHour')}</button></div>
       ${until ? `<p class="hint" style="color:var(--accent-ink);padding-bottom:6px">${t('snoozeOn', when(until))}</p>` : ''}
       ${D.Problem || anyErr() ? `<p class="errbox" style="margin:6px 0">${D.Problem ? T('ایجنت‌ها به کندو وصل نمی‌شوند', 'Agents cannot reach Kandoo') : T('جایی مشکلی هست. پنجرهٔ کندو نشانش می‌دهد.', 'Something has a problem. The Kandoo window shows where.')}</p>` : ''}

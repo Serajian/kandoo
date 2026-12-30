@@ -214,7 +214,7 @@ export const L = {
  noneHere:['پیامی اینجا نیست','Nothing to show'],
  keyNav:['بالا و پایین بین پیام‌ها','Move between messages'],
  keyOk:['تأیید پیام','Approve'], keyNo:['رد پیام','Reject'],
- keyPal:['پالت فرمان','Command palette'], keyNew:['پیام جدید','New message'],
+ keyPal:['جستجوی سریع','Quick search'], keyNew:['پیام جدید','New message'],
  keyIn:['بزرگ‌تر کردن صفحه','Zoom in'], keyOut:['کوچک‌تر کردن صفحه','Zoom out'], keyZero:['اندازهٔ عادی صفحه','Actual size'],
  keySay:['نوشتن با صدا','Write by voice'], keyHelp:['همین فهرست','This list'], keyEsc:['بستن','Close'],
  firstChannel:['اولین کانالت را بساز','Open your first channel'],

@@ -361,7 +361,7 @@ While you share your screen with somebody, the Mac itself keeps all notification
 The news are system messages. You see them under “All messages” with the “System” filter.
 ### keys | all | Which keyboard shortcuts are there?
 > open|keys | Keyboard shortcuts
-- ⌘K: go to any project, role, channel or message
+- ⌘K: “Quick search”, go to any project, role, channel or message. The magnifier at the bottom of the menu does the same.
 - ⌘N: new message
 - ⌘,: settings
 - ⇧⌘D: write by voice

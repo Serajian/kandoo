@@ -83,6 +83,7 @@ h1,h2,p{margin:0}
 .nav{display:flex;align-items:center;gap:9px;width:100%;padding:6px 9px;border-radius:var(--r1);font-size:var(--t3);line-height:1.5}
 .nav:hover{background:var(--sel)}
 .nav.on{background:var(--sel2);font-weight:600}
+.nav.in{font-weight:600} /* the project of the role that is open */
 .nav .l{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nav .n{font-size:var(--t2);color:var(--mut);font-variant-numeric:tabular-nums}
 .nav.sub{font-size:var(--t2)}
@@ -131,7 +132,8 @@ h1,h2,p{margin:0}
 .bell.off{background:var(--mut)}
 .bell.red{background:var(--bad)}
 .foot{margin-top:auto;padding-top:10px;display:flex;gap:4px;align-items:center;padding-inline-start:4px}
-.ver{margin-inline-start:auto;padding:6px 8px;border-radius:var(--r1);font-size:var(--t1);color:var(--mut)}
+.foot .ico[data-a="open|palette"] svg{width:15px;height:15px}
+.ver{margin-inline-start:auto;white-space:nowrap;padding:6px 8px;border-radius:var(--r1);font-size:var(--t1);color:var(--mut)}
 .ver:hover{background:var(--sel);color:var(--sub)}
 .ico{width:30px;height:30px;border-radius:var(--r1);display:flex;align-items:center;justify-content:center;color:var(--mut)}
 .ico:hover{background:var(--sel);color:var(--sub)}

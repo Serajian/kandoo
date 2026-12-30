@@ -33,9 +33,20 @@ export function filterLine(groups, hint, id = 'bq'){
       <p class="hint" role="status">${S.pickQ.trim() ? found ? T(found + ' پیدا شد', found + ' found') : T('چیزی با این نام نیست', 'There is nothing by that name') : T('آن‌هایی که تازه با آن‌ها کار کرده‌ای. برای بقیه بنویس.', 'Those you worked with last. Type for the others.')}</p></div>` : ''}</div>`;
 }
 
-export function picking({render}){
+// The board of all projects keeps what was chosen above it, also when Kandoo was closed. What was just chosen counts before Go has it.
+const BOARD = ['jobProj', 'jobWho'];
+let own = null;
+export function keptBoard(){
+  if(own) return own;
+  let was; try { was = JSON.parse(D.Settings.board || '{}'); } catch {}
+  return Object.fromEntries(BOARD.map(k => [k, Array.isArray(was?.[k]) ? was[k] : []]));
+}
+
+export function picking({call, render}){
   const typed = el => { S.pickQ = el.value; S.pickOn = LINES.includes(el.id) && el.id; render(); };
-  const set = (key, ids) => { home(key)[key] = ONE.includes(key) ? ids.at(-1) || '' : ids; S.pickQ = ''; if(key === 'chan') S.m.from = ''; S.focus = S.pickOn || document.querySelector(`[data-pick~="${key}"],[data-pick^="${key},"],[data-pick*=",${key}"]`)?.id; if(ONE.includes(key) && ids.length) S.focus = key === 'ws' ? 'np-name' : 'c-sub'; if(home(key) === S.m) S.m.bad = ''; else if(key.startsWith('job')) S.job = ''; render(); };
+  const set = (key, ids) => { home(key)[key] = ONE.includes(key) ? ids.at(-1) || '' : ids; S.pickQ = ''; if(key === 'chan') S.m.from = ''; S.focus = S.pickOn || document.querySelector(`[data-pick~="${key}"],[data-pick^="${key},"],[data-pick*=",${key}"]`)?.id; if(ONE.includes(key) && ids.length) S.focus = key === 'ws' ? 'np-name' : 'c-sub'; if(home(key) === S.m) S.m.bad = ''; else if(key.startsWith('job')) S.job = '';
+    if(S.view === 'tasks' && BOARD.includes(key)){ own = {jobProj:S.jobProj, jobWho:S.jobWho}; call('setting', {Key:'board', Value:JSON.stringify(own)}, true); }
+    render(); };
   const back = () => { if(!S.pickOn) return false; S.pickOn = false; S.pickQ = ''; render(); return true; };
   const DO = {
     pickadd:(key, id) => set(key, [...chosen(key).filter(x => x !== id), id]),

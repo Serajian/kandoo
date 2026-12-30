@@ -54,6 +54,16 @@ Object.assign(S, {jobProj:['01', '02'], jobWho:['me'], pickOn:false});
 line1 = vTasks();
 want(cards(line1).length === 50 && cards(line1).every(id => id[0] === 'j' && [1, 2].includes(id.slice(1) % 4)), 'filter: want only own tasks of the two projects');
 want((line1.match(/class="tok"/g) || []).length === 3 && line1.includes('>+1<'), 'filter: want two that are chosen and the number of the others');
+// What was chosen is there again after Kandoo was closed, and a broken setting chooses nothing.
+const {keptBoard, picking} = await import(new URL('pick.js', ui)), closed = board => { show(own, {...lots, Settings:{board}}); S.job = ''; return JSON.stringify(keptBoard()); };
+for(const board of [undefined, '{', 'null', '{"jobProj":"01"}']) want(closed(board) === '{"jobProj":[],"jobWho":[]}', `kept filter: ${board} gives ${closed(board)}`);
+want(closed('{"jobProj":["01"],"jobWho":["me"]}') === '{"jobProj":["01"],"jobWho":["me"]}', 'kept filter: it is lost');
+const sent = [], pick = picking({call:(name, x) => sent.push(x), render:() => {}});
+Object.assign(S, {view:'project', jobProj:['01'], jobWho:[]}); pick.DO.pickadd('jobWho', 'me');
+want(!sent.length, 'kept filter: that of one project is kept too');
+Object.assign(S, {view:'tasks', jobWho:[]}); pick.DO.pickadd('jobProj', '02');
+want(sent[0]?.Key === 'board' && sent[0].Value === '{"jobProj":["01","02"],"jobWho":[]}' && keptBoard().jobProj.length === 2, 'kept filter: what was chosen is not kept');
+show(own, lots); S.job = ''; S.jobWho = ['me'];
 S.jobProj = ['gone'];
 want(cards(vTasks()).length === 50, 'filter: a project that is gone hides everything');
 Object.assign(S, {jobProj:[], jobWho:[], job:'j119'});

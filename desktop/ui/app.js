@@ -9,7 +9,7 @@ import {calls, callBar, ringCard, stage} from './call.js';
 import {dictation} from './mic.js';
 import {speaking, speechBar} from './speech.js';
 import {vTasks, tasking, jobOf} from './tasks.js';
-import {picking} from './pick.js';
+import {picking, keptBoard} from './pick.js';
 import {helpDrawer, helping} from './help.js';
 import {desk, desking, kindOf, onDesk, partName, put, there, windows} from './desk.js';
 import {morph, play, canMove} from './motion.js';
@@ -193,7 +193,7 @@ function close(){
 }
 function show(view, more = {}){
   if(PART){ Object.assign(S, {modal:null, nodeMenu:null}); return render(); } // it stays what it is
-  Object.assign(S, {view, modal:null, nodeMenu:null, cardEdit:false, editName:false, sel:'', rq:'', msg:{}, job:'', jobRole:[], jobWho:[], jobMore:{}, pickOn:false, pickQ:'', lit:'', jobWord:'', jobPast:false, past:0, fOpen:false, qOpen:false, ...NOFILTER()}, more);
+  Object.assign(S, {view, modal:null, nodeMenu:null, cardEdit:false, editName:false, sel:'', rq:'', msg:{}, job:'', jobRole:[], jobWho:[], jobMore:{}, pickOn:false, pickQ:'', lit:'', jobWord:'', jobPast:false, past:0, fOpen:false, qOpen:false, ...NOFILTER(), ...(view === 'tasks' ? keptBoard() : {})}, more);
   const p = view === 'project' || view === 'role' ? I.proj[S.project] : null;
   if(p?.WorkspaceID){ S.ws = p.WorkspaceID; S.open[S.ws] = true; }
   render();
@@ -589,7 +589,7 @@ const DO = {
 const speech = speaking({call, go, open, render, load, toast});
 const chat = chatting({call, render, toast, open, close, install:speech.ask, pop:SIDE, make:text => DO.newtask('', '', text)});
 const tasks = tasking({call, render, toast, open, close, show, setRole});
-const pick = picking({render});
+const pick = picking({call, render});
 const phone = calls({call, go, render, toast, show, quiet:chat.quiet, clicked});
 const help = helping({call, render});
 const desks = desking({render, go, toast, show:(view, id) => DO[view]?.(id)});

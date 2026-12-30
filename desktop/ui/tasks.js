@@ -390,7 +390,7 @@ export function tasking({call, render, toast, open:dialog, close, show, setRole}
       if(S.modal) close();
       S.jobWho = [];
       if(S.view === 'tasks' && (!S.jobProj.length || S.jobProj.includes(j.ProjectID)) || S.view === 'project' && isOpen('jobs:' + j.ProjectID)){ S.jobRole = []; if(S.job !== id) DO.job(id); }
-      else { show('tasks', {jobProj:[]}); DO.job(id); }
+      else { show('tasks', {jobProj:[], jobWho:[]}); DO.job(id); } // only for this look: what was chosen is kept
     },
     jobmore:s => { S.jobMore = {...S.jobMore, [s]:(S.jobMore[s] || PAGE) + PAGE}; render(); },
     jobprefs:() => show('prefs', {prefTab:'jobs', lit:'job_check'}),

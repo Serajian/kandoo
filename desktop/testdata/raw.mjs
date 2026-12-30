@@ -22,7 +22,7 @@ const far = {ID:'0c', Num:1, ProjectID:'0a', RoleID:'0d', FromRole:'', PeerID:'p
 const own = {...far, PeerID:'', Owner:'', RoleID:'0b', AskedBy:'p', Body:'old', Checks:[{Text:'one ' + X}, {Text:'two'}], Urgent:true, Log:[line()]};
 const msg = {ID:'0m', ThreadID:'0m', ChannelID:'0k', FromRole:'0d', ToRole:'0b', Kind:'task', Status:'waiting', Title:X, Body:X, Checks:['only ' + X], CreatedAt:at, UpdatedAt:at};
 const show = (job, more = {}) => {
-  take({Lang:'en', Me:{ID:'m', Name:'M'}, Net:{}, Settings:{}, Projects:[{ID:'0a', Name:'P'}], Roles:[{ID:'0b', ProjectID:'0a', Name:'api', Agents:['claude']}], Peers:[{ID:'p', Name:X}],
+  take({Lang:'en', Me:{ID:'m', Name:'M'}, Net:{}, Settings:{}, Projects:[{ID:'0a', Name:'P'}], Roles:[{ID:'0b', ProjectID:'0a', Name:'api', Folder:'/w/api', Agents:['claude']}], Peers:[{ID:'p', Name:X}],
     Channels:[{ID:'0k', PeerID:'p', Open:true, Remote:X, RemoteRole:X, Sides:[{RoleID:'0b'}]}], Jobs:[job], Messages:[], ...more});
   S.job = job.ID; S.jobPast = true;
   return vTasks();
@@ -206,6 +206,13 @@ Object.assign(data.I.role['0b'], {Name:X, Description:X});
 page = vRole(); want(open() === 'card:0b', 'desk: a role without messages does not show who it is'); safe('role', page);
 opens('rset:0b'); safe('role settings', vRole());
 Object.assign(S, {desks:{}, sel:''});
+
+// The map of a project has its own roles and those they are connected to. The others are in the dialog of a new channel.
+const {projMap} = await import(new URL('views.js', ui)), shared = {Projects:[{ID:'0a', Name:'P'}, {ID:'0z', Name:'Z'}], Links:[{A:'0a', B:'0z'}], Roles:[{ID:'0b', ProjectID:'0a', Name:'api', Folder:'/w/api', Agents:['claude']}, {ID:'0y', ProjectID:'0z', Name:'lonely', Folder:'/w/z', Agents:['claude']}]};
+show(own, shared); page = projMap(data.I.proj['0a']);
+safe('map', page); want(page.includes('data-node="0b"') && !page.includes('lonely'), 'map of a project: want only what is connected');
+show(own, {...shared, Channels:[{ID:'0q', PeerID:'', Remote:{}, Open:true, Sides:[{RoleID:'0b'}, {RoleID:'0y'}]}]});
+want(projMap(data.I.proj['0a']).includes('lonely'), 'map of a project: a connected role is missing');
 
 // What was decided stands under what waits, and the filters let through what they say.
 const put1 = (ID, more) => ({...msg, ID, ThreadID:ID, Checks:[], ...more});

@@ -170,7 +170,7 @@ function draw(moving){
   if(S.focus){ const x = $(S.focus); S.focus = null; if(x){ x.focus(); x.select?.(); } }
   if(S.scroll){ S.scroll = false; document.querySelector('.row.on,.prow.on')?.scrollIntoView({block:'nearest'}); }
   play(moving);
-  if(S.look){ document.querySelector(`[data-key="win ${S.look}"]`)?.scrollIntoView({block:'nearest', inline:'nearest', behavior:canMove() ? 'smooth' : 'auto'}); S.look = 0; }
+  if(S.look){ document.querySelector(`[data-key="${S.look}"]`)?.scrollIntoView({block:'nearest', inline:'nearest', behavior:canMove() ? 'smooth' : 'auto'}); S.look = ''; }
 }
 
 /* ---------- moving around ---------- */
@@ -201,7 +201,7 @@ async function access(){
 const ofProject = c => { const s = c.Sides.find(s => I.role[s.RoleID]?.ProjectID === S.project) || c.Sides[0]; return s?.RoleID; };
 // showTab opens the settings of a project at one of their tabs.
 const showTab = (project, pTab, more) => { put('set:' + project, {at:project}); show('project', {project, pTab, ...more}); };
-const showChannel = id => { const c = I.chan[id], p = c && (chansOf(S.project).includes(c) ? I.proj[S.project] : projOf(c.Sides[0]?.RoleID)); if(p) showTab(p.ID, 'chan', {chan:id}); };
+const showChannel = id => { const c = I.chan[id], p = c && (chansOf(S.project).includes(c) ? I.proj[S.project] : projOf(c.Sides[0]?.RoleID)); if(p){ showTab(p.ID, 'chan', {chan:id}); S.look = 'cc ' + id; render(); } };
 
 /* ---------- what clicks do ---------- */
 const parse = v => v === 'true' ? true : v === 'false' ? false : v === 'null' ? null : v;
@@ -312,7 +312,7 @@ const DO = {
   gochan:showChannel, gomsg:id => show('all', {sel:I.msg[id].ThreadID, scroll:true}),
   sel:id => { if(onDesk()) put('msg:' + id); else S.sel = id; render(); },
   rolecard:id => { put('card:' + id, {at:id}); DO.role(id); },
-  chan:id => { S.chan = id; render(); }, node:id => { S.nodeMenu = S.nodeMenu === id ? null : id; render(); },
+  chan:id => { S.chan = S.chan === id ? '' : id; if(S.chan) S.look = 'cc ' + id; render(); }, node:id => { S.nodeMenu = S.nodeMenu === id ? null : id; render(); },
   f:(k, v) => { S[k] = v; if(k === 'fDir') S.sel = ''; render(); }, fopen:() => { S.fOpen = !S.fOpen; render(); }, fclear:() => { Object.assign(S, NOFILTER()); render(); }, morepast:() => { S.past += 20; render(); },
   qopen:() => { S.qOpen = !(S.qOpen || S.q); if(S.qOpen) S.focus = 'q'; else S.q = ''; render(); },
 

@@ -30,7 +30,7 @@ Without it, channels between your own roles on this Mac still work.
 3. The settings of the project open. Add your folders under the “Roles” tab.
 ### windows | project role all | How do the windows beside each other work in a project or role?
 Beside the list of messages of a project or role, everything opens in a window of its own, and several stand side by side.
-1. Press a message and it opens in place of the one before. With the icon of two columns on it (“Open beside the others”) it opens beside them.
+1. Press a message and it opens in place of the one before. With the icon of two columns on it (“Open beside the others”), or with a right click and “Open in a new window”, it opens beside them.
 2. The gear above the list opens the settings in a window. A role has “Profile” next to it, and a project “Open a window”, with the board of tasks in it.
 3. “Close” at the top of a window closes only that one.
 When they do not all fit, scroll sideways. Come back to a project or role later and its windows are still open.
@@ -52,7 +52,7 @@ A reply always goes to the session that asked. A new message goes to the default
 When no session is open, the message stays in the mailbox. Turn on “Open a session when none is open” and Kandoo opens one by itself.
 ### look | ws project role | How do I change a name or an avatar?
 1. Open the page of the workspace, project or role.
-2. Press the avatar beside its name and choose one. For a picture of your own you need a storage space.
+2. Press the avatar beside its name and choose one. The avatars of roles can also be pressed in the settings of the project, “Roles” tab. For a picture of your own you need a storage space.
 3. The name of a project or workspace changes under its own “Settings” tab, the name of a role in its settings, under “Folder and agent”.
 You can also tell the agent of a role to change the name or avatar of that role.
 ### remove | ws project role | How do I remove a project, a role or a workspace?
@@ -64,7 +64,7 @@ Your folders and code stay as they are. Only Kandoo leaves them.
 ## Channels and colleagues
 ### channel | chan project role | How do I connect two roles?
 > wiz | New channel
-1. Press “New channel” and choose your own role.
+1. Press “New channel” and choose your own role. In the settings of a project, “Channels” tab, “Channel with somebody else” below the list is the same.
 2. Choose the role at the other end. The roles of the same project come first, the rest are under “Other projects”.
 3. Press “Connect”. When both roles are yours, the channel opens at once. When the other one belongs to a colleague, they have to accept.
 On the map of a project you can also drag one role onto the other. On the map of a workspace this links two projects, so that you can then open channels between their roles.
@@ -73,6 +73,7 @@ On the map of a project you can also drag one role onto the other. On the map of
 2. Drag a card with the mouse and drop it on a free place. It stays there, and the lines follow.
 Dropped onto another card, the two are connected and the card goes back to its place. Until you drop it, Esc takes it back.
 With the keyboard: reach the card with Tab and move it with ⌥ and the arrow keys.
+The map of a project shows only your own roles and those connected to them.
 “Arrange by itself” above the map brings everything back to the first order. The arrangement is on this Mac only, your colleague does not see it.
 ### invite | chan project role | How do I open a channel with somebody who is not on the list?
 > wiz | New channel

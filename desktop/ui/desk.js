@@ -21,7 +21,7 @@ export function put(w, {at = page(), beside} = {}){
   if(!x) all.push(x = {n:++made});
   x.w = w;
   if(msg) S.sel = idOf(w);
-  S.look = x.n; // the page brings it into sight
+  S.look = 'win ' + x.n; // the page brings it into sight
 }
 export function drop(n){
   const all = S.desks[page()] || [], i = all.findIndex(x => x.n === Number(n));
@@ -46,9 +46,14 @@ export function desking({render, go}){
     const w = e.target.closest?.('[data-win^="msg:"]')?.dataset.win;
     if(w && idOf(w) !== S.sel){ S.sel = idOf(w); render(); }
   });
+  document.addEventListener('contextmenu', e => {
+    const row = e.target.closest?.('.rbox');
+    if(!row) return;
+    e.preventDefault(); S.nodeMenu = row.dataset.key; render();
+  });
   return {DO:{
     win:kind => { const w = kind + ':' + page(), x = windows().find(x => x.w === w); S.nodeMenu = null; if(x) drop(x.n); else put(w); render(); },
     winclose:n => { drop(n); render(); },
-    beside:id => { put('msg:' + id, {beside:true}); render(); },
+    beside:id => { S.nodeMenu = null; put('msg:' + id, {beside:true}); render(); },
   }};
 }

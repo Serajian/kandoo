@@ -56,6 +56,8 @@ export function wire(a, b, soft, cards = []){
     }};
 }
 
+// spotIn says where a point of the page lies on a map, which may be shown smaller.
+const spotIn = (box, x, y) => { const r = box.getBoundingClientRect(), k = r.width / WIDE || 1; return [(x - r.left) / k, (y - r.top) / k]; };
 // moving gets draw, which shows the map again, and join(from, to), which links two cards. pairs(from, to) says whether that is possible.
 export function moving({call, render, draw, pairs, join}){
   let held = null, dropped = false;
@@ -68,7 +70,7 @@ export function moving({call, render, draw, pairs, join}){
   }
   // follow keeps the card under the pointer, also while the page scrolls below it.
   function follow(){
-    const r = held.box.getBoundingClientRect(), x = held.x - r.left, y = held.y - r.top, {at} = shown;
+    const [x, y] = spotIn(held.box, held.x, held.y), {at} = shown;
     const over = held.joins && Object.keys(at).find(id => id !== held.id && x >= at[id].x && x <= at[id].x + W && y >= at[id].y && y <= at[id].y + H);
     Object.assign(S.hold, {x:Math.min(WIDE - W, Math.max(0, x - held.dx)), y:Math.max(0, y - held.dy),
       over:over && [...held.box.querySelectorAll('[data-join]')].some(n => n.dataset.join === over) ? over : ''});
@@ -76,8 +78,8 @@ export function moving({call, render, draw, pairs, join}){
     draw();
   }
   function start(){
-    const {box, id} = held, r = box.getBoundingClientRect(), was = shown.at[id], pane = box.closest('.pane');
-    held.on = true; held.dx = held.fromX - r.left - was.x; held.dy = held.fromY - r.top - was.y;
+    const {box, id} = held, [x, y] = spotIn(box, held.fromX, held.fromY), was = shown.at[id], pane = box.closest('.pane');
+    held.on = true; held.dx = x - was.x; held.dy = y - was.y;
     S.nodeMenu = null;
     S.hold = {map:shown.map, id, ...was, high:box.offsetHeight};
     let top = pane.scrollTop;

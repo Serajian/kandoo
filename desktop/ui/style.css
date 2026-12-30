@@ -121,7 +121,7 @@ h1,h2,p{margin:0}
 .nav.drop,.gl.drop{outline:2px dashed var(--tint);outline-offset:-2px;border-radius:var(--r1)}
 .nav[draggable="true"]{cursor:grab}
 .gl{font-size:var(--t1);color:var(--mut);padding:18px 9px 5px}
-.gl.top{display:flex;align-items:center;justify-content:space-between;padding-block:14px 3px;padding-inline:9px 3px;font-weight:600;color:var(--accent-ink)}
+.gl.top{display:flex;align-items:center;justify-content:space-between;padding-block:16px 4px;padding-inline:9px 3px;font-size:var(--t2);font-weight:600;color:var(--accent-ink)}
 .gl.top .ico{width:24px;height:24px;color:inherit}
 .pdot{width:6px;height:6px;border-radius:50%;background:var(--mut);flex:0 0 6px;margin:0 1.5px}
 .pdot.live{background:var(--good)}
@@ -250,10 +250,14 @@ textarea.field{display:block;min-height:110px;resize:vertical;line-height:1.8}
 .reply{border-inline-start:2px solid var(--line2);padding-inline-start:14px;margin-top:16px}
 .reply.me{border-color:var(--accent)}
 
-.map{width:720px;max-width:100%;overflow-x:auto;direction:ltr}
+.map{width:720px;max-width:100%;overflow-x:auto;overflow-y:clip;direction:ltr;container-type:inline-size}
 .maptop{display:flex;justify-content:flex-end;align-items:center;width:720px;max-width:100%;height:40px}
 .maptop .btn{white-space:nowrap}
-.mapin{position:relative;width:720px}
+.mapin{--k:1;position:relative;width:720px;height:var(--high)}
+/* in a narrow window the whole map gets smaller. map.js reads by how much */
+@container (max-width:719px){.mapin{--k:.888;transform:scale(var(--k));transform-origin:0 0;margin-bottom:calc(var(--high) * (var(--k) - 1))}}
+@container (max-width:639px){.mapin{--k:.777}}
+@container (max-width:559px){.mapin{--k:.666}}
 .node{position:absolute;width:196px;padding:8px 11px;border-radius:var(--r1);border:1px solid var(--line2);background:linear-gradient(var(--tone,transparent) 0 0),var(--panel);text-align:start} /* no line shows through */
 [dir="rtl"] .node{direction:rtl}
 .node .t{display:block;font-size:var(--t2);font-weight:600}
@@ -582,6 +586,24 @@ button.tok{flex:none}
 .drawer[data-gone]{animation:drawer .18s var(--ease) reverse both}
 @keyframes drawer{from{margin-inline-end:-340px;opacity:0}}
 .din{flex:1;min-width:0;overflow:auto;padding:16px 18px 20px}
+/* the channels of a project */
+.ccards{display:grid;gap:8px;margin:18px 0 10px}
+.ccard{border:1px solid var(--line2);border-radius:10px;overflow:hidden}
+.ccard:hover,.ccard.on{border-color:var(--tint)}
+.cctop{display:flex;align-items:center;gap:12px;width:100%;padding:11px 14px;text-align:start}
+.cctop .l{flex:1;min-width:0;font-size:var(--t3);line-height:1.7;overflow-wrap:anywhere}
+.cctop b{display:block;font-weight:600}
+.ends{display:flex;flex:none}
+.ends>*{width:28px;height:28px;flex-basis:28px;border-radius:9px;box-shadow:0 0 0 2px var(--panel)}
+.ends>*+*{margin-inline-start:-7px}
+.ends .av{border-radius:50%}
+.ccin{padding:0 14px 14px}
+.ccin .row2{margin-top:12px}
+.rrow{padding-block:0}
+.rgo{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:11px 0;text-align:start}
+.mk.mid{width:30px;height:30px;flex-basis:30px;border-radius:9px;font-size:14px}
+button.where:hover{background:var(--sel2);color:var(--ink)}
+.win.set:has(.mapin){min-width:min(612px,100%)}
 /* the windows beside the list. When they do not all fit, the desk scrolls */
 .desk{position:relative;flex:1 1 400px;min-width:0;display:flex;overflow-x:auto;overflow-y:clip}
 .win{position:relative;flex:1 1 0;min-width:min(340px,100%);display:flex;flex-direction:column;border-inline-end:1px solid var(--line)}

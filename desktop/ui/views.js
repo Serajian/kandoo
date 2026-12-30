@@ -34,7 +34,8 @@ const noHit = () => `<p class="quiet" style="padding:10px 0">${t('noHit')}</p>`;
 const roles = n => count(n, 'نقش', n === 1 ? 'role' : 'roles'), rolesIn = id => roles(projRoles(id).length + remotesOf(id).length), chans = n => count(n, 'کانال', n === 1 ? 'channel' : 'channels');
 const withWhom = id => { const who = sharedWith(id); return who.length ? SEP() + T('مشترک با ', 'shared with ') + few(who) : ''; };
 // lookBtn is the avatar of something, and opens the dialog that changes it.
-const lookBtn = x => `<button class="look" data-a="look|${x.ID}" data-tip="${t('changeLook')}" aria-label="${t('changeLook')}">${mark(x, 'big')}</button>`;
+const lookBtn = (x, size = 'big') => `<button class="look" data-a="look|${x.ID}" data-tip="${t('changeLook')}" aria-label="${t('changeLook')}">${mark(x, size)}</button>`;
+const shortPath = dir => dir.split('/').length > 4 ? '…/' + dir.split('/').slice(-2).join('/') : dir;
 // ico is a button that is only a picture, with its name as a tip.
 export const ico = (icon, label, action, on, attr = '') => `<button class="ico ${on ? 'on' : ''}" data-a="${action}" data-tip="${label}" aria-label="${label}" ${attr}>${icon}</button>`;
 const SHARE = svg('<circle cx="8" cy="6.6" r="3"/><path d="M2.8 16.4a5.2 5.2 0 0 1 10.4 0M15.4 7.4v5M12.9 9.9h5"/>', 18), PLUS = svg('<path d="M10 4.4v11.2M4.4 10h11.2"/>', 14);
@@ -168,8 +169,9 @@ function acts(m){
 export function storeLine(ms){
   const kept = ms.flatMap(inStore), spaces = [...new Set(kept.map(k => I.store[k.StoreID]?.Name).filter(Boolean))];
   const owner = I.chan[ms[0].ChannelID]?.DeviceID, all = ms.every(m => m.Wiped);
+  const c = I.chan[ms[0].ChannelID], me = c?.Sides.find(s => [ms[0].FromRole, ms[0].ToRole].includes(s.RoleID));
   const where = all ? t('cleared') : spaces.length ? t('whereR2', spaces.join(SEP())) : owner ? T('روی ', 'On ') + deviceName(owner) : t('whereLocal');
-  return `<div class="storeline"><span class="where">${spaces.length ? CLOUD : LAPTOP} ${txt(where)}</span>
+  return `<div class="storeline">${me ? `<button class="where" data-a="gochan|${c.ID}" data-tip="${T('کانالی که این پیام از آن آمده', 'The channel of this message')}">${WIRE} ${T('کانال', 'Channel')} <bdi>${esc(chanName(c, me))}</bdi></button>` : ''}<span class="where">${spaces.length ? CLOUD : LAPTOP} ${txt(where)}</span>
     ${ms.some(canWipe) ? btn(TRASH + ' ' + t('delHere'), 'open|wipe|' + ms[0].ThreadID, 'del', 'style="padding:5px 12px"') : ''}</div>`;
 }
 
@@ -340,7 +342,7 @@ const legend = (nodes, tip, own) => `${nodes > 1 ? `<p class="hint" style="margi
 const mapTop = (m, id) => `<div class="maptop">${m.moved ? btn(T('چینش خودکار', 'Arrange by itself'), 'mapauto|' + id, 'quiet') : ''}</div>`;
 // joinTag says what happens when the card in the hand is let go over another one.
 const joinTag = m => { const p = m.held?.can && m.at[m.held.over]; return p ? `<div class="tag mid join" style="top:${p.y < 20 ? p.y + 60 : p.y - 13}px;left:${p.x + 98}px">${T('وصل شوند', 'Connect them')}</div>` : ''; };
-const mapBox = (m, high, name, lines, rest) => `<div class="map"><div class="mapin ${m.held ? 'moving' : ''}" style="height:${high}px"><svg width="720" height="${high}" style="position:absolute;inset:0" role="img" aria-label="${esc(name)}">${lines}</svg>${rest}${joinTag(m)}</div></div>`;
+const mapBox = (m, high, name, lines, rest) => `<div class="map"><div class="mapin ${m.held ? 'moving' : ''}" style="--high:${high}px"><svg width="720" height="${high}" style="position:absolute;inset:0" role="img" aria-label="${esc(name)}">${lines}</svg>${rest}${joinTag(m)}</div></div>`;
 const nodeBody = (pic, name, sub) => `${pic}<span class="nb"><span class="t" dir="auto">${name}</span>${sub ? `<span class="s">${sub}</span>` : ''}</span>`;
 
 // wsMap shows the projects alone. Their roles meet on the page of a project.
@@ -417,6 +419,12 @@ export function projMap(p){
   cs.filter(c => c.PeerID).forEach(c => put(...group(c.PeerID, I.remote[c.Remote.RoleID]?.project), c.Remote.RoleID || c.ID, {peer:c.PeerID, name:c.Remote.Role, sub:away(I.remote[c.Remote.RoleID]?.project) ? peerName(c) : c.Remote.Project, look:c.Remote}).chans.push(c));
   [p.ID, ...linkedTo(p.ID)].flatMap(remotesOf).forEach(r => put(...group(r.peer, r.project), r.RoleID, {peer:r.peer, name:r.Role, look:r}).remote = r);
   linkedTo(p.ID).forEach(o => projRoles(o).forEach(r => put(o, other(o), r.ID, {role:r, name:r.Name}).chans = cs.filter(c => c.Sides.some(s => s.RoleID === r.ID))));
+  // Only those that are connected, or ask to be. The others are in the dialog of a new channel.
+  for(const key in groups){
+    const g = groups[key].roles;
+    for(const id in g) if(!g[id].chans.length && !(g[id].remote && asksUs(g[id].remote, p.ID))) delete g[id];
+    if(!Object.keys(g).length) delete groups[key];
+  }
   let lines = '', tags = '', left = '', caps = `<div class="mapcap" style="top:0;left:450px">${t('ownRoles')}</div>`, down = 0;
   for(const g of Object.values(groups)){
     caps += `<div class="mapcap" style="top:${down}px">${g.title}</div>`; down += 30;
@@ -448,6 +456,7 @@ export function projMap(p){
       `<span style="color:var(--accent-ink)"><i class="ln x"></i>${T('به پروژهٔ دیگرِ خودت', 'To another project of yours')}</span><span><i class="ln"></i>${T('وصل', 'Connected')}</span><span><i class="ln d"></i>${T('آفلاین', 'Offline')}</span>`);
 }
 const linked = r => asking(r.RoleID).some(x => link(x.ID, r.RoleID).chan);
+const asksUs = (r, projectID) => asking(r.RoleID).some(x => x.ProjectID === projectID && link(x.ID, r.RoleID).ask && !link(x.ID, r.RoleID).ask.Here);
 // remoteState says in a word where the user, or one project, stands with a role of a colleague.
 function remoteState(r, projectID){
   const at = asking(r.RoleID).filter(x => !projectID || x.ProjectID === projectID).map(x => link(x.ID, r.RoleID));
@@ -460,22 +469,30 @@ const remoteRows = (p, whole) => sharesOf(p.ID).map(s => {
       <span class="l"><b>${esc(r.Role)}</b><span class="path" dir="auto" style="direction:inherit">${txt(r.Card.split('\n')[0]) || T('کارتی ندارد', 'No card')}</span></span><span class="v">${remoteState(r)}</span>${whole ? `<span class="btn">${T('پیام', 'Message')}</span>` : ''}</button>`).join('')
     || `<p class="quiet" style="padding:10px 0">${T('هنوز نقشی در این پروژه ندارد. وقتی اضافه کند همین‌جا می‌آید.', 'No role in this project yet. It shows up here once they add one.')}</p>`}</div>`;
 }).join('');
-function chanRow(c, p){
-  const me = sideOf(c, p.ID), k = chKind(c), store = I.store[c.StoreID];
-  const sum = [k === 'int' ? t('insideProj') : k === 'xp' ? T('پروژهٔ دیگر: ', 'Other project: ') + otherEnd(c, me.RoleID).project : t('outside'),
-    t('incoming') + ': ' + (me.AskIn ? t('withOk') : t('direct')), t('outgoing') + ': ' + (me.AskOut ? t('withOk') : t('auto')), store ? t('whereR2', store.Name) : t('whereLocal')].join(' · ');
-  return `<button class="lrow ${S.chan === c.ID ? 'on' : ''}" data-a="chan|${c.ID}"><span class="pdot ${chBad(c) ? 'err' : c.Online ? 'live' : ''}"></span>
-    <span class="l"><b>${esc(chTitle(c, p.ID))}</b><span class="path" style="direction:inherit">${txt(sum)}</span>
-      <span class="path" style="direction:inherit;${chBad(c) ? 'color:var(--bad)' : ''}">${txt(chState(c))}</span></span>
-    <span class="v">${[c.Legacy ? t('legacy') : '', c.Test ? t('testLabel') : '', snoozed('channel:' + c.ID) ? `<span role="img" aria-label="${t('snooze')}" data-tip="${t('snooze')}">${HUSH}</span>` : ''].filter(Boolean).join(' · ')}</span></button>`;
+// chanName says in a line what a channel connects: the own role, the one at the other end, and whose that is.
+function chanName(c, me){
+  const o = otherEnd(c, me.RoleID), whose = c.PeerID ? o.who : o.project !== projOf(me.RoleID)?.Name ? o.project : '';
+  return iso(roleName(me.RoleID)) + ' ↔ ' + iso(o.role) + (whose ? ` (${iso(whose)})` : '');
+}
+// chanCard is one channel of a project. The chosen one shows the rest about it, and what to do with it.
+function chanCard(c, p){
+  const me = sideOf(c, p.ID), k = chKind(c), on = S.chan === c.ID, store = I.store[c.StoreID], n = D.Messages.filter(m => m.ChannelID === c.ID).length, other = I.role[otherEnd(c, me.RoleID).id];
+  const sum = [k === 'int' ? t('insideProj') : k === 'xp' ? T('پروژهٔ دیگر: ', 'Other project: ') + iso(otherEnd(c, me.RoleID).project) : T('پروژهٔ او: ', 'Their project: ') + iso(c.Remote.Project),
+    t('incoming') + ': ' + (me.AskIn ? t('withOk') : t('direct')), t('outgoing') + ': ' + (me.AskOut ? t('withOk') : t('auto')), store ? t('whereR2', store.Name) : t('whereLocal')];
+  const marks = [c.Legacy ? t('legacy') : '', c.Test ? t('testLabel') : ''].filter(Boolean).join(' · ') + (snoozed('channel:' + c.ID) ? ` <span role="img" aria-label="${t('snooze')}" data-tip="${t('snooze')}">${HUSH}</span>` : '');
+  return `<div class="ccard ${on ? 'on' : ''}" data-key="cc ${c.ID}"><button class="cctop" data-a="chan|${c.ID}" aria-expanded="${on}"><span class="ends">${mark(I.role[me.RoleID])}${other ? mark(other) : theirFace(c.PeerID, c.Remote)}</span>
+      <span class="l"><b>${esc(chanName(c, me))}</b><span class="hint">${n ? count(n, 'پیام', n === 1 ? 'message' : 'messages') : T('بی‌پیام', 'No messages')} · ${me.AskIn ? t('withOk') : t('direct')} · <span ${chBad(c) ? 'style="color:var(--bad)"' : ''}>${txt(chState(c))}</span></span></span>
+      <span class="hint">${marks}</span><i class="pdot ${chBad(c) ? 'err' : c.Online || !c.PeerID ? 'live' : ''}"></i></button>
+    ${on ? `<div class="ccin" data-key="in"><p class="hint">${sum.map(txt).join('<br>')}</p><div class="row2">${btn(t('newMsg'), 'compose|' + c.ID, 'pri')}${btn(t('chanPrefs'), 'chanprefs|' + c.ID)}${btn(t('closeChan'), 'open|close|' + c.ID, 'quiet')}</div></div>` : ''}</div>`;
 }
 
 const PEN = () => ico(svg('<path d="M9.4 4H5.2a1.8 1.8 0 0 0-1.8 1.8v9a1.8 1.8 0 0 0 1.8 1.8h9a1.8 1.8 0 0 0 1.8-1.8v-4.2"/><path d="M14.9 3.1A1.5 1.5 0 0 1 17 5.2l-6.6 6.6-2.8.7.7-2.8Z"/>', 18), t('newMsg'), 'compose', true);
 // rowsOf is the list beside the windows. A row opens in place of the message that is read, its small button beside it.
 function rowsOf(ms, none){
   const list = threads(ms); S.list = list.map(th => th.id);
-  return list.map(th => `<div class="rbox ${isOpen('msg:' + th.id) ? 'up' : ''}" data-key="row ${th.id}">${threadRow(th)}${ico(svg(BESIDE, 15), T('باز کردن کنار بقیه', 'Open beside the others'), 'beside|' + th.id)}</div>`).join('') || none;
+  return list.map(th => `<div class="rbox ${isOpen('msg:' + th.id) ? 'up' : ''}" data-key="row ${th.id}">${threadRow(th)}${ico(svg(BESIDE, 15), T('باز کردن کنار بقیه', 'Open beside the others'), 'beside|' + th.id)}${S.nodeMenu === 'row ' + th.id ? `<div class="nmenu" data-key="rowmenu" role="menu" style="inset-inline-start:12px;top:40px"><button class="mi" role="menuitem" data-a="beside|${th.id}">${svg(BESIDE, 15)}<span class="l">${T('باز کردن در پنجرهٔ تازه', 'Open in a new window')}</span></button></div>` : ''}</div>`).join('') || none;
 }
+const WIRE = svg('<circle cx="4.6" cy="10" r="2.2"/><circle cx="15.4" cy="10" r="2.2"/><path d="M6.8 10h6.4"/>', 13);
 const BESIDE = '<rect x="3" y="4" width="14" height="12" rx="1.8"/><path d="M10 4v12"/>', WINDOW = '<rect x="2.8" y="4" width="14.4" height="12" rx="1.8"/><path d="M2.8 7.4h14.4M5.2 5.7h.1M7.2 5.7h.1"/>';
 // winBtn opens a window of this page, or closes it.
 const winBtn = (icon, label, kind) => { const on = isOpen(kind + ':' + (S.view === 'role' ? S.role : S.project)); return ico(icon, label, 'win|' + kind, on, `aria-pressed="${on}"`); };
@@ -499,19 +516,16 @@ function projSet(p){
   let inner;
   const far = remotesOf(p.ID), hits = rs.filter(r => finds(S.rq, r.Name, r.Folder, ...r.Agents.map(a => AGENTS[a]), r.Home && homeName(r.DefaultAgent, r.Home), ...sessions(r.ID).flatMap(s => [s.Name, s.Topic])));
   if(S.pTab === 'role') inner = `${finder(rs.length + far.length, S.rq, 'rq', t('searchRoles'))}<div class="rows" style="margin-top:12px">
-      ${hits.map(r => `<button class="lrow" data-a="role|${r.ID}">${roleMark(r)}
-        <span class="l"><b>${esc(r.Name)}</b><span class="path">${esc(r.Folder)}</span>${r.InstallError ? `<span class="path" style="direction:inherit;color:var(--bad)">${t('errInstall')}</span>` : ''}</span>
-        <span class="v">${agentsOf(r)}</span></button>`).join('')}
+      ${hits.map(r => `<div class="lrow rrow" data-key="r-${r.ID}">${lookBtn(r, 'mid')}<button class="rgo" data-a="role|${r.ID}">
+        <span class="l"><b>${esc(r.Name)}</b><span class="path" data-tip="${esc(r.Folder)}">${esc(shortPath(r.Folder))}</span>${r.InstallError ? `<span class="path" style="direction:inherit;color:var(--bad)">${t('errInstall')}</span>` : ''}</span>
+        <span class="v">${agentsOf(r)}</span></button></div>`).join('')}
       ${rs.length + far.length && !hits.length && !far.some(x => remoteHit(x)) ? noHit() : ''}
       ${rs.length ? addRow(t('addRole'), 'open|addroles|' + p.ID, `<bdi>Claude Code</bdi>${SEP()}<bdi>Codex</bdi>`) : noRoles(p)}</div>${remoteRows(p)}`;
   else if(S.pTab === 'chan' && !rs.length) inner = lone(p);
-  else if(S.pTab === 'chan'){
-    const c = cs.find(x => x.ID === S.chan);
-    inner = `<div class="row2" style="margin-top:14px;justify-content:space-between"><span class="hint">${T('کانال‌های این پروژه و اینکه هر کدام به کدام نقش وصل‌اند', 'Channels of this project and the role each one reaches')}</span><span class="row2">${btn(T('لینک دعوت دارم', 'I have an invite link'), 'open|invite', 'quiet')}${btn(t('newChannel'), 'wiz', 'pri')}</span></div>
-      ${cs.length || rs.length > 1 || remotesOf(p.ID).length || linkedTo(p.ID).length ? projMap(p) : ''}${cs.length ? `<div class="rows" style="margin-top:18px">${cs.map(x => chanRow(x, p)).join('')}</div>` +
-        (c ? `<div class="row2" style="margin-top:14px">${btn(t('newMsg'), 'compose|' + c.ID, 'pri')}${btn(t('chanPrefs'), 'chanprefs|' + c.ID)}${btn(t('closeChan'), 'open|close|' + c.ID, 'quiet')}</div>` : '')
-        : empty(t('emptyChans'))}`;
-  } else inner = `
+  else if(S.pTab === 'chan') inner = `<div class="row2" style="margin-top:14px;justify-content:space-between"><span class="hint">${T('نقش‌هایت و آن‌هایی که به این‌ها وصل‌اند', 'Your roles, and those connected to them')}</span>${btn(T('لینک دعوت دارم', 'I have an invite link'), 'open|invite', 'quiet')}</div>
+      ${cs.length || rs.length > 1 ? projMap(p) : ''}${cs.length ? `<div class="ccards">${cs.map(x => chanCard(x, p)).join('')}</div>` : empty(t('emptyChans'))}
+      <div class="rows">${addRow('+ ' + T('کانال با یک نفر دیگر', 'Channel with somebody else'), 'wiz', T('هر نقش یا همکاری که می‌شناسی', 'Any role or colleague you know'))}</div>`;
+  else inner = `
     <div class="sect">${T('نام', 'Name')}</div><div class="rows">${lrow(T('نام پروژه', 'Project name'), '', inp('p-name', p.Name, {save:'proj|Name', label:T('نام پروژه', 'Project name')}))}</div>
     <div class="sect">${T('پیش‌فرض کانال‌های تازهٔ این پروژه', 'Defaults for new channels of this project')}</div>
     <div class="rows">${lrow(t('incoming'), w ? T('ارث از ', 'Inherits from ') + esc(w.Name) + ': ' + (w.AskIn ? t('withOk') : t('direct')) : '', seg([[null, T('ارث', 'Inherit')], [true, t('withOk')], [false, t('direct')]], p.AskIn, 'projset|AskIn'))}
@@ -520,7 +534,7 @@ function projSet(p){
     ${p.AskIn === false ? onlyDelivers() : ''}
     <div class="sect">${T('جابه‌جایی', 'Move')}</div>
     <div class="rows">${lrow(T('فضای کاری', 'Workspace'), '', `<select id="p-ws" class="field" aria-label="${T('فضای کاری', 'Workspace')}" data-change="moveTo"><option value="">${t('noSpace')}</option>${D.Workspaces.filter(x => x.DeviceID === p.DeviceID).map(x => `<option value="${x.ID}" ${x.ID === p.WorkspaceID ? 'selected' : ''}>${esc(x.Name)}</option>`).join('')}</select>`)}</div>
-    ${near.length ? `<div class="sect">${T('پروژه‌های وصل', 'Linked projects')}</div><p class="hint">${T('نقش‌های دو پروژهٔ وصل در تب کانال‌های هم دیده می‌شوند.', 'Linked projects see the roles of each other in their channels.')}</p>
+    ${near.length ? `<div class="sect">${T('پروژه‌های وصل', 'Linked projects')}</div><p class="hint">${T('وقتی کانال تازه می‌سازی، نقش‌های پروژه‌های وصل هم در فهرست هستند.', 'The roles of linked projects are on the list when you make a new channel.')}</p>
     <div class="rows" style="margin-top:6px">${near.map(q => { const on = linkedTo(p.ID).includes(q.ID), n = between(p.ID, q.ID).length; return tog(esc(q.Name), on, `${on ? 'unlink' : 'link'}|${p.ID}|${q.ID}`, n ? chans(n) : ''); }).join('')}</div>` : ''}
     <div class="sect">${t('remove')}</div>
     <div class="rows">${lrow(T('حذف این پروژه', 'Remove this project'), T('نقش‌ها و کانال‌هایش هم حذف می‌شوند و MCP و hook و اسکیل کندو از پوشه‌ها پاک می‌شود. خود پوشه‌ها دست نمی‌خورند.', 'Its roles and channels go too, and Kandoo MCP, hook and skill leave the folders. The folders themselves stay.'), btn(t('remove'), 'open|rmproj', 'del'))}</div>`;

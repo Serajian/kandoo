@@ -9,7 +9,7 @@ export const POP = location.hash === '#popover';
 // NOFILTER lets every message through.
 export const NOFILTER = () => ({fDir:'all', fSt:'all', fKind:'', fBy:'', fProj:[], fWho:[], fRoles:[], q:''});
 export const S = {
-  view:'all', ws:'', project:'', role:'', chan:'', sel:'', wsTab:'map', pTab:'msg', prefTab:'gen', connTab:'ts', open:{},
+  view:'all', ws:'', project:'', role:'', chan:'', sel:'', wsTab:'map', pTab:'role', desks:{}, look:0, prefTab:'gen', connTab:'ts', open:{},
   ...NOFILTER(), rq:'', fOpen:false, qOpen:false, past:0,
   access:[], asking:'', modal:null, m:{}, nodeMenu:null, cardEdit:false, editName:false, msg:{}, list:[], focus:null, peer:'', pq:'',
   no:'', job:'', jobProj:[], jobRole:[], jobWho:[], jobMore:{}, pickOn:false, pickQ:'', lit:'', jobWord:'', jobPast:false,

@@ -6,6 +6,7 @@ import {D, I, S, T, t, fa, esc, txt, count, kind, zero, when, exact, bytes, SEP,
   snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, HUSH, HELP, HEX, TALK, BOARD, homesOf, homeName, agentName, agentsOf, sessName, finds} from './data.js';
 import {helpOpen} from './help.js';
 import {filterLine} from './pick.js';
+import {desk, first, isOpen} from './desk.js';
 import {mark} from './marks.js';
 import {arrange, hand, wire} from './map.js';
 import {speechPart} from './speech.js';
@@ -35,10 +36,10 @@ const withWhom = id => { const who = sharedWith(id); return who.length ? SEP() +
 // lookBtn is the avatar of something, and opens the dialog that changes it.
 const lookBtn = x => `<button class="look" data-a="look|${x.ID}" data-tip="${t('changeLook')}" aria-label="${t('changeLook')}">${mark(x, 'big')}</button>`;
 // ico is a button that is only a picture, with its name as a tip.
-const ico = (icon, label, action, on, attr = '') => `<button class="ico ${on ? 'on' : ''}" data-a="${action}" data-tip="${label}" aria-label="${label}" ${attr}>${icon}</button>`;
+export const ico = (icon, label, action, on, attr = '') => `<button class="ico ${on ? 'on' : ''}" data-a="${action}" data-tip="${label}" aria-label="${label}" ${attr}>${icon}</button>`;
 const SHARE = svg('<circle cx="8" cy="6.6" r="3"/><path d="M2.8 16.4a5.2 5.2 0 0 1 10.4 0M15.4 7.4v5M12.9 9.9h5"/>', 18), PLUS = svg('<path d="M10 4.4v11.2M4.4 10h11.2"/>', 14);
 // head is the top of a workspace or a project. What sits on another device of the user is shared there.
-const spaceHead = (x, kind, sub, more = '') => `<div class="head"><div class="row2 htop"><h1 class="withmk">${lookBtn(x)}<span>${esc(x.Name)}</span></h1><span class="row2 icons">${more}${x.DeviceID ? '' : ico(SHARE, t('share'), `share|${kind}|${x.ID}`)}</span></div><p class="sub">${sub}${withWhom(x.ID)}</p></div>`;
+const spaceHead = (x, kind, sub, more = '', after = '') => `<div class="head"><div class="row2 htop"><h1 class="withmk">${lookBtn(x)}<span>${esc(x.Name)}</span></h1><span class="row2 icons">${more}${x.DeviceID ? '' : ico(SHARE, t('share'), `share|${kind}|${x.ID}`)}${after}</span></div><p class="sub">${sub}${withWhom(x.ID)}</p></div>`;
 const elsewhere = x => x?.DeviceID ? T('روی ', 'on ') + deviceName(x.DeviceID) : '';
 
 const roleMark = (r, size = '') => mark(r, size, r.InstallError ? 'err' : sessions(r.ID).length ? 'live' : '');
@@ -54,7 +55,7 @@ export function sidebar(){
         ${r.CardNew || r.Skill ? '<span class="bell"></span>' : ''}</button>`).join('')}${theirs(p)}</div>` : '');
   };
   const theirs = p => { const all = theirRoles(p.ID); return all.map(cs => {
-    const c = cs[0], who = peerName(c), at = S.view === 'project' && S.pTab === 'chan' && cs.some(x => x.ID === S.chan);
+    const c = cs[0], who = peerName(c), at = S.view === 'project' && S.pTab === 'chan' && isOpen('set:' + p.ID) && cs.some(x => x.ID === S.chan);
     const own = cs.map(x => roleName(sideOf(x, p.ID).RoleID)).join(T('، ', ', ')), tip = T(`نقش ${who}، کانال با ${own}`, `A role of ${who}, channel with ${own}`);
     return `<button class="nav sub ${at ? 'on' : ''}" data-a="gochan|${c.ID}" data-tip="${esc(tip)}"><span aria-hidden="true" style="display:flex">${theirFace(c.PeerID, c.Remote)}</span><span class="l" dir="auto">${esc(c.Remote.Role)}</span>
       ${cs.some(chBad) ? '<span class="pdot err"></span>' : ''}<span class="who"><bdi>${esc(who)}</bdi></span></button>`; }).join('') + remotesOf(p.ID).filter(r => !all.some(cs => cs[0].Remote.RoleID === r.RoleID)).map(r => { // and those without a channel to this project
@@ -227,7 +228,7 @@ const DIRS = () => [['all', t('dirAll')], ['in', t('dirIn')], ['out', t('dirOut'
 function fdrop(ms, dirs){
   const sys = S.fDir === 'sys', line = (title, chips) => `<div class="gl" style="padding:10px 0 4px">${title}</div><div class="chips">${chips.map(([k, v, l]) => chip(k, v, l)).join('')}</div>`;
   const all = sys ? [{key:'fRoles', name:t('role'), one:['نقش', 'role', 'roles'], all:D.roles.map(({ID, Name}) => ({ID, Name}))}] : groups(ms);
-  return !S.fOpen ? '' : `<div class="fdrop" data-key="fdrop">${filterLine(all, sys ? t('role') : T('پروژه، آدم یا نقش', 'Project, person or role'))}${sys ? '' : `
+  return !S.fOpen ? '' : `<div class="fdrop" data-key="fdrop">${filterLine(all, sys ? t('role') : T('پروژه، آدم یا نقش', 'Project, person or role'), 'fq')}${sys ? '' : `
     ${dirs ? line(T('جهت', 'Direction'), DIRS().map(([v, l]) => ['fDir', v, l])) : ''}
     ${line(T('فرستنده', 'Written by'), [['fBy', '', t('dirAll')], ['fBy', 'person', T('خود آدم', 'A person')], ['fBy', 'agent', T('ایجنت یک نقش', 'The agent of a role')]])}
     ${line(t('msgType'), [['fKind', '', t('dirAll')], ...Object.keys(KINDS).map(k => ['fKind', k, kind(k)])])}
@@ -318,8 +319,8 @@ function asks(){
   });
   undecided().forEach(s => out.push([T('تختهٔ تو را ببیند؟', 'May see your board?'), names(I.peer[s.PeerID]?.Name, (I.ws[s.WorkspaceID] || I.proj[s.ProjectID])?.Name), 'open|boardask|' + s.ID]));
   D.roles.forEach(r => {
-    if(r.CardNew) out.push([r.Card ? T('ایجنت کارت نقش را عوض کرده', 'The agent changed the role card') : T('ایجنت کارت نقش را نوشته', 'The agent wrote the role card'), r.Name, 'role|' + r.ID]);
-    if(r.Skill) out.push([T('نسخهٔ تازهٔ اسکیل کندو آماده است', 'A newer Kandoo skill is ready'), r.Name, 'role|' + r.ID]);
+    if(r.CardNew) out.push([r.Card ? T('ایجنت کارت نقش را عوض کرده', 'The agent changed the role card') : T('ایجنت کارت نقش را نوشته', 'The agent wrote the role card'), r.Name, 'rolecard|' + r.ID]);
+    if(r.Skill) out.push([T('نسخهٔ تازهٔ اسکیل کندو آماده است', 'A newer Kandoo skill is ready'), r.Name, 'rolecard|' + r.ID]);
   });
   D.chans.forEach(c => {
     if(c.CapAskedMB && !c.CapAskedHere) out.push([T('سقف فایل ' + fa(c.CapAskedMB) + ' مگابایت می‌خواهد', 'Asks for a file cap of ' + c.CapAskedMB + ' MB'), chTitle(c), 'chanprefs|' + c.ID]);
@@ -470,18 +471,31 @@ function chanRow(c, p){
 }
 
 const PEN = () => ico(svg('<path d="M9.4 4H5.2a1.8 1.8 0 0 0-1.8 1.8v9a1.8 1.8 0 0 0 1.8 1.8h9a1.8 1.8 0 0 0 1.8-1.8v-4.2"/><path d="M14.9 3.1A1.5 1.5 0 0 1 17 5.2l-6.6 6.6-2.8.7.7-2.8Z"/>', 18), t('newMsg'), 'compose', true);
+// rowsOf is the list beside the windows. A row opens in place of the message that is read, its small button beside it.
+function rowsOf(ms, none){
+  const list = threads(ms); S.list = list.map(th => th.id);
+  return list.map(th => `<div class="rbox ${isOpen('msg:' + th.id) ? 'up' : ''}" data-key="row ${th.id}">${threadRow(th)}${ico(svg(BESIDE, 15), T('باز کردن کنار بقیه', 'Open beside the others'), 'beside|' + th.id)}</div>`).join('') || none;
+}
+const BESIDE = '<rect x="3" y="4" width="14" height="12" rx="1.8"/><path d="M10 4v12"/>', WINDOW = '<rect x="2.8" y="4" width="14.4" height="12" rx="1.8"/><path d="M2.8 7.4h14.4M5.2 5.7h.1M7.2 5.7h.1"/>';
+// winBtn opens a window of this page, or closes it.
+const winBtn = (icon, label, kind) => { const on = isOpen(kind + ':' + (S.view === 'role' ? S.role : S.project)); return ico(icon, label, 'win|' + kind, on, `aria-pressed="${on}"`); };
+// More to open is under one button, so that what comes later has its place too.
+const winMenu = () => { const on = S.nodeMenu === 'wins'; return `<span class="wmenu" data-key="wins">${ico(svg(WINDOW, 18), T('باز کردن پنجره', 'Open a window'), 'node|wins', on, `aria-haspopup="menu" aria-expanded="${on}"`)}${on ? `<div class="nmenu" data-key="winmenu"><button class="mi" data-a="win|jobs"><span class="navico">${BOARD}</span><span class="l">${t('tasks')}</span></button></div>` : ''}</span>`; };
+const openSome = () => T('از فهرست، پیامی را باز کن.', 'Open a message from the list.');
+
 export function vProject(){
   const p = I.proj[S.project];
   if(!p) return vAll();
+  const w = I.ws[p.WorkspaceID], cs = chansOf(p.ID), rs = projRoles(p.ID), ms = msgsOf(p.ID), talks = cs.length || apart(p.ID).length;
+  first(ms.length ? 'msg:' + threads(ms)[0].id : rs.length ? '' : 'set:' + p.ID);
+  const head = spaceHead(p, 'project', (w ? iso(esc(w.Name)) : t('noSpace')) + SEP() + rolesIn(p.ID) + SEP() + chans(cs.length) + (p.DeviceID ? SEP() + esc(elsewhere(p)) : ''), talks ? PEN() : '', winBtn(GEAR, t('tabPrefs'), 'set') + winMenu());
+  const none = ms.length ? nothing() : talks ? empty(T('هنوز پیامی نیست.', 'No messages yet.'), btn(t('newMsg'), 'compose', 'pri')) : rs.length ? empty(t('emptyInbox'), btn(t('newChannel'), 'wiz', 'pri')) : noRoles(p);
+  return `<section class="list">${head}${sift(ms)}<div class="rows" style="margin-top:8px">${rowsOf(ms.filter(match), none)}</div></section>${grip('list')}${desk(openSome())}`;
+}
+// projSet is all there is to set in a project: its roles, its channels and the rest.
+function projSet(p){
   const w = I.ws[p.WorkspaceID], cs = chansOf(p.ID), rs = projRoles(p.ID);
   const near = w ? wsProjects(w.ID).filter(q => q.ID !== p.ID && q.DeviceID === p.DeviceID) : [];
-  const tabs = `<div class="tabs">${[['msg', 'tabMsgs'], ['job', 'tasks'], ['role', 'tabRoles'], ['chan', 'tabChans'], ['prefs', 'tabPrefs']].map(([k, l]) => `<button class="${S.pTab === k ? 'on' : ''}" data-a="set|pTab|${k}">${t(l)}</button>`).join('')}</div>`;
-  const head = spaceHead(p, 'project', (w ? iso(esc(w.Name)) : t('noSpace')) + SEP() + rolesIn(p.ID) + SEP() + chans(cs.length) + (p.DeviceID ? SEP() + esc(elsewhere(p)) : ''), S.pTab === 'msg' && (cs.length || apart(p.ID).length) ? PEN() : '') + tabs;
-  if(S.pTab === 'msg'){
-    const ms = msgsOf(p.ID), [rows, side] = listOf(ms.filter(match), ms.length ? nothing() : !rs.length ? lone(p) : empty(t('emptyInbox'), cs.length ? btn(t('newMsg'), 'compose|' + cs[0].ID, 'pri') : btn(t('newChannel'), 'wiz', 'pri')));
-    return `<section class="list">${head}${sift(ms)}<div class="rows" style="margin-top:8px">${rows}</div></section>${grip('list')}${side}`;
-  }
-  if(S.pTab === 'job') return projTasks(p, head);
   let inner;
   const far = remotesOf(p.ID), hits = rs.filter(r => finds(S.rq, r.Name, r.Folder, ...r.Agents.map(a => AGENTS[a]), r.Home && homeName(r.DefaultAgent, r.Home), ...sessions(r.ID).flatMap(s => [s.Name, s.Topic])));
   if(S.pTab === 'role') inner = `${finder(rs.length + far.length, S.rq, 'rq', t('searchRoles'))}<div class="rows" style="margin-top:12px">
@@ -510,7 +524,7 @@ export function vProject(){
     <div class="rows" style="margin-top:6px">${near.map(q => { const on = linkedTo(p.ID).includes(q.ID), n = between(p.ID, q.ID).length; return tog(esc(q.Name), on, `${on ? 'unlink' : 'link'}|${p.ID}|${q.ID}`, n ? chans(n) : ''); }).join('')}</div>` : ''}
     <div class="sect">${t('remove')}</div>
     <div class="rows">${lrow(T('حذف این پروژه', 'Remove this project'), T('نقش‌ها و کانال‌هایش هم حذف می‌شوند و MCP و hook و اسکیل کندو از پوشه‌ها پاک می‌شود. خود پوشه‌ها دست نمی‌خورند.', 'Its roles and channels go too, and Kandoo MCP, hook and skill leave the folders. The folders themselves stay.'), btn(t('remove'), 'open|rmproj', 'del'))}</div>`;
-  return `<section class="pane">${head}${inner}</section>`;
+  return `<div class="pane" data-key="${S.pTab}"><div class="tabs">${[['role', 'tabRoles'], ['chan', 'tabChans'], ['prefs', 'tabPrefs']].map(([k, l]) => `<button class="${S.pTab === k ? 'on' : ''}" aria-pressed="${S.pTab === k}" data-a="set|pTab|${k}">${t(l)}</button>`).join('')}</div>${inner}</div>`;
 }
 
 /* ---------- role ---------- */
@@ -533,15 +547,10 @@ function repoPart(r){
 }
 export const diff = (old, now) => `<div class="diff"><div><div class="hint">${T('نسخهٔ فعلی', 'Now')}</div>${esc(old) || '—'}</div><div><div class="hint">${T('نسخهٔ تازه', 'New')}</div>${esc(now)}</div></div>`;
 
-export function vRole(){
-  const r = I.role[S.role];
-  if(!r || r.Removed) return vAll();
-  const far = !!r.DeviceID, ai = !far && r.Agents.includes('claude'), ses = sessions(r.ID), p = I.proj[r.ProjectID];
-  const ms = msgsOfRole(r.ID), [rows, ] = listOf(ms.filter(match), ms.length ? nothing() : empty(t('emptyInbox'), btn(t('newChannel'), 'wiz|' + r.ID, 'pri')));
-  const done = D.Events.filter(e => e.RoleID === r.ID && e.Code === 'session.done').slice(0, 5);
-  const agents = `<span class="row2">${Object.keys(AGENTS).map(a => `<button class="chip ${r.Agents.includes(a) ? 'on' : ''}" aria-pressed="${r.Agents.includes(a)}" data-a="roleagent|${a}" ${far ? 'disabled' : ''}><bdi>${AGENTS[a]}</bdi></button>`).join('')}</span>`;
-  const right = S.roleMsg && I.thread[S.sel] ? `<section class="detail" data-key="${S.sel}"><div style="padding-top:16px">${btn(T('صفحهٔ نقش', 'Role page') + ' ' + T('←', '→'), 'roleback', 'quiet')}</div>${threadBody(threadOf(I.thread[S.sel][0]))}</section>` : `<section class="detail">
-      ${way(r)}
+// roleCard is who a role is: what others read of it, and the work it has.
+function roleCard(r){
+  const ai = !r.DeviceID && r.Agents.includes('claude'), done = D.Events.filter(e => e.RoleID === r.ID && e.Code === 'session.done').slice(0, 5);
+  return `<div class="detail" data-key="card ${r.ID}">
       <div class="head" style="padding-bottom:8px"><h1 style="font-size:20px">${t('roleCard')}</h1><p class="sub">${t('cardNote')}</p></div>
       ${r.InstallError ? `<p class="errbox">${t('errInstall')}<br><bdi>${esc(r.InstallError)}</bdi><br>${btn(t('tryAgain'), 'reinstall', 'quiet', 'style="margin-top:8px"')}</p>` : ''}
       ${signedOut(r, r.Agents)}
@@ -553,7 +562,18 @@ export function vRole(){
             : r.CardNew ? '' : `<p class="p quiet">${ai ? T('هنوز کارتی ندارد. بگو Claude بنویسد، یا خودت بنویس.', 'No card yet. Let Claude write it, or write it yourself.') : T('هنوز کارتی ندارد. ایجنت بار اول خودش می‌نویسد، یا خودت بنویس.', 'No card yet. The agent writes one the first time, or write it yourself.')}</p>
               ${ai && r.CardError ? `<p class="errbox" role="status">${T('Claude نتوانست کارت را بنویسد', 'Claude could not write the card')}<br><bdi>${esc(r.CardError)}</bdi></p>` : ''}`}
            <div class="row2" style="margin-top:14px">${ai && !r.Card && !r.CardNew && !r.Writing ? btn(r.CardError ? t('tryAgain') : T('Claude بنویسد', 'Let Claude write it'), 'cardwrite', '', `data-tip="${t('cardWriteNote')}"`) : ''}${btn(t('edit'), 'set|cardEdit|1')}</div>`}
-      <div class="rows" style="margin-top:10px">${tog(T('ایجنت کارت را بدون پرسیدن عوض کند', 'The agent may change the card without asking'), r.CardDirect, 'roleset|CardDirect|' + !r.CardDirect)}</div>
+      ${way(r)}
+      ${done.length ? `<div class="sect">${T('کارهایی که تازه تمام شده', 'Finished lately')}</div><div class="rows">${done.map(e => `<div class="lrow"><span class="l">${txt(e.Text)}</span><span class="v">${when(e.At)}</span></div>`).join('')}</div>` : ''}
+    </div>`;
+}
+function roleSet(r){
+  const far = !!r.DeviceID, ses = sessions(r.ID), n = chansOfRole(r.ID).length;
+  const agents = `<span class="row2">${Object.keys(AGENTS).map(a => `<button class="chip ${r.Agents.includes(a) ? 'on' : ''}" aria-pressed="${r.Agents.includes(a)}" data-a="roleagent|${a}" ${far ? 'disabled' : ''}><bdi>${AGENTS[a]}</bdi></button>`).join('')}</span>`;
+  return `<div class="pane" data-key="set ${r.ID}">
+      <div class="sect">${T('پوشه و ایجنت', 'Folder and agent')}</div>
+      <div class="rows">${lrow(T('نام نقش', 'Role name'), '', inp('r-name', r.Name, {save:'role|Name', label:T('نام نقش', 'Role name')}))}
+        ${lrow(t('folder'), '', `<span class="v"><bdi>${esc(r.Folder)}</bdi></span>`)}${lrow(t('agents'), '', agents)}</div>
+      ${r.Agents.includes('codex') ? `<p class="hint" style="margin-top:8px">${txt(T('بار اول که Codex را در این پوشه باز می‌کنی، خودش می‌پرسد به پوشه و hookهای کندو اعتماد دارد یا نه. تا قبول نکنی پیام‌ها به Codex نمی‌رسند.', 'The first time you open Codex in this folder it asks whether to trust the folder and the hooks of Kandoo. Until you accept, messages do not reach Codex.'))}</p>` : ''}
       <div class="sect">${t('sessions')}</div>
       ${ses.length ? `<p class="hint">${t('defSessionNote')}</p>` : ''}
       ${finder(ses.length, S.rq, 'rq', t('searchSessions'))}
@@ -562,21 +582,34 @@ export function vRole(){
         ${tog(T('اگر سشنی باز نبود، خودش باز کند', 'Open a session when none is open'), r.OpenSession, 'roleset|OpenSession|' + !r.OpenSession, T('در یک پنجرهٔ ترمینال، وقتی پیامی تأیید شد', 'In a Terminal window, once a message was approved'))}
         ${r.Agents.length > 1 ? lrow(t('defAgent'), T('ایجنتی که آن پنجره با آن باز می‌شود', 'The agent that window starts'), seg(r.Agents.map(a => [a, `<bdi>${AGENTS[a]}</bdi>`]), r.DefaultAgent, 'roleset|DefaultAgent')) : ''}
         ${!far && (homesOf(r.DefaultAgent).length || r.Home) ? lrow(t('whichHome'), t('whichHomeNote'), homeSelect('r-home', r.DefaultAgent, r.Home, 'data-change="roleHome"')) : ''}</div>
-      ${done.length ? `<div class="sect">${T('کارهایی که تازه تمام شده', 'Finished lately')}</div><div class="rows">${done.map(e => `<div class="lrow"><span class="l">${txt(e.Text)}</span><span class="v">${when(e.At)}</span></div>`).join('')}</div>` : ''}
-      <div class="sect">${T('پوشه و ایجنت', 'Folder and agent')}</div>
-      <div class="rows">${lrow(T('نام نقش', 'Role name'), '', inp('r-name', r.Name, {save:'role|Name', label:T('نام نقش', 'Role name')}))}
-        ${lrow(t('folder'), '', `<span class="v"><bdi>${esc(r.Folder)}</bdi></span>`)}${lrow(t('agents'), '', agents)}</div>
-      ${r.Agents.includes('codex') ? `<p class="hint" style="margin-top:8px">${txt(T('بار اول که Codex را در این پوشه باز می‌کنی، خودش می‌پرسد به پوشه و hookهای کندو اعتماد دارد یا نه. تا قبول نکنی پیام‌ها به Codex نمی‌رسند.', 'The first time you open Codex in this folder it asks whether to trust the folder and the hooks of Kandoo. Until you accept, messages do not reach Codex.'))}</p>` : ''}
+      <div class="sect">${t('roleCard')} ${T('و کانال‌ها', 'and channels')}</div>
+      <div class="rows">${tog(T('ایجنت کارت را بدون پرسیدن عوض کند', 'The agent may change the card without asking'), r.CardDirect, 'roleset|CardDirect|' + !r.CardDirect)}${lrow(t('tabChans'), n ? chans(n) : t('emptyChans'), (n ? btn(T('دیدن', 'Look'), 'projchans|' + r.ProjectID, 'quiet') : '') + btn(t('newChannel'), 'wiz|' + r.ID))}</div>
       <div class="sect">${t('notifs')}</div>
       <div class="rows">${tog(t('doneFromMsg'), r.DoneMessage, 'roleset|DoneMessage|' + !r.DoneMessage)}${tog(t('doneDirect'), r.DoneDirect, 'roleset|DoneDirect|' + !r.DoneDirect)}</div>
       ${repoPart(r)}
       <p class="hint" style="margin-top:22px">${txt(t('notKandoo'))}</p>
       <div class="sect">${t('remove')}</div>
       <div class="rows">${lrow(T('حذف صندوق این نقش', 'Remove the mailbox of this role'), T('پوشه دست نمی‌خورد. فقط کندو از آن بیرون می‌رود.', 'The folder stays as it is, only Kandoo leaves it.'), btn(t('remove'), 'rmrole', 'del'))}</div>
-    </section>`;
-  return `<section class="list"><div class="head"><div class="row2" style="justify-content:space-between"><h1 class="withmk">${lookBtn(r)}<span>${esc(r.Name)}</span></h1>${ms.length ? btn(t('newChannel'), 'wiz|' + r.ID, 'quiet') : ''}</div><p class="sub"><bdi>${esc(p?.Name)}</bdi> · ${agentsOf(r)}${far ? SEP() + esc(elsewhere(r)) : ''}</p></div>
-      ${sift(ms)}<div class="rows" style="margin-top:4px">${rows}</div></section>${grip('list')}${right}`;
+    </div>`;
 }
+const PERSON = '<rect x="2.8" y="4" width="14.4" height="12" rx="1.8"/><circle cx="7.4" cy="8.9" r="1.7"/><path d="M4.9 13.4a2.6 2.6 0 0 1 5 0M12 8.4h2.8M12 11.6h2.8"/>';
+export function vRole(){
+  const r = I.role[S.role];
+  if(!r || r.Removed) return vAll();
+  const p = I.proj[r.ProjectID], ms = msgsOfRole(r.ID), cs = chansOfRole(r.ID);
+  first(ms.length ? 'msg:' + threads(ms)[0].id : 'card:' + r.ID);
+  const none = ms.length ? nothing() : cs.length ? empty(T('هنوز پیامی نیست.', 'No messages yet.'), btn(t('newMsg'), 'compose', 'pri')) : empty(t('emptyInbox'), btn(t('newChannel'), 'wiz|' + r.ID, 'pri'));
+  return `<section class="list"><div class="head"><div class="row2 htop"><h1 class="withmk">${lookBtn(r)}<span>${esc(r.Name)}</span></h1><span class="row2 icons">${cs.length ? PEN() : ''}${winBtn(svg(PERSON, 18), T('پروفایل', 'Profile'), 'card')}${winBtn(GEAR, t('tabPrefs'), 'rset')}</span></div><p class="sub"><bdi>${esc(p?.Name)}</bdi> · ${agentsOf(r)}${r.DeviceID ? SEP() + esc(elsewhere(r)) : ''}</p></div>
+      ${sift(ms)}<div class="rows" style="margin-top:4px">${rowsOf(ms.filter(match), none)}</div></section>${grip('list')}${desk(openSome())}`;
+}
+// CONTENT is what a window can show: its title and its page.
+export const CONTENT = {
+  msg:id => { const th = threadOf(I.thread[id][0]); return {title:th.root.Title, body:`<div class="detail" data-key="${id}">${threadBody(th)}</div>`}; },
+  set:id => ({title:t('tabPrefs') + ' · ' + I.proj[id].Name, body:projSet(I.proj[id])}),
+  jobs:id => ({title:t('tasks') + ' · ' + I.proj[id].Name, body:projTasks(I.proj[id])}),
+  card:id => ({title:T('پروفایل', 'Profile') + ' · ' + I.role[id].Name, body:roleCard(I.role[id])}),
+  rset:id => ({title:t('tabPrefs') + ' · ' + I.role[id].Name, body:roleSet(I.role[id])}),
+};
 
 /* ---------- settings ---------- */
 const on = k => D.Settings[k] !== '0';

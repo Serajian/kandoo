@@ -1,14 +1,14 @@
 // Choosing out of very many: a search line that holds what is chosen, and offers a few with what is typed.
 import {D, S, T, fa, esc, finds, count, MAG} from './data.js';
 
-const SHOWN = 2, OFFERED = 5;
+const SHOWN = 2, OFFERED = 5, LINES = ['bq', 'fq']; // the search lines of a page: of the board, and of the messages. S.pickOn is the one in use
 // A group is {key, name, one, all:[{ID, Name, Mail}]}, one its word in Persian and in English, one and many. What is chosen of it are ids in S[key], or in the dialog.
 const home = key => key === 'to' ? S.m : S;
 export const picked = g => g.all.filter(x => (home(g.key)[g.key] || []).includes(x.ID));
 export const hits = g => { const on = picked(g); return g.all.filter(x => !on.includes(x) && finds(S.pickQ, x.Name, x.Mail || '')); };
 export const token = (key, x) => `<span class="tok" data-key="tok ${key} ${x.ID}"><bdi class="cut">${esc(x.Name)}</bdi><button data-a="pickrm|${key}|${x.ID}" aria-label="${T('برداشتن ', 'Take out ')}${esc(x.Name)}">×</button></span>`;
 export const offers = (g, most = OFFERED) => hits(g).slice(0, most).map(x => `<button class="chip offer" data-key="offer ${g.key} ${x.ID}" data-a="pickadd|${g.key}|${x.ID}" aria-label="${T('انتخاب ', 'Choose ')}${esc(x.Name)}"><bdi class="cut">${esc(x.Name)}</bdi></button>`).join('');
-export const field = (id, hint, keys, label = hint) => `<input id="${id}" data-live="pick" data-pick="${keys}" value="${esc(S.pickQ)}" placeholder="${hint}" aria-label="${label}" autocomplete="off" spellcheck="false">`;
+export const field = (id, hint, keys, label = hint) => `<input id="${id}" data-live="pick" data-pick="${keys}" value="${LINES.includes(id) && S.pickOn !== id ? '' : esc(S.pickQ)}" placeholder="${hint}" aria-label="${label}" autocomplete="off" spellcheck="false">`;
 
 // lately puts those first that had a task last.
 export function lately(all, of){
@@ -18,32 +18,32 @@ export function lately(all, of){
 }
 
 // filterLine keeps its height, whatever is chosen. What it offers floats above the page.
-export function filterLine(groups, hint){
+export function filterLine(groups, hint, id = 'bq'){
   groups = groups.filter(g => g.all.length > 1);
   if(!groups.length) return '';
+  const on = S.pickOn === id;
   const chosen = groups.flatMap(g => picked(g).map(x => token(g.key, x))), rest = chosen.slice(SHOWN);
   const line = (name, body) => `<div class="pline"><span class="hint">${name}</span><div class="chips">${body}</div></div>`;
   const found = groups.map(g => [hits(g).length, g]).filter(([n]) => n).map(([n, g]) => count(n, g.one[0], n === 1 ? g.one[1] : g.one[2])).join(T(' و ', ' and '));
-  return `<div class="pickf">${MAG}${chosen.slice(0, SHOWN).join('')}${rest.length ? `<button class="tok" data-a="pickopen" aria-label="${T(`${fa(rest.length)} انتخاب دیگر`, `${rest.length} more chosen`)}">+${fa(rest.length)}</button>` : ''}${field('bq', chosen.length ? '' : hint, groups.map(g => g.key), hint)}
-    ${S.pickOn ? `<div class="pickbox" data-calm>${rest.length ? line(T('انتخاب‌شده', 'Chosen'), rest.join('')) : ''}
+  return `<div class="pickf">${MAG}${chosen.slice(0, SHOWN).join('')}${rest.length ? `<button class="tok" data-a="pickopen|${id}" aria-label="${T(`${fa(rest.length)} انتخاب دیگر`, `${rest.length} more chosen`)}">+${fa(rest.length)}</button>` : ''}${field(id, chosen.length ? '' : hint, groups.map(g => g.key), hint)}
+    ${on ? `<div class="pickbox" data-calm>${rest.length ? line(T('انتخاب‌شده', 'Chosen'), rest.join('')) : ''}
       ${groups.map(g => line(g.name, offers(g) || `<span class="quiet">${S.pickQ.trim() ? T('پیدا نشد', 'Nothing found') : T('همه انتخاب شده‌اند', 'All of them are chosen')}</span>`)).join('')}
       <p class="hint" role="status">${S.pickQ.trim() ? found ? T(found + ' پیدا شد', found + ' found') : T('چیزی با این نام نیست', 'There is nothing by that name') : T('آن‌هایی که تازه با آن‌ها کار کرده‌ای. برای بقیه بنویس.', 'Those you worked with last. Type for the others.')}</p></div>` : ''}</div>`;
 }
 
 export function picking({render}){
-  const typed = el => { S.pickQ = el.value; S.pickOn = el.id === 'bq'; render(); };
-  const input = () => document.querySelector('[data-pick]:not([data-gone] *)');
-  const set = (key, ids) => { home(key)[key] = ids; S.pickQ = ''; S.focus = input()?.id; if(key !== 'to') S.job = ''; else S.m.bad = ''; render(); };
+  const typed = el => { S.pickQ = el.value; S.pickOn = LINES.includes(el.id) && el.id; render(); };
+  const set = (key, ids) => { home(key)[key] = ids; S.pickQ = ''; S.focus = S.pickOn || document.querySelector(`[data-pick~="${key}"],[data-pick^="${key},"],[data-pick*=",${key}"]`)?.id; if(key === 'to') S.m.bad = ''; else if(key.startsWith('job')) S.job = ''; render(); };
   const ids = key => home(key)[key] || [];
   const back = () => { if(!S.pickOn) return false; S.pickOn = false; S.pickQ = ''; render(); return true; };
   const DO = {
     pickadd:(key, id) => set(key, [...ids(key).filter(x => x !== id), id]),
     pickrm:(key, id) => set(key, ids(key).filter(x => x !== id)),
-    pickopen:() => { S.pickOn = true; S.focus = 'bq'; render(); },
+    pickopen:id => { S.pickOn = S.focus = id; render(); },
   };
   // What is offered on the board is open as long as the line is in use.
   const follow = e => {
-    if(e.target.id === 'bq'){ if(!S.pickOn){ S.pickOn = true; render(); } }
+    if(LINES.includes(e.target.id)){ if(S.pickOn !== e.target.id){ S.pickOn = e.target.id; S.pickQ = ''; render(); } }
     else if(S.pickOn && !e.target.closest?.('.pickf,#dict')) back();
   };
   document.addEventListener('pointerdown', follow);

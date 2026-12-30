@@ -27,31 +27,37 @@ Without it, channels between your own roles on this Mac still work.
 > open|newproj | New project
 1. In the menu at the side, press “+” next to “No workspace” and write the name of the project.
 2. Choose its workspace if you want one. You can also drag a project onto a workspace in the menu later.
-3. Inside the project, add your folders under the “Roles” tab.
+3. The settings of the project open. Add your folders under the “Roles” tab.
+### windows | project role all | How do the windows beside each other work in a project or role?
+Beside the list of messages of a project or role, everything opens in a window of its own, and several stand side by side.
+1. Press a message and it opens in place of the one before. With the icon of two columns on it (“Open beside the others”) it opens beside them.
+2. The gear above the list opens the settings in a window. A role has “Profile” next to it, and a project “Open a window”, with the board of tasks in it.
+3. “Close” at the top of a window closes only that one.
+When they do not all fit, scroll sideways. Come back to a project or role later and its windows are still open.
 ### role | role project | How do I add a role?
-1. Open the project from the menu and go to the “Roles” tab.
+1. Open the project from the menu, press the gear above it and go to the “Roles” tab.
 2. Press “Add a role” and choose its agent: Claude Code or Codex.
 3. Tick the folders. If a folder is not on the list, add it by hand there.
 4. If the agent was already open in that folder, close it once and open it again, so that it knows Kandoo.
 ### card | role | What is a role card?
 The role card is a short introduction of a role: what it does and what it can be asked. Other agents read it before they write.
 1. Open the role from the menu, under its project.
-2. Under “Role card”, press “Let Claude write it” if there is no card yet and the role has Claude Code. You can always write it yourself with “Edit”.
-3. When the agent changes the card, it waits there for your “Approve”, unless you let it change the card without asking.
+2. Open “Profile” above the list. Under “Role card”, press “Let Claude write it” if there is no card yet and the role has Claude Code. You can always write it yourself with “Edit”.
+3. When the agent changes the card, it waits there for your “Approve”, unless you let it change the card without asking, in the settings of the role.
 When a card changes, every role that has a channel with it is told.
 ### session | role | Which session of the agent gets a message?
 A reply always goes to the session that asked. A new message goes to the default session, and when none is open to the one that was active last.
-1. Open the role and go to “Open sessions”.
+1. Open the role, press the gear above it and go to “Open sessions”.
 2. Press “Make default” beside the session you want.
 When no session is open, the message stays in the mailbox. Turn on “Open a session when none is open” and Kandoo opens one by itself.
 ### look | ws project role | How do I change a name or an avatar?
 1. Open the page of the workspace, project or role.
 2. Press the avatar beside its name and choose one. For a picture of your own you need a storage space.
-3. The name of a project or workspace changes under its own “Settings” tab, the name of a role on its page, under “Folder and agent”.
+3. The name of a project or workspace changes under its own “Settings” tab, the name of a role in its settings, under “Folder and agent”.
 You can also tell the agent of a role to change the name or avatar of that role.
 ### remove | ws project role | How do I remove a project, a role or a workspace?
-- Role: open its page and press “Remove” at the bottom.
-- Project: the “Settings” tab of the project, at the bottom. Its roles and channels go too.
+- Role: open it, press the gear above it, and “Remove” at the bottom of its settings.
+- Project: the gear above the project, “Settings” tab, at the bottom. Its roles and channels go too.
 - Workspace: its “Settings” tab, at the bottom. Its projects stay.
 Your folders and code stay as they are. Only Kandoo leaves them.
 
@@ -63,7 +69,7 @@ Your folders and code stay as they are. Only Kandoo leaves them.
 3. Press “Connect”. When both roles are yours, the channel opens at once. When the other one belongs to a colleague, they have to accept.
 On the map of a project you can also drag one role onto the other. On the map of a workspace this links two projects, so that you can then open channels between their roles.
 ### map | ws project | How do I arrange the cards of a map myself?
-1. Open the map of a workspace, or the “Channels” tab of a project.
+1. Open the map of a workspace, or the “Channels” tab in the settings of a project.
 2. Drag a card with the mouse and drop it on a free place. It stays there, and the lines follow.
 Dropped onto another card, the two are connected and the card goes back to its place. Until you drop it, Esc takes it back.
 With the keyboard: reach the card with Tab and move it with ⌥ and the arrow keys.
@@ -104,7 +110,7 @@ If you have no role in that project, press the role of your colleague and write 
 - “Message to this role” sends a question, a task or a notice. No channel is needed. Your colleague approves each message, and the answer comes to you in the messages of that project. Both of you need Kandoo 1.0.11 or newer.
 - “New task for this role” puts a card on the board.
 ### closechan | chan project | How do I close a channel or block somebody?
-1. Open the project and go to the “Channels” tab.
+1. Open the project, press the gear above it and go to the “Channels” tab.
 2. Choose the channel.
 3. Press “Close channel”. The other side is told, and past messages stay.
 To block somebody, open “Channel settings”. The “Block” button is at the bottom. You take it back in Settings, under “Tailscale”.
@@ -114,7 +120,7 @@ To block somebody, open “Channel settings”. The “Block” button is at the
 > compose | New message
 Usually the agent sends it. Tell it in Claude Code or Codex, for example: ask the backend role what type the price field has.
 To send one by hand:
-1. Press “New message”. On the page of a project, “Messages” tab, the pen above the list does the same.
+1. Press “New message”. On the page of a project or role, the pen above the list does the same.
 2. Choose the channel, the message type and a subject, and write the text. Without a channel you choose the role of a colleague, and the message goes out in your own name.
 3. Add a file or press “Urgent” if you need to.
 ### find | all project role | How do I find a message, or filter them?
@@ -130,7 +136,7 @@ Because that channel is set to “Ask me”: a message does not reach your agent
 2. Read the message and press “Approve” or “Reject”. For a task you see “Do it now” or “For later”, and for a message that leaves you “Let it go”. The conditions of a task are listed under its text. “Reject” opens a place for the reason. It is optional, and “Reject it” finishes.
 You can also approve or reject from the Kandoo icon in the menu bar of the Mac. What you approved or rejected before is under “History”, at the bottom of that page.
 ### direct | chan pending project | How do messages arrive without my approval?
-1. Open the project, choose the channel under the “Channels” tab and press “Channel settings”.
+1. Open the project, press the gear above it, choose the channel under the “Channels” tab and press “Channel settings”.
 2. Under “Incoming from outside”, choose “Direct”.
 3. If you want this for some messages only, leave it on “Ask me” and turn on their type under “Auto approve by message type”.
 Take care: with “Direct”, what the other side writes reaches your agent without you seeing it. Only a task is different: it stays under “Ready” until you press “Start” or tell the agent to do it.
@@ -165,7 +171,7 @@ Every task that is asked of one of your roles becomes a card by itself, and the 
 - Done: it is finished.
 To change the order, take a card with the mouse and move it up or down in its column. With the keyboard, go to a card and press ⌥↑ or ⌥↓. Under “Ready” the agent of a role takes the higher card first. In the other columns only the arrangement changes. The order of a colleague’s cards is up to them.
 To see the tasks of some projects or people, type their name in the line above the board and choose them. Several at once are fine, and × takes one out. “Me” stands for your own tasks. A column shows 50 cards at first, the button below them brings the rest.
-Press a card and everything about it opens beside the board. The board of one project is also under its own “Tasks” tab.
+Press a card and everything about it opens beside the board. The board of one project opens in the project too: “Open a window” above the list, then “Tasks”.
 ### sharedboard | tasks project ws | How does a board shared with a colleague work?
 > go|tasks | Task board
 In a project that you share with a colleague, the tasks of both of you are on one board. The coloured circle on a card says whose role does it, and the buttons above the board show the tasks of one person only.
@@ -187,8 +193,8 @@ In a shared project the roles of your colleague are on the list too. A task for 
 With “Edit” on the card you can add and remove attachments later. Press a picture to enlarge it.
 In a chat you can also select messages and turn them into a task with “Make a task”.
 ### way | role tasks | How do I let an agent do one task after another?
-At the top of the page of a role is the way of its tasks: what is finished, the task the agent stands on now, and the next ones in order.
-1. Open the role from the sidebar, under its project.
+The profile of a role has the way of its tasks: what is finished, the task the agent stands on now, and the next ones in order.
+1. Open the role from the sidebar, under its project, and press “Profile”.
 2. Press “Stops here until you say so” and it becomes “Goes on to the next without stopping”. From then on the agent starts the next task by itself whenever one ends.
 3. The arrow beside a task moves it further to the front.
 - It is off at first, and every role has its own. A role takes only one task at a time.
@@ -340,13 +346,13 @@ Language and theme are in Settings, under “General”. Press ⌘+ and ⌘− t
 You can also pull the edge of a column to make it wider. A double click on the edge brings the first width back.
 ### notify | prefs | How do I get fewer or more notifications?
 > prefs|notif | Notifications
-In Settings, under “Notifications”, every kind has its own switch. The one for chat messages is in the “Chat” tab. The one for a channel is in its “Channel settings”, and the news that an agent finished is on the page of each role.
+In Settings, under “Notifications”, every kind has its own switch. The one for chat messages is in the “Chat” tab. The one for a channel is in its “Channel settings”, and the news that an agent finished is in the settings of each role.
 If nothing comes at all, look under “What the Mac allows” in the “General” tab whether notifications are allowed.
 While you share your screen with somebody, the Mac itself keeps all notifications silent. Kandoo shows them again a few seconds after the sharing in its own call ends. To get them at once, turn on when mirroring or sharing the display in System Settings, Notifications. The other person then sees what they say, too.
 ### repo | role prefs | How do I hear about pushes and pipeline failures?
 > prefs|conn|git | Git accounts
 1. In Settings, “Connections” tab, “Git accounts”, put in the token of your git service.
-2. Open the page of the role and turn on “Watch this repository” under “Repository”.
+2. Open the role, press the gear above it and turn on “Watch this repository” under “Repository”.
 3. Turn on “Keep asking for changes” too.
 The news are system messages. You see them under “All messages” with the “System” filter.
 ### keys | all | Which keyboard shortcuts are there?
@@ -368,8 +374,8 @@ The news are system messages. You see them under “All messages” with the “
 4. If that does not help, quit Kandoo completely and open it again.
 ### signin | role | The agent says that I am not signed in
 Claude Code or Codex was signed out of its account on your Mac. Kandoo does not keep the passwords or sign-ins of agents.
-1. Open the page of the role. If there is a warning, press “Sign in, in Terminal”.
-2. Or, for Claude, run claude auth login in Terminal. If you have more than one Claude account, use the button on the page of the role.
+1. Open the role and press “Profile”. If there is a warning, press “Sign in, in Terminal”.
+2. Or, for Claude, run claude auth login in Terminal. If you have more than one Claude account, use that button.
 ### logs | prefs | How do I see errors or send a report?
 > prefs|adv | Advanced
 The logs are in Settings, under “Logs”. You can look at errors only, copy them or save them to a file.

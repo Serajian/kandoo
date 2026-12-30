@@ -2,6 +2,7 @@
 import {S, LANG, T, t, esc, txt} from './data.js';
 import {btn} from './views.js';
 import {grip} from './widths.js';
+import {onDesk, windows} from './desk.js';
 
 const H = {open:false, view:'home', topic:'', entry:'', q:'', asked:'', busy:false, answer:null, trouble:null, guide:null, lang:''};
 
@@ -24,8 +25,8 @@ const entry = id => H.guide.entries.find(e => e.id === id);
 
 // here is where the user is, the narrowest word first.
 function here(){
-  if(S.view !== 'project') return [S.view];
-  return [...({msg:['all'], job:['tasks'], role:['role'], chan:['chan']}[S.pTab] || []), 'project'];
+  const open = windows().map(x => x.w.split(':')[0]).reverse().flatMap(k => ({msg:'all', jobs:'tasks', set:{role:'role', chan:'chan'}[S.pTab]}[k] || [])); // the last one that was opened first
+  return onDesk() ? [...S.view === 'role' ? ['role'] : open, S.view === 'role' ? 'all' : 'project'] : [S.view];
 }
 function aboutPage(){
   const at = here(), tab = S.view === 'prefs' ? 'prefs|' + S.prefTab + (S.prefTab === 'conn' ? '|' + S.connTab : '') : '';

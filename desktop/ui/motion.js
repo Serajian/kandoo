@@ -1,6 +1,6 @@
 // Turns what is on the page into what it should be. What stays keeps its element, so CSS can move
 // a switch or a colour, and typed text, focus and scrolling stay too. What comes and goes moves here.
-const SWAP = '.pane,.boardp,.list,.detail,.chatp,.ob,.modal', LAYER = SWAP + ',.body,.ovl,.c';
+const SWAP = '.pane,.boardp,.list,.desk,.detail,.chatp,.ob,.modal', LAYER = SWAP + ',.body,.ovl,.c';
 const IN = 220, OUT = 180, easing = 'cubic-bezier(.2,.7,.3,1)';
 const calmly = matchMedia('(prefers-reduced-motion: reduce)');
 export const canMove = () => !calmly.matches && !document.hidden;
@@ -121,6 +121,8 @@ function look(n){
     slim:row && !out && n instanceof HTMLElement && cs.flexGrow === '0' && n.offsetHeight <= 60 && [
       {width:'0px', minWidth:'0px', flexBasis:'0px', opacity:0, ...Object.fromEntries(ENDS.map(k => [k, '0px'])), marginInlineEnd:-(parseFloat(p.columnGap) || 0) + 'px'},
       {width:n.offsetWidth + 'px', minWidth:'0px', flexBasis:n.offsetWidth + 'px', opacity:cs.opacity, ...Object.fromEntries(ENDS.map(k => [k, cs[k]]))}],
+    // A window makes room for itself, and gives it back.
+    grows:n.matches('.win') && [{flexGrow:0, minWidth:'0px', opacity:0}, {flexGrow:cs.flexGrow, minWidth:cs.minWidth, opacity:1}],
     at:[n.offsetLeft, n.offsetTop, n.offsetWidth, n.offsetHeight, n.scrollTop], out, moves:n.getAnimations().length > 0};
 }
 const NONE = {height:'0px', minHeight:'0px', opacity:0, ...Object.fromEntries(SIDES.map(k => [k, '0px']))};
@@ -143,15 +145,16 @@ export function play(on = canMove()){
       n.querySelector(':scope>.modal')?.animate({transform:'scale(.98)'}, {duration:OUT, easing, fill:'forwards'});
     }
     if(x.slim && !x.layer) n.dataset.gone = 'slim';
-    n.animate(!x.layer && x.slim ? [x.slim[1], x.slim[0]] : x.layer || !x.flows ? {opacity:0} : [x.full, NONE], {duration:OUT, easing, fill:'forwards'});
+    const pair = !x.layer && (x.slim || x.grows);
+    n.animate(pair ? [pair[1], pair[0]] : x.layer || !x.flows ? {opacity:0} : [x.full, NONE], {duration:OUT, easing, fill:'forwards'});
     setTimeout(() => n.remove(), OUT); // by the clock: a hidden window ends no animation
   }
   for(const x of ins){
     const {n} = x;
     if(x.above || n.parentElement.closest('[data-calm]') || x.moves || x.layer && covered.has(n.parentElement)) continue; // the old page fades away on top of the new one
-    if(x.layer || !x.flows && !x.slim || fills.get(n.parentElement)){ n.animate({opacity:[0, x.full.opacity]}, {duration:IN, easing}); continue; }
+    if(x.layer || !x.flows && !x.slim && !x.grows || fills.get(n.parentElement)){ n.animate({opacity:[0, x.full.opacity]}, {duration:IN, easing}); continue; }
     n.dataset.moving = x.slim ? 'slim' : '';
-    n.animate(x.slim || [NONE, x.full], {duration:IN, easing});
+    n.animate(x.slim || x.grows || [NONE, x.full], {duration:IN, easing});
     setTimeout(() => delete n.dataset.moving, IN);
   }
   for(const {n, before, full, flows} of texts) n.animate({opacity:[.25, full.opacity], ...(flows && before && before + 'px' !== full.height ? {height:[before + 'px', full.height]} : {})}, {duration:IN, easing});

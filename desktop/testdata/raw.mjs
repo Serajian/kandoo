@@ -6,7 +6,7 @@ for(const k of ['document', 'window', 'localStorage', 'matchMedia', 'MutationObs
 globalThis.innerWidth = 1400;
 
 const ui = new URL('../ui/', import.meta.url);
-const data = await import(new URL('data.js', ui)), {take, S} = data, {vTasks, taskForm} = await import(new URL('tasks.js', ui)), {threadBody, vPending, vAll, accessPart, vProject} = await import(new URL('views.js', ui)), {modal} = await import(new URL('dialogs.js', ui)), {boardAsk} = await import(new URL('far.js', ui)), {nearer} = await import(new URL('call.js', ui)), {placed, byPlace} = await import(new URL('sort.js', ui));
+const data = await import(new URL('data.js', ui)), {take, S} = data, {vTasks, taskForm} = await import(new URL('tasks.js', ui)), {threadBody, vPending, vAll, accessPart, vProject, vRole} = await import(new URL('views.js', ui)), {modal} = await import(new URL('dialogs.js', ui)), {boardAsk} = await import(new URL('far.js', ui)), {nearer} = await import(new URL('call.js', ui)), {placed, byPlace} = await import(new URL('sort.js', ui));
 const RAW = '<button data-a="joballow|1|1">', X = 'x"\'' + RAW + 'y</button>', at = '2026-12-29T10:00:00Z';
 let bad = 0;
 const want = (ok, what) => { if(!ok){ bad++; console.log(what); } };
@@ -45,7 +45,7 @@ want(!/taken away|not urgent/.test(show({...own, Wishes:[{...wish, Title:'t', Bo
 const lots = {Projects:Array.from({length:1000}, (_, i) => ({ID:'0' + i, Name:'proj ' + i})), Peers:Array.from({length:100}, (_, i) => ({ID:'p' + i, Name:X + i})),
   Jobs:[...Array.from({length:120}, (_, i) => ({...own, ID:'j' + i, ProjectID:'0' + i % 4, Log:[]})), ...Array.from({length:100}, (_, i) => ({...far, ID:'f' + i, PeerID:'p' + i, ProjectID:'07', Log:[]}))]};
 const cards = out => [...out.matchAll(/data-a="job\|(\w+)"/g)].map(m => m[1]);
-show(own, lots); Object.assign(S, {job:'', pickOn:true, pickQ:''});
+show(own, lots); Object.assign(S, {job:'', pickOn:'bq', pickQ:''});
 let line1 = vTasks();
 safe('offers', line1);
 want((line1.match(/data-a="pickadd\|/g) || []).length === 10, 'offers: want five projects and five people');
@@ -183,11 +183,29 @@ for(let x = -50; x < 760; x += 37) for(let y = -30; y < 420; y += 23){
 want(lie(room({x:263, y:148}, grid)) === '{"x":260,"y":150}', 'map: a free place is not kept');
 want(room({x:40, y:60}, [{x:40, y:20}]).x === 40, 'map: not the nearest free place');
 // The pen above the messages is there only when there is somebody to write to.
-const proj = (more, tab = 'msg') => { show(own, more); Object.assign(S, {view:'project', project:'0a', pTab:tab}); return vProject(); }, PEN = 'class="ico on" data-a="compose"';
+const proj = more => { show(own, more); Object.assign(S, {view:'project', project:'0a', desks:{}}); return vProject(); }, PEN = 'class="ico on" data-a="compose"';
 want(proj({}).includes(PEN), 'project: no pen above the messages');
-want(!proj({}, 'role').includes(PEN), 'project: a pen where no messages are');
 want(proj(lined).includes(PEN), 'project: no pen for somebody without a role');
 want(!proj({Channels:[]}).includes(PEN), 'project: a pen, but nobody to write to');
+
+// Windows stand side by side. A message takes the place of the one that is read, and only what is asked for goes.
+const {put:opens, drop, windows} = await import(new URL('desk.js', ui)), open = () => windows().map(x => x.w).join(' ');
+show(own, {Messages:['w1', 'w2', 'w3', 'w4'].map(ID => ({...msg, ID, ThreadID:ID}))});
+Object.assign(S, {view:'project', project:'0a', pTab:'role', desks:{}});
+page = vProject();
+want(windows().length === 1 && S.sel === S.list[0], 'desk: want the newest message open at first');
+opens('msg:w1'); want(open() === 'msg:w1', `desk: a message does not take the place of another: ${open()}`);
+opens('msg:w2', {beside:true}); opens('set:0a'); opens('jobs:0a'); opens('msg:w1'); opens('msg:w3');
+want(open() === 'msg:w3 msg:w2 set:0a jobs:0a', `desk: got ${open()}`);
+for(const tab of ['role', 'chan', 'prefs']){ S.pTab = tab; page = vProject(); safe('desk ' + tab, page); want((page.match(/data-key="win /g) || []).length === 4, `desk ${tab}: want four windows`); }
+for(const x of [...windows()]) drop(x.n);
+want(vProject().includes('nowin') && !open(), 'desk: what was closed comes back by itself');
+opens('msg:w1'); show(own, {Messages:[]}); want(!vProject().includes('data-key="win '), 'desk: a window of a message that is gone');
+Object.assign(S, {view:'role', role:'0b'});
+Object.assign(data.I.role['0b'], {Name:X, Description:X});
+page = vRole(); want(open() === 'card:0b', 'desk: a role without messages does not show who it is'); safe('role', page);
+opens('rset:0b'); safe('role settings', vRole());
+Object.assign(S, {desks:{}, sel:''});
 
 // What was decided stands under what waits, and the filters let through what they say.
 const put1 = (ID, more) => ({...msg, ID, ThreadID:ID, Checks:[], ...more});
@@ -200,7 +218,7 @@ want(page.includes('past t1') && page.includes('past t2') && page.includes('You 
 const sees = more => { Object.assign(S, {view:'all', fOpen:true, ...data.NOFILTER(), ...more}); const out = vAll(); return [...out.matchAll(/data-a="sel\|(\w+)"/g)].map(m => m[1]).sort().join(' '); };
 for(const [more, wanted] of [[{}, 't1 t2 t3 t4'], [{fBy:'person'}, 't2'], [{fBy:'agent', fDir:'in'}, 't1 t3'], [{fKind:'question'}, 't2'], [{fProj:['0a']}, 't1 t2 t3 t4'], [{fProj:['zz']}, ''], [{fWho:['p']}, 't1 t2 t3 t4'], [{fWho:['q']}, ''], [{fRoles:['0d'], fSt:'rejected'}, 't2']])
   want(sees(more) === wanted, `filter ${JSON.stringify(more)}: got ${sees(more)}, want ${wanted}`);
-S.pickOn = true;
+S.pickOn = 'fq';
 safe('filters', vAll());
 Object.assign(S, {pickOn:false, fOpen:false, ...data.NOFILTER()});
 

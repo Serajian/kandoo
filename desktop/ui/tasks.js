@@ -6,6 +6,7 @@ import {attached, base64, chosen, fileAt, MB, MOST} from './pics.js';
 import {unseen, steps} from './way.js';
 import {byPlace, movable, sorting} from './sort.js';
 import {filterLine, lately, picked} from './pick.js';
+import {isOpen} from './desk.js';
 import {above, about, checks as canCheck, doing, off, onWay, owner, people, picture, seenBy, wants, watchers, wishBox} from './far.js';
 
 const COLS = ['inbox', 'ready', 'doing', 'waiting', 'review', 'done'];
@@ -133,10 +134,10 @@ export function vTasks(){
   const of = j => j.ProjectID, [bar, jobs, at] = barOf({key:'jobProj', name:T('پروژه', 'Projects'), one:['پروژه', 'project', 'projects'], all:lately(D.Projects, of)}, of, T('نام پروژه یا آدم', 'Name of a project or person'), '');
   return `<section class="boardp"><div class="head"><h1>${t('taskBoard')}</h1></div>${bar}${above(at)}${board(jobs)}</section>`;
 }
-// projTasks is the board of one project, under its head.
-export function projTasks(p, head){
+// projTasks is the board of one project.
+export function projTasks(p){
   const of = j => j.RoleID, [bar, jobs] = barOf({key:'jobRole', name:T('نقش', 'Roles'), one:['نقش', 'role', 'roles'], all:lately(projRoles(p.ID), of)}, of, T('نام نقش یا آدم', 'Name of a role or person'), p.ID);
-  return `<section class="boardp">${head}${bar}${above(p.ID)}${board(jobs)}</section>`;
+  return `<div class="boardp" data-key="jobs ${p.ID}">${bar}${above(p.ID)}${board(jobs)}</div>`;
 }
 
 /* ---------- the drawer ---------- */
@@ -388,7 +389,7 @@ export function tasking({call, render, toast, open:dialog, close, show, setRole}
       if(!j) return toast(T('این کار دیگر روی تخته نیست', 'This task is not on the board any more'));
       if(S.modal) close();
       S.jobWho = [];
-      if(S.view === 'tasks' && (!S.jobProj.length || S.jobProj.includes(j.ProjectID)) || S.view === 'project' && S.pTab === 'job' && S.project === j.ProjectID){ S.jobRole = []; if(S.job !== id) DO.job(id); }
+      if(S.view === 'tasks' && (!S.jobProj.length || S.jobProj.includes(j.ProjectID)) || S.view === 'project' && isOpen('jobs:' + j.ProjectID)){ S.jobRole = []; if(S.job !== id) DO.job(id); }
       else { show('tasks', {jobProj:[]}); DO.job(id); }
     },
     jobmore:s => { S.jobMore = {...S.jobMore, [s]:(S.jobMore[s] || PAGE) + PAGE}; render(); },

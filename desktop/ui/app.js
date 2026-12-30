@@ -1,6 +1,6 @@
 // The window: asks Go for the state, draws it, and turns clicks into calls.
 import {Call, Events} from '/wails/runtime.js';
-import {D, I, S, NOFILTER, POP, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, projRoles, projOf, chTitle, sideOf, canWipe, joins, between, asking, reach, link, apart} from './data.js';
+import {D, I, S, NOFILTER, POP, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, chansOfRole, projRoles, projOf, chTitle, sideOf, canWipe, joins, between, asking, reach, link, apart} from './data.js';
 import {L} from './texts.js';
 import {sidebar, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn, wsMap, projMap} from './views.js';
 import {vChats, chatting} from './chat.js';
@@ -11,6 +11,7 @@ import {speaking, speechBar} from './speech.js';
 import {vTasks, tasking, jobOf} from './tasks.js';
 import {picking} from './pick.js';
 import {helpDrawer, helping} from './help.js';
+import {desking, onDesk, put} from './desk.js';
 import {morph, play, canMove} from './motion.js';
 import {moving} from './map.js';
 import './tip.js';
@@ -148,7 +149,7 @@ function draw(moving){
     if(D.Settings.theme) root.dataset.theme = D.Settings.theme; else delete root.dataset.theme;
   }
   document.title = t('brand') + ' · ' + crumb();
-  const where = [S.view, S.ws, S.project, S.role, S.wsTab, S.pTab, S.prefTab, S.connTab, S.roleMsg, LANG, S.ob?.step, S.view === 'chats' && S.peer].join('|');
+  const where = [S.view, S.ws, S.project, S.role, S.wsTab, S.prefTab, S.connTab, LANG, S.ob?.step, S.view === 'chats' && S.peer].join('|');
   settleWidths();
   const fly = tasks.flights();
   paint('page', $('shell'), page(), where);
@@ -169,6 +170,7 @@ function draw(moving){
   if(S.focus){ const x = $(S.focus); S.focus = null; if(x){ x.focus(); x.select?.(); } }
   if(S.scroll){ S.scroll = false; document.querySelector('.row.on,.prow.on')?.scrollIntoView({block:'nearest'}); }
   play(moving);
+  if(S.look){ document.querySelector(`[data-key="win ${S.look}"]`)?.scrollIntoView({block:'nearest', inline:'nearest', behavior:canMove() ? 'smooth' : 'auto'}); S.look = 0; }
 }
 
 /* ---------- moving around ---------- */
@@ -184,7 +186,7 @@ function close(){
   if(back){ document.querySelector(`#shell [data-a="${CSS.escape(back)}"]`)?.focus({preventScroll:true}); back = null; }
 }
 function show(view, more = {}){
-  Object.assign(S, {view, modal:null, nodeMenu:null, cardEdit:false, editName:false, roleMsg:false, sel:'', rq:'', msg:{}, job:'', jobRole:[], jobWho:[], jobMore:{}, pickOn:false, pickQ:'', lit:'', jobWord:'', jobPast:false, past:0, fOpen:false, qOpen:false, ...NOFILTER()}, more);
+  Object.assign(S, {view, modal:null, nodeMenu:null, cardEdit:false, editName:false, sel:'', rq:'', msg:{}, job:'', jobRole:[], jobWho:[], jobMore:{}, pickOn:false, pickQ:'', lit:'', jobWord:'', jobPast:false, past:0, fOpen:false, qOpen:false, ...NOFILTER()}, more);
   const p = view === 'project' || view === 'role' ? I.proj[S.project] : null;
   if(p?.WorkspaceID){ S.ws = p.WorkspaceID; S.open[S.ws] = true; }
   render();
@@ -197,7 +199,9 @@ async function access(){
   render();
 }
 const ofProject = c => { const s = c.Sides.find(s => I.role[s.RoleID]?.ProjectID === S.project) || c.Sides[0]; return s?.RoleID; };
-const showChannel = id => { const c = I.chan[id], p = c && (chansOf(S.project).includes(c) ? I.proj[S.project] : projOf(c.Sides[0]?.RoleID)); if(p) show('project', {project:p.ID, pTab:'chan', chan:id}); };
+// showTab opens the settings of a project at one of their tabs.
+const showTab = (project, pTab, more) => { put('set:' + project, {at:project}); show('project', {project, pTab, ...more}); };
+const showChannel = id => { const c = I.chan[id], p = c && (chansOf(S.project).includes(c) ? I.proj[S.project] : projOf(c.Sides[0]?.RoleID)); if(p) showTab(p.ID, 'chan', {chan:id}); };
 
 /* ---------- what clicks do ---------- */
 const parse = v => v === 'true' ? true : v === 'false' ? false : v === 'null' ? null : v;
@@ -275,10 +279,10 @@ const welcomed = async () => { await call('setting', {Key:'speech_told', Value:'
 
 const DO = {
   reload:() => load(), quit:() => go('Quit'), window:page => go('ShowWindow', page || ''),
-  close, open:(name, id) => open(name, OPEN[name]?.(id) || {id}), set:(k, v) => { S[k] = v; if(k === 'editName' && v) S.focus = 'pname'; if(k === 'cardEdit' && v) S.focus = 'card'; if(k.endsWith('Tab')){ S.msg = {}; S.sel = ''; S.rq = ''; S.job = ''; } render(); },
+  close, open:(name, id) => open(name, OPEN[name]?.(id) || {id}), set:(k, v) => { S[k] = v; if(k === 'editName' && v) S.focus = 'pname'; if(k === 'cardEdit' && v) S.focus = 'card'; if(k.endsWith('Tab')){ S.msg = {}; S.rq = ''; if(k !== 'pTab') S.sel = S.job = ''; } render(); },
   m:(k, v) => { S.m[k] = v; if(k === 'chan') S.m.from = ''; if(S.ob && !S.modal) S.ob[k] = v; render(); },
   go:view => show(view), prefs:(a, b) => show('prefs', {prefTab:a, connTab:b || 'ts'}), sysview:() => show('all', {fDir:'sys'}),
-  project:id => show('project', {project:id, pTab:!projRoles(id).length ? 'role' : S.view === 'project' ? S.pTab : 'msg', chan:chansOf(id)[0]?.ID || ''}),
+  project:id => show('project', {project:id, pTab:projRoles(id).length ? S.pTab : 'role', chan:chansOf(id)[0]?.ID || ''}),
   role:id => show('role', {role:id, project:I.role[id].ProjectID}),
   ws:id => { if(S.view === 'ws' && S.ws === id){ S.open[id] = !S.open[id]; render(); } else { S.open[id] = true; show('ws', {ws:id, wsTab:S.view === 'ws' ? S.wsTab : 'map'}); } },
   look:async id => {
@@ -296,7 +300,7 @@ const DO = {
     picker.onchange = () => setPhoto(picker.files[0], store);
     picker.click();
   },
-  projchans:id => show('project', {project:id, pTab:'chan', chan:chansOf(id)[0]?.ID || ''}),
+  projchans:id => showTab(id, 'chan', {chan:chansOf(id)[0]?.ID || ''}),
   connect:id => { const pairs = joins(S.project, id); return pairs.length ? open('pair', {pairs}) : toast(FULL()); },
   link:async (a, b) => { if((await call('project.link', {A:a, B:b})).ok) toast(T('وصل شدند. حالا در تب کانال‌های هر کدام می‌توانی نقش‌هایشان را به هم کانال کنی', 'Linked. Now you can open channels between their roles, in the channels of either')); },
   unlink:async (a, b) => {
@@ -306,7 +310,8 @@ const DO = {
     if((await call('project.unlink', {A:a, B:b})).ok) toast(T('از هم جدا شدند', 'They are parted'));
   },
   gochan:showChannel, gomsg:id => show('all', {sel:I.msg[id].ThreadID, scroll:true}),
-  sel:id => { S.sel = id; if(S.view === 'role') S.roleMsg = true; render(); }, roleback:() => { S.roleMsg = false; render(); },
+  sel:id => { if(onDesk()) put('msg:' + id); else S.sel = id; render(); },
+  rolecard:id => { put('card:' + id, {at:id}); DO.role(id); },
   chan:id => { S.chan = id; render(); }, node:id => { S.nodeMenu = S.nodeMenu === id ? null : id; render(); },
   f:(k, v) => { S[k] = v; if(k === 'fDir') S.sel = ''; render(); }, fopen:() => { S.fOpen = !S.fOpen; render(); }, fclear:() => { Object.assign(S, NOFILTER()); render(); }, morepast:() => { S.past += 20; render(); },
   qopen:() => { S.qOpen = !(S.qOpen || S.q); if(S.qOpen) S.focus = 'q'; else S.q = ''; render(); },
@@ -321,9 +326,9 @@ const DO = {
   wipe:async () => { const ids = I.thread[S.m.id].filter(canWipe).map(m => m.ID); if((await call('message.wipe', {IDs:ids})).ok) close(); },
 
   compose:id => {
-    const own = S.view === 'project' ? chansOf(S.project) : [], c = I.chan[id] || own.find(c => c.ID === S.chan) || own[0] || D.chans[0], far = apart(S.view === 'project' ? S.project : '');
+    const own = S.view === 'project' ? chansOf(S.project) : S.view === 'role' ? chansOfRole(S.role) : [], c = I.chan[id] || own.find(c => c.ID === S.chan) || own[0] || D.chans[0], far = apart(S.view === 'project' ? S.project : '');
     if(!id && far.length && (!c || S.view === 'project')) return DO.write(far[0].RoleID);
-    open('compose', {chan:c?.ID, from:c && ofProject(c), fixed:!!id, kind:'notice', urgent:'', files:[]});
+    open('compose', {chan:c?.ID, from:c && (S.view === 'role' && own.includes(c) ? S.role : ofProject(c)), fixed:!!id, kind:'notice', urgent:'', files:[]});
   },
   // write is a message to a role of a colleague from the user themself, who has no role there.
   write:id => { S.focus = 'c-sub'; open('write', {to:id, kind:'question', urgent:'', files:[]}); },
@@ -473,7 +478,7 @@ const DO = {
   openrole:id => call('role.open', {ID:id}), cardwrite:() => call('role.cardWrite', {ID:S.role}), signin:(a, home) => call('agent.signIn', {Agent:a, Home:home}),
   skill:async () => { const r = await call('role.skill', {ID:S.role}); if(r.ok) open('skill', r.value); }, skillinstall:async () => { if((await call('role.skillInstall', {ID:S.role})).ok) close(); },
   rmrole:async () => { const r = await call('role.undelivered', {ID:S.role}); if(r.ok) open('rmrole', {left:r.value}); },
-  rmrolego:async () => { const p = I.role[S.role].ProjectID; if((await call('role.remove', {ID:S.role})).ok) show('project', {project:p, pTab:'role'}); },
+  rmrolego:async () => { const p = I.role[S.role].ProjectID; if((await call('role.remove', {ID:S.role})).ok) showTab(p, 'role'); },
 
   repo:(k, v) => setRepo({[k]:k === 'Every' ? Number(v) : parse(v)}),
   repofind:async () => { const r = await call('repo.find', {RoleID:S.role}); if(!r.ok) return; if(r.value) setRepo({URL:r.value}); else toast(T('این پوشه ریپویی با آدرس ندارد', 'This folder has no repository with an address'), true); },
@@ -565,8 +570,9 @@ const tasks = tasking({call, render, toast, open, close, show, setRole});
 const pick = picking({render});
 const phone = calls({call, go, render, toast, show, quiet:chat.quiet, clicked});
 const help = helping({call, render});
+const desks = desking({render, go});
 widths({call, render});
-Object.assign(DO, chat.DO, phone.DO, speech.DO, tasks.DO, pick.DO, help.DO);
+Object.assign(DO, chat.DO, phone.DO, speech.DO, tasks.DO, pick.DO, help.DO, desks.DO);
 dictation({call, toast, install:speech.ask});
 // leftover offers to take the Tailscale access away once nothing with a person is open.
 async function leftover(id){
@@ -690,12 +696,13 @@ document.addEventListener('keydown', e => {
   if(typing || cmd || e.altKey || S.ob) return;
   if(e.key === '?') return open('keys');
   const at = e.target.dataset?.a || '', onRow = !at || /^(sel|open\|msg)\|/.test(at) || POP && !/^(ok|no)\|/.test(at) && !e.target.matches('button');
-  const list = POP ? pending().map(m => m.ID) : ['all', 'pending'].includes(S.view) || S.view === 'ws' && S.wsTab === 'in' || S.view === 'project' && S.pTab === 'msg' ? S.list : [];
+  const list = POP ? pending().map(m => m.ID) : ['all', 'pending'].includes(S.view) || S.view === 'ws' && S.wsTab === 'in' || onDesk() && !e.target.closest?.('.win:not(.msg)') ? S.list : [];
   if(!list.length) return;
   if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){
     e.preventDefault();
     const i = list.indexOf(S.sel);
-    S.sel = list[Math.max(0, Math.min(list.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]; S.scroll = true;
+    const to = list[Math.max(0, Math.min(list.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]; S.scroll = true;
+    if(onDesk()) put('msg:' + to); else S.sel = to;
     if(onRow && at) document.activeElement.blur();
     return render();
   }

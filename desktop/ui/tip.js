@@ -8,7 +8,9 @@ export function tips(d){
   d.body.append(tip);
 
   let of = null, timer = 0, left = 0;
-  const words = n => n.dataset.tip || (n.matches('button:not([role=switch])') && !n.textContent.trim() && n.getAttribute('aria-label')) || '';
+  // A name that does not fit is shown whole.
+  const cut = n => { const x = n.querySelector(':scope > .l,.cut'); return x && x.scrollWidth > x.clientWidth ? x.textContent.trim() : ''; };
+  const words = n => [cut(n), n.dataset.tip].filter(Boolean).join(' · ') || (n.matches('button:not([role=switch])') && !n.textContent.trim() && n.getAttribute('aria-label')) || '';
   function find(n){
     for(n = n.closest?.('[data-tip],button'); n; n = n.parentElement?.closest('[data-tip],button')) if(words(n)) return n;
     return null;
@@ -28,7 +30,7 @@ export function tips(d){
     tip.style.left = Math.max(NEAR, Math.min(d.defaultView.innerWidth - w - NEAR, at.left + at.width / 2 - w / 2)) + 'px';
     tip.style.top = Math.max(NEAR, below ? at.bottom + NEAR : at.top - NEAR - h) + 'px';
     tip.classList.add('on');
-    if(words(n) !== n.getAttribute('aria-label') || n.dataset.keys) n.setAttribute('aria-describedby', 'tip');
+    if(n.dataset.tip || n.dataset.keys) n.setAttribute('aria-describedby', 'tip');
   }
   function rest(n, now){
     if(n === of) return;

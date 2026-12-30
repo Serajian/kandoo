@@ -67,7 +67,7 @@ function knot(j){
   }
   return j;
 }
-const num = j => j.PeerID ? owner(j) + ' ' + (j.Num ? fa(j.Num) : '') : T('کار #', 'task #') + fa(j.Num);
+const num = j => j.PeerID && !j.Num ? owner(j) : T('کار #', 'task #') + fa(j.Num) + (j.PeerID ? T(' ', ' of ') + owner(j) : '');
 function whose(w){
   const m = I.msg[w.Message], c = m && I.chan[m.ChannelID], o = c && otherEnd(c, m.FromRole);
   return o ? names(o.role, o.who) : T('نقش دیگر', 'another role');
@@ -108,7 +108,7 @@ const PAGE = 50; // cards of a column at a time
 const mixed = () => D.Jobs.some(j => j.PeerID); // without a colleague the pictures say nothing new
 const card = j => j.Ended ? `<div class="jend" data-key="end ${j.ID}">${face(j)}${seen(j)}</div>` : face(j);
 const face = j => `<button class="jcard ${S.job === j.ID ? 'on' : ''} ${needs(j) || left(j) && !j.PeerID || wants(j).length ? 'calls' : ''} ${off(j) ? 'old' : ''}" data-key="${j.ID}" data-job="${j.State}" ${movable(j) ? 'data-move="1" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' : ''} data-a="job|${j.ID}" aria-expanded="${S.job === j.ID}">
-    <span class="jt">${txt(j.Title)}</span>${j.Ended ? '' : lined(j)}${flagged(j)}<span class="jf">${mixed() ? picture(j) : ''}<span class="cut">${j.RoleID ? `<bdi>${esc(doing(j))}</bdi>` : T('بدون نقش', 'No role')}${j.PeerID ? `<span class="vh"> · ${T('نقش ', 'role of ')}${owner(j)}</span>` : ''}</span>${calls(j) ? `<i class="bell" role="img" aria-label="${T('منتظر تو', 'Waits for you')}"></i>` : ''}</span></button>`;
+    <span class="jt" dir="auto">${txt(j.Title)}</span>${j.Ended ? '' : lined(j)}${flagged(j)}<span class="jf">${mixed() ? picture(j) : ''}<span class="cut" dir="auto">${j.RoleID ? esc(doing(j)) : T('بدون نقش', 'No role')}${j.PeerID ? `<span class="vh"> · ${T('نقش ', 'role of ')}${owner(j)}</span>` : ''}</span>${calls(j) ? `<i class="bell" role="img" aria-label="${T('منتظر تو', 'Waits for you')}"></i>` : ''}</span></button>`;
 const SORT = {waiting:(a, b) => needs(b) - needs(a) || (a.Since < b.Since ? -1 : 1), done:(a, b) => a.DoneAt < b.DoneAt ? 1 : -1}; // the others keep the order in which agents take them
 const inColumn = (jobs, s) => { const place = byPlace(s); return jobs.filter(j => (j.Ended ? 'waiting' : j.State) === s).sort((a, b) => !!b.Ended - !!a.Ended || place(a, b) || (SORT[s]?.(a, b) ?? 0)); };
 function board(jobs){
@@ -142,7 +142,7 @@ export function projTasks(p){
 
 /* ---------- the drawer ---------- */
 const part = (title, body) => `<div class="sect">${title}</div>${body}`;
-export const checks = l => `<ul class="checks">${l.map(c => `<li class="${c.Done ? 'ok' : ''}"><i role="img" aria-label="${c.Done ? T('انجام شده', 'Done') : T('مانده', 'Open')}">${c.Done ? '✓' : ''}</i><span>${txt(c.Text)}</span></li>`).join('')}</ul>`;
+export const checks = l => `<ul class="checks">${l.map(c => `<li class="${c.Done ? 'ok' : ''}"><i role="img" aria-label="${c.Done ? T('انجام شده', 'Done') : T('مانده', 'Open')}">${c.Done ? '✓' : ''}</i><span dir="auto">${txt(c.Text)}</span></li>`).join('')}</ul>`;
 
 // waits lists everything a task waited or waits for, and who holds up the ones that are open.
 function waits(j){
@@ -265,7 +265,7 @@ function drawer(j){
   const log = j.Log || [], talk = log.filter(e => e.Text && e.Kind !== 'edit'), q = asks(j), row = acts(j), n = due(j) ? '' : news(j), a = asking(j), wait = j.State === 'waiting' && j.Waits?.length ? waits(j) : '', far = j.PeerID ? !j.Direct || !!j.AskedBy || !j.Num || j.State === 'review' : I.proj[j.ProjectID]?.DeviceID, bar = steps(j);
   const noted = j.PeerID ? T('یادداشت برای ' + iso(j.Owner) + ' و ایجنتش', 'A note for ' + iso(j.Owner) + ' and their agent') : T('یادداشت برای ایجنت', 'A note for the agent');
   return `<aside class="drawer" id="drawer" aria-label="${esc(j.Title)}">${grip('drawer')}
-    <div class="din" data-key="in ${j.ID}"><div class="dh">${mixed() ? picture(j) : ''}<h2>${txt(j.Title)}</h2>${btn('✕', 'job|', 'quiet', `id="job-x" aria-label="${T('بستن', 'Close')}"`)}</div>
+    <div class="din" data-key="in ${j.ID}"><div class="dh">${mixed() ? picture(j) : ''}<h2 dir="auto">${txt(j.Title)}</h2>${btn('✕', 'job|', 'quiet', `id="job-x" aria-label="${T('بستن', 'Close')}"`)}</div>
     <div class="dmeta"><span class="tagm">${stateName(j.State)}</span>${j.Urgent && !['done', 'dropped'].includes(j.State) ? `<span class="flag">${t('urgent')}</span>` : ''}<span>${j.PeerID ? num(j) : fa(j.Num)} · <bdi>${esc(I.proj[j.ProjectID]?.Name)}</bdi> · ${time(j)}</span></div>
     <p class="hint">${T('انجام‌دهنده: ', 'Does it: ')}<bdi>${esc(j.RoleID ? who(j, j.RoleID) : T('معلوم نشده', 'not chosen'))}</bdi> · ${T('درخواست‌دهنده: ', 'Asked by: ')}<bdi>${esc(asker(j))}</bdi></p>
     ${a ? `<div class="jask" data-key="${a.ID}">${question(j, a)}</div>` : q ? `<div class="jask" role="status"><p>${q}</p>${row ? `<div class="row2">${row}</div>` : ''}</div>` : row ? `<div class="row2" style="margin-top:12px">${row}</div>` : ''}
@@ -273,10 +273,10 @@ function drawer(j){
     ${j.State === 'doing' && bar.bar ? `<div style="margin-top:12px">${bar.bar}<span class="hint">${bar.line}</span></div>` : ''}
     ${wait ? part(T('تا همهٔ این‌ها باز نشود شروع نمی‌شود:', 'It does not start before all of this is over:'), wait) : ''}
     ${n ? `<p class="hint" role="status" style="margin-top:8px">${n}</p>` : ''}
-    ${j.Body ? part(T('شرح', 'Description'), `<p class="quiet jtext">${txt(j.Body)}</p>`) : ''}
+    ${j.Body ? part(T('شرح', 'Description'), `<p class="quiet jtext" dir="auto">${txt(j.Body)}</p>`) : ''}
     ${j.Checks?.length ? part(T('شرط تمام شدن', 'Done when'), checks(j.Checks)) : ''}${j.Steps?.length ? part(T('مرحله‌ها', 'Steps'), checks(j.Steps)) : ''}
     ${j.Files?.length ? part(t('attachments'), attached(j.Files, absent(j))) : ''}
-    ${talk.length ? part(T('گفتگوی کار', 'Talk'), talk.map(e => `<div class="jsay" data-key="${esc(e.ID)}"><span class="mt"><bdi>${esc(who(j, e.Who))}</bdi> · ${step(e)} · ${when(e.At)}</span><p class="quiet jtext">${txt(words(e))}</p></div>`).join('')) : ''}
+    ${talk.length ? part(T('گفتگوی کار', 'Talk'), talk.map(e => `<div class="jsay" data-key="${esc(e.ID)}"><span class="mt"><bdi>${esc(who(j, e.Who))}</bdi> · ${step(e)} · ${when(e.At)}</span><p class="quiet jtext" dir="auto">${txt(words(e))}</p></div>`).join('')) : ''}
     ${j.State === 'dropped' || j.PeerID && (!j.Direct || !j.Num) ? '' : `<div class="row2 jnote">${inp('jnote-' + j.ID, '', {w:'none', label:noted, ph:noted, enter:'jobnote'})}${btn(t('send'), 'jobnote', 'quiet')}</div>`}
     <div class="row2 jrest">${['done', 'dropped'].includes(j.State) || far ? '' : btn(T('ویرایش', 'Edit'), 'open|task|' + j.ID, 'quiet')}${rest(j)}${btn(T('تاریخچه', 'History'), 'jobpast', 'quiet', `aria-expanded="${!!S.jobPast}"`)}</div>
     ${S.jobPast ? `<div class="hint" data-key="past">${log.map(e => `<p><bdi>${esc(who(j, e.Who))}</bdi> ${step(e)} · ${when(e.At)}</p>`).join('')}</div>` : ''}</div></aside>`;

@@ -177,7 +177,7 @@ To see the tasks of some projects or people, type their name in the line above t
 Press a card and everything about it opens beside the board. The board of one project opens in the project too: “Open a window” above the list, then “Tasks”.
 ### sharedboard | tasks project ws | How does a board shared with a colleague work?
 > go|tasks | Task board
-In a project that you share with a colleague, the tasks of both of you are on one board. The coloured circle on a card says whose role does it, and the buttons above the board show the tasks of one person only.
+In a project that you share with a colleague, the tasks of both of you are on one board. The coloured circle on a card says whose role does it, and their name in the line above the board shows the tasks of that person only.
 - Your colleague sees the text of tasks, reports, notes and attachments. They do not see the folder of the project, messages, and what an agent asks or runs.
 - You can leave a note on a card of a colleague. Changing the text, cancelling, and “It is good” or “Send back” are only for work that you or your role asked for.
 - Starting a task and the order of the line always belong to the owner of the role.

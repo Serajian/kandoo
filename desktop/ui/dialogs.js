@@ -9,7 +9,7 @@ import {speechAsk, speechTitle} from './speech.js';
 import {taskForm} from './tasks.js';
 import {picSrc} from './pics.js';
 import {farWay} from './way.js';
-import {boardAsk, boardSwitch, boardTitle, offeredName, third} from './far.js';
+import {boardAsk, boardSwitch, boardTitle, offeredName, sees, third} from './far.js';
 import {picked, hits, token, offers, field, lately} from './pick.js';
 
 const close = () => btn(T('بستن', 'Close'), 'close', 'quiet');
@@ -56,7 +56,7 @@ export function folders(m){
 /* ---------- first run ---------- */
 export function onboarding(){
   const m = S.ob, n = D.Net, picked = (m.folders || []).filter(f => f.on).length;
-  const skipped = i => i === 1 && m.step > 1 && !n.Running, done = i => m.step > i && !skipped(i);
+  const skipped = i => m.step > i && ({1:!n.Running, 3:!D.Projects.length, 4:!D.Roles.length}[i] || false), done = i => m.step > i && !skipped(i);
   const step = (i, name, note) => `<div class="step"><b class="${done(i) ? 'ok' : m.step === i ? 'now' : ''}">${done(i) ? '✓' : fa(i)}</b><span><span class="d">${name}</span><span class="m">${note}</span></span></div>`;
   const now = i => skipped(i) ? T('برای بعد', 'Later') : m.step > i ? T('انجام شد', 'Done') : m.step === i ? T('همین حالا', 'Now') : T('قدم بعد', 'Next');
   const head = (title, sub) => `<div class="head" style="padding-top:0"><h1>${title}</h1><p class="sub">${sub}</p></div>`;
@@ -96,7 +96,7 @@ function share(m){
   const what = ws ? T(`همکارت فضای کاری «${name}» و پروژه‌هایش را بدون نقش می‌گیرد و نقش خودش را اضافه می‌کند. پروژه‌هایی که هر کدام از شما بعداً بسازد هم برای دیگری می‌آید.`, `Your colleague gets the workspace “${name}” and its projects without a role, and adds their own. Projects that either of you adds later reach the other one too.`)
     : T(`همکارت پروژهٔ «${name}» را بدون نقش می‌گیرد و نقش خودش را در آن اضافه می‌کند.`, `Your colleague gets the project “${name}” without a role, and adds their own to it.`);
   return box(T('اشتراک ', 'Share ') + x.Name, `<p class="quiet" style="margin-top:8px">${what}</p>
-    <p class="hint" style="margin-top:8px">${T('هر دو نام و کارت نقش‌های هم و تختهٔ کارها را می‌بینید: متن کارها، گزارش‌ها، یادداشت‌ها و پیوست‌ها. پوشه‌ها و پیام‌ها دیده نمی‌شوند و هر کانالی قبول صاحب نقش را می‌خواهد.', 'You see the names and cards of each other’s roles and one board of tasks: their text, reports, notes and attachments. Folders and messages stay hidden, and every channel needs the yes of the one who owns the role.')} ${third(ws)}</p>
+    <p class="hint" style="margin-top:8px">${T('هر دو نام و کارت نقش‌های هم و تختهٔ کارها را می‌بینید: ', 'You see the names and cards of each other’s roles and one board of tasks: ')}${sees()} ${T('هر کانالی قبول صاحب نقش را می‌خواهد.', 'Every channel needs the yes of the one who owns the role.')} ${third(ws)}</p>
     ${m.way === 'link' ? shareLink(m) : m.way === 'who' ? shareWho(m, all, sent, ws) : shareTo(m, all, sent)}`);
 }
 
@@ -139,7 +139,7 @@ function sharein(m){
   return box(T('دعوت به اشتراک', 'Invite to share'), `<div class="row2" style="gap:11px;margin-top:12px">${face(p, true)}<div style="font-weight:600">${who}</div></div>
     <p class="quiet" style="margin-top:12px">${ws ? T(`${who} می‌خواهد فضای کاری «${name}» را با تو مشترک کند.`, `${who} wants to share the workspace “${name}” with you.`) : T(`${who} می‌خواهد پروژهٔ «${name}» را با تو مشترک کند.`, `${who} wants to share the project “${name}” with you.`)}
     ${ws ? inside.length ? T('پروژه‌هایش: ', 'Its projects: ') + few(inside) + '.' : T('هنوز پروژه‌ای در آن نیست.', 'There is no project in it yet.') : ''}</p>
-    <p class="hint" style="margin-top:8px">${T('اگر قبول کنی، بدون نقش به کندوی تو می‌آید. هر دو نام و کارت نقش‌های هم و کارهای هم را روی یک تخته می‌بینید. پوشه‌ها و پیام‌ها دیده نمی‌شوند.', 'If you accept, it comes to your Kandoo without a role. You see the names and cards of each other’s roles, and each other’s tasks on one board. Folders and messages stay hidden.')} ${third(ws)}</p>
+    <p class="hint" style="margin-top:8px">${T('اگر قبول کنی، بدون نقش به کندوی تو می‌آید. هر دو نام و کارت نقش‌های هم و کارهای هم را روی یک تخته می‌بینید: ', 'If you accept, it comes to your Kandoo without a role. You see the names and cards of each other’s roles, and each other’s tasks on one board: ')}${sees()} ${third(ws)}</p>
     ${row2(btn(T('قبول', 'Accept'), 'answershare|1', 'pri') + btn(t('reject'), 'answershare|', 'quiet'), 22)}`);
 }
 
@@ -151,7 +151,7 @@ function remote(m){
     const [state, action] = l.chan ? [t('chanOpen'), btn(t('open'), 'gochan|' + l.chan.ID, 'quiet')] : !l.ask ? ['', btn(t('askChan'), `asknew|${x.ID}|${r.RoleID}`)]
       : l.ask.Here ? [t('askWait'), btn(T('پس گرفتن', 'Take back'), 'askcancel|' + l.ask.ID, 'quiet')] : [T('از تو کانال خواسته', 'Asks you for a channel'), btn(T('دیدن', 'Look'), 'open|askin|' + l.ask.ID, 'pri')];
     return lrow(`<b>${esc(x.Name)}</b>`, [x.ProjectID === r.project ? '' : iso(esc(projOf(x.ID)?.Name)), near(x, r.RoleID) ? '' : T(`با ${who} مشترک نیست`, `not shared with ${who}`), state].filter(Boolean).join(' · '), action); };
-  const board = r.shares.some(s => s.TheirBoard === 'on'), alone = apart(r.project).includes(r), task = cls => btn(T('کار تازه برای این نقش', 'New task for this role'), `newtask|${r.project}|${r.RoleID}`, cls);
+  const board = r.shares.some(s => s.TheirBoard === 'on'), alone = apart(r.project).includes(r), task = cls => btn(T('کار جدید برای این نقش', 'New task for this role'), `newtask|${r.project}|${r.RoleID}`, cls);
   return box(r.Role, `<p class="hint" style="margin-top:8px">${T('نقش ' + who + ' در پروژهٔ ', 'A role of ' + who + ' in ')}${iso(esc(I.proj[r.project]?.Name))}</p>
     ${alone ? row2(btn(T('پیام به این نقش', 'Message to this role'), 'write|' + r.RoleID, 'pri') + (board ? task('') : ''), 14) + `<p class="hint" style="margin-top:8px">${T('تو در این پروژه نقشی نداری. پیام از طرف خودت می‌رود.', 'You have no role in this project. The message goes out in your own name.')}</p>` : ''}
     ${board ? `<div class="row2" style="justify-content:space-between;margin-top:12px"><h3 style="font-size:var(--t3);font-weight:600">${t('tasks')}</h3>${alone ? '' : task('pri')}</div>${farWay(r)}` : ''}
@@ -219,7 +219,7 @@ function newChannel(m){
 
 const spaceInvite = v => { const ws = v.Space.n, list = v.Space.l.map(n => iso(esc(n))).join(SEP());
   return `<h1 style="font-size:22px;margin-top:14px">${ws ? T(`${esc(v.Name)} یک فضای کاری را با تو به اشتراک گذاشته`, `${esc(v.Name)} shares a workspace with you`) : T(`${esc(v.Name)} یک پروژه را با تو به اشتراک گذاشته`, `${esc(v.Name)} shares a project with you`)}</h1>
-    <p class="quiet" style="margin-top:6px">${T('در کندوی تو هم ساخته می‌شود، بدون نقش. بعد نقش خودت را در پروژه اضافه می‌کنی. هر دو در این پروژه‌ها نام و کارت نقش‌ها و کارهای هم را روی یک تخته می‌بینید: متن کارها، گزارش‌ها و یادداشت‌ها. فایل‌ها، پوشه‌ها و پیام‌ها دیده نمی‌شوند.', 'It is created in your Kandoo too, without a role. You add your own to the project afterwards. In these projects the two of you see the names and cards of each other’s roles, and each other’s tasks on one board: their text, reports and notes. Files, folders and messages stay hidden.')} ${third(ws)}</p>
+    <p class="quiet" style="margin-top:6px">${T('در کندوی تو هم ساخته می‌شود، بدون نقش. بعد نقش خودت را در پروژه اضافه می‌کنی. هر دو در این پروژه‌ها نام و کارت نقش‌ها و کارهای هم را روی یک تخته می‌بینید: ', 'It is created in your Kandoo too, without a role. You add your own to the project afterwards. In these projects the two of you see the names and cards of each other’s roles, and each other’s tasks on one board: ')}${sees()} ${third(ws)}</p>
     <div class="rows" style="margin-top:14px">${ws ? lrow(T('فضای کاری', 'Workspace'), '', `<span class="v">${esc(ws)}</span>`) : ''}${lrow(ws ? T('پروژه‌ها', 'Projects') : t('project'), '', `<span class="v">${list || T('هنوز ندارد', 'None yet')}</span>`)}</div>`; };
 function invite(m){
   const v = m.info;
@@ -364,8 +364,8 @@ function space(m){
   return box(t('manageTitle'), `<p class="quiet" style="margin-top:8px">${t('manageNote')}</p>
     <input id="sq" class="srch" style="margin-top:14px" placeholder="${t('searchHere')}" aria-label="${t('searchHere')}" value="${esc(m.q || '')}" data-live="mq">
     <div class="chips" style="margin-top:8px;align-items:center"><span class="hint">${t('purgeBy3')}</span>${['all', 'd1', 'd7', 'd30'].map(k => `<button class="chip ${m.age === k ? 'on' : ''}" aria-pressed="${m.age === k}" data-a="m|age|${k}">${t(k === 'all' ? 'olderAll' : k)}</button>`).join('')}</div>
-    <div class="rows" style="margin-top:10px;max-height:330px;overflow:auto">${rows.map(r => pickRow(m.sel[r.key], 'spacesel|' + r.key, esc(r.name), r.kind + SEP() + count(r.ms.length, 'پیام', 'messages') + SEP() + count(r.files, 'پیوست', 'files'), bytes(r.size))).join('') || none(t('purgeNone'))}</div>
-    <div class="row2" style="margin-top:18px;justify-content:space-between"><span class="hint">${ids.length ? t('purgeCount', fa(ids.length), fa(files)) + '. ' + T('برگشت ندارد.', 'This cannot be undone.') : ''}</span>${btn(t('purgeDo'), 'purge', 'del', ids.length ? '' : 'disabled')}</div>${stayNote(D.Messages)}<p class="hint" style="margin-top:10px">${t('purgeKeep')}</p>`, {cls:'wide'});
+    <div class="rows" style="margin-top:10px;max-height:330px;overflow:auto">${rows.map(r => pickRow(m.sel[r.key], 'spacesel|' + r.key, esc(r.name), r.kind + SEP() + count(r.ms.length, 'پیام', 'messages') + (r.files ? SEP() + count(r.files, 'پیوست', 'files') : ''), bytes(r.size))).join('') || none(t('purgeNone'))}</div>
+    <div class="row2" style="margin-top:18px;justify-content:space-between"><span class="hint">${ids.length ? files ? t('purgeCount', fa(ids.length), fa(files)) : T(`${fa(ids.length)} پیام پاک می‌شود`, `${ids.length} messages will be cleared`) + '. ' + T('برگشت ندارد.', 'This cannot be undone.') : ''}</span>${btn(t('purgeDo'), 'purge', 'del', ids.length ? '' : 'disabled')}</div>${stayNote(D.Messages)}<p class="hint" style="margin-top:10px">${t('purgeKeep')}</p>`, {cls:'wide'});
 }
 
 function look(m){
@@ -452,7 +452,7 @@ const DIALOGS = {
     <input id="j-link" class="field ltr" style="max-width:100%;margin-top:14px" value="${esc(m.link || '')}" placeholder="kandoo://device/..." aria-label="${T('لینک', 'Link')}" autocomplete="off">${D.Net.Running ? '' : `<p class="errbox" style="margin-top:10px">${T('اول باید به Tailscale وارد شوی.', 'You have to sign in to Tailscale first.')} ${D.Net.Login ? btn(T('ورود', 'Sign in'), 'login', 'quiet') : ''}</p>`}${row2(btn(T('وصل کن', 'Join'), 'join', 'pri', D.Net.Running ? '' : 'disabled') + cancel())}`),
   rmdev:m => ask(t('rmDevTitle', esc(I.dev[m.id]?.Name)), t('rmDevNote') + ' ' + T('نقش‌هایش حذف و کانال‌هایشان بسته می‌شوند.', 'Its roles go and their channels close.'), t('rmDo'), 'rmdev', {bad:true, more:D.Net.Token ? '' : `<div class="note">${T('برای بیرون انداختن دستگاه از شبکه، توکن Tailscale لازم است.', 'Kandoo needs a Tailscale token to throw the device out of the network.')}</div>${tokenForm()}`}),
   rmstore:m => ask(t('rmStoreTitle', esc(I.store[m.id]?.Name)), t('rmStoreBody'), t('rmDo'), 'rmstore', {bad:true, more:lostPhotos(m.id)}),
-  storechan:m => { const free = D.chans.filter(c => c.PeerID && !c.DeviceID && c.StoreID !== m.id); return box(t('addChanToStore'), `<div class="rows" style="margin-top:12px">${free.map(c => `<button class="lrow" data-a="chanstore|${c.ID}|${m.id}"><span class="l" style="color:var(--tint);font-weight:600">${esc(chTitle(c))}</span><span class="v">${I.store[c.StoreID] ? T('الان: ', 'now: ') + esc(I.store[c.StoreID].Name) : ''}</span></button>`).join('') || none(t('allChansSet'))}</div>`); },
+  storechan:m => { const free = D.chans.filter(c => c.PeerID && !c.DeviceID && c.StoreID !== m.id); return box(t('addChanToStore'), `<div class="rows" style="margin-top:12px">${free.map(c => `<button class="lrow" data-a="chanstore|${c.ID}|${m.id}"><span class="l" style="color:var(--accent-ink);font-weight:600">${esc(chTitle(c))}</span><span class="v">${I.store[c.StoreID] ? T('الان: ', 'now: ') + esc(I.store[c.StoreID].Name) : ''}</span></button>`).join('') || none(t('allChansSet'))}</div>`); },
   backup:() => box(t('backup'), `<p class="quiet" style="margin-top:8px">${T('با این رمز قفل می‌شود. اگر گمش کنی، فایل دیگر باز نمی‌شود.', 'It is locked with this password. Without it nobody can open the file, you included.')}</p><div class="rows" style="margin-top:10px">${pw('b-pw', T('رمز، دست‌کم ۸ حرف', 'Password, at least 8 characters'))}${pw('b-pw2', T('دوباره', 'Again'))}</div>${row2(btn(t('backupMake'), 'backup', 'pri') + cancel())}`, {w:480}),
   restore:() => box(t('restoreTitle'), `<p class="quiet" style="margin-top:8px">${t('restoreNote')}</p><div class="rows" style="margin-top:10px">${pw('b-pw', T('رمز فایل', 'Password of the file'))}</div>${row2(btn(t('restoreDo'), 'restore', 'pri') + cancel())}`, {w:480}),
   snooze:m => { const p = I.proj[S.project], held = snoozed(m.scope); return box(t('snooze'), `<p class="quiet" style="margin-top:8px">${T('پیام‌ها می‌آیند و در صف می‌مانند. نه نشانی، نه اعلانی، و تا برنگردانی چیزی به ایجنت نمی‌رسد.', 'Messages keep arriving and wait in the queue. No badge, no notification, nothing reaches an agent until you resume.')}</p>

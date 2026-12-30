@@ -38,7 +38,7 @@ export function desk(hint){
   return `<div class="desk">${all.map(({n, w}) => {
     const {title, body} = CONTENT[kindOf(w)](idOf(w));
     return `<section class="win ${kindOf(w)} ${msgs.length > 1 && w === 'msg:' + S.sel ? 'at' : ''}" data-key="win ${n}" data-win="${w}" aria-label="${esc(title)}">
-      <div class="wbar"><span class="cut"><bdi>${esc(title)}</bdi></span>${PART ? ico(svg(HOME, 15), T('برگرداندن به کندو', 'Back into Kandoo'), 'winhome') : ico(svg(APART, 15), T('بردن به پنجرهٔ جدا', 'Move to a window of its own'), 'winapart|' + n) + ico(svg(CLOSE, 14), T('بستن', 'Close'), 'winclose|' + n)}</div>${body}</section>`;
+      <div class="wbar"><span class="cut" dir="auto">${esc(title)}</span>${PART ? ico(svg(HOME, 15), T('برگرداندن به کندو', 'Back into Kandoo'), 'winhome') : ico(svg(APART, 15), T('بردن به پنجرهٔ جدا', 'Move to a window of its own'), 'winapart|' + n) + ico(svg(CLOSE, 14), T('بستن', 'Close'), 'winclose|' + n)}</div>${body}</section>`;
   }).join('') || `<p class="quiet nowin">${hint}</p>`}</div>`;
 }
 

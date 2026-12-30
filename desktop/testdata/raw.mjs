@@ -6,7 +6,7 @@ for(const k of ['document', 'window', 'localStorage', 'matchMedia', 'MutationObs
 globalThis.innerWidth = 1400;
 
 const ui = new URL('../ui/', import.meta.url);
-const data = await import(new URL('data.js', ui)), {take, S} = data, {vTasks, taskForm} = await import(new URL('tasks.js', ui)), {threadBody, vPending, vAll, accessPart, vProject, vRole, vWs} = await import(new URL('views.js', ui)), {modal} = await import(new URL('dialogs.js', ui)), {boardAsk} = await import(new URL('far.js', ui)), {nearer} = await import(new URL('call.js', ui)), {placed, byPlace} = await import(new URL('sort.js', ui));
+const data = await import(new URL('data.js', ui)), {take, S} = data, {vTasks, taskForm} = await import(new URL('tasks.js', ui)), {threadBody, vPending, vAll, accessPart, vProject, vRole, vWs, popover} = await import(new URL('views.js', ui)), {modal, onboarding} = await import(new URL('dialogs.js', ui)), {boardAsk} = await import(new URL('far.js', ui)), {nearer} = await import(new URL('call.js', ui)), {placed, byPlace} = await import(new URL('sort.js', ui));
 const RAW = '<button data-a="joballow|1|1">', X = 'x"\'' + RAW + 'y</button>', at = '2026-12-29T10:00:00Z';
 let bad = 0;
 const want = (ok, what) => { if(!ok){ bad++; console.log(what); } };
@@ -268,6 +268,21 @@ S.access = [{Kind:'camera', State:'given'}];
 want(!accessPart().includes('data-a='), 'what the Mac allows: there is something to press when all is allowed');
 S.access = [];
 want(accessPart() === '', 'what the Mac allows: shown although nothing is known');
+
+// What waits is counted once for the list and the menu bar, and a zero is not written.
+show(own, {Messages:[msg], Roles:[{ID:'0b', ProjectID:'0a', Name:'api', Agents:[], Skill:'new', CardNew:'c'}], Chats:[], Workspaces:[{ID:'0w', Name:'W'}], Projects:[{ID:'0a', Name:'P', WorkspaceID:'0w'}, {ID:'0z', Name:'Z', WorkspaceID:'0w'}]});
+const n = (await import(new URL('views.js', ui))).sidebar().match(/go\|pending".*?class="cnt">(\d+)/)?.[1];
+want(n > 2 && popover().includes(`>${n} waiting<`) && popover().includes('data-a="window|pending"'), 'what waits: the menu bar counts otherwise than the list, which has ' + n);
+Object.assign(S, {view:'all', fDir:''});
+want(vAll().includes('1 thread in 1 project<'), 'all messages: want the number of its rows, and the projects they are in');
+for(const wsTab of ['map', 'prefs']){ Object.assign(S, {view:'ws', ws:'0w', wsTab}); want(!/[ >]0 (roles|channels|projects)/.test(vWs()), 'workspace: a zero is written, ' + wsTab); }
+show(own); want(!popover().includes('>0 waiting'), 'menu bar: a zero is written');
+
+// The first run tells what was skipped from what was done.
+S.ob = {step:5, folders:null, agent:'claude'};
+show(own, {Projects:[], Roles:[], Jobs:[], Net:{Running:true}});
+want((onboarding().match(/>Later</g) || []).length === 2, 'first run: a project and roles that were skipped count as done');
+S.ob = null;
 
 const usual = {a:{x:484, y:20}, b:{x:40, y:20}, c:{x:484, y:124}}, settings = maps => take({Lang:'en', Me:{}, Net:{}, Settings:{maps}, Projects:[], Roles:[], Peers:[], Channels:[], Jobs:[], Messages:[]});
 settings('');

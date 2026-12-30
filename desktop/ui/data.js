@@ -204,7 +204,7 @@ export const route = m => { const f = endOf(m, m.FromRole), o = endOf(m, m.ToRol
 // person says whether one end of a message is somebody without a role.
 export const person = (m, end) => !!(I.role[end] || I.chan[m.ChannelID]?.Remote)?.Person;
 // byHand says that a person wrote it and no agent, unless the name says so already.
-export const byHand = m => !m.Manual || person(m, m.FromRole) ? '' : ' · ' + t('manual', iso(esc(I.role[m.FromRole] ? D.Me.Name : whoWrote(m))));
+export const byHand = m => !m.Manual || person(m, m.FromRole) ? '' : ' · ' + (I.role[m.FromRole] ? t('manual', iso(esc(D.Me.Name))) : T('دستی', 'by hand'));
 export const statusText = m => {
   if(m.Error) return t('errRetry');
   switch(m.Status){

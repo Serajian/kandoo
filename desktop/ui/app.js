@@ -11,7 +11,7 @@ import {speaking, speechBar} from './speech.js';
 import {vTasks, tasking, jobOf} from './tasks.js';
 import {picking} from './pick.js';
 import {helpDrawer, helping} from './help.js';
-import {desk, desking, onDesk, partName, put, there, windows} from './desk.js';
+import {desk, desking, kindOf, onDesk, partName, put, there, windows} from './desk.js';
 import {morph, play, canMove} from './motion.js';
 import {moving} from './map.js';
 import './tip.js';
@@ -172,7 +172,11 @@ function draw(moving){
   if(S.focus){ const x = $(S.focus); S.focus = null; if(x){ x.focus(); x.select?.(); } }
   if(S.scroll){ S.scroll = false; document.querySelector('.row.on,.prow.on')?.scrollIntoView({block:'nearest'}); }
   play(moving);
-  if(S.look){ document.querySelector(`[data-key="${S.look}"]`)?.scrollIntoView({block:'nearest', inline:'nearest', behavior:canMove() ? 'smooth' : 'auto'}); S.look = ''; }
+  if(S.look){
+    const n = document.querySelector(`[data-key="${S.look}"]`); S.look = '';
+    // A window that grows with its new tab has its full width only at the end.
+    if(n) Promise.allSettled(n.getAnimations().map(a => a.finished)).then(() => n.scrollIntoView({block:'nearest', inline:'nearest', behavior:canMove() ? 'smooth' : 'auto'}));
+  }
 }
 
 /* ---------- moving around ---------- */
@@ -282,7 +286,7 @@ const welcomed = async () => { await call('setting', {Key:'speech_told', Value:'
 
 const DO = {
   reload:() => load(), quit:() => go('Quit'), window:page => go('ShowWindow', page || ''),
-  close, open:(name, id) => open(name, OPEN[name]?.(id) || {id}), set:(k, v) => { S[k] = v; if(k === 'editName' && v) S.focus = 'pname'; if(k === 'cardEdit' && v) S.focus = 'card'; if(k.endsWith('Tab')){ S.msg = {}; S.rq = ''; if(k !== 'pTab') S.sel = S.job = ''; } render(); },
+  close, open:(name, id) => open(name, OPEN[name]?.(id) || {id}), set:(k, v) => { S[k] = v; if(k === 'editName' && v) S.focus = 'pname'; if(k === 'cardEdit' && v) S.focus = 'card'; if(k.endsWith('Tab')){ S.msg = {}; S.rq = ''; if(k === 'pTab') S.look = 'win ' + windows().find(x => kindOf(x.w) === 'set')?.n; else S.sel = S.job = ''; } render(); },
   m:(k, v) => { S.m[k] = v; if(k === 'chan') S.m.from = ''; if(S.ob && !S.modal) S.ob[k] = v; render(); },
   go:view => show(view), prefs:(a, b) => show('prefs', {prefTab:a, connTab:b || 'ts'}), sysview:() => show('all', {fDir:'sys'}),
   project:id => show('project', {project:id, pTab:projRoles(id).length ? S.pTab : 'role', chan:chansOf(id)[0]?.ID || ''}),
@@ -676,7 +680,8 @@ function zoom(to){
 }
 document.addEventListener('keydown', e => {
   if(!D) return;
-  const cmd = e.metaKey || e.ctrlKey, key = e.key.toLowerCase(), typing = e.target.matches?.('input,textarea,select');
+  // On a Persian keyboard ⌘K may come as ⌘ن, so the place of the key counts then.
+  const cmd = e.metaKey || e.ctrlKey, key = /^[^\x00-\x7f]$/.test(e.key) ? {KeyK:'k', KeyN:'n', Comma:','}[e.code] || e.key : e.key.toLowerCase(), typing = e.target.matches?.('input,textarea,select');
   if(e.key === 'Escape'){
     if(maps.letGo()); else if(tasks.letGo()); else if(S.modal) close(); else if(S.no) keep(); else if(pick.back()); else if(help.back() || phone.back() || chat.back() || tasks.back()); else if(S.nodeMenu){ S.nodeMenu = null; render(); } else if(S.q || S.qOpen){ S.q = ''; S.qOpen = false; render(); } else if(POP) go('HidePopover'); else help.back(true);
     return;
@@ -701,7 +706,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   if(typing || cmd || e.altKey || S.ob) return;
-  if(e.key === '?') return open('keys');
+  if(['?', '؟'].includes(e.key)) return open('keys');
   const at = e.target.dataset?.a || '', onRow = !at || /^(sel|open\|msg)\|/.test(at) || POP && !/^(ok|no)\|/.test(at) && !e.target.matches('button');
   const list = POP ? pending().map(m => m.ID) : PART ? [S.sel].filter(Boolean) : ['all', 'pending'].includes(S.view) || S.view === 'ws' && S.wsTab === 'in' || onDesk() && !e.target.closest?.('.win:not(.msg)') ? S.list : [];
   if(!list.length) return;

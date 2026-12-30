@@ -12,7 +12,7 @@ const TICK = svg('<path d="m4.4 10.6 3.8 3.8 7.4-8.4"/>'), PAUSE = svg('<path d=
 // unseen says that somebody else can send this role a task which nobody has to approve.
 export const unseen = r => chansOfRole(r.ID).some(c => c.PeerID && c.Sides.some(s => s.RoleID === r.ID && (!s.AskIn || s.AutoKinds?.includes('task'))));
 
-const title = j => `<button class="wt" data-a="gojob|${j.ID}">${txt(j.Title)}</button>`;
+const title = j => `<button class="wt" data-a="gojob|${j.ID}"><bdi>${txt(j.Title)}</bdi></button>`;
 const row = (cls, dot, body, key = '', at = '') => `<div class="${cls}" ${key ? `data-key="${key}" data-job="${at}"` : ''}><div class="k">${dot}</div>${body}</div>`;
 
 export function steps(j){

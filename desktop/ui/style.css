@@ -545,6 +545,15 @@ body:has(>.splash:not(.off)) .shell{opacity:0} /* the page does not show through
 .bbar .x{margin-inline-start:auto}
 .bwrap{flex:1;min-height:0;display:flex;border-top:1px solid var(--line);overflow:clip} /* not hidden: the focus on the drawer would scroll it while it comes in */
 .cols{flex:1;min-width:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(140px,270px);gap:8px;overflow:auto;padding:12px 26px 20px;outline:none}
+.bbar .srch{flex:1 1 220px;max-width:340px;height:34px}
+.boardp>.head>.btn{margin-bottom:6px}
+.arch{flex:1;min-width:0;overflow:auto;padding:4px 26px 20px;outline:none}
+.arch .sect{padding-top:18px}
+.arow{display:grid;grid-template-columns:44px minmax(0,2.4fr) minmax(0,1fr) 84px;gap:12px;align-items:baseline;width:100%;text-align:start;padding:10px 8px;border-bottom:1px solid var(--line);font-size:var(--t2)}
+.arow:hover,.arow.on{background:var(--sel)}
+.an,.aw,.ad{color:var(--sub);font-size:var(--t1)}
+.at{display:flex;gap:8px;align-items:baseline;min-width:0}.at bdi,.aw{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.at .tagm{flex:none}
+.ad{text-align:end}
 .jcol{min-width:0;background:var(--sel);border-radius:10px;padding:8px}
 .jcol h2{display:flex;justify-content:space-between;gap:6px;font-size:var(--t2);font-weight:600;color:var(--sub);position:sticky;top:-12px;z-index:2;background:linear-gradient(var(--sel),var(--sel)),var(--panel);border-radius:10px 10px 0 0;margin:-8px -8px 0;padding:8px 11px 2px}
 .jcol h2 .n{font-weight:400;font-variant-numeric:tabular-nums}

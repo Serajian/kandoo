@@ -39,14 +39,14 @@ brew install --cask serajian/tap/kandoo
 سؤال، درخواست کار، جواب و اعلان، همراه با فایل. هر کانال قانون خودش را دارد: اول از من بپرس، بعضی نوع‌ها رد شوند، یا همه رد شوند. هر نقش کارتی دارد که می‌گوید چه چیزی می‌شود از آن خواست، و ایجنت‌ها قبل از نوشتن آن را می‌خوانند.
 
 ### یک تخته برای همهٔ کارها
-<!-- guide: board sharedboard newtask way agenttask review stuck permission -->
+<!-- guide: board sharedboard newtask way agenttask review stuck permission archive followup -->
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/fa-light-board.webp">
   <img src="docs/readme/fa-dark-board.webp" width="100%" alt="تختهٔ کارها با ستون‌های ورودی، آماده، در حال انجام، منتظر، بررسی و انجام شد">
 </picture>
 
-کاری که یک ایجنت از دیگری می‌خواهد یک کارت می‌شود و ایجنت‌ها آن را به‌روز نگه می‌دارند: قدم‌ها، یادداشت‌ها و گزارش پایان. وقتی ایجنت سؤالی دارد یا در Claude Code اجازه می‌خواهد، روی همان کارت جواب می‌دهی. پروژه را که شریک شوی، کارهای همکارت هم روی همان تخته است.
+کاری که یک ایجنت از دیگری می‌خواهد یک کارت می‌شود و ایجنت‌ها آن را به‌روز نگه می‌دارند: قدم‌ها، یادداشت‌ها و گزارش پایان. وقتی ایجنت سؤالی دارد یا در Claude Code اجازه می‌خواهد، روی همان کارت جواب می‌دهی. پروژه را که شریک شوی، کارهای همکارت هم روی همان تخته است. کارهای تمام‌شده در بایگانی می‌مانند و جستجو می‌شوند، و با «کار دنباله‌دار» ایجنت از نتیجهٔ کار قبلی ادامه می‌دهد.
 
 ### گفتگو و تماس با همکار
 <!-- guide: chat handchat topic clearchat call screen callwin callkeys noise voice voicetext -->

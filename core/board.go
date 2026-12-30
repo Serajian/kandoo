@@ -62,6 +62,8 @@ type wireJob struct {
 	Urgent    bool              `json:"urgent,omitempty"`
 	Rank      int               `json:"rank,omitempty"`
 	Waits     []Wait            `json:"waits,omitempty"`
+	Follows   *JobRef           `json:"follows,omitempty"`
+	Next      []JobRef          `json:"next,omitempty"`
 	State     JobState          `json:"state"`
 	Reason    string            `json:"reason,omitempty"`
 	ForUser   bool              `json:"for_user,omitempty"`
@@ -253,7 +255,7 @@ func nameBook(ctx context.Context, q querier) (map[string]string, error) {
 
 func (w *cardWriter) write(ctx context.Context, j Job, peerID string, in []string) (wireJob, error) {
 	x := wireJob{ID: j.ID, Num: j.Num, ProjectID: j.ProjectID, RoleID: j.RoleID, FromRole: j.FromRole, By: cmp.Or(j.AskedBy, w.me), Manual: j.Manual, MessageID: j.MessageID,
-		Title: j.Title, Body: j.Body, Checks: j.Checks, Steps: j.Steps, Files: wireFiles(j.Files), Urgent: j.Urgent, State: j.State, Reason: j.Reason, ForUser: j.ForUser,
+		Title: j.Title, Body: j.Body, Checks: j.Checks, Steps: j.Steps, Files: wireFiles(j.Files), Urgent: j.Urgent, Follows: j.Follows, Next: j.Next, State: j.State, Reason: j.Reason, ForUser: j.ForUser,
 		Asked: j.Asked, Live: w.open[j.Session], Rounds: j.Rounds, Worked: j.Worked, Since: j.Since.UnixMilli(), CreatedAt: j.CreatedAt.UnixMilli(), Names: map[string]string{}}
 	if j.State == JobReady {
 		x.Rank = j.Rank // elsewhere it only says how this user likes the column
@@ -315,6 +317,7 @@ func parseJob(data []byte) (wireJob, error) {
 	person := func(id string) bool { _, err := PublicKey(id); return err == nil }
 	ok := validID(x.ID) && strings.TrimSpace(x.Title) != "" && slices.Contains(jobStates, x.State) && person(x.By) && (x.Owner == "" || person(x.Owner)) &&
 		orNone(x.RoleID) && orNone(x.FromRole) && orNone(x.MessageID) &&
+		(x.Follows == nil || validID(x.Follows.ID)) && !slices.ContainsFunc(x.Next, func(r JobRef) bool { return !validID(r.ID) }) &&
 		!slices.ContainsFunc(x.Waits, func(w Wait) bool { return !orNone(w.Job) || !orNone(w.Message) }) &&
 		!slices.ContainsFunc(x.Log, func(l wireEntry) bool {
 			return !validID(l.ID) || !slices.Contains(jobStates, l.State) || l.Who != ByKandoo && !validID(l.Who) && !person(l.Who)
@@ -478,7 +481,7 @@ func (x wireJob) job(me string) Job {
 		return time.UnixMilli(ms)
 	}
 	j := Job{ID: x.ID, Num: x.Num, ProjectID: x.ProjectID, RoleID: x.RoleID, FromRole: x.FromRole, AskedBy: person(x.By), Manual: x.Manual, MessageID: x.MessageID,
-		Title: x.Title, Body: x.Body, Checks: x.Checks, Steps: x.Steps, Files: []File{}, Urgent: x.Urgent, Rank: x.Rank, Waits: x.Waits, State: x.State, Reason: x.Reason, ForUser: x.ForUser,
+		Title: x.Title, Body: x.Body, Checks: x.Checks, Steps: x.Steps, Files: []File{}, Urgent: x.Urgent, Rank: x.Rank, Waits: x.Waits, Follows: x.Follows, Next: x.Next, State: x.State, Reason: x.Reason, ForUser: x.ForUser,
 		Asked: x.Asked, Live: x.Live, Rounds: x.Rounds, Worked: x.Worked, Since: at(x.Since), CreatedAt: at(x.CreatedAt), StartedAt: at(x.StartedAt), DoneAt: at(x.DoneAt), Names: x.Names}
 	for _, l := range x.Log {
 		j.Log = append(j.Log, JobEntry{ID: l.ID, At: at(l.At), Who: person(l.Who), Kind: l.Kind, State: l.State, Text: l.Text})

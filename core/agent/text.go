@@ -215,6 +215,8 @@ func (n names) deliver(c *core.Core, m core.Message) string {
 		return why + "\n\n" + n.task(c, *m.Job) + "\n\n" + howToWork
 	case core.FromNote:
 		return n.taskNews(c, m)
+	case core.FromCheck:
+		return unchecked(m)
 	}
 	if n.roles[m.FromRole].Person {
 		text := n.render(c, m) + "\n\n" + fromUser

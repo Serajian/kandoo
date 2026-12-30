@@ -17,7 +17,7 @@ export const S = {
   view:'all', ws:'', project:'', role:'', chan:'', sel:'', wsTab:'map', pTab:'role', desks:{}, look:'', prefTab:'gen', connTab:'ts', open:{},
   ...NOFILTER(), rq:'', fOpen:false, qOpen:false, past:0,
   access:[], asking:'', modal:null, m:{}, nodeMenu:null, cardEdit:false, editName:false, msg:{}, list:[], focus:null, peer:'', pq:'',
-  no:'', asideq:'', asideOnly:'', asideMax:0, sideq:'', sideMore:{}, waking:{}, wakeq:'', wakeMax:0, job:'', jobProj:[], jobRole:[], jobWho:[], jobMore:{}, pickOn:false, pickQ:'', lit:'', jobWord:'', jobPast:false,
+  no:'', asideq:'', asideOnly:'', asideMax:0, sideq:'', sideMore:{}, waking:{}, wakeq:'', wakeMax:0, job:'', jobProj:[], jobRole:[], jobWho:[], jobMore:{}, pickOn:false, pickQ:'', lit:'', jobWord:'', jobPast:false, arch:null, old:null,
 };
 
 export const KINDS = {question:['سؤال','Question'], answer:['جواب','Answer'], task:['درخواست کار','Task'], result:['گزارش نتیجه','Result'],
@@ -34,7 +34,7 @@ const by = (list, key = 'ID') => Object.fromEntries(list.map(x => [x[key], x]));
 export function take(state){
   D = state; LANG = D.Lang === 'en' ? 'en' : 'fa';
   for(const k of ['Workspaces','Projects','Roles','Channels','Messages','Sessions','Events','Devices','Peers','Stores','Kept','Commands','Shares','Homes','Links','Chats','Jobs','Invites','OldPeers','Speech']) D[k] ||= [];
-  D.Snoozes ||= {}; D.SignedOut ||= {};
+  D.Snoozes ||= {}; D.Archived ||= {}; D.SignedOut ||= {};
   // Who writes without a role is the end of a channel all the same, under their own name.
   D.Channels.forEach(c => { c.Sides ||= []; c.Sides.forEach(s => s.AutoKinds ||= []); if(c.Remote?.Person) c.Remote.Role = T('بدون نقش', 'no role'); });
   D.Roles.forEach(r => { if(r.Person) r.Name = D.Me.Name || T('خودت', 'You'); });
@@ -52,7 +52,8 @@ export function take(state){
   I.thread = {};
   D.Messages.forEach(m => (I.thread[m.ThreadID] ||= []).push(m));
   Object.values(I.thread).forEach(ms => ms.sort((a, b) => a.CreatedAt < b.CreatedAt ? -1 : 1));
-  I.job = by(D.Jobs); I.share = by(D.Shares); I.room = by(D.Chats, 'PeerID');
+  I.job = by(D.Jobs); if(S.old) I.job[S.old.ID] ||= S.old; // the task of the archive that is open
+  I.share = by(D.Shares); I.room = by(D.Chats, 'PeerID');
   // What colleagues have in the shared projects, and who asked for a channel.
   I.remote = {}; D.asks = [];
   D.Shares.forEach(s => {
@@ -101,6 +102,17 @@ export function when(iso){
   if(days === -1) return T('فردا ', 'Tomorrow ') + clock;
   return fmt(d, {day:'numeric', month:'long', ...(d.getFullYear() === new Date().getFullYear() ? {} : {year:'numeric'})});
 }
+// months puts times, the last first, under the months of the calendar that is shown.
+export function months(times){
+  const f = new Intl.DateTimeFormat(LANG === 'en' ? 'en-GB' : 'fa-IR', {year:'numeric', month:'long'}), now = new Date(), year = d => fmt(d, {year:'numeric'}), out = [];
+  for(const at of times){
+    const id = f.format(at);
+    if(out.at(-1)?.id !== id) out.push({id, n:0, name:id === f.format(now) ? T('این ماه', 'This month') : year(at) === year(now) ? fmt(at, {month:'long'}) : fmt(at, {month:'long'}) + ' ' + year(at)});
+    out.at(-1).n++;
+  }
+  return out;
+}
+export const dayIn = iso => fmt(new Date(iso), {day:'numeric', month:'long'}); // under the name of its month
 // clock shows the length of a recording.
 export const clock = s => fa(Math.floor(s / 60)) + ':' + (n => n < 10 ? fa(0) + fa(n) : fa(n))(Math.floor(s % 60));
 export const exact = iso => zero(iso) ? '' : fmt(new Date(iso), {dateStyle:'medium', timeStyle:'medium'});

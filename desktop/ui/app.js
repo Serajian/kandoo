@@ -140,7 +140,7 @@ function draw(moving){
   if(!dialog) S.modal = null;
   const opened = dialog && last.modal?.sig.split('|')[0] !== String(S.serial);
   paint('modal', $('modal'), dialog, S.modal ? S.serial + '|' + (S.m.step || '') + '|' + !!S.m.info + '|' + LANG : '');
-  loadPics(call, render);
+  loadPics(call, render); tasks.follow();
   if(running.size) showBusy();
   $('shell').inert = !!S.modal;
   if(opened && !S.focus) ($('modal').querySelector('input:not([type=password]),textarea') || $('modal').querySelector('.modal>.row2:last-child .btn:not(:disabled)') || $('modal').querySelector('.modal button'))?.focus({preventScroll:true});
@@ -168,7 +168,7 @@ function close(){
 }
 function show(view, more = {}){
   if(PART){ Object.assign(S, {modal:null, nodeMenu:null}); return render(); } // it stays what it is
-  Object.assign(S, {view, modal:null, nodeMenu:null, cardEdit:false, editName:false, sel:'', rq:'', sideq:'', msg:{}, job:'', jobRole:[], jobWho:[], jobMore:{}, pickOn:false, pickQ:'', lit:'', jobWord:'', jobPast:false, past:0, fOpen:false, qOpen:false, ...NOFILTER(), ...(view === 'tasks' ? keptBoard() : {})}, more);
+  Object.assign(S, {view, modal:null, nodeMenu:null, cardEdit:false, editName:false, sel:'', rq:'', sideq:'', msg:{}, job:'', jobRole:[], jobWho:[], jobMore:{}, pickOn:false, pickQ:'', lit:'', jobWord:'', jobPast:false, arch:null, past:0, fOpen:false, qOpen:false, ...NOFILTER(), ...(view === 'tasks' ? keptBoard() : {})}, more);
   const p = view === 'project' || view === 'role' ? I.proj[S.project] : null;
   if(p?.WorkspaceID){ S.ws = p.WorkspaceID; S.open[S.ws] = true; }
   render();
@@ -661,6 +661,7 @@ document.addEventListener('input', e => {
   if(live === 'q'){ S.q = e.target.value; render(); }
   if(live === 'pick') pick.typed(e.target);
   if(live === 'help') help.typed(e.target.value);
+  if(live === 'archq') tasks.find(e.target.value);
   if(live === 'rq'){ S.rq = e.target.value; render(); }
   if(live === 'wakeq'){ S.wakeq = e.target.value; S.wakeMax = 0; render(); }
   if(live === 'sideq'){ S.sideq = e.target.value; render(); }

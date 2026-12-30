@@ -48,7 +48,8 @@ type State struct {
 	Invites    []core.Invite
 	OldPeers   []string // whose Kandoo knows invites only as links
 	Messages   []core.Message
-	Jobs       []core.Job // the board, without what ended long ago
+	Jobs       []core.Job     // the board, without what ended long ago
+	Archived   map[string]int // how many tasks of each project are in the archive
 	Sessions   []core.Session
 	Events     []EventView
 	Devices    []DeviceView // the user's own others
@@ -126,9 +127,6 @@ type DeviceView struct {
 var publicSettings = []string{"theme", "language", "badge", "notify_mac", "notify_agents", "notify_devices", "notify_repo", "notify_channels", "chat_notify", core.SettingChatSeen,
 	"auto_update", settingLogin, core.SettingAutoDelete, core.SettingJobCheck, "device_name", "welcomed", "zoom", settingSpeech, "speech_told", "side", "list", "people", "drawer", "noise", "maps", "board", "logos_shut", settingAside, settingPhone}
 
-// boardKeeps is how long a task that ended stays on the board.
-const boardKeeps = 7 * 24 * time.Hour
-
 const settingLogin = "open_at_login"
 
 // settingSpeech is the language the user speaks when they write by voice.
@@ -158,8 +156,14 @@ func (a *App) State(ctx context.Context) (State, error) {
 	s := State{Version: a.Version, Changes: changes.Of(a.Version), HearsMac: a.HearsMac, Test: a.test, Lang: a.lang(settings), DeviceID: c.DeviceID(), DeviceName: c.DeviceName(ctx),
 		Me: load(&l, c.Profile), Workspaces: load(&l, c.Workspaces), Projects: load(&l, c.Projects), Links: load(&l, c.ProjectLinks), Messages: load(&l, c.Messages),
 		Sessions: load(&l, c.Sessions), Peers: load(&l, c.Peers), Invites: load(&l, c.Invites), Stores: load(&l, c.Stores), Kept: load(&l, c.Kept),
-		Snoozes: load(&l, c.Snoozes), Commands: load(&l, c.Commands), Chats: load(&l, c.ChatRooms), Settings: map[string]string{}, Git: map[string]bool{}}
-	s.Jobs = slices.DeleteFunc(load(&l, c.Jobs), func(j core.Job) bool { return j.Over() && time.Since(j.DoneAt) > boardKeeps })
+		Snoozes: load(&l, c.Snoozes), Commands: load(&l, c.Commands), Chats: load(&l, c.ChatRooms), Settings: map[string]string{}, Git: map[string]bool{}, Archived: map[string]int{}}
+	jobs := load(&l, c.Jobs)
+	for _, j := range jobs {
+		if j.Archived(time.Now()) {
+			s.Archived[j.ProjectID]++
+		}
+	}
+	s.Jobs = slices.DeleteFunc(jobs, func(j core.Job) bool { return j.Over() && time.Since(j.DoneAt) > core.BoardKeeps })
 	roles, channels, devices, shares := load(&l, c.Roles), load(&l, c.Channels), load(&l, c.Devices), load(&l, c.Shares)
 	logoless := load(&l, c.Logoless)
 	events := load(&l, func(ctx context.Context) ([]core.Event, error) { return c.Events(ctx, 500) })

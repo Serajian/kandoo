@@ -189,7 +189,7 @@ Every task that is asked of one of your roles becomes a card by itself, and the 
 - In progress: an agent works on it.
 - Waiting: something holds it up, and the card says what. Cards with a coloured edge wait for you and come first.
 - Review: it is finished and has to be checked.
-- Done: it is finished.
+- Done: it is finished. After a week it goes to the archive.
 To change the order, take a card with the mouse and move it up or down in its column. With the keyboard, go to a card and press ⌥↑ or ⌥↓. Under “Ready” the agent of a role takes the higher card first, and moving a card changes the turn written on it. Tasks that are “Not started” always stay below the line. In the other columns only the arrangement changes. The order of a colleague’s cards is up to them.
 To see the tasks of some projects or people, type their name in the line above the board and choose them. Several at once are fine, and × takes one out. “Me” stands for your own tasks. On the board of all projects Kandoo remembers what you chose, also after it was closed. A column shows 50 cards at first, the button below them brings the rest.
 To work with the keyboard, go to a card with the arrow keys, or point at it with the mouse. The keys of that card show at its bottom: S to start or go on, and P to stop. On the board inside a project point at a card first, because the arrow keys go between the messages there.
@@ -207,6 +207,19 @@ In a project that you share with a colleague, the tasks of both of you are on on
 - While the Mac of a colleague is off, their tasks have a dashed edge and are shown as they were last. What you do is saved and arrives later.
 - Both of you need Kandoo 1.0.9 or newer.
 For older shares, Kandoo asks once whether your colleague may see the board. You can change it later: open the project or workspace, press “Share” and use the switch “May see the board”.
+### archive | tasks project | Where are old, cancelled or declined tasks?
+> go|tasks | Task board
+Nothing is deleted. A task that ended more than a week ago is in the archive, and so is one that was cancelled or declined.
+1. Open the board and press “Archive” at the bottom of the “Done” column. Its number says how many tasks are there.
+2. In “Search titles, descriptions and results” type a few words or the number of a task. Beside it you can choose a project or a person, or see only “Done” or “Cancelled and rejected”.
+3. Press one and its card opens beside the list, with its result and history.
+The tasks are arranged by month and come 50 at a time. Esc, or the button at the top of the page, brings you back to the board. The archive of one project is on its own board too. The phone has no archive.
+### followup | tasks project | How do I go on from a finished task?
+> go|tasks | Task board
+Open the finished card, on the board or in the archive:
+- “Follow-up task” is for a new wish that comes from that task. The form for a new task opens, and the agent is told to read the result of the first one before it begins. The two cards are linked, one press takes you from one to the other.
+- “Open again” is for when the task itself was not really finished.
+A finished card says how long the work took and how long it waited.
 ### newtask | tasks project | How do I give a new task?
 > newtask | New task
 1. Press “New task”. The first line becomes the title, the rest describes it. A picture or a file can be pasted with ⌘V, dropped on the form, or chosen with “Attach”.
@@ -237,6 +250,7 @@ The agent reads the card, writes its steps on it and reports the result at the e
 Work that one of your own roles asked of another goes to “Review” when it is finished, and the agent that asked for it checks it. You can also open the card and press “It is good” or “Send back”.
 Work that a colleague or their role asked for stays in “Review” too, until they answer. If the board is not shared with them, the result goes to them and the card is “Done”.
 Work you gave by hand has no review either: it goes straight to “Done” and you are told.
+A result that nobody checks is never closed by itself. After an hour Kandoo reminds the agent that has to check it, once. After a day it tells you, and the card says so too.
 If you want to see the end of all your tasks yourself, press the gear above the board (or open the “Tasks” tab of the settings) and turn on “I check finished tasks myself”. It is off at first. From then on:
 - A finished task stays in “Review” with the words “Waits for your check”, and you are told.
 - “It is good” brings it to “Done”. “Send back” returns it to the same agent with your reason.

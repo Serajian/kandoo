@@ -674,6 +674,56 @@ func TestLook_AsksTheUserOnceToCheckFinishedWork(t *testing.T) {
 	}
 }
 
+func TestLook_TellsOnceOfAResultThatNobodyCheckedForADay(t *testing.T) {
+	t.Parallel()
+	in := func(since time.Duration, change func(*core.Job)) news {
+		j := core.Job{ID: "j", Num: 7, RoleID: "far", FromRole: "r", Title: "Fix it", State: core.JobReview, Since: time.Now().Add(-since)}
+		change(&j)
+		return news{names: namesOf("en", []core.Role{{ID: "r", ProjectID: "p", Name: "backend"}}, nil, nil), projects: map[string]core.Project{"p": {ID: "p"}}, jobs: []core.Job{j}}
+	}
+	same := func(*core.Job) {}
+	var n notifier
+	n.look(in(0, same))
+	for i, c := range []struct {
+		in         news
+		note, gone int
+	}{
+		{in(23*time.Hour, same), 0, 0},
+		{in(25*time.Hour, func(j *core.Job) { j.ForUser = true }), 1, 0}, // the word that it waits for the user, and no other
+		{in(25*time.Hour, func(j *core.Job) { j.AskedBy = "sara" }), 0, 1},
+		{in(25*time.Hour, func(j *core.Job) { j.FromRole = "unknown" }), 0, 0},
+		{in(25*time.Hour, func(j *core.Job) { j.Wishes = []core.Wish{{Here: true, Kind: core.WishReview, Status: core.WishWaits}} }), 0, 0},
+		{in(25*time.Hour, same), 1, 0},
+		{in(26*time.Hour, same), 0, 0},
+		{in(26*time.Hour, func(j *core.Job) { j.State = core.JobDone }), 0, 1},
+	} {
+		notes, gone, waiting, _ := n.look(c.in)
+		if len(notes) != c.note || len(gone) != c.gone || i == 5 && (notes[0].Title != "A result has waited a day for its check" || notes[0].Body != "Fix it" || waiting != 0) {
+			t.Errorf("look %d: notes %+v, gone %v, want %d and %d", i, notes, gone, c.note, c.gone)
+		}
+	}
+}
+
+func TestArchive_IsCountedForEachProjectAndOpensAWholeTask(t *testing.T) {
+	d := newDesk(t)
+	a, _, _ := d.twoRoles()
+	j := must[core.Job](d, "job.add", obj{"ProjectID": a.ProjectID, "RoleID": a.ID, "Title": "Fix it", "Body": "All of it"})
+	if n := len(d.state().Archived); n != 0 {
+		t.Errorf("before it ends: want nothing in the archive, got %d", n)
+	}
+	must[any](d, "job.move", obj{"ID": j.ID, "To": "dropped", "Note": "no need"})
+	if n := d.state().Archived[a.ProjectID]; n != 1 {
+		t.Errorf("want one in the archive, got %d", n)
+	}
+	got := must[core.Archive](d, "job.archive", obj{"Text": "all need", "Limit": 5})
+	if len(got.Jobs) != 1 || got.Jobs[0].ID != j.ID || len(got.Ends) != 1 {
+		t.Fatalf("archive = %+v", got)
+	}
+	if whole := must[core.Job](d, "job.one", obj{"ID": j.ID}); whole.Body != "All of it" || len(whole.Log) == 0 {
+		t.Errorf("want the whole task, got %+v", whole)
+	}
+}
+
 func TestLook_CountsWhatAColleagueWantsOnTheBoardAndTellsItOnce(t *testing.T) {
 	t.Parallel()
 	in := func(jobs ...core.Job) news {

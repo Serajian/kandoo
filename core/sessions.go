@@ -223,6 +223,8 @@ func (c *Core) claim(ctx context.Context, roleID, sessionID string, kinds []Kind
 			switch m.Kind {
 			case FromBoard, FromNote:
 				err = c.claimBoard(ctx, tx, &m, sessionID)
+			case FromCheck:
+				err = claimCheck(ctx, tx, *m.Job, sessionID)
 			case FromChat:
 				_, err = tx.ExecContext(ctx, `UPDATE handover SET taken = 1, session = ? WHERE id = ?`, sessionID, m.ID)
 			case FromCard:
@@ -283,7 +285,7 @@ func (c *Core) ready(ctx context.Context, q querier, roleID string) ([]Message, 
 	if err != nil {
 		return nil, err
 	}
-	board, err := boardWork(ctx, q, r)
+	board, err := c.boardWork(ctx, q, r)
 	if all = slices.Concat(all, fromChat, cards, board); err != nil || len(all) == 0 {
 		return nil, err
 	}
@@ -296,7 +298,7 @@ func (c *Core) ready(ctx context.Context, q querier, roleID string) ([]Message, 
 		return nil, err
 	}
 	all = slices.DeleteFunc(all, func(m Message) bool {
-		if m.Job != nil && !m.InLine || slices.Contains(me, m.FromRole) { // the user has just asked for it
+		if m.Job != nil && !m.InLine && m.Kind != FromCheck || slices.Contains(me, m.FromRole) { // the user has just asked for it
 			return false
 		}
 		return !held[SnoozeAll].IsZero() || !held[SnoozeProject(r.ProjectID)].IsZero() || !held[SnoozeChannel(m.ChannelID)].IsZero()
@@ -338,11 +340,11 @@ func (c *Core) ready(ctx context.Context, q querier, roleID string) ([]Message, 
 	return all, nil
 }
 
-// Ready counts what waits for a session of a role. A changed card is no reason
-// to open one, and a note is for a session that is open.
+// Ready counts what waits for a session of a role. A changed card and a result
+// that nobody checks are no reason to open one, and a note is for a session that is open.
 func (c *Core) Ready(ctx context.Context, roleID string) (int, error) {
 	all, err := c.ready(ctx, c.db, roleID)
-	all = slices.DeleteFunc(all, func(m Message) bool { return m.Kind == FromCard || m.Kind == FromNote })
+	all = slices.DeleteFunc(all, func(m Message) bool { return m.Kind == FromCard || m.Kind == FromNote || m.Kind == FromCheck })
 	return len(all), err
 }
 
@@ -365,7 +367,7 @@ func askedBy(ctx context.Context, q querier, m Message, roleID string) (string, 
 // Unclaim puts a message back that could not be handed over after all.
 func (c *Core) Unclaim(ctx context.Context, id string) error {
 	return c.inTx(ctx, func(tx *sql.Tx) error {
-		for _, other := range []func(context.Context, *sql.Tx, string) (bool, error){unclaimChat, unclaimNews, c.unclaimBoard} {
+		for _, other := range []func(context.Context, *sql.Tx, string) (bool, error){unclaimChat, unclaimNews, unclaimCheck, c.unclaimBoard} {
 			if done, err := other(ctx, tx, id); err != nil || done {
 				return err
 			}

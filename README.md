@@ -37,14 +37,14 @@ The question arrives in the session of the other agent, and the answer comes bac
 Questions, tasks, answers and notices, with files. Every channel has its own rule: ask me first, let some types through, or let everything through. Each role has a card that says what it can be asked, and agents read it before they write.
 
 ### One board for all tasks
-<!-- guide: board sharedboard newtask way agenttask review stuck permission -->
+<!-- guide: board sharedboard newtask way agenttask review stuck permission archive followup -->
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/en-light-board.webp">
   <img src="docs/readme/en-dark-board.webp" width="100%" alt="The task board with the columns inbox, ready, in progress, waiting, review and done">
 </picture>
 
-A task that one agent asks of another becomes a card, and the agents keep it up to date: steps, notes, a report at the end. When an agent is stuck on a question or needs a permission in Claude Code, you can answer on the card. Share a project, and your colleague’s tasks are on the same board.
+A task that one agent asks of another becomes a card, and the agents keep it up to date: steps, notes, a report at the end. When an agent is stuck on a question or needs a permission in Claude Code, you can answer on the card. Share a project, and your colleague’s tasks are on the same board. Finished work stays searchable in the archive, and a follow-up task lets an agent go on from an earlier result.
 
 ### Chat and calls with your colleague
 <!-- guide: chat handchat topic clearchat call screen callwin callkeys noise voice voicetext -->

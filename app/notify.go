@@ -5,6 +5,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Serajian/kandoo/core"
 )
@@ -22,6 +23,9 @@ type Note struct {
 }
 
 // notifier finds out what is new since it looked the last time.
+// checkedWithin is how long a result may wait for the agent that asked for it.
+const checkedWithin = 24 * time.Hour
+
 type notifier struct {
 	app    *App
 	ready  bool // the first look is no news
@@ -258,8 +262,23 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 			ask("wish:"+w.ID, title, body)
 		}
 	}
+	// The agent that asked was reminded long ago. After a day its user hears of it.
+	for _, j := range in.jobs {
+		id := "check:" + j.ID
+		checked := slices.ContainsFunc(j.Wishes, func(w core.Wish) bool { return w.Here && w.Kind == core.WishReview && w.Status != core.WishRefused })
+		if j.State != core.JobReview || j.ForUser || j.AskedBy != "" || j.DeviceID != "" || words.roles[j.FromRole].ID == "" || checked || time.Since(j.Since) < checkedWithin {
+			continue
+		}
+		asked[id] = true
+		if notify, held := place("", j.FromRole); !held {
+			if !first && !n.shown[id] && notify && !aside[j.ProjectID] && on(in.settings, "notify_mac") {
+				notes = append(notes, Note{ID: id, Title: words.say("نتیجهٔ یک کار یک روز است بررسی نشده", "A result has waited a day for its check"), Subtitle: words.role(j.FromRole), Body: j.Title, Page: "job:" + j.ID})
+			}
+			n.shown[id] = true
+		}
+	}
 	for id := range n.shown {
-		if (strings.HasPrefix(id, "new:") || strings.HasPrefix(id, "wish:")) && !asked[id] {
+		if (strings.HasPrefix(id, "new:") || strings.HasPrefix(id, "wish:") || strings.HasPrefix(id, "check:")) && !asked[id] {
 			delete(n.shown, id)
 			gone = append(gone, id)
 		}

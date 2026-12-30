@@ -294,6 +294,8 @@ func init() {
 		}) error {
 			return a.core.AnswerWish(ctx, in.ID, in.OK, in.Reason)
 		})},
+		"job.archive": {run: do(func(a *A, ctx C, in core.ArchiveQuery) (any, error) { return a.core.Archive(ctx, in) })},
+		"job.one":     {run: do(func(a *A, ctx C, in byID) (any, error) { return a.core.Job(ctx, in.ID) })},
 		"job.see":     {run: act(func(a *A, ctx C, in byID) error { return a.core.SeeJob(ctx, in.ID) })},
 		"wish.forget": {run: act(func(a *A, ctx C, in byID) error { return a.core.ForgetWish(ctx, in.ID) })},
 

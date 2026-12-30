@@ -43,3 +43,21 @@ func TestDeliver_SaysThatTheUserThemselfWrote(t *testing.T) {
 		t.Errorf("an answer wants no answer:\n%s", got)
 	}
 }
+
+func TestDeliver_AsksForTheCheckOfAResultThatLiesThere(t *testing.T) {
+	t.Parallel()
+	got := names{}.deliver(nil, core.Message{ID: "check:j1", Kind: core.FromCheck, Job: &core.Job{ID: "j1", Num: 7, Title: "Make it <fast>"}})
+	for _, want := range []string{`task="7"`, `id="j1"`, `read_task "j1"`, "review_task", "Make it "} {
+		if !strings.Contains(got, want) {
+			t.Errorf("want %q in it, got %s", want, got)
+		}
+	}
+}
+
+func TestTask_NamesTheOneItGoesOnFrom(t *testing.T) {
+	t.Parallel()
+	got := names{}.task(nil, core.Job{ID: "j2", Num: 8, Title: "By mail", Follows: &core.JobRef{ID: "j1", Num: 7, Title: "Login by code"}})
+	if want := `It goes on from task 7, Login by code. Read that one first (read_task "j1")`; !strings.Contains(got, want) {
+		t.Errorf("want %q in it, got %s", want, got)
+	}
+}

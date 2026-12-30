@@ -8,7 +8,10 @@
       "ایجنت‌ها کارهایی را که از قبل در Jira، GitLab، TODO یا جای دیگر دارند هم روی تخته می‌آورند، و روزی یک بار تخته را با آنجا مقایسه می‌کنند.",
       "عکس همکارت روی گوشی هم دیده می‌شود: در گفتگوها و کنار نقش‌هایش.",
       "وقتی ایجنت Claude عکسی نشانت می‌دهد و درباره‌اش می‌پرسد، عکس کنار همان سؤال در کندو هم هست، روی گوشی هم.",
-      "اگر وسط تماس میکروفونت قطع شود، مثلاً هدفون بلوتوث جدا شود، تماس خودش میکروفون بعدی را برمی‌دارد و صدایت برمی‌گردد."
+      "اگر وسط تماس میکروفونت قطع شود، مثلاً هدفون بلوتوث جدا شود، تماس خودش میکروفون بعدی را برمی‌دارد و صدایت برمی‌گردد.",
+      "بایگانی کارها: پایین ستون «انجام شد»، با جستجو. کارهای قدیمی و لغو یا رد شده آنجا هستند.",
+      "از کار تمام‌شده «کار دنباله‌دار» بساز تا ایجنت از نتیجهٔ همان ادامه بدهد. کارت می‌گوید چقدر کار برده و چقدر منتظر مانده.",
+      "نتیجه‌ای که بررسی نشده فراموش نمی‌شود: بعد از یک ساعت به ایجنت یادآوری می‌شود و بعد از یک روز به خودت."
     ],
     "En": [
       "Tasks also reach sessions that sleep in the Claude app: “Start” opens and wakes your own session, not a new Terminal window.",
@@ -17,7 +20,10 @@
       "Agents also bring the tasks they already have in Jira, GitLab, a TODO or anywhere else to the board, and compare it with those places once a day.",
       "The picture of a colleague also shows on the phone: in the chats and beside their roles.",
       "When a Claude agent shows you a picture and asks about it, the picture is with the question in Kandoo too, also on the phone.",
-      "When your microphone drops out during a call, for example because Bluetooth headphones disconnect, the call takes the next one by itself and your voice comes back."
+      "When your microphone drops out during a call, for example because Bluetooth headphones disconnect, the call takes the next one by itself and your voice comes back.",
+      "An archive of tasks, with a search: at the bottom of the “Done” column. Old, cancelled and declined tasks are there.",
+      "Make a “Follow-up task” from a finished one, and the agent goes on from its result. The card says how long the work took and how long it waited.",
+      "A result nobody checked is not forgotten: the agent is reminded after an hour, and you after a day."
     ]
   },
   {

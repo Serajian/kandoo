@@ -224,6 +224,9 @@ func (n names) task(c *core.Core, j core.Job) string {
 		}
 		fmt.Fprintf(&b, "- %s, %s: %s\n", what, inside(w.Name), over)
 	}
+	if f := j.Follows; f != nil {
+		fmt.Fprintf(&b, "\nIt goes on from task %d, %s. Read that one first (read_task %q): its report says what is there already.\n", f.Num, inside(f.Title), f.ID)
+	}
 	for _, f := range j.Files {
 		path, err := c.NamedFile(f)
 		if j.PeerID != "" {
@@ -282,6 +285,12 @@ func (n names) taskNews(c *core.Core, m core.Message) string {
 		what = "was closed by your user"
 	}
 	return fmt.Sprintf("%s\n\nKandoo stops nothing: bring the work to a safe point, tell your user in one line where it stands, and do not go on with it.", words(fmt.Sprintf("Task %d %s. %s", j.Num, what, m.Body)))
+}
+
+// unchecked reminds the one that asked for a task that its result still lies there.
+func unchecked(m core.Message) string {
+	return fmt.Sprintf("A task that this role asked for was finished more than an hour ago, and nobody has checked the result yet.\n\n%s kind=%q task=\"%d\" id=%q>\n%s\n%s\n\n",
+		messageTag, m.Kind, m.Job.Num, m.Job.ID, inside(m.Job.Title), messageEnd) + fmt.Sprintf(howToCheck, m.Job.ID) + " Tell your user in one line what came out."
 }
 
 /* ---------- operations ---------- */

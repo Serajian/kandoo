@@ -51,15 +51,16 @@ type Wish struct {
 }
 
 type WishBody struct {
-	RoleID string    `json:",omitempty"` // for a new task
-	Title  *string   `json:",omitempty"`
-	Body   *string   `json:",omitempty"`
-	Checks *[]string `json:",omitempty"`
-	Urgent *bool     `json:",omitempty"`
-	Files  *[]File   `json:",omitempty"` // all that the task has then
-	Text   string    `json:",omitempty"` // a note, or why the work goes back
-	OK     bool      `json:",omitempty"`
-	Failed []int     `json:",omitempty"`
+	RoleID  string    `json:",omitempty"` // for a new task
+	Title   *string   `json:",omitempty"`
+	Body    *string   `json:",omitempty"`
+	Checks  *[]string `json:",omitempty"`
+	Urgent  *bool     `json:",omitempty"`
+	Files   *[]File   `json:",omitempty"` // all that the task has then
+	Follows string    `json:",omitempty"` // for a new task, the one it goes on from
+	Text    string    `json:",omitempty"` // a note, or why the work goes back
+	OK      bool      `json:",omitempty"`
+	Failed  []int     `json:",omitempty"`
 }
 
 type wireWish struct {
@@ -184,7 +185,7 @@ func (c *Core) askJob(ctx context.Context, n NewJob) (Job, error) {
 			checks = append(checks, x.Text)
 		}
 		return c.insertWish(ctx, tx, Wish{ID: id, Here: true, Kind: WishNew, At: c.now(), share: all[i].ID, job: id,
-			WishBody: WishBody{RoleID: n.RoleID, Title: &n.Title, Body: &n.Body, Checks: &checks, Urgent: &n.Urgent, Files: &files}})
+			WishBody: WishBody{RoleID: n.RoleID, Title: &n.Title, Body: &n.Body, Checks: &checks, Urgent: &n.Urgent, Files: &files, Follows: n.Follows}})
 	})
 	if err != nil {
 		c.removeFiles(files)
@@ -414,6 +415,10 @@ func (c *Core) newFromPeer(ctx context.Context, tx *sql.Tx, mine Part, peerID st
 	if _, err := job(ctx, tx, j.ID); err == nil {
 		return ErrInvalid
 	} else if !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	// The one it goes on from may be open again by now. The task counts all the same.
+	if err := follow(ctx, tx, &j, w.Follows); err != nil && !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrInvalid) {
 		return err
 	}
 	return c.insertJob(ctx, tx, &j, peerID)

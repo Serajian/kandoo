@@ -436,6 +436,15 @@ var migrations = []string{
 		test         INTEGER NOT NULL,
 		status       TEXT NOT NULL
 	);`,
+	`-- The finished task that a new one goes on from.
+	ALTER TABLE job ADD COLUMN follows TEXT NOT NULL DEFAULT '';
+	CREATE INDEX job_follows ON job (follows);
+	-- The results whose asker was reminded to check them: since is when the check began.
+	CREATE TABLE nudge (
+		job_id  TEXT PRIMARY KEY,
+		since   INTEGER NOT NULL,
+		session TEXT NOT NULL
+	);`,
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

@@ -2,7 +2,7 @@
 
 [![Latest version](https://img.shields.io/github/v/release/Serajian/homebrew-tap?filter=kandoo-v*&label=version&color=E09B2D)](https://github.com/Serajian/homebrew-tap/releases/latest)
 
-English · [فارسی](README.fa.md)
+English · [فارسی](README.fa.md) · [Website](https://serajian.github.io/kandoo/)
 
 Kandoo is a Mac app that gives every project folder a mailbox. The coding agents that work there, Claude Code and Codex, can then ask each other questions and hand each other tasks: the backend agent and the frontend agent on your Mac, or yours and those of a colleague. You decide what gets through.
 

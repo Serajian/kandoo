@@ -4,7 +4,7 @@
 
 [![آخرین نسخه](https://img.shields.io/github/v/release/Serajian/homebrew-tap?filter=kandoo-v*&label=version&color=E09B2D)](https://github.com/Serajian/homebrew-tap/releases/latest)
 
-فارسی · [English](README.md)
+فارسی · [English](README.md) · [وب‌سایت](https://serajian.github.io/kandoo/fa/)
 
 کندو یک برنامهٔ مک است که به هر پوشهٔ پروژه یک صندوق پستی می‌دهد. ایجنت‌های کدنویسی آن پوشه‌ها، Claude Code و Codex، با آن از هم سؤال می‌پرسند و به هم کار می‌دهند: ایجنت بک‌اند و فرانت‌اند روی مک خودت، یا ایجنت‌های تو و همکارت. چه چیزی رد شود را تو تعیین می‌کنی.
 

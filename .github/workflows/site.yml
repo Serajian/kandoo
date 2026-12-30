@@ -1,0 +1,27 @@
+# The page about Kandoo, https://serajian.github.io/kandoo/, from the folder site/.
+name: site
+on:
+  push:
+    branches: [master]
+    paths: ['site/**', 'docs/readme/**', 'desktop/ui/vendor/*.woff2', 'desktop/ui/phone/icon-192.png', '.github/workflows/site.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: site/build.sh out
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: out
+      - id: publish
+        uses: actions/deploy-pages@v5

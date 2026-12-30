@@ -1010,7 +1010,7 @@ func (a *App) lookAtFile(ctx context.Context, in struct{ Key string }) (any, err
 // drawing gives the page an SVG, but only one that an agent of this user showed
 // with a question. A colleague cannot send one that is drawn.
 func (a *App) drawing(ctx context.Context, id string) (any, error) {
-	jobs, err := a.core.Jobs(ctx)
+	jobs, err := a.jobsAndAsks(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -1029,13 +1029,23 @@ func (a *App) drawing(ctx context.Context, id string) (any, error) {
 	return nil, fmt.Errorf("no picture: %w", core.ErrInvalid)
 }
 
+// jobsAndAsks are all cards that can carry a picture.
+func (a *App) jobsAndAsks(ctx context.Context) ([]core.Job, error) {
+	jobs, err := a.core.Jobs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	asks, err := a.core.Asks(ctx)
+	return append(jobs, asks...), err
+}
+
 // attachment finds a file of a message or a task that is on this computer.
 func (a *App) attachment(ctx context.Context, id string) (f core.File, err error) {
 	all, err := a.core.Messages(ctx)
 	if err != nil {
 		return f, err
 	}
-	jobs, err := a.core.Jobs(ctx)
+	jobs, err := a.jobsAndAsks(ctx)
 	if err != nil {
 		return f, err
 	}

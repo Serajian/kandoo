@@ -416,7 +416,7 @@ export function paletteHits(){
   D.chans.forEach(c => hit.push([t('tabChans'), chTitle(c), 'gochan|' + c.ID]));
   pending().forEach(m => hit.push([t('approveShort'), m.Title, 'open|msg|' + m.ID]));
   D.Messages.filter(m => !needsMe(m)).slice(0, 200).forEach(m => hit.push([t('tabMsgs'), m.Title, 'gomsg|' + m.ID]));
-  D.Jobs.filter(onBoard).forEach(j => hit.push([t('tasks'), (j.PeerID ? iso(j.Owner) + ' ' : '') + (j.Num ? fa(j.Num) : '') + ' · ' + j.Title, 'gojob|' + j.ID]));
+  D.Jobs.filter(onBoard).forEach(j => hit.push([t('tasks'), j.Loose ? j.Title : (j.PeerID ? iso(j.Owner) + ' ' : '') + (j.Num ? fa(j.Num) : '') + ' · ' + j.Title, 'gojob|' + j.ID]));
   hit.push(['', t('newMsg'), 'compose'], ['', t('newTask'), 'newtask'], ['', t('newChannel'), 'wiz'], ['', t('newProject'), 'open|newproj'], ['', T('لینک دعوت دارم', 'I have an invite link'), 'open|invite'], ['', t('prefs'), 'go|prefs'], ['', t('snooze'), 'open|snooze']);
   return hit.filter(h => !q || (h[1] + ' ' + h[0]).toLowerCase().includes(q)).slice(0, 9);
 }

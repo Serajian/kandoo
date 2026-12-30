@@ -71,6 +71,7 @@ func (n *notifier) step(ctx context.Context) error {
 	for scope := range load(&l, c.Snoozes) {
 		in.held[scope] = true
 	}
+	in.jobs = append(in.jobs, load(&l, c.Asks)...)
 	in.chats, in.shares, in.invites = load(&l, c.ChatRooms), load(&l, c.Shares), load(&l, c.Invites)
 	if l.err != nil {
 		return l.err
@@ -197,6 +198,12 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 		if j.State == core.JobReview {
 			title = words.say("کار %d تمام شد و منتظر تأیید توست", "Task %d is finished and waits for your check", j.Num)
 		}
+		if j.Loose {
+			title = words.say("یک ایجنت از تو می‌پرسد", "An agent asks you")
+			if j.Ask.Tool != "" {
+				title = words.say("یک ایجنت اجازه می‌خواهد", "An agent wants permission")
+			}
+		}
 		if ended {
 			title = words.say("کار %d انجام شد", "Task %d is done", j.Num)
 			if j.PeerID != "" {
@@ -223,6 +230,11 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 			}
 		}
 		notes = append(notes, Note{ID: "job:" + j.ID, Title: title, Subtitle: subtitle, Body: body, Page: "job:" + j.ID, Phone: stuck})
+	}
+	for id := range n.stuck {
+		if _, there := jobs[id]; !there { // the question of a session without a task, answered
+			gone = append(gone, "job:"+id)
+		}
 	}
 	n.jobs, n.stuck = jobs, stuckOn
 

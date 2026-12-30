@@ -27,6 +27,7 @@ export function steps(j){
 function stands(r, j, many){
   const s = D.Sessions.find(s => s.ID === j.Session), a = asking(j), name = `<bdi>${esc(r.Name)}</bdi>` + (many && s ? ` (${txt(sessName(s))})` : ''), {bar, line} = steps(j);
   const says = left(j) ? T(`سشن ${name} بسته شد و این کار نیمه‌تمام ماند`, `The session of ${name} was closed before this was done`)
+    : j.Loose ? T(`${name} بیرون از کارها از تو می‌پرسد`, `${name} asks you something outside its tasks`)
     : a ? T(`${name} روی این کار منتظر جواب توست`, `${name} waits for your answer on this`)
     : s?.Busy ? T(`${name} الان روی این کار می‌کند`, `${name} works on this now`) : T(`این کار دست ${name} است، ولی الان بیکار است`, `${name} has this task, but is idle now`);
   return row('now ' + (left(j) ? 'idle' : s?.Busy && !a ? 'works' : ''), mark(r), `<div class="wcard"><div class="hint">${says}</div>${title(j)}${bar}

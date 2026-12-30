@@ -45,6 +45,7 @@ type Core struct {
 	mu       sync.Mutex
 	watchers map[chan struct{}]bool
 	identity *Identity
+	loose    []Job // the questions of sessions without a task, see asks.go
 }
 
 // Open opens the data folder, creating it when it is not there yet.

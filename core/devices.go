@@ -164,6 +164,9 @@ func (c *Core) AddDevice(ctx context.Context, d Device) error {
 // OwnerOf finds the device that owns a role, channel, message, project or
 // workspace. It is "" for this one.
 func (c *Core) OwnerOf(ctx context.Context, id string) (string, error) {
+	if _, ok := c.looseJob(id); ok {
+		return "", nil
+	}
 	all, err := list(ctx, c.db, scanString, `SELECT device_id FROM role WHERE id = ?1 UNION ALL SELECT device_id FROM project WHERE id = ?1
 		UNION ALL SELECT device_id FROM workspace WHERE id = ?1
 		UNION ALL SELECT r.device_id FROM side s JOIN role r ON r.id = s.role_id WHERE s.channel_id = ?1

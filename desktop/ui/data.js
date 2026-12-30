@@ -52,6 +52,7 @@ export function take(state){
   I.thread = {};
   D.Messages.forEach(m => (I.thread[m.ThreadID] ||= []).push(m));
   Object.values(I.thread).forEach(ms => ms.sort((a, b) => a.CreatedAt < b.CreatedAt ? -1 : 1));
+  D.Jobs.forEach(j => { if(j.Loose) j.Title ||= t('noName'); }); // the question of a session that is on no task has the name of the session
   I.job = by(D.Jobs); if(S.old) I.job[S.old.ID] ||= S.old; // the task of the archive that is open
   I.share = by(D.Shares); I.room = by(D.Chats, 'PeerID');
   // What colleagues have in the shared projects, and who asked for a channel.

@@ -134,7 +134,7 @@ export const stopping = ids => ids.filter(id => I.job[id] && inLine(I.job[id]));
 const mixed = () => D.Jobs.some(j => j.PeerID); // without a colleague the pictures say nothing new
 const card = j => j.Ended ? `<div class="jend" data-key="end ${j.ID}">${face(j)}${seen(j)}</div>` : face(j);
 const face = j => `<button class="jcard ${S.job === j.ID ? 'on' : ''} ${needs(j) || left(j) && !j.PeerID || wants(j).length ? 'calls' : ''} ${off(j) ? 'old' : ''}" data-key="${j.ID}" data-job="${j.State}" ${movable(j) ? 'data-move="1" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' : ''} ${j.State === 'ready' && lead(j) < 2 ? 'data-line="1"' : ''} data-a="job|${j.ID}" aria-expanded="${S.job === j.ID}">
-    <span class="jt" dir="auto">${txt(j.Title)}</span>${j.Ended ? '' : lined(j)}${flagged(j)}<span class="jf">${mixed() ? picture(j) : ''}<span class="cut" dir="auto">${j.RoleID ? esc(doing(j)) : T('بدون نقش', 'No role')}${j.PeerID ? `<span class="vh"> · ${T('نقش ', 'role of ')}${owner(j)}</span>` : ''}</span>${calls(j) ? `<i class="bell" role="img" aria-label="${T('منتظر تو', 'Waits for you')}"></i>` : ''}${j.Num ? `<span class="jn"><bdi dir="ltr">#${fa(j.Num)}</bdi></span>` : ''}</span>${S.phone ? '' : keyed(j)}</button>`;
+    <span class="jt" dir="auto">${txt(j.Title)}</span>${j.Ended ? '' : lined(j)}${flagged(j)}<span class="jf">${mixed() ? picture(j) : ''}<span class="cut" dir="auto">${j.RoleID ? esc(doing(j)) : T('بدون نقش', 'No role')}${j.PeerID ? `<span class="vh"> · ${T('نقش ', 'role of ')}${owner(j)}</span>` : ''}</span>${calls(j) ? `<i class="bell" role="img" aria-label="${T('منتظر تو', 'Waits for you')}"></i>` : ''}${j.Loose ? `<span class="jn">${T('بدون کار', 'No task')}</span>` : j.Num ? `<span class="jn"><bdi dir="ltr">#${fa(j.Num)}</bdi></span>` : ''}</span>${S.phone ? '' : keyed(j)}</button>`;
 const SORT = {waiting:(a, b) => needs(b) - needs(a) || (a.Since < b.Since ? -1 : 1), done:(a, b) => a.DoneAt < b.DoneAt ? 1 : -1}; // the others keep the order in which agents take them
 export const inColumn = (jobs, s) => { const place = byPlace(s), js = jobs.filter(j => (j.Ended ? 'waiting' : j.State) === s); return s === 'ready' ? turns(js) : js.sort((a, b) => !!b.Ended - !!a.Ended || place(a, b) || (SORT[s]?.(a, b) ?? 0)); };
 // bin is the way into the archive, n how many tasks lie there when that is known.
@@ -243,7 +243,7 @@ const bare = s => s.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200
 
 // question is what the session on a task asks, with everything that is needed to answer.
 export function question(j, a){
-  const terminal = T('در ترمینال هم می‌توانی جواب بدهی؛ هر کدام زودتر باشد.', 'You can answer in the terminal as well, whichever comes first.');
+  const terminal = j.Loose ? (a.Tool ? T('در پنجرهٔ سشن هم همین را می‌پرسد.', 'The window of the session asks the same.') : T('همین سؤال در پنجرهٔ سشن هم باز است.', 'The same question is open in the window of the session.')) + T(' هر جا جواب بدهی، از اینجا می‌رود.', ' Wherever you answer, it leaves the board.') : T('در ترمینال هم می‌توانی جواب بدهی؛ هر کدام زودتر باشد.', 'You can answer in the terminal as well, whichever comes first.');
   if(!a.Questions?.length) return `<p>${a.Tool === 'Bash' ? T('می‌خواهد این دستور را اجرا کند:', 'It wants to run this command:') : T('می‌خواهد از این ابزار استفاده کند: ', 'It wants to use this tool: ') + `<bdi>${esc(a.Tool)}</bdi>`}</p>
     <pre class="jcode" dir="ltr" tabindex="0" aria-label="${T('همهٔ آنچه اجرا می‌شود', 'All that will run')}">${esc(bare(a.Text))}</pre>
     <span class="hint">${T('پوشه: ', 'Folder: ')}<bdi>${esc(I.proj[j.ProjectID]?.Name)}</bdi> / <bdi>${esc(roleName(j.RoleID))}</bdi>${a.Folder ? `<span class="path">${esc(a.Folder)}</span>` : ''}</span>
@@ -339,6 +339,9 @@ const over = j => ['done', 'dropped'].includes(j.State);
 const linked = r => { const l = `<bdi dir="ltr">#${fa(r.Num)}</bdi> · <bdi>${txt(r.Title)}</bdi>`; return `<p class="quiet">${S.phone && !I.job[r.ID] ? l : `<button class="wordbtn" data-a="gojob|${r.ID}">${l}</button>`}</p>`; };
 // inside is everything about a task under its title. A phone shows it as a page.
 export function inside(j){
+  if(j.Loose) return `<div class="dmeta"><span class="tagm">${j.Ask.Tool ? T('اجازه برای سشن', 'Permission for a session') : T('سؤال سشن', 'Question of a session')}</span><span><bdi>${esc(I.proj[j.ProjectID]?.Name)}</bdi> · ${time(j)}</span></div>
+    <p class="hint">${T(`از سشن باز ${iso(esc(roleName(j.RoleID)))} · روی هیچ کاری نیست`, `From an open session of ${iso(esc(roleName(j.RoleID)))} · it is on no task`)}</p>
+    ${asking(j) ? `<div class="jask" data-key="${j.ID}">${question(j, j.Ask)}</div>` : ''}`;
   const log = j.Log || [], talk = log.filter(e => e.Text && e.Kind !== 'edit'), q = asks(j), row = acts(j), n = due(j) ? '' : news(j), a = asking(j), wait = j.State === 'waiting' && j.Waits?.length ? waits(j) : '', far = j.PeerID ? !j.Direct || !!j.AskedBy || !j.Num || j.State === 'review' : I.proj[j.ProjectID]?.DeviceID, bar = steps(j);
   const noted = j.PeerID ? T('یادداشت برای ' + iso(j.Owner) + ' و ایجنتش', 'A note for ' + iso(j.Owner) + ' and their agent') : T('یادداشت برای ایجنت', 'A note for the agent');
   return `<div class="dmeta"><span class="tagm">${stateName(j.State)}</span>${j.Urgent && !['done', 'dropped'].includes(j.State) ? `<span class="flag">${t('urgent')}</span>` : ''}<span>${j.PeerID ? num(j) : fa(j.Num)} · <bdi>${esc(I.proj[j.ProjectID]?.Name)}</bdi> · ${over(j) ? ended(j) : time(j)}</span></div>
@@ -429,6 +432,8 @@ export function tasking({call, render, toast, open:dialog, close, show, setRole}
   // sent says what becomes of a word about a card that a colleague has.
   const sent = j => { if(j?.PeerID) toast(off(j) ? T(`ثبت شد. وقتی مک ${iso(j.Owner)} روشن شود می‌رسد`, `Saved. It arrives once the Mac of ${iso(j.Owner)} is on`) : T(`برای ${iso(j.Owner)} فرستاده شد`, `Sent to ${iso(j.Owner)}`)); };
 
+  // answer sends what the user says. The question of a session without a task is gone with that, and its drawer too.
+  const answer = async (j, a) => { const out = await call('job.answer', {ID:j.ID, Ask:asking(j).ID, ...a}); if(!S.phone && out.ok && j.Loose && S.job === j.ID) shut(); return out; };
   function shut(){
     const id = S.job;
     S.job = ''; S.jobWord = ''; S.jobPast = false;
@@ -519,9 +524,9 @@ export function tasking({call, render, toast, open:dialog, close, show, setRole}
       });
       const miss = texts.findIndex(x => !x);
       if(miss >= 0){ toast(T('یکی را انتخاب کن یا جواب خودت را بنویس', 'Choose one or write your own answer')); document.getElementById(`jans-${a.ID}-${miss}`)?.focus(); return; }
-      return call('job.answer', {ID:j.ID, Ask:a.ID, Texts:texts});
+      return answer(j, {Texts:texts});
     },
-    joballow:(id, yes) => call('job.answer', {ID:id, Ask:asking(I.job[id]).ID, OK:!!yes}),
+    joballow:(id, yes) => answer(I.job[id], {OK:!!yes}),
     jobok:async id => { const j = I.job[id]; if((await call('job.review', {ID:id, OK:true})).ok) sent(j); },
     wish:(id, yes) => call('wish.answer', {ID:id, OK:!!yes}),
     jobsee:async id => { if((await call('job.see', {ID:id})).ok && S.job === id) shut(); },

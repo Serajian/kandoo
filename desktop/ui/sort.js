@@ -2,7 +2,7 @@
 import {I, T, fa} from './data.js';
 import {canMove} from './motion.js';
 
-export const movable = j => !j.PeerID && !j.DeviceID; // the order of a colleague is theirs
+export const movable = j => !j.PeerID && !j.DeviceID && !j.Loose; // the order of a colleague is theirs
 // Where the newest belongs on top, a card without a place comes before those that have one.
 const FRESH = ['waiting', 'done'];
 export const byPlace = state => (a, b) => (!a.Rank - !b.Rank) * (FRESH.includes(state) ? -1 : 1) || a.Rank - b.Rank;

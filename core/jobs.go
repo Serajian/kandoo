@@ -84,6 +84,7 @@ type Job struct {
 	Follows   *JobRef  // the finished one it goes on from
 	Next      []JobRef // those that go on from it
 	Ask       *JobAsk  // what its session asks the user
+	Loose     bool     `json:",omitempty"` // no task, only the question of a session that is on none
 	State     JobState
 	Reason    string // why it waits or was dropped
 	ForUser   bool   // it waits for the user

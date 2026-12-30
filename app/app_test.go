@@ -704,6 +704,50 @@ func TestLook_TellsOnceOfAResultThatNobodyCheckedForADay(t *testing.T) {
 	}
 }
 
+func TestLook_TellsWhatASessionWithoutATaskAsksAndTakesItBack(t *testing.T) {
+	t.Parallel()
+	in := func(jobs ...core.Job) news {
+		return news{names: namesOf("en", []core.Role{{ID: "r", ProjectID: "p", Name: "backend"}}, nil, nil), projects: map[string]core.Project{"p": {ID: "p"}}, jobs: jobs}
+	}
+	loose := func(id string, a core.JobAsk) core.Job {
+		a.ID = id
+		return core.Job{ID: id, Loose: true, ProjectID: "p", RoleID: "r", Title: "Shop", State: core.JobWaiting, ForUser: true, Ask: &a}
+	}
+	question, command := loose("q", core.JobAsk{Questions: []core.AskQuestion{{Text: "Which one?"}}}), loose("c", core.JobAsk{Tool: "Bash", Text: "rm secret"})
+	var n notifier
+	n.look(in())
+	notes, _, waiting, _ := n.look(in(question, command))
+	if len(notes) != 2 || waiting != 2 || notes[0].Title != "An agent asks you" || notes[0].Body != "Which one?" || notes[0].Subtitle == "" || !notes[0].Phone || notes[1].Title != "An agent wants permission" || strings.Contains(notes[1].Body, "secret") {
+		t.Errorf("notes = %+v, %d waiting", notes, waiting)
+	}
+	if notes, gone, _, _ := n.look(in(command)); len(notes) != 0 || !slices.Equal(gone, []string{"job:q"}) {
+		t.Errorf("once it is answered: want its note taken back, got %+v, %v", notes, gone)
+	}
+}
+
+func TestState_ShowsWhatASessionWithoutATaskAsksWithItsDrawing(t *testing.T) {
+	d := newDesk(t)
+	a, _, _ := d.twoRoles()
+	if err := d.app.core.StartSession(t.Context(), core.Session{ID: "s", RoleID: a.ID, Agent: core.Claude, Name: "Shop"}); err != nil {
+		t.Fatal(err)
+	}
+	id, ask, err := d.app.core.PutAsk(t.Context(), core.JobAsk{Session: "s", Questions: []core.AskQuestion{{Text: "Which one?"}}}, core.Picture{Name: "one.svg", Data: []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs := d.state().Jobs
+	if len(jobs) != 1 || !jobs[0].Loose || jobs[0].Title != "Shop" {
+		t.Fatalf("want the question on the board, got %+v", jobs)
+	}
+	if m := must[Media](d, "file.look", obj{"Key": jobs[0].Ask.Pictures()[0].ID}); m.Type != "image/svg+xml" {
+		t.Errorf("want its drawing, got %q", m.Type)
+	}
+	must[any](d, "job.answer", obj{"ID": id, "Ask": ask, "Texts": []string{"This"}})
+	if jobs := d.state().Jobs; len(jobs) != 0 {
+		t.Errorf("once it is answered: want it gone, got %+v", jobs)
+	}
+}
+
 func TestArchive_IsCountedForEachProjectAndOpensAWholeTask(t *testing.T) {
 	d := newDesk(t)
 	a, _, _ := d.twoRoles()

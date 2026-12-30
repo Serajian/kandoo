@@ -487,9 +487,10 @@ func (c *Core) leaveJobs(ctx context.Context, tx *sql.Tx, session string) error 
 
 /* ---------- questions of a session ---------- */
 
-// PutAsk shows on the board what a session asks in a window of its own. It
-// returns ErrNotFound for a session without a job, and ErrWrongStatus while
-// the job shows another question. The pictures belong to its first question.
+// PutAsk shows on the board what a session asks in a window of its own: on the
+// job it works on, or without one as a card for itself. It returns ErrNotFound
+// for an unknown session, and ErrWrongStatus while the board shows another
+// question of it. The pictures belong to its first question.
 func (c *Core) PutAsk(ctx context.Context, a JobAsk, shown ...Picture) (jobID, askID string, failed error) {
 	a.ID, a.Hook, a.Answer = newID(), true, nil
 	if len(a.Questions) > 0 && len(shown) > 0 {
@@ -525,11 +526,20 @@ func (c *Core) PutAsk(ctx context.Context, a JobAsk, shown ...Picture) (jobID, a
 		}
 		return c.turn(ctx, tx, &j, JobWaiting, j.RoleID, kind, strings.TrimSpace(text))
 	})
+	if errors.Is(err, ErrNotFound) {
+		if err = c.addLoose(ctx, a); err == nil {
+			jobID = a.ID
+			c.changed()
+		}
+	}
 	return jobID, a.ID, err
 }
 
 // EndAsk takes a question of PutAsk off the board, answered or not.
 func (c *Core) EndAsk(ctx context.Context, jobID, askID string) error {
+	if c.endLoose(jobID) {
+		return nil
+	}
 	_, err := c.change(ctx, jobID, func(tx *sql.Tx, j *Job) error {
 		if j.Ask == nil || j.Ask.ID != askID {
 			return nil
@@ -554,30 +564,17 @@ func (c *Core) EndAsks(ctx context.Context) error {
 
 // AnswerJob is the user's answer to what a job asks.
 func (c *Core) AnswerJob(ctx context.Context, id, askID string, a AskAnswer) (Job, error) {
+	if j, ok, err := c.answerLoose(id, askID, a); ok {
+		return j, err
+	}
 	return c.change(ctx, id, func(tx *sql.Tx, j *Job) error {
 		if j.State != JobWaiting || j.Ask == nil || j.Ask.ID != askID {
 			return ErrWrongStatus
 		}
 		ask := *j.Ask
-		kind, text := "answer", ""
-		if len(a.Texts) != len(ask.Questions) {
-			return fmt.Errorf("%d answers for %d questions: %w", len(a.Texts), len(ask.Questions), ErrInvalid)
-		}
-		for i := range a.Texts {
-			if a.Texts[i] = strings.TrimSpace(a.Texts[i]); a.Texts[i] == "" {
-				return fmt.Errorf("an answer without text: %w", ErrInvalid)
-			}
-			if len(a.Texts) > 1 {
-				text += ask.Questions[i].Text + "\n"
-			}
-			text += a.Texts[i] + "\n"
-		}
-		text = strings.TrimSpace(text)
-		if len(ask.Questions) == 0 {
-			kind, text = "deny", strings.TrimSpace(a.Note)
-			if a.OK {
-				kind = "allow"
-			}
+		kind, text, err := ask.take(&a)
+		if err != nil {
+			return err
 		}
 		if ask.Hook {
 			if err := c.turn(ctx, tx, j, JobDoing, "", kind, text); err != nil {

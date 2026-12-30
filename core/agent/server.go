@@ -179,12 +179,8 @@ func (s *Server) hook(ctx context.Context, role core.Role, r Request) (string, e
 			s.takeShown(r.Session)
 		}
 		s.keepShown(r.Session, r.task().Pictures)
-		drawn, err := s.drawnWord(ctx, r)
-		if err != nil {
-			return "", err
-		}
 		text, err := s.claim(ctx, r.Session, core.Cancel, core.FromNote)
-		return strings.TrimSpace(drawn + "\n\n" + text), err
+		return strings.TrimSpace(drawnWord(r.Tool) + "\n\n" + text), err
 	case "Stop":
 		if err := start(); err != nil {
 			return "", err

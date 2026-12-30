@@ -48,7 +48,7 @@ type State struct {
 	Invites    []core.Invite
 	OldPeers   []string // whose Kandoo knows invites only as links
 	Messages   []core.Message
-	Jobs       []core.Job     // the board, without what ended long ago
+	Jobs       []core.Job     // the board, without what ended long ago, and what sessions without a task ask
 	Archived   map[string]int // how many tasks of each project are in the archive
 	Sessions   []core.Session
 	Events     []EventView
@@ -157,13 +157,14 @@ func (a *App) State(ctx context.Context) (State, error) {
 		Me: load(&l, c.Profile), Workspaces: load(&l, c.Workspaces), Projects: load(&l, c.Projects), Links: load(&l, c.ProjectLinks), Messages: load(&l, c.Messages),
 		Sessions: load(&l, c.Sessions), Peers: load(&l, c.Peers), Invites: load(&l, c.Invites), Stores: load(&l, c.Stores), Kept: load(&l, c.Kept),
 		Snoozes: load(&l, c.Snoozes), Commands: load(&l, c.Commands), Chats: load(&l, c.ChatRooms), Settings: map[string]string{}, Git: map[string]bool{}, Archived: map[string]int{}}
-	jobs := load(&l, c.Jobs)
+	jobs, asks := load(&l, c.Jobs), load(&l, c.Asks)
 	for _, j := range jobs {
 		if j.Archived(time.Now()) {
 			s.Archived[j.ProjectID]++
 		}
 	}
 	s.Jobs = slices.DeleteFunc(jobs, func(j core.Job) bool { return j.Over() && time.Since(j.DoneAt) > core.BoardKeeps })
+	s.Jobs = append(s.Jobs, asks...)
 	roles, channels, devices, shares := load(&l, c.Roles), load(&l, c.Channels), load(&l, c.Devices), load(&l, c.Shares)
 	logoless := load(&l, c.Logoless)
 	events := load(&l, func(ctx context.Context) ([]core.Event, error) { return c.Events(ctx, 500) })

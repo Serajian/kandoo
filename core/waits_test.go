@@ -215,10 +215,9 @@ func TestAnswerJob_GoesToTheSessionOrStaysOnTheCard(t *testing.T) {
 func TestPutAsk_WaitsOnTheCardAndGoesBackToWork(t *testing.T) {
 	t.Parallel()
 	p := newPair(t)
-	p.session(t, p.web, "free")
 	command := core.JobAsk{Session: "s", Tool: "Bash", Text: "rm x"}
-	if _, _, err := p.c.PutAsk(t.Context(), core.JobAsk{Session: "free", Tool: "Bash", Text: "ls"}); !errors.Is(err, core.ErrNotFound) {
-		t.Errorf("a session without a card: want ErrNotFound, got %v", err)
+	if _, _, err := p.c.PutAsk(t.Context(), core.JobAsk{Session: "unknown", Tool: "Bash", Text: "ls"}); !errors.Is(err, core.ErrNotFound) {
+		t.Errorf("a session that Kandoo does not know: want ErrNotFound, got %v", err)
 	}
 	j := p.working(t, "pay", "s")
 	_, ask, err := p.c.PutAsk(t.Context(), command)

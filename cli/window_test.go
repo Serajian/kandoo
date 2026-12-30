@@ -2,6 +2,7 @@ package cli_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -177,13 +178,96 @@ func TestWindow_WaitsItsTurnBehindAnother(t *testing.T) {
 	w.until(t, j.ID, working)
 }
 
-func TestWindow_OfASessionWithoutACardStaysInTheTerminal(t *testing.T) {
+// asked waits until so many sessions without a task ask something.
+func (w world) asked(t *testing.T, n int) []core.Job {
+	t.Helper()
+	for range 300 {
+		all, err := w.core.Asks(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(all) == n {
+			return all
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("there are never %d questions", n)
+	return nil
+}
+
+func TestWindow_OfASessionWithoutATaskIsAnsweredInKandooAndLeavesNothingBehind(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	if err := os.WriteFile(filepath.Join(w.api.Folder, "one.svg"), []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w.hook(t, w.api, "s", "SessionStart", "")
+	w.hook(t, w.api, "s", "UserPromptSubmit", "Choose a gateway")
+	w.shows(t, "s", "one.svg")
+	out := w.window(t, "s", "AskUserQuestion", askInput)
+	j := w.asked(t, 1)[0]
+	if j.Title != "Choose a gateway" || j.RoleID != w.api.ID || j.ProjectID != w.api.ProjectID || !j.ForUser || j.State != core.JobWaiting || j.Num != 0 {
+		t.Errorf("want the session as what waits for the user, got %+v", j)
+	}
+	pics := j.Ask.Pictures()
+	if len(pics) != 1 || !pics[0].Here {
+		t.Fatalf("want the picture that was shown, got %+v", pics)
+	}
+	for name, a := range map[string]core.AskAnswer{"no answer": {}, "an empty one": {Texts: []string{" "}}} {
+		if _, err := w.core.AnswerJob(t.Context(), j.ID, j.Ask.ID, a); !errors.Is(err, core.ErrInvalid) {
+			t.Errorf("%s: want ErrInvalid, got %v", name, err)
+		}
+	}
+	if _, err := w.core.AnswerJob(t.Context(), j.ID, j.Ask.ID, core.AskAnswer{Texts: []string{"Two"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, out); !strings.Contains(got, `"Which gateway?":"Two"`) {
+		t.Errorf("want the answer in the window, got %s", got)
+	}
+	w.asked(t, 0)
+	if _, err := os.Stat(w.core.FilePath(pics[0].ID)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("want its picture gone too, got %v", err)
+	}
+	if all, err := w.core.Jobs(t.Context()); err != nil || len(all) != 0 {
+		t.Errorf("want no task made of it, got %+v, %v", all, err)
+	}
+}
+
+func TestWindow_OfASessionWithoutATaskLeavesOnceItIsAnsweredInTheTerminal(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	w.hook(t, w.api, "s", "SessionStart", "")
-	if got := read(t, w.window(t, "s", "Bash", `{"command":"make"}`)); got != "" {
-		t.Errorf("want silence, got %q", got)
+	w.hook(t, w.api, "other", "SessionStart", "")
+	first := w.window(t, "s", "Bash", `{"command":"make"}`)
+	w.asked(t, 1)
+	second := w.window(t, "s", "Bash", `{"command":"ls"}`) // it has to wait for the first
+	third := w.window(t, "other", "Bash", `{"command":"pwd"}`)
+	w.asked(t, 2)
+	w.tool(t, "s", "PostToolUse", "Bash", `{"command":"make"}`)
+	if got := read(t, first); got != "" {
+		t.Errorf("want no answer to a window that is gone, got %q", got)
 	}
+	text := func() (out []string) {
+		for _, j := range w.asked(t, 2) {
+			out = append(out, j.Ask.Text)
+		}
+		slices.Sort(out)
+		return out
+	}
+	for range 300 {
+		if slices.Equal(text(), []string{"ls", "pwd"}) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := text(); !slices.Equal(got, []string{"ls", "pwd"}) {
+		t.Errorf("want the next command and that of the other session, got %q", got)
+	}
+	w.tool(t, "s", "SessionEnd", "", "null")
+	w.tool(t, "other", "SessionEnd", "", "null")
+	read(t, second)
+	read(t, third)
+	w.asked(t, 0)
 }
 
 func TestTaskWait_AsksTheUserAndComesBackWithTheAnswer(t *testing.T) {
@@ -352,16 +436,15 @@ func TestQuestion_HasThePicturesTheAgentShowedInTheSameTurn(t *testing.T) {
 	}
 }
 
-func TestDrawing_TellsAnAgentAtWorkThatOnlyItsWindowShowsIt(t *testing.T) {
+func TestDrawing_TellsTheAgentThatOnlyItsWindowShowsIt(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	draw := func() string { return w.tool(t, "s", "PostToolUse", "mcp__visualize__show_widget", `{"title":"x"}`) }
 	w.hook(t, w.api, "s", "SessionStart", "")
-	if got := draw(); got != "" {
-		t.Errorf("without a task: want silence, got %q", got)
-	}
-	w.working(t, "s")
 	if got := draw(); !strings.Contains(got, "SendUserFile") {
-		t.Errorf("with a task: want to hear how the picture gets to the question, got %q", got)
+		t.Errorf("want to hear how the picture gets to the question, got %q", got)
+	}
+	if got := w.tool(t, "s", "PostToolUse", "Bash", `{"command":"ls"}`); got != "" {
+		t.Errorf("after another tool: want silence, got %q", got)
 	}
 }

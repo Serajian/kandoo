@@ -53,7 +53,7 @@ const VIEW = {
   ask:id => {
     const j = I.job[id], a = asking(j);
     return head(a.Questions?.length ? T('سؤال ایجنت', 'Your agent asks') : T('اجازه می‌خواهد', 'Wants permission')) + pane(`<p class="pm">${dots(bdi(roleName(j.RoleID)), bdi(I.proj[j.ProjectID]?.Name), txt(j.Title))}</p>
-      <div class="jask" data-key="${a.ID}">${question(j, a)}</div><span class="push"></span>${btn(T('دیدن کار', 'Look at the task'), 'go|job|' + id)}`);
+      <div class="jask" data-key="${a.ID}">${question(j, a)}</div>${j.Loose ? '' : `<span class="push"></span>${btn(T('دیدن کار', 'Look at the task'), 'go|job|' + id)}`}`);
   },
   check:id => {
     const j = I.job[id], said = (j.Log || []).findLast(e => e.Text && ['report', 'result'].includes(e.Kind));

@@ -11,7 +11,8 @@
       "اگر وسط تماس میکروفونت قطع شود، مثلاً هدفون بلوتوث جدا شود، تماس خودش میکروفون بعدی را برمی‌دارد و صدایت برمی‌گردد.",
       "بایگانی کارها: پایین ستون «انجام شد»، با جستجو. کارهای قدیمی و لغو یا رد شده آنجا هستند.",
       "از کار تمام‌شده «کار دنباله‌دار» بساز تا ایجنت از نتیجهٔ همان ادامه بدهد. کارت می‌گوید چقدر کار برده و چقدر منتظر مانده.",
-      "نتیجه‌ای که بررسی نشده فراموش نمی‌شود: بعد از یک ساعت به ایجنت یادآوری می‌شود و بعد از یک روز به خودت."
+      "نتیجه‌ای که بررسی نشده فراموش نمی‌شود: بعد از یک ساعت به ایجنت یادآوری می‌شود و بعد از یک روز به خودت.",
+      "سؤال و اجازهٔ ایجنتی که روی هیچ کاری نیست هم در «منتظر» می‌آید، با اعلان، و از مک یا گوشی جوابش را می‌دهی."
     ],
     "En": [
       "Tasks also reach sessions that sleep in the Claude app: “Start” opens and wakes your own session, not a new Terminal window.",
@@ -23,7 +24,8 @@
       "When your microphone drops out during a call, for example because Bluetooth headphones disconnect, the call takes the next one by itself and your voice comes back.",
       "An archive of tasks, with a search: at the bottom of the “Done” column. Old, cancelled and declined tasks are there.",
       "Make a “Follow-up task” from a finished one, and the agent goes on from its result. The card says how long the work took and how long it waited.",
-      "A result nobody checked is not forgotten: the agent is reminded after an hour, and you after a day."
+      "A result nobody checked is not forgotten: the agent is reminded after an hour, and you after a day.",
+      "Questions and permissions of an agent that is on no task also come to “Waiting”, with a notification, and you answer them on the Mac or the phone."
     ]
   },
   {

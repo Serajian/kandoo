@@ -28,8 +28,8 @@ type pending struct {
 }
 
 // ask holds the hook until the user answers in Kandoo, and returns what Claude
-// Code wants to read then. It returns "" when Kandoo has nothing to say: the
-// session works on no task, or the window got its answer in the terminal.
+// Code wants to read then. It returns "" when Kandoo has nothing to say: it
+// does not know the session, or the window got its answer in the terminal.
 func (s *Server) ask(ctx context.Context, role core.Role, r Request) (string, error) {
 	a, ok := readAsk(r)
 	if !ok {
@@ -127,16 +127,12 @@ func (s *Server) takeShown(session string) []core.Picture {
 	return pics
 }
 
-// drawnWord tells an agent at work that a drawing in its window is only there.
-func (s *Server) drawnWord(ctx context.Context, r Request) (string, error) {
-	if !strings.HasSuffix(r.Tool, "__show_widget") {
-		return "", nil
+// drawnWord tells an agent that a drawing in its window is only there.
+func drawnWord(tool string) string {
+	if !strings.HasSuffix(tool, "__show_widget") {
+		return ""
 	}
-	open, err := s.core.OpenWork(ctx, r.Session)
-	if err != nil || len(open) == 0 {
-		return "", err
-	}
-	return "Kandoo: what you just drew is only in this window, and your user may read your question at the board or on the phone. Before you ask about it, show a screenshot of it with SendUserFile, then Kandoo puts it with the question; or ask with move_task and give it as pictures.", nil
+	return "Kandoo: what you just drew is only in this window, and your user may read your question at the board or on the phone. Before you ask about it, show a screenshot of it with SendUserFile, then Kandoo puts it with the question. When you work on a task you can also ask with move_task and give it as pictures."
 }
 
 // asksOver ends the questions of a session that got their answer in the

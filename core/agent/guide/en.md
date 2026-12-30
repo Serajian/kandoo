@@ -261,17 +261,18 @@ If you want to see the end of all your tasks yourself, press the gear above the 
 > go|tasks | Task board
 Open the card. At the top it says what it waits for.
 - Asks you: choose one of the answers and press “Answer”. To write your own, press “I have another answer” first. When the question has pictures they are right there; press one to see it large. A picture that a Claude agent showed you in its own window in the same turn comes with the question too, also on the phone.
+- “No task” in place of a number: a session that is on no task asks you. Answer it the same way. Nothing of it stays on the board after that, and colleagues do not see the card.
 - Wants permission: the agent wants to run a command. Read all of it, then press “Allow it this once” or “Say no”.
 - Waits for another task or reply: it goes on by itself when all of them are over. “Stop waiting” starts it earlier.
 - Left unfinished: its session was closed. “Go on from there” hands it to the agent again.
 - You do not need it any more: press “Cancel it”.
 ### permission | tasks | How do I give an agent permission from Kandoo?
 > go|tasks | Task board
-When Claude Code works on a task of the board and wants permission to run something, its card comes to the top of “Waiting” after a few seconds and you are told.
+When Claude Code wants permission to run something, the card of its task comes to the top of “Waiting” after a few seconds and you are told. A session that is on no task gets a card of its own, with “No task” in place of a number.
 - “Allow it this once” really runs that command on your Mac. Kandoo has no permission that lasts.
 - The window in the terminal stays open too. Whichever you answer first counts.
 - A colleague can never give your agent permission.
-Permissions of a session that has taken no task from the board, and those of Codex, are only in the terminal.
+Permissions of Codex are only in the terminal.
 
 ## Chat and calls
 ### chat | chats | How do I chat with my colleague?

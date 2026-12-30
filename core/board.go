@@ -566,6 +566,9 @@ func inOrder(a, b Job) int {
 
 // Job is one of them.
 func (c *Core) Job(ctx context.Context, id string) (Job, error) {
+	if j, ok := c.looseJob(id); ok {
+		return j, nil
+	}
 	j, err := c.anyJob(ctx, c.db, id)
 	var all []Job
 	at := map[string]int{}

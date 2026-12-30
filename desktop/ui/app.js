@@ -2,7 +2,7 @@
 import {Call, Events} from '/wails/runtime.js';
 import {D, I, S, isAside, NOFILTER, POP, PART, SIDE, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, chansOfRole, projRoles, projOf, chTitle, sideOf, canWipe, joins, sender, oldSkills, between, asking, reach, link, apart} from './data.js';
 import {sentence} from './says.js';
-import {sidebar, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn, wsMap, projMap} from './views.js';
+import {sidebar, FEW, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn, wsMap, projMap} from './views.js';
 import {vChats, chatting} from './chat.js';
 import {loadPics} from './pics.js';
 import {calls, callBar, ringCard, stage} from './call.js';
@@ -168,7 +168,7 @@ function close(){
 }
 function show(view, more = {}){
   if(PART){ Object.assign(S, {modal:null, nodeMenu:null}); return render(); } // it stays what it is
-  Object.assign(S, {view, modal:null, nodeMenu:null, cardEdit:false, editName:false, sel:'', rq:'', msg:{}, job:'', jobRole:[], jobWho:[], jobMore:{}, pickOn:false, pickQ:'', lit:'', jobWord:'', jobPast:false, past:0, fOpen:false, qOpen:false, ...NOFILTER(), ...(view === 'tasks' ? keptBoard() : {})}, more);
+  Object.assign(S, {view, modal:null, nodeMenu:null, cardEdit:false, editName:false, sel:'', rq:'', sideq:'', msg:{}, job:'', jobRole:[], jobWho:[], jobMore:{}, pickOn:false, pickQ:'', lit:'', jobWord:'', jobPast:false, past:0, fOpen:false, qOpen:false, ...NOFILTER(), ...(view === 'tasks' ? keptBoard() : {})}, more);
   const p = view === 'project' || view === 'role' ? I.proj[S.project] : null;
   if(p?.WorkspaceID){ S.ws = p.WorkspaceID; S.open[S.ws] = true; }
   render();
@@ -266,7 +266,7 @@ const DO = {
   go:view => show(view), prefs:(a, b) => show('prefs', {prefTab:a, connTab:b || 'ts'}), sysview:() => show('all', {fDir:'sys'}),
   project:id => show('project', {project:id, pTab:projRoles(id).length ? S.pTab : 'role', chan:chansOf(id)[0]?.ID || ''}),
   role:id => show('role', {role:id, project:I.role[id].ProjectID}),
-  ws:id => { if(S.view === 'ws' && S.ws === id){ S.open[id] = !S.open[id]; render(); } else { S.open[id] = true; show('ws', {ws:id, wsTab:S.view === 'ws' ? S.wsTab : 'map'}); } },
+  ws:id => { if(S.view === 'ws' && S.ws === id && !S.sideq){ S.open[id] = !S.open[id]; render(); } else { S.open[id] = true; show('ws', {ws:id, wsTab:S.view === 'ws' ? S.wsTab : 'map'}); } },
   look:async id => {
     const x = thing(id);
     open('look', {id});
@@ -489,6 +489,7 @@ const DO = {
   phoneanswer:(id, yes) => call('phone.answer', {ID:id, Yes:!!yes}), phoneremove:id => call('phone.remove', {ID:id}),
   aside:id => { const off = !isAside(id); if(off) S.open.aside = true; return call('setting', {Key:'aside', Value:JSON.stringify(off ? [...I.aside, id] : [...I.aside].filter(x => x !== id))}); },
   asideall:() => show('prefs', {prefTab:'jobs', asideOnly:'1', asideq:'', asideMax:0}),
+  sidemore:key => { S.sideMore[key] = (S.sideMore[key] || FEW) + 20; render(); },
   asideopen:() => { S.open.aside = !S.open.aside; render(); },
   savename:async () => { if((await call('profile.set', {Name:val('pname')})).ok){ S.editName = false; await load(); } },
   adddev:async () => { const m = {}; open('adddev', m); const r = await call('device.link'); if(r.ok){ m.link = r.value; render(); } else if(S.m === m) close(); },
@@ -661,6 +662,7 @@ document.addEventListener('input', e => {
   if(live === 'pick') pick.typed(e.target);
   if(live === 'help') help.typed(e.target.value);
   if(live === 'rq'){ S.rq = e.target.value; render(); }
+  if(live === 'sideq'){ S.sideq = e.target.value; render(); }
   if(live === 'asideq'){ S.asideq = e.target.value; S.asideMax = 0; render(); }
   if(live === 'spq'){ S.spq = e.target.value; render(); }
   if(live === 'mq'){ const m = area(); m.q = e.target.value; m.at = 0; render(); }
@@ -679,7 +681,7 @@ document.addEventListener('keydown', e => {
   // On a Persian keyboard ⌘K may come as ⌘ن, so the place of the key counts then.
   const cmd = e.metaKey || e.ctrlKey, key = /^[^\x00-\x7f]$/.test(e.key) ? {KeyK:'k', KeyN:'n', Comma:','}[e.code] || e.key : e.key.toLowerCase(), typing = e.target.matches?.('input,textarea,select');
   if(e.key === 'Escape'){
-    if(maps.letGo()); else if(tasks.letGo()); else if(S.modal) close(); else if(S.no) keep(); else if(pick.back()); else if(help.back() || phone.back() || chat.back() || tasks.back()); else if(S.nodeMenu){ S.nodeMenu = null; render(); } else if(S.q || S.qOpen){ S.q = ''; S.qOpen = false; render(); } else if(POP) go('HidePopover'); else help.back(true);
+    if(S.sideq && e.target.id === 'find-sideq'){ S.sideq = ''; render(); } else if(maps.letGo()); else if(tasks.letGo()); else if(S.modal) close(); else if(S.no) keep(); else if(pick.back()); else if(help.back() || phone.back() || chat.back() || tasks.back()); else if(S.nodeMenu){ S.nodeMenu = null; render(); } else if(S.q || S.qOpen){ S.q = ''; S.qOpen = false; render(); } else if(POP) go('HidePopover'); else help.back(true);
     return;
   }
   const step = cmd && !SIDE && ZOOM[e.code];

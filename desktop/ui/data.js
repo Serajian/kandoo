@@ -17,7 +17,7 @@ export const S = {
   view:'all', ws:'', project:'', role:'', chan:'', sel:'', wsTab:'map', pTab:'role', desks:{}, look:'', prefTab:'gen', connTab:'ts', open:{},
   ...NOFILTER(), rq:'', fOpen:false, qOpen:false, past:0,
   access:[], asking:'', modal:null, m:{}, nodeMenu:null, cardEdit:false, editName:false, msg:{}, list:[], focus:null, peer:'', pq:'',
-  no:'', asideq:'', asideOnly:'', asideMax:0, job:'', jobProj:[], jobRole:[], jobWho:[], jobMore:{}, pickOn:false, pickQ:'', lit:'', jobWord:'', jobPast:false,
+  no:'', asideq:'', asideOnly:'', asideMax:0, sideq:'', sideMore:{}, job:'', jobProj:[], jobRole:[], jobWho:[], jobMore:{}, pickOn:false, pickQ:'', lit:'', jobWord:'', jobPast:false,
 };
 
 export const KINDS = {question:['سؤال','Question'], answer:['جواب','Answer'], task:['درخواست کار','Task'], result:['گزارش نتیجه','Result'],
@@ -250,7 +250,8 @@ export const msgsOfRole = (id, all = D.Messages) => all.filter(m => m.FromRole =
 export const msgsOf = (id, all = D.Messages) => all.filter(m => projOf(m.ToRole)?.ID === id || projOf(m.FromRole)?.ID === id);
 export const msgsOfWs = id => D.Messages.filter(m => projOf(m.ToRole)?.WorkspaceID === id || projOf(m.FromRole)?.WorkspaceID === id);
 // a message that waits counts where the one who has to decide sits
-export const pendP = id => D.Messages.filter(m => needsMe(m) && projOf(m.Status === 'held' ? m.FromRole : m.ToRole)?.ID === id).length;
+export const waitsIn = m => projOf(m.Status === 'held' ? m.FromRole : m.ToRole)?.ID;
+export const pendP = id => D.Messages.filter(m => needsMe(m) && waitsIn(m) === id).length;
 export const errP = id => msgsOf(id).some(m => m.Error && m.Status !== 'rejected') || chansOf(id).some(chBad) || projRoles(id).some(r => r.InstallError);
 export const anyErr = () => D.Messages.some(m => m.Error && m.Status !== 'rejected') || D.chans.some(chBad) || D.roles.some(r => r.InstallError);
 export const snoozed = scope => D.Snoozes[scope] && new Date(D.Snoozes[scope]) > new Date() ? D.Snoozes[scope] : null;

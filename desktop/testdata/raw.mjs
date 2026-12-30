@@ -384,6 +384,23 @@ S.asideq = 'shop'; want(rows() === 1, 'many projects: not found by its workspace
 S.asideq = ''; S.asideOnly = '1'; want(rows() === 8 && prefs().includes('32 more projects'), 'many projects: want only what was set aside');
 Object.assign(S, {asideOnly:'', asideMax:'33'}); want(rows() === 33, 'many projects: “More” brings no more');
 S.asideMax = 0;
+// The sidebar shows a few of every group: what waits for the user, what was worked on last, and the open one.
+const shop = Array.from({length:40}, (_, i) => ({ID:'0' + i, Name:'proj-' + i + '.', WorkspaceID:i < 20 ? '0w' : ''})), spaces = [{ID:'0w', Name:'Shop'}, ...Array.from({length:9}, (_, i) => ({ID:'0s' + i, Name:'space-' + i}))];
+const crowded = {Workspaces:spaces, Projects:shop, Roles:[{ID:'0r', ProjectID:'033', Name:'courier', Agents:[]}], Settings:{}, Messages:[], Jobs:[
+  {ID:'j1', ProjectID:'015', State:'done', Since:'2026-02-02', Title:'late'}, {ID:'j2', ProjectID:'012', State:'waiting', ForUser:true, Since:'2026-01-01', Title:'asks'}]};
+const listed = () => [...side().matchAll(/data-a="project\|([^"]+)"/g)].map(m => m[1]).join(' ');
+show(own, crowded); Object.assign(S, {view:'all', open:{'0w':true}, sideMore:{}, sideq:''});
+want(listed() === '012 015 00 01 02 020 021 022 023 024', 'sidebar: want five of each group, those that wait first, have ' + listed());
+want(side().includes('15 more projects') && side().includes('5 more workspaces'), 'sidebar: does not say how many more');
+Object.assign(S, {view:'project', project:'019'}); want(listed().includes(' 019 ') && side().includes('14 more projects'), 'sidebar: the open project is hidden');
+Object.assign(S, {view:'all', sideMore:{'0w':25}}); want(listed().split(' ').length === 25 && !side().includes('data-a="sidemore|0w"'), 'sidebar: more brings no more');
+S.sideq = 'proj-3'; want(listed().startsWith('03 ') && listed().split(' ').length === 11 && !side().includes('sidemore'), 'sidebar: want the nearest name first, have ' + listed());
+S.sideq = 'proj-3 shop'; want(listed() === '03', 'sidebar: want it by name and workspace, have ' + listed());
+S.sideq = 'courier'; want(side().includes('data-enter="role|0r"') && side().includes('proj-33.'), 'sidebar: a role is not found with its project');
+S.sideq = 'nothing'; want(side().includes('Nothing matches this search.'), 'sidebar: silent when nothing is found');
+S.sideq = ''; show(own, {...crowded, Workspaces:spaces.slice(0, 5), Projects:shop.slice(16, 21)});
+want(!side().includes('find-sideq') && !side().includes('sidemore') && listed() === '016 017 018 019 020', 'sidebar: a few projects look different than before');
+S.sideMore = {};
 // Logos are asked for a few at a time, and not for what was set aside.
 const bare = n => Array.from({length:n}, (_, i) => ({ID:'0r' + i, ProjectID:i ? '0a' : '0z', Name:X, Agents:[], Logoless:true}));
 for(const [n, shut, word] of [[31, '', '30 roles have no logo yet'], [3, '', '2 roles have no logo yet'], [1, '', ''], [31, '1', '']]){

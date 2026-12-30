@@ -396,6 +396,7 @@ While you share your screen with somebody, the Mac itself keeps all notification
 The news are system messages. You see them under “All messages” with the “System” filter.
 ### keys | all | Which keyboard shortcuts are there?
 > open|keys | Keyboard shortcuts
+- The field “Workspace, project or role” in the menu: it comes once you have more than five projects. Each group shows five, first those that wait for you, then those with the latest tasks. Below it stands how many more there are; press it to see them.
 - ⌘K: “Quick search”, go to any project, role, channel or message. The magnifier at the bottom of the menu does the same.
 - ⌘N: new message
 - ⌘,: settings

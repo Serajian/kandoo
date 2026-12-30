@@ -2,7 +2,7 @@
 import {grip} from './widths.js';
 import {D, I, S, T, t, fa, esc, txt, count, kind, zero, when, exact, bytes, SEP, iso, names, KINDS, AGENTS, GITS, STORES, LANG,
   roleName, projOf, projRoles, wsProjects, chansOf, chansOfRole, sessions, oldSkills, deviceName, chKind, sideOf, otherEnd, endName, chTitle, chState, chBad,
-  sharesOf, sharedWith, isAside, few, remotesOf, apart, remoteName, theirRoles, between, linkedTo, peerName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, person, byHand, statusText, statusClass, threads, threadOf, pending, decided, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
+  sharesOf, sharedWith, isAside, few, remotesOf, apart, remoteName, theirRoles, between, linkedTo, peerName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, person, byHand, statusText, statusClass, threads, threadOf, pending, decided, msgsOf, msgsOfRole, msgsOfWs, pendP, waitsIn, errP, anyErr,
   snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, HUSH, HELP, HEX, TALK, BOARD, homesOf, homeName, agentName, agentsOf, sessName, finds} from './data.js';
 import {helpOpen} from './help.js';
 import {filterLine, lately} from './pick.js';
@@ -10,7 +10,7 @@ import {desk, first, isOpen} from './desk.js';
 import {mark} from './marks.js';
 import {arrange, hand, wire} from './map.js';
 import {speechPart} from './speech.js';
-import {checks, mine, jobOf, projTasks, who} from './tasks.js';
+import {checks, mine, needs, jobOf, projTasks, who} from './tasks.js';
 import {undecided, wants, offeredName} from './far.js';
 import {way} from './way.js';
 import {phonePart} from './phones.js';
@@ -29,7 +29,7 @@ const inp = (id, value, o = {}) => `<input id="${id}" class="field ${o.ltr ? 'lt
   placeholder="${esc(o.ph || '')}" aria-label="${esc(o.label || '')}" autocomplete="off" spellcheck="false" ${o.save ? `data-save="${o.save}"` : ''} ${o.enter ? `data-enter="${o.enter}"` : ''}>`;
 export {inp};
 // finder is the search field above a list, once there is something to search.
-export const finder = (n, q, live, label) => n > 1 ? `<input id="find-${live}" class="srch" style="margin-top:12px" placeholder="${label}" aria-label="${label}" value="${esc(q || '')}" data-live="${live}" autocomplete="off" spellcheck="false">` : '';
+export const finder = (n, q, live, label, enter = '') => n > 1 ? `<input id="find-${live}" class="srch" style="margin-top:12px" placeholder="${label}" aria-label="${label}" value="${esc(q || '')}" data-live="${live}" ${enter && `data-enter="${enter}"`} autocomplete="off" spellcheck="false">` : '';
 export const homeSelect = (id, a, cur, attr) => `<select id="${id}" class="field" ${attr} aria-label="${t('whichHome')}">${['', ...new Set([...homesOf(a).map(h => h.Dir), cur].filter(Boolean))].map(d => `<option value="${esc(d)}" ${d === cur ? 'selected' : ''}>${esc(homeName(a, d))}</option>`).join('')}</select>`;
 const noHit = () => `<p class="quiet" style="padding:10px 0">${t('noHit')}</p>`;
 const roles = n => count(n, 'نقش', n === 1 ? 'role' : 'roles'), chans = n => count(n, 'کانال', n === 1 ? 'channel' : 'channels');
@@ -56,12 +56,36 @@ const roleMark = (r, size = '') => mark(r, size, roleState(r));
 const nav = (on, more = '') => `class="nav ${more} ${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}`;
 const dotSays = state => state ? `<span class="vh">${{err:T('خطا', 'Problem'), live:T('ایجنت باز', 'Agent open'), wait:T('منتظر تو', 'Waits for you')}[state]}</span>` : '';
 const roleState = r => r.InstallError ? 'err' : sessions(r.ID).length ? 'live' : '';
+// Of a group with very many the sidebar shows a few: what waits for the user, then what was worked on last. The open one is always there.
+export const FEW = 5;
+function short(key, all, row, open, waits, of, more){
+  if(all.length <= FEW) return all.map(row).join('');
+  const first = lately(all, of).map(x => [x, !!waits(x.ID)]).sort((a, b) => b[1] - a[1]).map(([x]) => x), most = S.sideMore[key] || FEW;
+  const shown = first.filter((x, i) => i < most || x.ID === open), rest = all.length - shown.length;
+  return shown.map(row).join('') + (rest ? `<button class="nav sub others" data-a="sidemore|${key}"><span class="l">${more(rest)}</span></button>` : '');
+}
+// sideHits are the spaces, projects and roles with every word in their name or in that of where they are, the nearest name first.
+function sideHits(){
+  const words = S.sideq.trim().split(/\s+/), all = texts => words.every(w => finds(w, ...texts));
+  const place = p => isAside(p.ID) ? T('کنار گذاشته‌شده', 'Set aside') : I.ws[p.WorkspaceID]?.Name || t('noSpace');
+  return [...D.Workspaces.map(x => ['ws', x, T('فضای کاری', 'Workspace')]), ...D.Projects.map(x => ['project', x, place(x)]), ...D.roles.map(x => ['role', x, projOf(x.ID)?.Name || ''])]
+    .filter(([, x, where]) => all([x.Name, where])).map(h => [all([h[1].Name]) ? 0 : 1, h]).sort(([a, x], [b, y]) => a - b || x[1].Name.length - y[1].Name.length).map(([, h]) => h);
+}
+const HITS = 12;
+function sideFound(){
+  const all = sideHits(), rest = all.length - HITS;
+  return all.slice(0, HITS).map(([kind, x, where]) => `<button class="nav sub" data-a="${kind}|${x.ID}">${mark(x)}<span class="l" dir="auto">${esc(x.Name)}</span><span class="place" dir="auto">${esc(where)}</span></button>`).join('')
+    + `<p class="hint" role="status" style="padding:6px 9px">${!all.length ? t('noHit') : rest > 0 ? T(`${fa(rest)} تای دیگر هم هست. دقیق‌تر بنویس.`, `${rest} more. Type more of the name.`) : ''}</p>`;
+}
 export function sidebar(){
+  // held counts the messages of a project that wait for the user, asked are the projects where anything does.
+  const held = {}, wanting = new Set(D.Jobs.filter(needs).map(j => j.ProjectID)), asked = id => held[id] || wanting.has(id);
+  pending().forEach(m => { const id = waitsIn(m); held[id] = (held[id] || 0) + 1; });
   // mated are the roles of colleagues in a project that have a channel to it, and chanAt says whether the page shows that of one of them.
   const mated = p => { const mates = remotesOf(p.ID); return theirRoles(p.ID).filter(cs => mates.some(r => r.RoleID === cs[0].Remote.RoleID)); };
   const chanAt = (p, cs) => S.view === 'project' && S.pTab === 'chan' && isOpen('set:' + p.ID) && cs.some(x => x.ID === S.chan);
   const projRow = p => {
-    const on = (S.view === 'project' || S.view === 'role') && S.project === p.ID, n = pendP(p.ID), state = errP(p.ID) ? 'err' : projRoles(p.ID).some(r => sessions(r.ID).length) ? 'live' : '';
+    const on = (S.view === 'project' || S.view === 'role') && S.project === p.ID, n = held[p.ID] || 0, state = errP(p.ID) ? 'err' : projRoles(p.ID).some(r => sessions(r.ID).length) ? 'live' : '';
     return `<button ${nav(on && S.view === 'project' && !mated(p).some(cs => chanAt(p, cs)), on ? 'sub in' : 'sub')} draggable="${!p.DeviceID}" data-drag="${p.ID}" data-a="project|${p.ID}" data-tip="${esc(elsewhere(p))}">
       ${mark(p, '', state)}<span class="l" dir="auto">${esc(p.Name)}</span>${dotSays(state)}
       ${n ? `<span class="cnt">${fa(n)}</span>` : ''}</button>` + (on ? `<div class="tree" data-key="in ${p.ID}">${projRoles(p.ID).map(r => `
@@ -76,25 +100,30 @@ export function sidebar(){
       ${cs.some(chBad) ? '<span class="pdot err"></span>' + dotSays('err') : ''}<span class="who"><bdi>${esc(who)}</bdi></span></button>`; }).join('') + mates.filter(r => !all.some(cs => cs[0].Remote.RoleID === r.RoleID)).map(r => { // and those without a channel to this project
     const who = esc(I.peer[r.peer]?.Name || '?');
     return `<button class="nav sub far" data-a="remote|${r.RoleID}" data-tip="${T(`نقش ${who} در این پروژه`, `A role of ${who} in this project`)}"><span aria-hidden="true" style="display:flex">${theirFace(r.peer, r)}</span><span class="l" dir="auto">${esc(r.Role)}<small><bdi>${who}</bdi> · ${linked(r) ? T('کانال باز', 'open channel') : T('بدون کانال', 'no channel')}</small></span></button>`; }).join(''); };
+  const at = S.view === 'project' || S.view === 'role' ? I.proj[S.project] : null;
+  const moreProjects = n => T(`${fa(n)} پروژهٔ دیگر`, `${n} more ${n === 1 ? 'project' : 'projects'}`);
+  const wsWaits = id => wsProjects(id).reduce((sum, p) => sum + (held[p.ID] || 0), 0), wsWants = id => wsProjects(id).some(p => asked(p.ID));
   const wsBlock = w => {
-    const ps = wsProjects(w.ID), n = ps.reduce((sum, p) => sum + pendP(p.ID), 0);
+    const ps = wsProjects(w.ID), n = wsWaits(w.ID);
     return `<button ${nav(S.view === 'ws' && S.ws === w.ID, 'ws')} data-a="ws|${w.ID}" data-drop="${w.ID}" aria-expanded="${!!S.open[w.ID]}">
         ${mark(w)}<span class="l" dir="auto">${esc(w.Name)}</span>${n ? `<span class="cnt">${fa(n)}</span>` : ''}
         <span style="font-size:9px;color:var(--mut)" aria-hidden="true">${S.open[w.ID] ? '▾' : T('◂', '▸')}</span>
-      </button>${S.open[w.ID] ? `<div class="tree" data-key="in ${w.ID}">${ps.map(projRow).join('')}</div>` : ''}`;
+      </button>${S.open[w.ID] ? `<div class="tree" data-key="in ${w.ID}">${short(w.ID, ps, projRow, at?.ID, asked, j => j.ProjectID, moreProjects)}</div>` : ''}`;
   };
   const np = pending().length + asks().length, nAll = Object.keys(I.thread).length, loose = D.projects.filter(p => !I.ws[p.WorkspaceID]), away = D.Projects.filter(p => isAside(p.ID)), until = snoozed('all'), unread = D.Chats.reduce((n, r) => n + r.Unread, 0);
   const hold = until ? t('snoozeOn', when(until)) : t('snooze');
+  const crowd = Math.max(D.Projects.length, D.Workspaces.length) > FEW, near = crowd && S.sideq.trim() && sideHits()[0], hit = near ? near[0] + '|' + near[1].ID : '';
   return `<aside class="side">
     <button ${nav(S.view === 'pending')} data-a="go|pending"><span class="bell ${np ? '' : 'off'}"></span><span class="l">${t('pending')}</span>${np ? `<span class="cnt">${fa(np)}</span>` : ''}</button>
     <button ${nav(S.view === 'all')} data-a="go|all"><span class="pdot ${anyErr() ? 'err' : ''}"></span><span class="l">${t('all')}</span>${anyErr() ? dotSays('err') : ''}${nAll ? `<span class="n">${fa(nAll)}</span>` : ''}</button>
     <button ${nav(S.view === 'tasks')} data-a="go|tasks"><span class="navico">${BOARD}</span><span class="l">${t('taskBoard')}</span>${mine() ? `<span class="cnt">${fa(mine())}</span>` : ''}</button>
     <button ${nav(S.view === 'chats')} data-a="go|chats"><span class="navico">${TALK}</span><span class="l">${t('chats')}</span>${unread ? `<span class="cnt">${fa(unread)}</span>` : ''}</button>
-    <div class="gl top"><span>${t('spaces')}</span>${ico(PLUS, t('newSpace'), 'open|newws')}</div>
-    ${D.Workspaces.map(wsBlock).join('')}
+    ${crowd ? finder(2, S.sideq, 'sideq', T('نام فضا، پروژه یا نقش', 'Workspace, project or role'), hit) : ''}
+    ${crowd && S.sideq.trim() ? sideFound() : `<div class="gl top"><span>${t('spaces')}</span>${ico(PLUS, t('newSpace'), 'open|newws')}</div>
+    ${short('ws', D.Workspaces, wsBlock, S.view === 'ws' ? S.ws : at?.WorkspaceID, wsWants, j => I.proj[j.ProjectID]?.WorkspaceID, n => T(`${fa(n)} فضای دیگر`, `${n} more ${n === 1 ? 'workspace' : 'workspaces'}`))}
     <div class="gl top" data-drop=""><span>${t('noSpace')}</span>${ico(PLUS, t('newProject'), 'open|newproj')}</div>
-    ${loose.length ? loose.map(projRow).join('') : D.Projects.length ? `<p class="hint" style="padding:0 9px">${t('dragHint')}</p>` : ''}
-    ${away.length ? `<button class="gl aside" data-a="asideopen" aria-expanded="${!!S.open.aside}"><span>${T('کنار گذاشته‌شده', 'Set aside')} ${fa(away.length)}</span><span aria-hidden="true">${S.open.aside ? '▾' : T('◂', '▸')}</span></button>${S.open.aside ? away.slice(0, ROWS).map(projRow).join('') + (away.length > ROWS ? `<button class="gl" data-a="asideall"><span>${T(`همهٔ ${fa(away.length)} پروژه`, `All ${away.length} projects`)}</span></button>` : '') : ''}` : ''}
+    ${loose.length ? short('loose', loose, projRow, at?.ID, asked, j => j.ProjectID, moreProjects) : D.Projects.length ? `<p class="hint" style="padding:0 9px">${t('dragHint')}</p>` : ''}
+    ${away.length ? `<button class="gl aside" data-a="asideopen" aria-expanded="${!!S.open.aside}"><span>${T('کنار گذاشته‌شده', 'Set aside')} ${fa(away.length)}</span><span aria-hidden="true">${S.open.aside ? '▾' : T('◂', '▸')}</span></button>${S.open.aside ? away.slice(0, ROWS).map(projRow).join('') + (away.length > ROWS ? `<button class="gl" data-a="asideall"><span>${T(`همهٔ ${fa(away.length)} پروژه`, `All ${away.length} projects`)}</span></button>` : '') : ''}` : ''}`}
     <div class="foot">
       <button class="ico ${S.view === 'prefs' ? 'on' : ''}" data-a="go|prefs" ${S.view === 'prefs' ? 'aria-current="page"' : ''} data-tip="${t('prefs')}" aria-label="${t('prefs')}">${GEAR}</button>
       <button class="ico ${until ? 'on' : ''}" data-a="open|snooze" data-tip="${hold}" aria-label="${hold}">${HUSH}</button>

@@ -114,11 +114,14 @@ h1,h2,p{margin:0}
 .looks button:hover{background:var(--sel2)}
 .looks .on{border-color:var(--tint)}
 .withmk{display:flex;align-items:center;gap:12px;min-width:0}
+.nav .place{flex:0 1 auto;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--t1);color:var(--sub)}
 .nav .who{flex:0 1 auto;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--t1);color:var(--sub)}
 .nav .l small{display:block;font-size:var(--t1);color:var(--mut);line-height:1.4;overflow:hidden;text-overflow:ellipsis}
 .nav.far .l{line-height:1.4}
 .nav.far .av,.nav.far .mk{opacity:.6}
 .nav.ws{margin-top:14px;font-weight:600}
+.nav.others{color:var(--sub)}
+.side>.srch{flex:none}
 .nav.drop,.gl.drop{outline:2px dashed var(--tint);outline-offset:-2px;border-radius:var(--r1)}
 .nav[draggable="true"]{cursor:grab}
 .gl{font-size:var(--t1);color:var(--mut);padding:18px 9px 5px}

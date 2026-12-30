@@ -33,6 +33,7 @@ type Server struct {
 	born    time.Time
 	logos   map[string]time.Time // when an agent was asked for the logo of a role or project
 	asks    []*pending
+	shown   map[string][]core.Picture // by session, what its user saw in this turn
 }
 
 type waiter struct{ stop context.CancelFunc }
@@ -42,7 +43,7 @@ func NewServer(c *core.Core) *Server {
 		_, err := c.SetAvatar(ctx, id, avatar, "")
 		return err
 	}
-	return &Server{core: c, waiting: map[string]*waiter{}, born: time.Now(), logos: map[string]time.Time{}, AskDelay: 5 * time.Second, SetAvatar: set,
+	return &Server{core: c, waiting: map[string]*waiter{}, born: time.Now(), logos: map[string]time.Time{}, shown: map[string][]core.Picture{}, AskDelay: 5 * time.Second, SetAvatar: set,
 		SetPhoto: func(ctx context.Context, id, small, _ string) error { return set(ctx, id, small) }}
 }
 
@@ -126,6 +127,7 @@ func (s *Server) hook(ctx context.Context, role core.Role, r Request) (string, e
 		s.asksOver(r.Session, r.Tool, r.Input)
 	default:
 		s.asksOver(r.Session, "", nil)
+		s.takeShown(r.Session) // the turn they belong to is over
 	}
 	switch r.Event {
 	case "SessionStart":
@@ -173,7 +175,16 @@ func (s *Server) hook(ctx context.Context, role core.Role, r Request) (string, e
 		return board + compare + logo, err
 	case "PostToolUse":
 		// Only what is about the work itself may interrupt: later it would be too late.
-		return s.claim(ctx, r.Session, core.Cancel, core.FromNote)
+		if r.Tool == askTool { // answered, in the window or here
+			s.takeShown(r.Session)
+		}
+		s.keepShown(r.Session, r.task().Pictures)
+		drawn, err := s.drawnWord(ctx, r)
+		if err != nil {
+			return "", err
+		}
+		text, err := s.claim(ctx, r.Session, core.Cancel, core.FromNote)
+		return strings.TrimSpace(drawn + "\n\n" + text), err
 	case "Stop":
 		if err := start(); err != nil {
 			return "", err

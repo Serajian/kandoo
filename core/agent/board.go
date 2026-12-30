@@ -541,11 +541,17 @@ func (s *Server) moveTask(ctx context.Context, role core.Role, r Request) (strin
 				return "", err
 			}
 		}
+		if h.ForUser && len(h.Pictures) == 0 {
+			h.Pictures = s.takeShown(j.Session)
+		}
 		if j, err = s.core.HoldJob(ctx, j.ID, role.ID, h); err != nil {
 			return "", err
 		}
 		text := fmt.Sprintf("Task %d waits. Tell your user in one line what for, and end your turn.", j.Num)
 		if j.Ask != nil {
+			if len(t.Pictures) == 0 && len(h.Pictures) > 0 {
+				text += " The pictures you showed them in this turn are with the question."
+			}
 			return text + " They can answer in Kandoo, and the answer comes to this session. If they answer you here instead, take the task again with move_task to start.", nil
 		}
 		if len(j.Waits) > 0 {

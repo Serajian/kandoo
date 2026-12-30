@@ -345,6 +345,9 @@ func hook(ctx context.Context, client *agent.Client, e Env, args []string) int {
 		folder = p
 	}
 	r := agent.Request{Folder: folder, Session: in.SessionID, Agent: args[0], Home: agentHome(core.Agent(args[0])), Event: in.Event, Prompt: in.Prompt, Source: in.Source, Title: in.Title, Tool: in.Tool, Input: in.Input, Cwd: in.Folder}
+	if in.Event == "PostToolUse" && in.Tool == "SendUserFile" {
+		r.Job = shown(in)
+	}
 	if len(r.Input) > maxInput {
 		r.Input = nil // Kandoo shows nothing that long
 	}
@@ -367,6 +370,23 @@ func hook(ctx context.Context, client *agent.Client, e Env, args []string) int {
 		"hookSpecificOutput": map[string]string{"hookEventName": in.Event, "additionalContext": text},
 	})
 	return 0
+}
+
+// shown are the pictures among the files that an agent just showed its user,
+// for the question it may ask about them.
+func shown(in hookInput) *agent.Task {
+	var args struct{ Files []string }
+	t := &agent.Task{}
+	if json.Unmarshal(in.Input, &args) != nil {
+		return t
+	}
+	for _, path := range args.Files[max(0, len(args.Files)-core.MaxPictures):] {
+		switch strings.ToLower(filepath.Ext(path)) {
+		case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg":
+			_ = addPicture(t, in.Folder, path, 0) // the question comes without it then
+		}
+	}
+	return t
 }
 
 // maxInput is above what Kandoo takes for a question.

@@ -1,9 +1,11 @@
 package cli_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -266,4 +268,100 @@ func TestTaskWait_WantsAnswersToChooseFrom(t *testing.T) {
 		t.Errorf("in their own words: want it to wait, got %d, %q", status, errOut)
 	}
 	w.until(t, j.ID, asks)
+}
+
+// shows runs the hook after the agent showed files to its user.
+func (w world) shows(t *testing.T, session string, files ...string) {
+	t.Helper()
+	in, err := json.Marshal(map[string]any{"files": files, "status": "normal"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.tool(t, session, "PostToolUse", "SendUserFile", string(in))
+}
+
+func TestQuestion_HasThePicturesTheAgentShowedInTheSameTurn(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	svg := `<svg xmlns="http://www.w3.org/2000/svg"/>`
+	for name, text := range map[string]string{"one.svg": svg, "two.svg": svg, "notes.txt": "words", "broken.png": "no picture"} {
+		if err := os.WriteFile(filepath.Join(w.api.Folder, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	names := func(j core.Job) (out []string) {
+		for _, f := range j.Ask.Pictures() {
+			out = append(out, f.Name)
+		}
+		return out
+	}
+	answer := func(j core.Job) {
+		t.Helper()
+		if _, err := w.core.AnswerJob(t.Context(), j.ID, j.Ask.ID, core.AskAnswer{Texts: []string{"Two"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	card := w.working(t, "s")
+
+	w.shows(t, "s", "one.svg", "notes.txt", "broken.png", "gone.png", filepath.Join(w.api.Folder, "two.svg"))
+	out := w.window(t, "s", "AskUserQuestion", askInput)
+	j := w.until(t, card.ID, asks)
+	if got := names(j); !slices.Equal(got, []string{"one.svg", "two.svg"}) {
+		t.Errorf("in a window: want the two pictures that were shown, got %q", got)
+	}
+	answer(j)
+	if got := read(t, out); !strings.Contains(got, `"Which gateway?":"Two"`) || strings.Contains(got, "one.svg") {
+		t.Errorf("want only the answer to go back, got %s", got)
+	}
+	w.until(t, card.ID, working)
+
+	out = w.window(t, "s", "AskUserQuestion", askInput)
+	j = w.until(t, card.ID, asks)
+	if got := names(j); len(got) > 0 {
+		t.Errorf("the next question: want no picture of the one before, got %q", got)
+	}
+	answer(j)
+	read(t, out)
+	w.until(t, card.ID, working)
+
+	wait := []string{"task", "wait", "1", "-for-user", "-reason", "Like this?", "-option", "Yes", "-option", "No"}
+	for _, tt := range []struct {
+		name string
+		step func()
+		more []string
+		want []string
+	}{
+		{"on the board", func() {}, nil, []string{"one.svg"}},
+		{"with a picture of its own", func() {}, []string{"-picture", "two.svg"}, []string{"two.svg"}},
+		{"after a question that was answered in the window", func() { w.tool(t, "s", "PostToolUse", "AskUserQuestion", askInput) }, nil, nil},
+		{"after the user spoke again", func() { w.hook(t, w.api, "s", "UserPromptSubmit", "go on") }, nil, nil},
+		{"after the turn", func() { w.hook(t, w.api, "s", "Stop", "") }, nil, nil},
+	} {
+		if _, err := w.core.StartJob(t.Context(), card.ID, w.api.ID, "s"); err != nil {
+			t.Fatal(err)
+		}
+		w.shows(t, "s", "one.svg")
+		w.shows(t, "another", "two.svg")
+		tt.step()
+		if status, _, errOut := w.run(t, w.api, "", append(slices.Clone(wait), tt.more...)...); status != 0 {
+			t.Fatalf("%s: want it to wait, got %q", tt.name, errOut)
+		}
+		if got := names(w.until(t, card.ID, asks)); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: want %q, got %q", tt.name, tt.want, got)
+		}
+	}
+}
+
+func TestDrawing_TellsAnAgentAtWorkThatOnlyItsWindowShowsIt(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	draw := func() string { return w.tool(t, "s", "PostToolUse", "mcp__visualize__show_widget", `{"title":"x"}`) }
+	w.hook(t, w.api, "s", "SessionStart", "")
+	if got := draw(); got != "" {
+		t.Errorf("without a task: want silence, got %q", got)
+	}
+	w.working(t, "s")
+	if got := draw(); !strings.Contains(got, "SendUserFile") {
+		t.Errorf("with a task: want to hear how the picture gets to the question, got %q", got)
+	}
 }

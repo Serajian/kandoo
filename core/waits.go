@@ -104,7 +104,7 @@ type Picture struct {
 }
 
 const (
-	maxPictures  = 8
+	MaxPictures  = 8
 	MaxPictureMB = 5
 )
 
@@ -117,8 +117,8 @@ func (c *Core) takePictures(h Hold) (q AskQuestion, taken []File, err error) {
 	if len(h.Pictures) > 0 && !h.ForUser {
 		return q, nil, fmt.Errorf("pictures go with a question to the user: %w", ErrInvalid)
 	}
-	if len(h.Pictures) > maxPictures {
-		return q, nil, fmt.Errorf("a question can have %d pictures: %w", maxPictures, ErrInvalid)
+	if len(h.Pictures) > MaxPictures {
+		return q, nil, fmt.Errorf("a question can have %d pictures: %w", MaxPictures, ErrInvalid)
 	}
 	for _, p := range h.Pictures {
 		f, err := c.takePicture(p, len(q.Options))
@@ -136,17 +136,22 @@ func (c *Core) takePictures(h Hold) (q AskQuestion, taken []File, err error) {
 	return q, taken, nil
 }
 
+// Shows says whether a page can show the picture.
+func (p Picture) Shows() bool {
+	switch http.DetectContentType(p.Data) {
+	case "image/png", "image/jpeg", "image/gif", "image/webp":
+		return true
+	}
+	return IsSVG(p.Data)
+}
+
 func (c *Core) takePicture(p Picture, options int) (File, error) {
 	name := filepath.Base(p.Name)
 	if p.Option < 0 || p.Option > options || name == "." || name == ".." || name == string(filepath.Separator) {
 		return File{}, ErrInvalid
 	}
-	switch http.DetectContentType(p.Data) {
-	case "image/png", "image/jpeg", "image/gif", "image/webp":
-	default:
-		if !IsSVG(p.Data) {
-			return File{}, fmt.Errorf("neither PNG, JPEG, GIF, WebP nor an SVG with its xmlns: %w", ErrInvalid)
-		}
+	if !p.Shows() {
+		return File{}, fmt.Errorf("neither PNG, JPEG, GIF, WebP nor an SVG with its xmlns: %w", ErrInvalid)
 	}
 	return c.keepFile(File{ID: newID(), Name: name, Size: int64(len(p.Data))}, bytes.NewReader(p.Data), MaxPictureMB)
 }
@@ -484,10 +489,23 @@ func (c *Core) leaveJobs(ctx context.Context, tx *sql.Tx, session string) error 
 
 // PutAsk shows on the board what a session asks in a window of its own. It
 // returns ErrNotFound for a session without a job, and ErrWrongStatus while
-// the job shows another question.
-func (c *Core) PutAsk(ctx context.Context, a JobAsk) (jobID, askID string, err error) {
+// the job shows another question. The pictures belong to its first question.
+func (c *Core) PutAsk(ctx context.Context, a JobAsk, shown ...Picture) (jobID, askID string, failed error) {
 	a.ID, a.Hook, a.Answer = newID(), true, nil
-	err = c.inTx(ctx, func(tx *sql.Tx) error {
+	if len(a.Questions) > 0 && len(shown) > 0 {
+		q, taken, err := c.takePictures(Hold{ForUser: true, Pictures: shown})
+		if err != nil {
+			return "", "", err
+		}
+		defer func() {
+			if failed != nil {
+				c.removeFiles(taken)
+			}
+		}()
+		a.Questions = slices.Clone(a.Questions)
+		a.Questions[0].Pictures = q.Pictures
+	}
+	err := c.inTx(ctx, func(tx *sql.Tx) error {
 		all, err := jobs(ctx, tx, `WHERE j.session = ? AND j.device_id = '' AND (j.state = ? OR j.state = ? AND j.ask ->> 'Hook')`, a.Session, JobDoing, JobWaiting)
 		j, err := one(all, err, "task of this session")
 		if err != nil {

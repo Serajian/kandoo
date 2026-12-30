@@ -55,12 +55,16 @@ func (s *Server) ask(ctx context.Context, role core.Role, r Request) (string, er
 		return "", nil
 	case <-time.After(s.AskDelay): // a user who sits there is faster than that
 	}
+	var shown []core.Picture
+	if r.Tool == askTool {
+		shown = s.takeShown(r.Session)
+	}
 	changed, done := s.core.Watch()
 	defer done()
 	var job, id string
 	for {
 		var err error
-		if job, id, err = s.core.PutAsk(ctx, a); err == nil {
+		if job, id, err = s.core.PutAsk(ctx, a, shown...); err == nil {
 			break
 		}
 		switch {
@@ -98,6 +102,41 @@ func (s *Server) answer(ctx context.Context, r Request, job, id string, changed 
 		case <-changed:
 		}
 	}
+}
+
+// Pictures that an agent shows its user are only in the window of the agent,
+// and the question about them can be answered at the board or on the phone. So
+// they are kept until the turn is over, for the question that follows.
+
+func (s *Server) keepShown(session string, pics []core.Picture) {
+	pics = slices.DeleteFunc(pics, func(p core.Picture) bool { return !p.Shows() })
+	if len(pics) == 0 {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	all := append(s.shown[session], pics...)
+	s.shown[session] = slices.Clone(all[max(0, len(all)-core.MaxPictures):])
+}
+
+func (s *Server) takeShown(session string) []core.Picture {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	pics := s.shown[session]
+	delete(s.shown, session)
+	return pics
+}
+
+// drawnWord tells an agent at work that a drawing in its window is only there.
+func (s *Server) drawnWord(ctx context.Context, r Request) (string, error) {
+	if !strings.HasSuffix(r.Tool, "__show_widget") {
+		return "", nil
+	}
+	open, err := s.core.OpenWork(ctx, r.Session)
+	if err != nil || len(open) == 0 {
+		return "", err
+	}
+	return "Kandoo: what you just drew is only in this window, and your user may read your question at the board or on the phone. Before you ask about it, show a screenshot of it with SendUserFile, then Kandoo puts it with the question; or ask with move_task and give it as pictures.", nil
 }
 
 // asksOver ends the questions of a session that got their answer in the

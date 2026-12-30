@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"image"
 	"image/png"
 	"slices"
@@ -132,5 +133,27 @@ func TestReceive_DropsAnAvatarThatIsNoneAndKeepsTheRest(t *testing.T) {
 	ch, err := x.sara.Channel(t.Context(), x.ch)
 	if err != nil || ch.Remote.Avatar != "" || ch.Remote.Card != "Knows the database" {
 		t.Errorf("got avatar %q and card %q, %v", ch.Remote.Avatar, ch.Remote.Card, err)
+	}
+}
+
+func TestWantsLogo_IsOverWithAPictureOrWhenNoneIsWanted(t *testing.T) {
+	t.Parallel()
+	c := open(t, t.TempDir())
+	r := addRole(t, c, "Web")
+	want := func(when string, role, project bool) {
+		t.Helper()
+		if gotRole, gotProject, err := c.WantsLogo(t.Context(), r.ID); err != nil || gotRole != role || gotProject != project {
+			t.Errorf("%s: want %v for the role and %v for the project, got %v, %v, %v", when, role, project, gotRole, gotProject, err)
+		}
+	}
+	want("at first", true, true)
+	for _, step := range []struct {
+		id, avatar    string
+		role, project bool
+	}{{r.ID, "mark:globe", false, true}, {r.ProjectID, "", false, false}, {r.ID, "", false, false}} {
+		if _, err := c.SetAvatar(t.Context(), step.id, step.avatar, ""); err != nil {
+			t.Fatal(err)
+		}
+		want(fmt.Sprintf("after %q", step.avatar), step.role, step.project)
 	}
 }

@@ -77,6 +77,11 @@ func (c *Core) SetAvatar(ctx context.Context, id, avatar, photo string) (old str
 			if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET avatar = ?, photo = ? WHERE id = ?`, avatar, photo, id); err != nil {
 				return err
 			}
+			if avatar == "" { // somebody wants the one of Kandoo: no agent looks for a logo again
+				if _, err := tx.ExecContext(ctx, `INSERT INTO setting (key, value) VALUES (?, '1') ON CONFLICT (key) DO NOTHING`, noLogo+id); err != nil {
+					return err
+				}
+			}
 			if table == "role" {
 				return c.tellCard(ctx, tx, id)
 			}
@@ -85,6 +90,17 @@ func (c *Core) SetAvatar(ctx context.Context, id, avatar, photo string) (old str
 		return fmt.Errorf("avatar of %s: %w", id, ErrNotFound)
 	})
 	return old, err
+}
+
+const noLogo = "no_logo:" // and the id
+
+// WantsLogo tells whether a role and its project have no picture yet, and
+// nobody said that they need none.
+func (c *Core) WantsLogo(ctx context.Context, roleID string) (role, project bool, err error) {
+	err = c.db.QueryRowContext(ctx, `SELECT r.avatar = '' AND NOT EXISTS (SELECT 1 FROM setting WHERE key = ?1 || r.id),
+		p.avatar = '' AND p.device_id = '' AND NOT EXISTS (SELECT 1 FROM setting WHERE key = ?1 || p.id)
+		FROM role r JOIN project p ON p.id = r.project_id WHERE r.id = ?2`, noLogo, roleID).Scan(&role, &project)
+	return role, project, err
 }
 
 const (

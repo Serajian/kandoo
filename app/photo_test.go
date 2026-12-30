@@ -17,7 +17,7 @@ import (
 	"github.com/Serajian/kandoo/core/agent"
 )
 
-func TestAgentPhoto_LiesInTheSpaceOfTheUserAndNeedsOne(t *testing.T) {
+func TestAgentPhoto_LiesInTheSpaceOfTheUserOrIsOnlySmallWithoutOne(t *testing.T) {
 	t.Parallel()
 	d := newDesk(t)
 	r, _, _ := d.twoRoles()
@@ -30,8 +30,11 @@ func TestAgentPhoto_LiesInTheSpaceOfTheUserAndNeedsOne(t *testing.T) {
 		return err
 	}
 	eventually(t, "the socket for agents", func() bool { _, err := os.Stat(agent.SocketPath(d.dir)); return err == nil })
-	if err := set(); err == nil || !strings.Contains(err.Error(), "storage space") {
-		t.Errorf("without a space: want an error that says so, got %v", err)
+	if err := set(); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := d.app.core.Role(t.Context(), r.ID); err != nil || got.Photo != "" || !strings.HasPrefix(got.Avatar, "data:image/jpeg") {
+		t.Errorf("without a space: want the small picture alone, got %.30q, %q, %v", got.Avatar, got.Photo, err)
 	}
 
 	puts := make(chan string, 10)

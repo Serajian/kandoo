@@ -29,7 +29,8 @@ type Server struct {
 	AskDelay time.Duration
 
 	mu      sync.Mutex
-	waiting map[string]*waiter // by session
+	waiting map[string]*waiter   // by session
+	logos   map[string]time.Time // when an agent was asked for the logo of a role or project
 	asks    []*pending
 }
 
@@ -40,7 +41,7 @@ func NewServer(c *core.Core) *Server {
 		_, err := c.SetAvatar(ctx, id, avatar, "")
 		return err
 	}
-	return &Server{core: c, waiting: map[string]*waiter{}, AskDelay: 5 * time.Second, SetAvatar: set,
+	return &Server{core: c, waiting: map[string]*waiter{}, logos: map[string]time.Time{}, AskDelay: 5 * time.Second, SetAvatar: set,
 		SetPhoto: func(ctx context.Context, id, small, _ string) error { return set(ctx, id, small) }}
 }
 
@@ -139,7 +140,11 @@ func (s *Server) hook(ctx context.Context, role core.Role, r Request) (string, e
 		if err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("This folder has a Kandoo mailbox as the role %q. Your Kandoo session id is %q: give it as session in every Kandoo tool. The kandoo skill says how to work with messages and tasks.%s", role.Name, r.Session, board), nil
+		logo, err := s.logoWord(ctx, role)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("This folder has a Kandoo mailbox as the role %q. Your Kandoo session id is %q: give it as session in every Kandoo tool. The kandoo skill says how to work with messages and tasks.%s%s", role.Name, r.Session, board, logo), nil
 	case "UserPromptSubmit":
 		if err := start(); err != nil { // Kandoo may have been started after the session
 			return "", err
@@ -151,7 +156,12 @@ func (s *Server) hook(ctx context.Context, role core.Role, r Request) (string, e
 		if err := s.core.SessionBusy(ctx, r.Session, firstLine(r.Prompt)); err != nil {
 			return "", err
 		}
-		return s.boardWord(ctx, r.Session)
+		board, err := s.boardWord(ctx, r.Session)
+		if err != nil {
+			return "", err
+		}
+		logo, err := s.logoWord(ctx, role) // for a session that was open before Kandoo knew this
+		return board + logo, err
 	case "PostToolUse":
 		// Only what is about the work itself may interrupt: later it would be too late.
 		return s.claim(ctx, r.Session, core.Cancel, core.FromNote)
@@ -167,6 +177,41 @@ func (s *Server) hook(ctx context.Context, role core.Role, r Request) (string, e
 		}
 	}
 	return "", nil
+}
+
+// logoWord asks an agent for the logo of its role and project when they have no
+// picture. Only one session gets it, and a day later the next one: the first may
+// have had no time for it.
+func (s *Server) logoWord(ctx context.Context, role core.Role) (string, error) {
+	mine, project, err := s.core.WantsLogo(ctx, role.ID)
+	if err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ask := func(wanted bool, id string) bool {
+		if !wanted || time.Since(s.logos[id]) < 24*time.Hour {
+			return false
+		}
+		s.logos[id] = time.Now()
+		return true
+	}
+	mine, project = ask(mine, role.ID), ask(project, role.ProjectID)
+	whose := ""
+	switch {
+	case mine && project:
+		whose = "this role and its project have no picture. Set both, the project with project true; they may share one"
+	case mine:
+		whose = "this role has no picture"
+	case project:
+		whose = "the project of this role has no picture. Set it with project true"
+	default:
+		return "", nil
+	}
+	return "\n\nKandoo: " + whose + ". Your user wants every role and project to have its logo. Do what they ask you first, then see to it in the same turn, with set_role and photo. " +
+		"Search all subfolders for files with logo, icon or favicon in their name, set the one of this project and tell your user in one line. Kandoo takes PNG and JPEG and cuts a square out of the middle, so make a square PNG of an SVG or a wide logo first. " +
+		"If there is none, design a simple one that fits right away, show your user the picture and set it only after their yes. A file has to lie in this folder while you set it. Delete one you made for this afterwards, unless they want to keep it. " +
+		"If they want no picture, set the avatar auto and nobody is asked again.", nil
 }
 
 func firstLine(s string) string {

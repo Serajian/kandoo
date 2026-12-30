@@ -1084,7 +1084,8 @@ func (a *App) setPhoto(ctx context.Context, in struct{ ID, StoreID, Small, Large
 	return nil
 }
 
-// agentPhoto is setPhoto for an agent, which knows no spaces.
+// agentPhoto is setPhoto for an agent, which knows no spaces. Without one the
+// small picture is all there is, and that is what Kandoo shows nearly everywhere.
 //
 // shortcut: it takes the first space, let the agent name one when somebody with
 // several asks for it.
@@ -1094,7 +1095,7 @@ func (a *App) agentPhoto(ctx context.Context, id, small, large string) error {
 		return err
 	}
 	if len(stores) == 0 {
-		return fmt.Errorf("a photo needs a storage space, and your user has none yet. They add one in the settings of Kandoo. An avatar needs none: %w", core.ErrNotFound)
+		return a.changeAvatar(ctx, id, small, "")
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Minute) // the agent waits for it
 	defer cancel()

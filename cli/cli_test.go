@@ -817,6 +817,21 @@ func TestPromptHook_TellsTheAgentWhereItsWorkStandsOnTheBoard(t *testing.T) {
 	}
 }
 
+func TestHooks_AskOneSessionForEachMissingLogo(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	const missing = "no picture"
+	if _, out, _ := w.hook(t, w.api, "s1", "SessionStart", ""); !strings.Contains(out, "this role and its project have "+missing) {
+		t.Errorf("a new session: want it asked for both, got %q", out)
+	}
+	if _, out, _ := w.hook(t, w.api, "s2", "SessionStart", ""); strings.Contains(out, missing) {
+		t.Errorf("a second session: want it left alone, got %q", out)
+	}
+	if _, out, _ := w.hook(t, w.web, "s3", "UserPromptSubmit", "go on"); !strings.Contains(out, "this role has "+missing) {
+		t.Errorf("open before, with a project somebody was asked for: want it asked for the role only, got %q", out)
+	}
+}
+
 func TestRole_TakesAPhotoFromItsOwnFolderForItselfOrItsProject(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)

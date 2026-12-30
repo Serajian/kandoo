@@ -44,7 +44,7 @@ When they do not all fit, scroll sideways. Come back to a project or role later 
 The role card is a short introduction of a role: what it does and what it can be asked. Other agents read it before they write.
 1. Open the role from the menu, under its project.
 2. Open “Profile” above the list. Under “Role card”, press “Let Claude write it” if there is no card yet and the role has Claude Code. You can always write it yourself with “Edit”.
-3. When the agent changes the card, it waits there for your “Approve”, unless you let it change the card without asking, in the settings of the role.
+3. When the agent changes the card, it waits there for your “Approve”, unless you let it change the card without asking. The switch is below that “Approve” and in the settings of the role too, and counts from the next change on.
 When a card changes, every role that has a channel with it is told.
 ### session | role | Which session of the agent gets a message?
 A reply always goes to the session that asked. A new message goes to the default session, and when none is open to the one that was active last.

@@ -605,7 +605,8 @@ function roleCard(r){
       ${signedOut(r, r.Agents)}
       ${r.Skill ? `<div class="note">${T('نسخهٔ تازهٔ اسکیل کندو آماده است. اول تغییرش را ببین، بعد نصب کن.', 'A newer Kandoo skill is ready. Look at what changed, then install it.')} ${btn(T('دیدن تغییر', 'See the change'), 'skill|' + r.ID)}</div>` : ''}
       ${r.CardNew ? `<div class="box"><b>${r.Card ? T('ایجنت کارت را عوض کرده و منتظر توست', 'The agent changed the card and waits for you') : T('ایجنت کارت را نوشته و منتظر توست', 'The agent wrote the card and waits for you')}</b>${r.Card ? diff(r.Card, r.CardNew) : `<p class="p" dir="auto" style="font-size:var(--t3);margin-top:10px">${esc(r.CardNew)}</p>`}
-          <div class="row2" style="margin-top:12px">${btn(t('approveShort'), 'cardok', 'pri')}${btn(t('reject'), 'cardno', 'quiet')}</div></div>` : ''}
+          <div class="row2" style="margin-top:12px">${btn(t('approveShort'), 'cardok', 'pri')}${btn(t('reject'), 'cardno', 'quiet')}</div>
+          <div class="rows" style="margin-top:12px">${tog(T('از این به بعد ایجنت کارت را بدون پرسیدن عوض کند', 'From now on the agent may change the card without asking'), r.CardDirect, 'roleset|CardDirect|' + !r.CardDirect)}</div></div>` : ''}
       <div class="sect" style="padding-top:18px">${t('roleCard')}</div><p class="hint" style="margin-bottom:8px">${t('cardNote')}</p>
       ${S.cardEdit ? `<textarea id="card" class="field" style="max-width:100%" dir="auto" aria-label="${t('roleCard')}">${esc(r.Card)}</textarea><div class="row2" style="margin-top:10px">${btn(t('save'), 'savecard', 'pri')}${btn(t('cancel'), 'set|cardEdit|', 'quiet')}</div>`
         : `${r.Card ? `<div class="about" tabindex="0" role="region" aria-label="${t('roleCard')}"><p class="p" dir="auto">${esc(r.Card)}</p></div>` : r.Writing ? `<p class="wait" role="status">${T('Claude کارت را می‌نویسد', 'Claude is writing the card')}</p>`

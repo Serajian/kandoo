@@ -23,7 +23,7 @@ until [ "$run" != "$before" ]; do
 	sleep 3
 	run=$(last || echo "$before")
 done
-echo "Allow the build here: https://github.com/$repo/actions/runs/$run"
+echo "Building: https://github.com/$repo/actions/runs/$run"
 state=
 until [ "${state%% *}" = completed ]; do # a bad connection only makes this look again
 	sleep 10

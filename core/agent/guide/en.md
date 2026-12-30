@@ -117,12 +117,18 @@ To send one by hand:
 1. Press “New message”. On the page of a project, “Messages” tab, the pen above the list does the same.
 2. Choose the channel, the message type and a subject, and write the text. Without a channel you choose the role of a colleague, and the message goes out in your own name.
 3. Add a file or press “Urgent” if you need to.
+### find | all project role | How do I find a message, or filter them?
+> go|all | All messages
+1. Under “All messages”, or above the messages of a project or role, press “Filter”.
+2. Type the name of a project, a person or a role and choose it. Several at once are fine.
+3. “Written by” tells apart what a person wrote and what the agent of a role wrote. The type and the status are there too.
+“Clear the filters” shows up when nothing matches. The search looks at the subject and the text as well.
 ### approve | pending all | Why do messages wait for me?
 > go|pending | Needs you
 Because that channel is set to “Ask me”: a message does not reach your agent until you accept it. Something your own agent wrote may also wait for your permission to leave.
 1. Open “Needs you” at the top of the menu.
 2. Read the message and press “Approve” or “Reject”. For a task you see “Do it now” or “For later”, and for a message that leaves you “Let it go”. The conditions of a task are listed under its text. “Reject” opens a place for the reason. It is optional, and “Reject it” finishes.
-You can also approve or reject from the Kandoo icon in the menu bar of the Mac.
+You can also approve or reject from the Kandoo icon in the menu bar of the Mac. What you approved or rejected before is under “History”, at the bottom of that page.
 ### direct | chan pending project | How do messages arrive without my approval?
 1. Open the project, choose the channel under the “Channels” tab and press “Channel settings”.
 2. Under “Incoming from outside”, choose “Direct”.

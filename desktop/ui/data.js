@@ -6,9 +6,11 @@ export let D = null, LANG = 'fa';
 export const I = {}; // the state by id
 export const POP = location.hash === '#popover';
 
+// NOFILTER lets every message through.
+export const NOFILTER = () => ({fDir:'all', fSt:'all', fKind:'', fBy:'', fProj:[], fWho:[], fRoles:[], q:''});
 export const S = {
   view:'all', ws:'', project:'', role:'', chan:'', sel:'', wsTab:'map', pTab:'msg', prefTab:'gen', connTab:'ts', open:{},
-  fDir:'all', fSt:'all', fKind:'', fRole:'', q:'', rq:'', fOpen:false, qOpen:false,
+  ...NOFILTER(), rq:'', fOpen:false, qOpen:false, past:0,
   access:[], asking:'', modal:null, m:{}, nodeMenu:null, cardEdit:false, editName:false, msg:{}, list:[], focus:null, peer:'', pq:'',
   no:'', job:'', jobProj:[], jobRole:[], jobWho:[], jobMore:{}, pickOn:false, pickQ:'', lit:'', jobWord:'', jobPast:false,
 };
@@ -222,6 +224,9 @@ export function threads(ms){
   ms.forEach(m => { if(!seen.has(m.ThreadID)){ seen.add(m.ThreadID); out.push(threadOf(m)); } });
   return out.sort((a, b) => b.urgent - a.urgent || (a.last.CreatedAt < b.last.CreatedAt ? 1 : -1));
 }
+// decided are the messages the user has said yes or no to, the latest first.
+export const decided = () => D.Messages.filter(m => m.DecidedOn && !m.Wiped && !needsMe(m) && (isIn(m) || m.Status === 'rejected' && m.DecidedOn === D.DeviceName))
+  .sort((a, b) => a.UpdatedAt < b.UpdatedAt ? 1 : -1);
 export const pending = () => D.Messages.filter(needsMe).sort((a, b) => b.Urgent - a.Urgent || (a.CreatedAt < b.CreatedAt ? 1 : -1));
 export const msgsOfRole = id => D.Messages.filter(m => m.FromRole === id || m.ToRole === id);
 export const msgsOf = id => D.Messages.filter(m => projOf(m.ToRole)?.ID === id || projOf(m.FromRole)?.ID === id);

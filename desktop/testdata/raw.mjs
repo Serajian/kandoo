@@ -6,7 +6,7 @@ for(const k of ['document', 'window', 'localStorage', 'matchMedia', 'MutationObs
 globalThis.innerWidth = 1400;
 
 const ui = new URL('../ui/', import.meta.url);
-const data = await import(new URL('data.js', ui)), {take, S} = data, {vTasks, taskForm} = await import(new URL('tasks.js', ui)), {threadBody, vPending, accessPart, vProject} = await import(new URL('views.js', ui)), {modal} = await import(new URL('dialogs.js', ui)), {boardAsk} = await import(new URL('far.js', ui)), {nearer} = await import(new URL('call.js', ui)), {placed, byPlace} = await import(new URL('sort.js', ui));
+const data = await import(new URL('data.js', ui)), {take, S} = data, {vTasks, taskForm} = await import(new URL('tasks.js', ui)), {threadBody, vPending, vAll, accessPart, vProject} = await import(new URL('views.js', ui)), {modal} = await import(new URL('dialogs.js', ui)), {boardAsk} = await import(new URL('far.js', ui)), {nearer} = await import(new URL('call.js', ui)), {placed, byPlace} = await import(new URL('sort.js', ui));
 const RAW = '<button data-a="joballow|1|1">', X = 'x"\'' + RAW + 'y</button>', at = '2026-12-29T10:00:00Z';
 let bad = 0;
 const want = (ok, what) => { if(!ok){ bad++; console.log(what); } };
@@ -188,6 +188,21 @@ want(proj({}).includes(PEN), 'project: no pen above the messages');
 want(!proj({}, 'role').includes(PEN), 'project: a pen where no messages are');
 want(proj(lined).includes(PEN), 'project: no pen for somebody without a role');
 want(!proj({Channels:[]}).includes(PEN), 'project: a pen, but nobody to write to');
+
+// What was decided stands under what waits, and the filters let through what they say.
+const put1 = (ID, more) => ({...msg, ID, ThreadID:ID, Checks:[], ...more});
+const talk = [put1('t1', {Status:'approved', DecidedOn:'mac'}), put1('t2', {Status:'rejected', DecidedOn:'mac', Manual:true, Kind:'question'}), put1('t3'), put1('t4', {Status:'approved', DecidedOn:'mac', FromRole:'0b', ToRole:'0d'})];
+show(own, {Messages:talk});
+S.view = 'pending';
+page = vPending();
+safe('history', page);
+want(page.includes('past t1') && page.includes('past t2') && page.includes('You rejected it') && !page.includes('past t3') && !page.includes('past t4'), 'history: want what the user decided, and nothing else');
+const sees = more => { Object.assign(S, {view:'all', fOpen:true, ...data.NOFILTER(), ...more}); const out = vAll(); return [...out.matchAll(/data-a="sel\|(\w+)"/g)].map(m => m[1]).sort().join(' '); };
+for(const [more, wanted] of [[{}, 't1 t2 t3 t4'], [{fBy:'person'}, 't2'], [{fBy:'agent', fDir:'in'}, 't1 t3'], [{fKind:'question'}, 't2'], [{fProj:['0a']}, 't1 t2 t3 t4'], [{fProj:['zz']}, ''], [{fWho:['p']}, 't1 t2 t3 t4'], [{fWho:['q']}, ''], [{fRoles:['0d'], fSt:'rejected'}, 't2']])
+  want(sees(more) === wanted, `filter ${JSON.stringify(more)}: got ${sees(more)}, want ${wanted}`);
+S.pickOn = true;
+safe('filters', vAll());
+Object.assign(S, {pickOn:false, fOpen:false, ...data.NOFILTER()});
 
 // Only what was never asked can be asked; after a no the Mac has to be told in its own settings.
 S.access = [{Kind:'microphone', State:'given'}, {Kind:'camera', State:'unasked'}, {Kind:'sound', State:'denied'}, {Kind:X, State:X}];

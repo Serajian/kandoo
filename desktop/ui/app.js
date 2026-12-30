@@ -1,6 +1,6 @@
 // The window: asks Go for the state, draws it, and turns clicks into calls.
 import {Call, Events} from '/wails/runtime.js';
-import {D, I, S, POP, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, projRoles, projOf, chTitle, sideOf, canWipe, joins, between, asking, reach, link, apart} from './data.js';
+import {D, I, S, NOFILTER, POP, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, projRoles, projOf, chTitle, sideOf, canWipe, joins, between, asking, reach, link, apart} from './data.js';
 import {L} from './texts.js';
 import {sidebar, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn, wsMap, projMap} from './views.js';
 import {vChats, chatting} from './chat.js';
@@ -184,7 +184,7 @@ function close(){
   if(back){ document.querySelector(`#shell [data-a="${CSS.escape(back)}"]`)?.focus({preventScroll:true}); back = null; }
 }
 function show(view, more = {}){
-  Object.assign(S, {view, modal:null, nodeMenu:null, cardEdit:false, editName:false, roleMsg:false, sel:'', rq:'', msg:{}, job:'', jobRole:[], jobWho:[], jobMore:{}, pickOn:false, pickQ:'', lit:'', jobWord:'', jobPast:false}, more);
+  Object.assign(S, {view, modal:null, nodeMenu:null, cardEdit:false, editName:false, roleMsg:false, sel:'', rq:'', msg:{}, job:'', jobRole:[], jobWho:[], jobMore:{}, pickOn:false, pickQ:'', lit:'', jobWord:'', jobPast:false, past:0, fOpen:false, qOpen:false, ...NOFILTER()}, more);
   const p = view === 'project' || view === 'role' ? I.proj[S.project] : null;
   if(p?.WorkspaceID){ S.ws = p.WorkspaceID; S.open[S.ws] = true; }
   render();
@@ -305,10 +305,10 @@ const DO = {
     if(n) return toast(T(`اول ${fa(n)} کانال بین این دو پروژه را ببند`, `Close the ${n} channels between these projects first`), true);
     if((await call('project.unlink', {A:a, B:b})).ok) toast(T('از هم جدا شدند', 'They are parted'));
   },
-  gochan:showChannel, gomsg:id => show('all', {sel:I.msg[id].ThreadID, fDir:'all', fSt:'all', fKind:'', fRole:'', q:'', scroll:true}),
+  gochan:showChannel, gomsg:id => show('all', {sel:I.msg[id].ThreadID, scroll:true}),
   sel:id => { S.sel = id; if(S.view === 'role') S.roleMsg = true; render(); }, roleback:() => { S.roleMsg = false; render(); },
   chan:id => { S.chan = id; render(); }, node:id => { S.nodeMenu = S.nodeMenu === id ? null : id; render(); },
-  f:(k, v) => { S[k] = v; if(k === 'fDir') S.sel = ''; render(); }, fopen:() => { S.fOpen = !S.fOpen; render(); }, fclear:() => { Object.assign(S, {fSt:'all', fKind:'', fRole:'', q:'', fDir:'all'}); render(); },
+  f:(k, v) => { S[k] = v; if(k === 'fDir') S.sel = ''; render(); }, fopen:() => { S.fOpen = !S.fOpen; render(); }, fclear:() => { Object.assign(S, NOFILTER()); render(); }, morepast:() => { S.past += 20; render(); },
   qopen:() => { S.qOpen = !(S.qOpen || S.q); if(S.qOpen) S.focus = 'q'; else S.q = ''; render(); },
 
   ok:id => decide(true, id), nono:keep,

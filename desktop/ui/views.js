@@ -2,9 +2,10 @@
 import {grip} from './widths.js';
 import {D, I, S, T, t, fa, esc, txt, count, kind, zero, when, exact, bytes, SEP, iso, names, KINDS, AGENTS, GITS, STORES, LANG,
   roleName, projOf, projRoles, wsProjects, chansOf, chansOfRole, sessions, deviceName, chKind, sideOf, otherEnd, endName, chTitle, chState, chBad,
-  sharesOf, sharedWith, few, remotesOf, apart, remoteName, theirRoles, between, linkedTo, peerName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, person, byHand, statusText, statusClass, threads, threadOf, pending, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
+  sharesOf, sharedWith, few, remotesOf, apart, remoteName, theirRoles, between, linkedTo, peerName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, person, byHand, statusText, statusClass, threads, threadOf, pending, decided, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
   snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, HUSH, HELP, HEX, TALK, BOARD, homesOf, homeName, agentName, agentsOf, sessName, finds} from './data.js';
 import {helpOpen} from './help.js';
+import {filterLine} from './pick.js';
 import {mark} from './marks.js';
 import {arrange, hand, wire} from './map.js';
 import {speechPart} from './speech.js';
@@ -206,30 +207,56 @@ function eventDetail(e){
     <div class="row2">${e.URL ? btn(T('باز کردن در مرورگر', 'Open in the browser'), 'url|' + e.ID, 'pri') : ''}${r && !r.Removed ? btn(T('صفحهٔ نقش', 'Open the role'), 'role|' + r.ID, 'quiet') : ''}</div></section>`;
 }
 
+// The filters offer what is there: the projects, people and roles of these messages. A role of a colleague may be of a project that is not shared.
+const ends = m => [m.FromRole, m.ToRole];
+const projAt = (m, id) => { const own = I.role[id]?.ProjectID || I.remote[id]?.project, name = own ? '' : endOf(m, id).project; return own || name && 'x' + encodeURIComponent(name); };
+const byPerson = m => !!(m.Manual || person(m, m.FromRole));
+function groups(ms){
+  const projs = {}, who = {}, rs = {};
+  ms.forEach(m => ends(m).forEach(id => {
+    const e = endOf(m, id), at = projAt(m, id);
+    if(at) projs[at] ||= I.proj[at]?.Name || e.project;
+    if(e.who) who[I.chan[m.ChannelID].PeerID] ||= e.who;
+    if(e.role) rs[id] ||= names(e.who, e.role);
+  }));
+  const all = o => Object.entries(o).map(([ID, Name]) => ({ID, Name}));
+  return [{key:'fProj', name:T('پروژه', 'Projects'), one:['پروژه', 'project', 'projects'], all:all(projs)}, {key:'fWho', name:T('آدم', 'People'), one:['نفر', 'person', 'people'], all:all(who)}, {key:'fRoles', name:T('نقش', 'Roles'), one:['نقش', 'role', 'roles'], all:all(rs)}];
+}
+const chip = (k, val, label) => `<button class="chip ${S[k] === val ? 'on' : ''}" aria-pressed="${S[k] === val}" data-a="f|${k}|${val}">${label}</button>`;
+const DIRS = () => [['all', t('dirAll')], ['in', t('dirIn')], ['out', t('dirOut')]];
+function fdrop(ms, dirs){
+  const sys = S.fDir === 'sys', line = (title, chips) => `<div class="gl" style="padding:10px 0 4px">${title}</div><div class="chips">${chips.map(([k, v, l]) => chip(k, v, l)).join('')}</div>`;
+  const all = sys ? [{key:'fRoles', name:t('role'), one:['نقش', 'role', 'roles'], all:D.roles.map(({ID, Name}) => ({ID, Name}))}] : groups(ms);
+  return !S.fOpen ? '' : `<div class="fdrop" data-key="fdrop">${filterLine(all, sys ? t('role') : T('پروژه، آدم یا نقش', 'Project, person or role'))}${sys ? '' : `
+    ${dirs ? line(T('جهت', 'Direction'), DIRS().map(([v, l]) => ['fDir', v, l])) : ''}
+    ${line(T('فرستنده', 'Written by'), [['fBy', '', t('dirAll')], ['fBy', 'person', T('خود آدم', 'A person')], ['fBy', 'agent', T('ایجنت یک نقش', 'The agent of a role')]])}
+    ${line(t('msgType'), [['fKind', '', t('dirAll')], ...Object.keys(KINDS).map(k => ['fKind', k, kind(k)])])}
+    ${line(T('وضعیت', 'Status'), [['all', t('dirAll')], ['pending', t('stPendingS')], ['delivered', t('stSentS')], ['done', t('stDoneS')], ['rejected', t('stRej')], ['err', t('stErr')]].map(([v, l]) => ['fSt', v, l]))}`}</div>`;
+}
+const fbtn = () => { const n = filtered(); return `<button class="chip ${n || S.fOpen ? 'on' : ''}" data-a="fopen" aria-expanded="${S.fOpen}">${t('filterBtn')}${n ? ' ' + fa(n) : ''} ▾</button>`; };
+const srch = () => `<input id="q" class="srch" placeholder="${t('search')}" aria-label="${t('search')}" value="${esc(S.q)}" data-live="q">`;
 function filters(){
-  const chip = (k, cur, val, label) => `<button class="chip ${cur === val ? 'on' : ''}" aria-pressed="${cur === val}" data-a="f|${k}|${val}">${label}</button>`;
   return `<div class="filters">
-    ${S.qOpen || S.q ? `<input id="q" class="srch" placeholder="${t('search')}" aria-label="${t('search')}" value="${esc(S.q)}" data-live="q">` : ''}
-    <div class="row2" style="justify-content:space-between">${seg([['all', t('dirAll')], ['in', t('dirIn')], ['out', t('dirOut')], ['sys', t('dirSys')]], S.fDir, 'f|fDir')}
+    ${S.qOpen || S.q ? srch() : ''}
+    <div class="row2" style="justify-content:space-between">${seg([...DIRS(), ['sys', t('dirSys')]], S.fDir, 'f|fDir')}
       ${btn(t('newMsg'), 'compose', 'quiet', 'style="padding:5px 10px"')}</div>
-    ${S.fDir === 'sys' ? `<p class="hint">${t('sysNote')}</p>` : ''}
-    ${S.fOpen ? `<div class="fdrop">
-      <div class="gl" style="padding:0 0 4px">${t('stAll')}</div>
-      <div class="chips">${chip('fSt', S.fSt, 'all', t('dirAll'))}${chip('fSt', S.fSt, 'pending', t('stPendingS'))}${chip('fSt', S.fSt, 'delivered', t('stSentS'))}${chip('fSt', S.fSt, 'done', t('stDoneS'))}${chip('fSt', S.fSt, 'rejected', t('stRej'))}${chip('fSt', S.fSt, 'err', t('stErr'))}</div>
-      <div class="gl" style="padding:10px 0 4px">${t('msgType')}</div>
-      <div class="chips">${chip('fKind', S.fKind, '', t('anyType'))}${Object.keys(KINDS).map(k => chip('fKind', S.fKind, k, kind(k))).join('')}</div>
-      <div class="gl" style="padding:10px 0 4px">${t('role')}</div>
-      <div class="chips">${chip('fRole', S.fRole, '', t('anyRole'))}${D.roles.map(r => chip('fRole', S.fRole, r.ID, esc(r.Name))).join('')}</div></div>` : ''}
+    ${S.fDir === 'sys' ? `<p class="hint">${t('sysNote')}</p>` : ''}${fdrop(D.Messages)}
   </div>`;
 }
+// sift is the search and the filters above the messages of one project or role.
+const sift = ms => ms.length > 1 ? `<div class="filters"><div class="row2" style="flex-wrap:nowrap">${srch()}${fbtn()}</div>${fdrop(ms, true)}</div>` : '';
+// here says whether an end of a message belongs to the page the user is on.
+const here = id => S.view === 'role' ? id === S.role : S.view === 'project' ? I.role[id]?.ProjectID === S.project : !!I.role[id];
 function match(m){
-  if(S.fDir === 'in' && !isIn(m) || S.fDir === 'out' && !isOut(m)) return false;
+  if(S.fDir === 'in' && !here(m.ToRole) || S.fDir === 'out' && !here(m.FromRole)) return false;
   if(S.fSt === 'pending' ? !needsMe(m) && m.Status !== 'waiting' : S.fSt === 'err' ? !m.Error : S.fSt !== 'all' && m.Status !== S.fSt) return false;
-  if(S.fKind && m.Kind !== S.fKind || S.fRole && m.FromRole !== S.fRole && m.ToRole !== S.fRole) return false;
+  if(S.fKind && m.Kind !== S.fKind || S.fBy && (S.fBy === 'person') !== byPerson(m)) return false;
+  if(S.fProj.length && !ends(m).some(id => S.fProj.includes(projAt(m, id))) || S.fWho.length && !S.fWho.includes(I.chan[m.ChannelID]?.PeerID) || S.fRoles.length && !ends(m).some(id => S.fRoles.includes(id))) return false;
   const q = S.q.trim().toLowerCase(), f = endOf(m, m.FromRole), o = endOf(m, m.ToRole);
   return !q || [m.Title, m.Body, f.who, f.role, f.project, o.who, o.role, o.project].join(' ').toLowerCase().includes(q);
 }
-const filtered = () => (S.fKind ? 1 : 0) + (S.fRole ? 1 : 0) + (S.fSt !== 'all' ? 1 : 0);
+const filtered = () => !!S.fKind + !!S.fBy + (S.fSt !== 'all') + S.fProj.length + S.fWho.length + S.fRoles.length + (S.view !== 'all' && S.fDir !== 'all');
+const nothing = () => empty(t('emptySearch'), btn(T('پاک کردن فیلترها', 'Clear the filters'), 'fclear'));
 
 function listOf(ms, none){
   const list = threads(ms); S.list = list.map(th => th.id);
@@ -246,18 +273,17 @@ const start = () => D.roles.length ? empty(t('emptyInbox'), btn(t('newChannel'),
   : empty(T('هنوز پروژه‌ای نداری. اول یک پروژه بساز، بعد نقش‌هایت را در آن اضافه کن.', 'You have no project yet. Create one, then add your roles to it.'), btn(t('newProject'), 'open|newproj', 'pri'));
 
 export function vAll(){
-  const sys = S.fDir === 'sys', nf = filtered();
+  const sys = S.fDir === 'sys';
   let rows, side;
   if(sys){
-    const q = S.q.trim().toLowerCase(), es = D.Events.filter(e => (!S.fRole || e.RoleID === S.fRole) && (!q || (e.Text + ' ' + roleName(e.RoleID)).toLowerCase().includes(q)));
+    const q = S.q.trim().toLowerCase(), es = D.Events.filter(e => (!S.fRoles.length || S.fRoles.includes(e.RoleID)) && (!q || (e.Text + ' ' + roleName(e.RoleID)).toLowerCase().includes(q)));
     S.list = es.map(e => e.ID);
     const sel = es.find(e => e.ID === S.sel) || es[0];
     if(sel) S.sel = sel.ID;
     rows = es.length ? es.map(eventRow).join('') : empty(t('emptySearch')); side = eventDetail(sel);
-  } else [rows, side] = listOf(D.Messages.filter(match), D.Messages.length ? empty(t('emptySearch'), btn(T('پاک کردن فیلترها', 'Clear the filters'), 'fclear')) : start());
+  } else [rows, side] = listOf(D.Messages.filter(match), D.Messages.length ? nothing() : start());
   return `<section class="list"><div class="head"><div class="row2" style="justify-content:space-between"><h1>${t('all')}</h1>
-        <span class="row2" style="gap:2px"><button class="chip ${S.qOpen || S.q ? 'on' : ''}" data-a="qopen" aria-label="${t('search')}">${MAG}</button>
-          <button class="chip ${nf || S.fOpen ? 'on' : ''}" data-a="fopen" aria-expanded="${S.fOpen}">${t('filterBtn')}${nf ? ' ' + fa(nf) : ''} ▾</button></span></div>
+        <span class="row2" style="gap:2px"><button class="chip ${S.qOpen || S.q ? 'on' : ''}" data-a="qopen" aria-label="${t('search')}">${MAG}</button>${fbtn()}</span></div>
       <p class="sub">${t('allSub', fa(D.Messages.length), fa(D.Projects.length))}</p></div>
     ${filters()}<div class="rows" style="margin-top:8px">${rows}</div></section>${grip('list')}${side}`;
 }
@@ -273,7 +299,14 @@ export function vPending(){
       ${S.no === m.ID ? whyNot(m) : `<div class="row2" style="flex-direction:column;align-items:stretch;width:150px;flex:0 0 150px">${decide(m, true)}</div>`}</div>`;
   return `<section class="pane"><div class="head"><h1>${t('pending')}</h1><p class="sub">${t('pendingSub')}</p></div>
     ${more.length ? `<div class="rows" style="margin-bottom:14px">${more.map(([l, n, a]) => `<button class="lrow" data-a="${a}"><span class="bell"></span><span class="l"><b>${l}</b><span class="path" style="direction:inherit">${txt(n)}</span></span><span class="v">${T('دیدن', 'Look')}</span></button>`).join('')}</div>` : ''}${ms.length ? `<div class="row2" style="margin-bottom:6px">${btn(t('approveAll'), 'open|okall')}</div>${ms.map(card).join('')}`
-      : more.length ? '' : empty(t('emptyPending'), btn(t('all'), 'go|all'))}</section>`;
+      : more.length ? '' : empty(t('emptyPending'), btn(t('all'), 'go|all'))}${past()}</section>`;
+}
+// past is what the user has decided before, dim under what waits.
+function past(){
+  const all = decided(), n = 20 + S.past;
+  return !all.length ? '' : `<div class="sect">${T('سابقه', 'History')}</div><div class="rows past">${all.slice(0, n).map(m => `<button class="lrow" data-key="past ${m.ID}" data-a="open|msg|${m.ID}">${avatar(m)}
+      <span class="l"><b>${txt(m.Title)}</b><span class="path" style="direction:inherit">${kind(m.Kind)} · ${route(m)} · ${when(m.CreatedAt)}</span></span>
+      <span class="v">${m.Status === 'rejected' ? T('رد کردی', 'You rejected it') : T('تأیید کردی', 'You approved it')}</span></button>`).join('')}</div>${all.length > n ? btn(T(`${fa(Math.min(20, all.length - n))} مورد دیگر`, `${Math.min(20, all.length - n)} more`), 'morepast', 'quiet') : ''}`;
 }
 // What waits for a yes without being a message: what, whose, where. The badge of the Mac counts the same in notify.go.
 function asks(){
@@ -445,8 +478,8 @@ export function vProject(){
   const tabs = `<div class="tabs">${[['msg', 'tabMsgs'], ['job', 'tasks'], ['role', 'tabRoles'], ['chan', 'tabChans'], ['prefs', 'tabPrefs']].map(([k, l]) => `<button class="${S.pTab === k ? 'on' : ''}" data-a="set|pTab|${k}">${t(l)}</button>`).join('')}</div>`;
   const head = spaceHead(p, 'project', (w ? iso(esc(w.Name)) : t('noSpace')) + SEP() + rolesIn(p.ID) + SEP() + chans(cs.length) + (p.DeviceID ? SEP() + esc(elsewhere(p)) : ''), S.pTab === 'msg' && (cs.length || apart(p.ID).length) ? PEN() : '') + tabs;
   if(S.pTab === 'msg'){
-    const [rows, side] = listOf(msgsOf(p.ID), !rs.length ? lone(p) : empty(t('emptyInbox'), cs.length ? btn(t('newMsg'), 'compose|' + cs[0].ID, 'pri') : btn(t('newChannel'), 'wiz', 'pri')));
-    return `<section class="list">${head}<div class="rows" style="margin-top:8px">${rows}</div></section>${grip('list')}${side}`;
+    const ms = msgsOf(p.ID), [rows, side] = listOf(ms.filter(match), ms.length ? nothing() : !rs.length ? lone(p) : empty(t('emptyInbox'), cs.length ? btn(t('newMsg'), 'compose|' + cs[0].ID, 'pri') : btn(t('newChannel'), 'wiz', 'pri')));
+    return `<section class="list">${head}${sift(ms)}<div class="rows" style="margin-top:8px">${rows}</div></section>${grip('list')}${side}`;
   }
   if(S.pTab === 'job') return projTasks(p, head);
   let inner;
@@ -504,7 +537,7 @@ export function vRole(){
   const r = I.role[S.role];
   if(!r || r.Removed) return vAll();
   const far = !!r.DeviceID, ai = !far && r.Agents.includes('claude'), ses = sessions(r.ID), p = I.proj[r.ProjectID];
-  const [rows, ] = listOf(msgsOfRole(r.ID), empty(t('emptyInbox'), btn(t('newChannel'), 'wiz|' + r.ID, 'pri')));
+  const ms = msgsOfRole(r.ID), [rows, ] = listOf(ms.filter(match), ms.length ? nothing() : empty(t('emptyInbox'), btn(t('newChannel'), 'wiz|' + r.ID, 'pri')));
   const done = D.Events.filter(e => e.RoleID === r.ID && e.Code === 'session.done').slice(0, 5);
   const agents = `<span class="row2">${Object.keys(AGENTS).map(a => `<button class="chip ${r.Agents.includes(a) ? 'on' : ''}" aria-pressed="${r.Agents.includes(a)}" data-a="roleagent|${a}" ${far ? 'disabled' : ''}><bdi>${AGENTS[a]}</bdi></button>`).join('')}</span>`;
   const right = S.roleMsg && I.thread[S.sel] ? `<section class="detail" data-key="${S.sel}"><div style="padding-top:16px">${btn(T('صفحهٔ نقش', 'Role page') + ' ' + T('←', '→'), 'roleback', 'quiet')}</div>${threadBody(threadOf(I.thread[S.sel][0]))}</section>` : `<section class="detail">
@@ -541,8 +574,8 @@ export function vRole(){
       <div class="sect">${t('remove')}</div>
       <div class="rows">${lrow(T('حذف صندوق این نقش', 'Remove the mailbox of this role'), T('پوشه دست نمی‌خورد. فقط کندو از آن بیرون می‌رود.', 'The folder stays as it is, only Kandoo leaves it.'), btn(t('remove'), 'rmrole', 'del'))}</div>
     </section>`;
-  return `<section class="list"><div class="head"><div class="row2" style="justify-content:space-between"><h1 class="withmk">${lookBtn(r)}<span>${esc(r.Name)}</span></h1>${msgsOfRole(r.ID).length ? btn(t('newChannel'), 'wiz|' + r.ID, 'quiet') : ''}</div><p class="sub"><bdi>${esc(p?.Name)}</bdi> · ${agentsOf(r)}${far ? SEP() + esc(elsewhere(r)) : ''}</p></div>
-      <div class="rows" style="margin-top:4px">${rows}</div></section>${grip('list')}${right}`;
+  return `<section class="list"><div class="head"><div class="row2" style="justify-content:space-between"><h1 class="withmk">${lookBtn(r)}<span>${esc(r.Name)}</span></h1>${ms.length ? btn(t('newChannel'), 'wiz|' + r.ID, 'quiet') : ''}</div><p class="sub"><bdi>${esc(p?.Name)}</bdi> · ${agentsOf(r)}${far ? SEP() + esc(elsewhere(r)) : ''}</p></div>
+      ${sift(ms)}<div class="rows" style="margin-top:4px">${rows}</div></section>${grip('list')}${right}`;
 }
 
 /* ---------- settings ---------- */

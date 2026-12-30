@@ -44,10 +44,10 @@ func (u *UI) ShowWindow(page string) { u.shell.show(page) }
 
 // OpenWindow gives a part of a project or role a window of its own, CloseWindow
 // takes it away.
-func (u *UI) OpenWindow(part string) error { return u.shell.openPart(part) }
-func (u *UI) CloseWindow(part string)      { u.shell.closePart(part) }
+func (u *UI) OpenWindow(part, title string) error { return u.shell.openPart(part, title) }
+func (u *UI) CloseWindow(part string)             { u.shell.closePart(part) }
 
-func (u *UI) Zoom(factor float64) { u.shell.main.SetZoom(factor) }
+func (u *UI) Zoom(factor float64) { u.shell.zoom(factor) }
 func (u *UI) HidePopover()        { u.shell.popover.Hide() }
 func (u *UI) Sharing(on bool)     { u.shell.Sharing(on) }
 func (u *UI) Quit()               { u.shell.wails.Quit() }

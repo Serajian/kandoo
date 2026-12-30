@@ -55,7 +55,7 @@ export function desking({render, go, toast, show}){
   });
   // leave gives something a window of the Mac.
   async function leave(w){
-    try { await go('OpenWindow', partName({view:S.view, at:page(), w, tab:kindOf(w) === 'set' && S.pTab})); return true; }
+    try { await go('OpenWindow', partName({view:S.view, at:page(), w, tab:kindOf(w) === 'set' && S.pTab}), CONTENT[kindOf(w)](idOf(w)).title); return true; }
     catch(e){ console.error('window of its own', e); toast(T('پنجرهٔ جدا باز نشد', 'The window could not be opened'), true); }
   }
   return {DO:{

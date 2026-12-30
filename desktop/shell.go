@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -40,6 +41,7 @@ type shell struct {
 
 	main, popover *application.WebviewWindow
 	tray          *application.SystemTray
+	opened        atomic.Bool // the main window is there, also when others cover it: IsVisible says no then
 	wanted        atomic.Bool // the popover was opened by a click
 	dock          *dock.DockService
 	notes         *notifications.NotificationService // nil outside of a bundle
@@ -89,10 +91,13 @@ func (s *shell) windows(quiet bool) {
 	// Kandoo lives in the menu bar. Closing the window only puts it away.
 	s.main.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		e.Cancel()
+		s.opened.Store(false)
 		s.main.Hide()
 		s.rest("")
 	})
+	s.opened.Store(!quiet)
 	// A click on the Dock shows every hidden window, and the popover is not meant.
+	s.main.OnWindowEvent(events.Common.WindowShow, func(*application.WindowEvent) { s.opened.Store(true) })
 	s.popover.OnWindowEvent(events.Common.WindowShow, func(*application.WindowEvent) {
 		if !s.wanted.Swap(false) {
 			s.popover.Hide()
@@ -114,7 +119,7 @@ func (s *shell) windows(quiet bool) {
 
 // rest leaves the Dock when the last window is away. closing is one that still counts as open.
 func (s *shell) rest(closing string) {
-	if s.main.IsVisible() || s.parts(closing) > 0 {
+	if s.opened.Load() || len(s.parts(closing)) > 0 {
 		return
 	}
 	s.dock.HideAppIcon()
@@ -129,7 +134,7 @@ const partName = "part "
 
 var partPage = regexp.MustCompile(`^(project|role)/[\w-]+/(msg|set|jobs|card|rset):[\w-]+(/\w+)?$`)
 
-func (s *shell) openPart(part string) error {
+func (s *shell) openPart(part, title string) error {
 	if !partPage.MatchString(part) {
 		return fmt.Errorf("open a window for %q: %w", part, core.ErrInvalid)
 	}
@@ -139,12 +144,13 @@ func (s *shell) openPart(part string) error {
 		return nil
 	}
 	x, y := s.main.Position()
-	step := 36 * (s.parts("") + 1) // none lies right on another
+	step := 36 * (len(s.parts("")) + 1) // none lies right on another
 	w := s.wails.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name: partName + part, Title: "Kandoo", Width: 760, Height: 680, MinWidth: 420, MinHeight: 360, URL: "/#win/" + part,
-		InitialPosition: application.WindowXY, X: x + step, Y: y + step, Zoom: s.main.GetZoom(),
+		Name: partName + part, Title: title, Width: 760, Height: 680, MinWidth: 420, MinHeight: 360, URL: "/#win/" + part,
+		InitialPosition: application.WindowXY, X: x + step, Y: y + step,
 		Mac: application.MacWindow{TitleBar: application.MacTitleBarHidden, InvisibleTitleBarHeight: 38},
 	})
+	w.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) { w.SetZoom(s.main.GetZoom()) }) // Wails leaves the option out on a Mac
 	w.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) { s.rest(partName + part) })
 	return nil
 }
@@ -155,15 +161,18 @@ func (s *shell) closePart(part string) {
 	}
 }
 
-// parts counts the windows of their own, without the one named but.
-func (s *shell) parts(but string) int {
-	n := 0
-	for _, w := range s.wails.Window.GetAll() {
-		if strings.HasPrefix(w.Name(), partName) && w.Name() != but {
-			n++
-		}
+// parts lists the windows of their own, without the one named but.
+func (s *shell) parts(but string) []application.Window {
+	return slices.DeleteFunc(s.wails.Window.GetAll(), func(w application.Window) bool {
+		return !strings.HasPrefix(w.Name(), partName) || w.Name() == but
+	})
+}
+
+func (s *shell) zoom(factor float64) {
+	s.main.SetZoom(factor)
+	for _, w := range s.parts("") {
+		w.SetZoom(factor)
 	}
-	return n
 }
 
 // front is the window that a dialog belongs to.
@@ -196,6 +205,7 @@ func sendable(paths []string) Dropped {
 func (s *shell) show(page string) {
 	s.popover.Hide()
 	s.dock.ShowAppIcon()
+	s.opened.Store(true)
 	s.main.UnMinimise()
 	s.main.Show().Focus()
 	if page != "" {
@@ -461,7 +471,7 @@ func (s *shell) InstallUpdate(ctx context.Context) error {
 }
 
 func (s *shell) renew(closing string) {
-	if s.updates && s.wails.Updater.State() == updater.StateReady && !s.inCall.Load() && s.parts(closing) == 0 && !s.main.IsVisible() && !s.popover.IsVisible() {
+	if s.updates && s.wails.Updater.State() == updater.StateReady && !s.inCall.Load() && len(s.parts(closing)) == 0 && !s.opened.Load() && !s.popover.IsVisible() {
 		if err := os.WriteFile(s.quietly, nil, 0o600); err != nil {
 			s.log.Warn("mark a quiet restart", "error", err)
 		}

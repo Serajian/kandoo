@@ -514,9 +514,10 @@ export function vProject(){
   if(!p) return vAll();
   const w = I.ws[p.WorkspaceID], cs = chansOf(p.ID), rs = projRoles(p.ID), ms = msgsOf(p.ID), talks = cs.length || apart(p.ID).length;
   first(ms.length ? 'msg:' + threads(ms)[0].id : rs.length ? '' : 'set:' + p.ID);
+  const beside = desk(openSome()); // before the rows, which mark the message that is read there
   const head = spaceHead(p, 'project', (w ? iso(esc(w.Name)) : t('noSpace')) + SEP() + rolesIn(p.ID) + SEP() + chans(cs.length) + (p.DeviceID ? SEP() + esc(elsewhere(p)) : ''), talks ? PEN() : '', winBtn(GEAR, t('tabPrefs'), 'set') + winMenu());
   const none = ms.length ? nothing() : talks ? empty(T('هنوز پیامی نیست.', 'No messages yet.'), btn(t('newMsg'), 'compose', 'pri')) : rs.length ? empty(t('emptyInbox'), btn(t('newChannel'), 'wiz', 'pri')) : noRoles(p);
-  return `<section class="list">${head}${sift(ms)}<div class="rows" style="margin-top:8px">${rowsOf(ms.filter(match), none)}</div></section>${grip('list')}${desk(openSome())}`;
+  return `<section class="list">${head}${sift(ms)}<div class="rows" style="margin-top:8px">${rowsOf(ms.filter(match), none)}</div></section>${grip('list')}${beside}`;
 }
 // projSet is all there is to set in a project: its roles, its channels and the rest.
 function projSet(p){
@@ -622,9 +623,10 @@ export function vRole(){
   if(!r || r.Removed) return vAll();
   const p = I.proj[r.ProjectID], ms = msgsOfRole(r.ID), cs = chansOfRole(r.ID);
   first(ms.length ? 'msg:' + threads(ms)[0].id : 'card:' + r.ID);
+  const beside = desk(openSome()); // before the rows, which mark the message that is read there
   const none = ms.length ? nothing() : cs.length ? empty(T('هنوز پیامی نیست.', 'No messages yet.'), btn(t('newMsg'), 'compose', 'pri')) : empty(t('emptyInbox'), btn(t('newChannel'), 'wiz|' + r.ID, 'pri'));
   return `<section class="list"><div class="head"><div class="row2 htop"><h1 class="withmk">${lookBtn(r)}<span>${esc(r.Name)}</span></h1><span class="row2 icons">${cs.length ? PEN() : ''}${winBtn(svg(PERSON, 18), T('پروفایل', 'Profile'), 'card')}${winBtn(GEAR, t('tabPrefs'), 'rset')}</span></div><p class="sub"><bdi>${esc(p?.Name)}</bdi> · ${agentsOf(r)}${r.DeviceID ? SEP() + esc(elsewhere(r)) : ''}</p></div>
-      ${sift(ms)}<div class="rows" style="margin-top:4px">${rowsOf(ms.filter(match), none)}</div></section>${grip('list')}${desk(openSome())}`;
+      ${sift(ms)}<div class="rows" style="margin-top:4px">${rowsOf(ms.filter(match), none)}</div></section>${grip('list')}${beside}`;
 }
 // CONTENT is what a window can show: its title and its page.
 export const CONTENT = {

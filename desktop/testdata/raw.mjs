@@ -459,5 +459,18 @@ const words = phone('chat', '0e', own, talks);
 safe('phone, chat', words);
 want(words.includes('href="/chat/0f"') && !/data-a="(cshow|chand|ctopic|chear)/.test(words), 'phone, chat: want a file to save, and nothing that only the Mac can do');
 want(words.includes('data-a="callgo|"'), 'phone, chat: want a button that calls');
+// Messages between the user and a role: what is new to this phone, and what a message is made of.
+globalThis.localStorage ||= {getItem:k => localStorage[k] ?? null, setItem(k, v){ this[k] = v; }};
+const {list, titled, next, took, hear, unheard} = await import(new URL('phone/roles.js', ui));
+const said = {...msg, ID:'0k', FromRole:'0b', ToRole:'0z', ChannelID:'0h', Kind:'question', Status:'delivered', Title:X, Body:X, CreatedAt:new Date().toISOString(), Files:[{ID:'0q', Name:X, Size:1, Here:true}]};
+const withRoles = more => ({...talks, Projects:[{ID:'0a', Name:X}], Roles:[{ID:'0b', ProjectID:'0a', Name:X}, {ID:'0z', ProjectID:'0a', Name:X, Person:true, Removed:true}], Channels:[{ID:'0h', Open:true, Sides:[]}], Messages:[said], ...more});
+list.who = 'roles';
+show(own, withRoles({Messages:[]})); took(); show(own, withRoles());
+want(unheard() === 1 && next('0b').Kind === 'answer' && next('0b').ReplyTo === '0k', 'phone, role: an open question of the agent is new, and the next message answers it');
+safe('phone, roles', phone('chats', '', own, withRoles()));
+const mated = phone('mate', '0b', own, withRoles());
+safe('phone, role', mated); want(mated.includes('data-a="openrole|0b"') && mated.includes('/message/0q'), 'phone, role: want a button that opens the closed agent, and the file to save');
+hear('0b'); want(unheard() === 0, 'phone, role: what was shown is still new');
+want(titled('a\nb', []).Body === 'b' && titled('', [{name:'f'}]).Title === 'f' && titled('word '.repeat(60), []).Title.length < 90 && titled('word '.repeat(60), []).Body.length > 200, 'phone, role: the title of a message');
 S.phone = false;
 process.exit(bad ? 1 : 0);

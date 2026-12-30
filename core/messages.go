@@ -120,6 +120,9 @@ func (c *Core) Send(ctx context.Context, n NewMessage) (Message, error) {
 	if ch.Remote.Person && n.Kind == Task {
 		return Message{}, fmt.Errorf("a person without a role takes no task, ask them a question: %w", ErrNotAllowed)
 	}
+	if ch.PeerID == "" && ch.Line() && n.Kind == Task {
+		return Message{}, fmt.Errorf("between a user and their own role a task goes on the board: %w", ErrNotAllowed)
+	}
 	now := c.now()
 	m := Message{
 		ID: newID(), ChannelID: ch.ID, FromRole: from.RoleID, ToRole: ch.other(from.RoleID), Kind: n.Kind, Urgent: n.Urgent,
@@ -225,6 +228,9 @@ func (c *Core) place(ctx context.Context, tx *sql.Tx, ch Channel, m *Message) er
 	} else {
 		to, _ := ch.side(m.ToRole)
 		m.Status = arrival(to, m.Kind)
+		if to.Person {
+			m.Status = arrivalAtPerson(m.Kind)
+		}
 		switch m.Kind {
 		case Task:
 			m.Status = Approved // it lies on the board until the user starts it
@@ -261,6 +267,14 @@ func arrival(to Side, k Kind) Status {
 		return Waiting
 	}
 	return Approved
+}
+
+// arrivalAtPerson is arrival where no agent takes the message.
+func arrivalAtPerson(k Kind) Status {
+	if k == Question {
+		return Delivered // until they answer
+	}
+	return Done
 }
 
 // settle closes the question or task a message answers, and the job of a task.

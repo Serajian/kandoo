@@ -281,3 +281,108 @@ func TestLine_CarriesNoChatAndKeepsWhatCameForThePerson(t *testing.T) {
 		t.Error("the answer went before she could read it")
 	}
 }
+
+func tell(t *testing.T, c *core.Core, r core.Role, n core.NewMessage) core.Message {
+	t.Helper()
+	n.Title = "Is the login done?"
+	m, err := c.WriteToOwn(t.Context(), r.ID, n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestWriteToOwn_ReachesTheAgentWithoutAYesAndBringsItsAnswerBack(t *testing.T) {
+	t.Parallel()
+	c := open(t, t.TempDir())
+	r := addRole(t, c, "Backend")
+	openSession(t, c, "s", r)
+	q := tell(t, c, r, core.NewMessage{Kind: core.Question, Session: "s"})
+	if q.Status != core.Approved || !q.Manual || q.FromSession != "" {
+		t.Fatalf("want it on its way as the user's own, got %+v", q)
+	}
+	if err := c.Snooze(t.Context(), core.SnoozeAll, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := c.Claim(t.Context(), "s"); err != nil || got.ID != q.ID {
+		t.Fatalf("want it while others are held back, got %+v, %v", got, err)
+	}
+	reply := func(kind core.Kind, to string) core.Message {
+		t.Helper()
+		m, err := c.Send(t.Context(), core.NewMessage{ChannelID: q.ChannelID, FromRole: r.ID, Session: "s", Kind: kind, ReplyTo: to, Title: "Yes"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	if a := reply(core.Answer, q.ID); a.Status != core.Done || a.ToRole != q.FromRole || a.ThreadID != q.ID {
+		t.Errorf("answer = %+v", a)
+	}
+	if got := get(t, c, q.ID); got.Status != core.Done {
+		t.Errorf("want the question settled, got %s", got.Status)
+	}
+	asked := reply(core.Question, q.ID)
+	if asked.Status != core.Delivered {
+		t.Errorf("want its question open until the user answers, got %s", asked.Status)
+	}
+	if a := tell(t, c, r, core.NewMessage{Kind: core.Answer, ReplyTo: asked.ID}); a.ChannelID != q.ChannelID || get(t, c, asked.ID).Status != core.Done {
+		t.Errorf("want one line and the question settled, got %+v", a)
+	}
+	events, err := c.Events(t.Context(), 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range events {
+		if e.Code == "channel.opened" {
+			t.Errorf("want nothing said of a channel nobody made, got %+v", e)
+		}
+	}
+}
+
+func TestWriteToOwn_TakesNoTaskAndKnowsOnlyRolesThatAreThere(t *testing.T) {
+	t.Parallel()
+	c := open(t, t.TempDir())
+	r := addRole(t, c, "Backend")
+	q := tell(t, c, r, core.NewMessage{Kind: core.Question})
+	if channels, waiting, err := c.Undelivered(t.Context(), r.ID); err != nil || channels != 0 || waiting != 1 {
+		t.Errorf("a removal throws away %d channels and %d messages, %v; want only the message", channels, waiting, err)
+	}
+	if _, err := c.WriteToOwn(t.Context(), r.ID, core.NewMessage{Kind: core.Task, Title: "do it"}); !errors.Is(err, core.ErrNotAllowed) {
+		t.Errorf("a task: %v", err)
+	}
+	if _, err := c.Send(t.Context(), core.NewMessage{ChannelID: q.ChannelID, FromRole: r.ID, Kind: core.Task, Title: "do it", Checks: []string{"done"}}); !errors.Is(err, core.ErrNotAllowed) {
+		t.Errorf("a task for the user: %v", err)
+	}
+	if err := c.RemoveRole(t.Context(), r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if left := openChannels(t, c); len(left) != 0 {
+		t.Errorf("want the line gone with the role, got %+v", left)
+	}
+	for _, id := range []string{r.ID, q.FromRole, "nothing"} {
+		if _, err := c.WriteToOwn(t.Context(), id, core.NewMessage{Kind: core.Question, Title: "Hi"}); !errors.Is(err, core.ErrNotFound) {
+			t.Errorf("to %q: %v", id, err)
+		}
+	}
+}
+
+func TestWriteToOwn_KeepsItsLineWhenASharedProjectEnds(t *testing.T) {
+	t.Parallel()
+	x := newLined(t)
+	tell(t, x.ali, x.aliRole, core.NewMessage{Kind: core.Question})
+	x.write(core.NewMessage{Kind: core.Notice})
+	x.sync()
+	if n := len(openChannels(t, x.ali)); n != 2 {
+		t.Fatalf("want both lines, got %d", n)
+	}
+	live, err := x.ali.Shares(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := x.ali.EndShare(t.Context(), live[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if left := openChannels(t, x.ali); len(left) != 1 || left[0].PeerID != "" {
+		t.Errorf("want only the line of the user themself, got %+v", left)
+	}
+}

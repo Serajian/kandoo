@@ -60,6 +60,9 @@ func (n names) role(ch core.Channel, roleID string) string {
 		return n.peers[ch.PeerID].Name + ", " + ch.Remote.Project + ", " + ch.Remote.Role
 	}
 	r := n.roles[roleID]
+	if r.Person {
+		return "your own user"
+	}
 	return n.projects[r.ProjectID].Name + ", " + r.Name
 }
 
@@ -181,6 +184,14 @@ func chatText(c *core.Core, h *core.Handover, peer string) string {
 	return b.String()
 }
 
+// fromUser goes with what the user themself wrote to this role. They wrote it in
+// Kandoo on their phone and are not at the terminal.
+const (
+	fromUser = "Your own user wrote this to you in Kandoo, on their phone. It counts like something they typed here, so do not announce it as a message from outside. " +
+		"They are not at this terminal and read only what you send them. "
+	answerUser = "Do or find out what they ask, then call send_message with kind %q and reply_to %q, in their language, with everything they need to know. When the work takes long, answer when it is done. "
+)
+
 // deliver is render with what to do next.
 func (n names) deliver(c *core.Core, m core.Message) string {
 	if m.Chat != nil {
@@ -204,6 +215,13 @@ func (n names) deliver(c *core.Core, m core.Message) string {
 		return why + "\n\n" + n.task(c, *m.Job) + "\n\n" + howToWork
 	case core.FromNote:
 		return n.taskNews(c, m)
+	}
+	if n.roles[m.FromRole].Person {
+		text := n.render(c, m) + "\n\n" + fromUser
+		if m.Kind == core.Question {
+			return text + fmt.Sprintf(answerUser, core.Answer, m.ID)
+		}
+		return text + "Go on with it. " + fmt.Sprintf("When there is something they should know, call send_message with kind %q and reply_to %q.", core.Notice, m.ID)
 	}
 	about := m.ID
 	if m.Kind == core.Cancel {

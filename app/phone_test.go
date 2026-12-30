@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -235,16 +236,19 @@ func TestPhone_CallsOnlyWhatItsPagesNeed(t *testing.T) {
 		t.Errorf("want a picture looked for by its id, got %+v", got)
 	}
 	for method, args := range map[string]obj{
-		"job.add":      {"ProjectID": role.ProjectID, "Title": "x", "Files": []string{"/etc/passwd"}},
-		"setting":      {"Key": "phone", "Value": "1"},
-		"repo.token":   {"RoleID": role.ID, "Token": "x"},
-		"phone.answer": {"ID": "x", "Yes": true},
-		"file.look":    {"Key": "/etc/passwd"},
-		"chat.send":    {"PeerID": "x", "File": "/etc/passwd"},
-		"chat.show":    {"ID": "x"},
-		"pick.files":   {},
-		"url.open":     {"URL": "https://example.org"},
-		"nothing":      {},
+		"job.add":       {"ProjectID": role.ProjectID, "Title": "x", "Files": []string{"/etc/passwd"}},
+		"setting":       {"Key": "phone", "Value": "1"},
+		"repo.token":    {"RoleID": role.ID, "Token": "x"},
+		"phone.answer":  {"ID": "x", "Yes": true},
+		"file.look":     {"Key": "/etc/passwd"},
+		"chat.send":     {"PeerID": "x", "File": "/etc/passwd"},
+		"chat.show":     {"ID": "x"},
+		"pick.files":    {},
+		"url.open":      {"URL": "https://example.org"},
+		"nothing":       {},
+		"role.write":    {"ID": role.ID, "Kind": "question", "Title": "x", "Files": []string{"/etc/passwd"}},
+		"message.write": {"RemoteID": "x", "Kind": "question", "Title": "x", "Files": []string{"/etc/passwd"}},
+		"message.send":  {"FromRole": role.ID, "Kind": "question", "Title": "x"},
 	} {
 		if got := h.call(method, args); got.Code != "not_allowed" {
 			t.Errorf("%s(%v): want not_allowed, got %+v", method, args, got)
@@ -254,13 +258,64 @@ func TestPhone_CallsOnlyWhatItsPagesNeed(t *testing.T) {
 
 func TestPhone_GetsOnlyTheMessagesItShows(t *testing.T) {
 	got := phoneMessages([]core.Message{{ID: "old", Status: core.Delivered}, {ID: "asks", Status: core.Waiting}, {ID: "sends", Status: core.Held}, {ID: "work", Status: core.Delivered}, {ID: "asked", Status: core.Delivered}},
-		[]core.Job{{MessageID: "work", Waits: []core.Wait{{Message: "asked"}}}})
+		[]core.Job{{MessageID: "work", Waits: []core.Wait{{Message: "asked"}}}}, nil)
 	var ids []string
 	for _, m := range got {
 		ids = append(ids, m.ID)
 	}
 	if want := []string{"asks", "sends", "work", "asked"}; !slices.Equal(ids, want) {
 		t.Errorf("want %v, got %v", want, ids)
+	}
+}
+
+func TestPhone_GetsTheNewestMessagesBetweenTheUserAndRoles(t *testing.T) {
+	var all []core.Message
+	for i := range personalMessages + 5 {
+		m := core.Message{ID: strconv.Itoa(i), Status: core.Done, FromRole: "me", ToRole: "r"}
+		if i%2 > 0 {
+			m.FromRole, m.ToRole = m.ToRole, m.FromRole
+		}
+		all = append(all, m)
+	}
+	all = append(all, core.Message{ID: "others", Status: core.Done, FromRole: "r", ToRole: "r2"})
+	got := phoneMessages(all, nil, []RoleView{{Role: core.Role{ID: "me", Person: true}}, {Role: core.Role{ID: "r"}}, {Role: core.Role{ID: "r2"}}})
+	if len(got) != personalMessages || got[0].ID != "0" || got[len(got)-1].ID != strconv.Itoa(personalMessages-1) {
+		t.Errorf("want the first %d, got %d", personalMessages, len(got))
+	}
+}
+
+func TestPhone_WritesToARoleAndHearsItsAnswer(t *testing.T) {
+	d, h := withPhone(t)
+	service := &bringer{status: http.StatusCreated}
+	d.app.phones.http = &http.Client{Transport: service}
+	h.letIn()
+	h.push(pushTo)
+	role, other, _ := d.twoRoles()
+	if got := h.call("setting", obj{"Key": "aside", "Value": `["` + role.ProjectID + `"]`}); got.Code != "" {
+		t.Fatalf("want the project set aside, got %+v", got)
+	}
+	if got := h.call("role.write", obj{"ID": role.ID, "Kind": "question", "Title": "Is it done?"}); got.Code != "" {
+		t.Fatalf("want it sent, got %+v", got)
+	}
+	if got := h.form("/message", "message", obj{"ID": role.ID, "Kind": "question", "Title": "And this?", "Files": []string{"/etc/passwd"}}, "a.txt", "one"); got.Code != "" {
+		t.Fatalf("want it sent with its file, got %+v", got)
+	}
+	mine := h.state().Messages
+	if len(mine) != 2 || mine[1].Title != "Is it done?" || mine[0].ToRole != role.ID || len(mine[0].Files) != 1 || mine[0].Files[0].Name != "a.txt" {
+		t.Fatalf("want both on the phone and only the file it sent, got %+v", mine)
+	}
+	if b, _ := io.ReadAll(h.do("GET", "/message/"+mine[0].Files[0].ID, "").Body); string(b) != "one" {
+		t.Errorf("want the file back, got %q", b)
+	}
+	if _, err := d.app.core.Send(t.Context(), core.NewMessage{ChannelID: mine[0].ChannelID, FromRole: role.ID, Kind: core.Answer, ReplyTo: mine[1].ID, Title: "Yes"}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the phone rings although the project is set aside", func() bool { return service.rang() == 1 })
+	if got := h.form("/message", "message", obj{"ID": "nothing", "Kind": "question", "Title": "x"}, "a.txt", "one"); got.Code != "not_found" {
+		t.Errorf("to nobody: %+v", got)
+	}
+	if got := h.form("/message", "message", obj{"RemoteID": other.ID, "Kind": "question", "Title": "x"}, "a.txt", "one"); got.Code != "not_allowed" {
+		t.Errorf("to a role nobody shares: %+v", got)
 	}
 }
 

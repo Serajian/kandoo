@@ -16,11 +16,13 @@ import (
 	"log"
 	"math/big"
 	"mime"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -271,7 +273,9 @@ func (p *phones) handler(host string) http.Handler {
 	mux.HandleFunc("POST /leave", p.known(p.leave))
 	mux.HandleFunc("POST /push", p.known(p.subscribe))
 	mux.HandleFunc("POST /chat", p.known(p.sendFile))
-	mux.HandleFunc("GET /chat/{file}", p.known(p.giveFile))
+	mux.HandleFunc("GET /chat/{file}", p.known(p.giveFile(p.app.core.ChatFile)))
+	mux.HandleFunc("POST /message", p.known(p.sendFile))
+	mux.HandleFunc("GET /message/{file}", p.known(p.giveFile(p.app.attachment)))
 	mux.HandleFunc("GET /speech/engine/{file}", p.known(p.giveSpeech(p.app.Engine)))
 	mux.HandleFunc("GET /speech/{file}", p.known(p.giveSpeech(os.DirFS(p.app.Speech.Dir))))
 	mux.Handle("GET /", p.pages())
@@ -512,24 +516,38 @@ func (p *phones) giveState(w http.ResponseWriter, r *http.Request) {
 	// What only the settings of the Mac show stays there.
 	s.Homes, s.Git, s.SignedOut, s.Stores, s.Kept, s.Events, s.Changes, s.Phone = nil, nil, nil, nil, nil, nil, nil, own
 	s.Speech = p.app.Speech.Packs()
-	s.Messages = phoneMessages(s.Messages, s.Jobs)
+	s.Messages = phoneMessages(s.Messages, s.Jobs, s.Roles)
 	if c, err := r.Cookie(phoneCookie); err == nil {
 		setToken(w, c.Value) // a browser forgets one that is never renewed
 	}
 	p.give(w, r, s)
 }
 
-// phoneMessages are those that wait for the user and those the board speaks of.
-// The rest is long, and a phone shows none of it.
-func phoneMessages(all []core.Message, jobs []core.Job) []core.Message {
-	named := map[string]bool{}
+// personalMessages is how many messages between the user and roles a phone gets.
+// shortcut: the newest of all roles together, older ones stand on the Mac. Send a
+// conversation when it is opened once somebody misses them.
+const personalMessages = 400
+
+// phoneMessages are those that wait for the user, those the board speaks of and
+// those between the user and a role. The rest is long, and a phone shows none of it.
+func phoneMessages(all []core.Message, jobs []core.Job, roles []RoleView) []core.Message {
+	named, me, left := map[string]bool{}, map[string]bool{}, personalMessages
+	for _, r := range roles {
+		me[r.ID] = r.Person
+	}
 	for _, j := range jobs {
 		named[j.MessageID] = true
 		for _, w := range j.Waits {
 			named[w.Message] = true
 		}
 	}
-	return slices.DeleteFunc(all, func(m core.Message) bool {
+	return slices.DeleteFunc(all, func(m core.Message) bool { // the newest come first
+		if me[m.FromRole] || me[m.ToRole] {
+			left--
+			if left >= 0 {
+				return false
+			}
+		}
 		return m.Status != core.Waiting && m.Status != core.Held && !named[m.ID]
 	})
 }
@@ -619,7 +637,12 @@ func phoneMay(method string, args json.RawMessage) error {
 		if in, err := decode[core.NewJob](args); err != nil || len(in.Files) > 0 {
 			return core.ErrNotAllowed
 		}
-	case "chat.send": // a file comes another way
+	case "message.write", "role.write": // a file comes another way
+		if in, err := decode[toRole](args); err != nil || len(in.Files) > 0 {
+			return core.ErrNotAllowed
+		}
+		return nil
+	case "chat.send":
 		if in, err := decode[core.NewChat](args); err != nil || in.File != "" || len(in.Sound) > 0 {
 			return core.ErrNotAllowed
 		}
@@ -709,8 +732,12 @@ func (p *phones) sendFile(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	v, err := p.takeFile(r)
-	logFailed(r.Context(), p.app.Log, "chat.send", err)
+	take := p.takeFile
+	if r.URL.Path == "/message" {
+		take = p.takeAttachments
+	}
+	v, err := take(r)
+	logFailed(r.Context(), p.app.Log, "send a file", err)
 	p.give(w, r, Reply(v, err))
 }
 
@@ -735,15 +762,64 @@ func (p *phones) takeFile(r *http.Request) (any, error) {
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
-	name := filepath.Base(about.Filename)
-	if name == "." || name == ".." || name == "/" {
-		return nil, fmt.Errorf("a file without a name: %w", core.ErrInvalid)
-	}
-	in.File = filepath.Join(dir, name)
-	if err := copyTo(in.File, src); err != nil {
+	if in.File, err = keepIn(dir, about.Filename, src); err != nil {
 		return nil, err
 	}
 	return p.app.core.SendChat(r.Context(), in)
+}
+
+// toRole is a message of the user to an own role, by ID, or to one of a
+// colleague, by RemoteID.
+type toRole struct {
+	ID, RemoteID string
+	core.NewMessage
+}
+
+// takeAttachments sends a message with its files.
+func (p *phones) takeAttachments(r *http.Request) (any, error) {
+	in, err := decode[toRole](json.RawMessage(r.FormValue("message")))
+	if err != nil {
+		return nil, err
+	}
+	dir, err := os.MkdirTemp("", "kandoo-phone-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	in.Files = nil
+	for i, about := range r.MultipartForm.File["file"] {
+		path, err := takeOne(filepath.Join(dir, strconv.Itoa(i)), about) // two may have the same name
+		if err != nil {
+			return nil, err
+		}
+		in.Files = append(in.Files, path)
+	}
+	if in.ID != "" {
+		return p.app.core.WriteToOwn(r.Context(), in.ID, in.NewMessage)
+	}
+	return p.app.core.WriteTo(r.Context(), in.RemoteID, in.NewMessage)
+}
+
+func takeOne(dir string, about *multipart.FileHeader) (string, error) {
+	src, err := about.Open()
+	if err != nil {
+		return "", err
+	}
+	defer src.Close()
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		return "", err
+	}
+	return keepIn(dir, about.Filename, src)
+}
+
+// keepIn writes what a phone sent into dir, under the name it has there.
+func keepIn(dir, name string, src io.Reader) (string, error) {
+	name = filepath.Base(name)
+	if name == "." || name == ".." || name == "/" {
+		return "", fmt.Errorf("a file without a name: %w", core.ErrInvalid)
+	}
+	path := filepath.Join(dir, name)
+	return path, copyTo(path, src)
 }
 
 func copyTo(path string, src io.Reader) error {
@@ -755,26 +831,28 @@ func copyTo(path string, src io.Reader) error {
 	return errors.Join(err, f.Close())
 }
 
-// giveFile lets the phone save a file of a chat. It is never shown as a page:
-// somebody else made it.
-func (p *phones) giveFile(w http.ResponseWriter, r *http.Request) {
-	f, err := p.app.core.ChatFile(r.Context(), r.PathValue("file"))
-	if errors.Is(err, core.ErrNotFound) || err == nil && !f.Here {
-		http.NotFound(w, r)
-		return
+// giveFile lets the phone save a file of a chat or a message. It is never shown
+// as a page: somebody else made it.
+func (p *phones) giveFile(find func(context.Context, string) (core.File, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		f, err := find(r.Context(), r.PathValue("file"))
+		if errors.Is(err, core.ErrNotFound) || err == nil && !f.Here {
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			p.fail(w, r, err)
+			return
+		}
+		src, err := os.Open(p.app.core.FilePath(f.ID))
+		if err != nil {
+			p.fail(w, r, err)
+			return
+		}
+		defer src.Close()
+		slow(w)
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": f.Name}))
+		http.ServeContent(w, r, "", time.Time{}, src)
 	}
-	if err != nil {
-		p.fail(w, r, err)
-		return
-	}
-	src, err := os.Open(p.app.core.FilePath(f.ID))
-	if err != nil {
-		p.fail(w, r, err)
-		return
-	}
-	defer src.Close()
-	slow(w)
-	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": f.Name}))
-	http.ServeContent(w, r, "", time.Time{}, src)
 }

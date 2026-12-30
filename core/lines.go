@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 )
@@ -12,6 +13,9 @@ import (
 // their own. It is a channel with the person at one end, so messages, answers
 // and files go the usual way. Nobody is asked before it opens; each message
 // waits for the owner of the role instead. It lives as long as the share.
+//
+// A line to a role of the user's own stays on this computer. Nothing waits for
+// a yes on it: both ends are the same user.
 
 // Line says whether one end is a person and not a role.
 func (ch Channel) Line() bool {
@@ -36,6 +40,50 @@ func (c *Core) WriteTo(ctx context.Context, remoteID string, n NewMessage) (Mess
 	}
 	n.Manual, n.Session = true, ""
 	return c.Send(ctx, n)
+}
+
+// WriteToOwn sends a message of the user themself to one of their own roles.
+func (c *Core) WriteToOwn(ctx context.Context, roleID string, n NewMessage) (Message, error) {
+	err := c.inTx(ctx, func(tx *sql.Tx) (err error) {
+		n.ChannelID, n.FromRole, err = c.ownLine(ctx, tx, roleID)
+		return err
+	})
+	if err != nil {
+		return Message{}, err
+	}
+	n.Manual, n.Session = true, ""
+	return c.Send(ctx, n)
+}
+
+// ownLine finds the open line to a role of this computer, or makes one.
+func (c *Core) ownLine(ctx context.Context, tx *sql.Tx, roleID string) (id, me string, err error) {
+	r, err := role(ctx, tx, roleID)
+	if err != nil {
+		return "", "", err
+	}
+	if r.DeviceID != "" {
+		return "", "", ErrElsewhere
+	}
+	side, capMB, err := defaults(ctx, tx, roleID) // not found when it was removed
+	if err != nil {
+		return "", "", err
+	}
+	if me, err = person(ctx, tx, r.ProjectID); err != nil {
+		return "", "", err
+	}
+	open, err := list(ctx, tx, scanString, `SELECT c.id FROM channel c JOIN side a ON a.channel_id = c.id JOIN side b ON b.channel_id = c.id
+		WHERE c.status = 'open' AND a.role_id = ? AND b.role_id = ?`, me, roleID)
+	if err != nil || len(open) > 0 {
+		return append(open, "")[0], me, err
+	}
+	id = newID()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO channel (id, file_cap_mb, created_at) VALUES (?, ?, ?)`, id, capMB, c.now().UnixMilli()); err != nil {
+		return "", "", err
+	}
+	side.AskIn, side.AskOut = false, false
+	own := side
+	own.RoleID = me
+	return id, me, errors.Join(insertSide(ctx, tx, id, own), insertSide(ctx, tx, id, side))
 }
 
 // line finds the open line to a role of a peer, or makes one.
@@ -130,10 +178,11 @@ func (c *Core) receiveLine(ctx context.Context, tx *sql.Tx, s Share, mine Part, 
 	return c.openLine(ctx, tx, s, w.ID, Remote{RoleID: w.From, Person: true}, Side{RoleID: w.To, AskIn: true}, min(mb, w.FileCapMB))
 }
 
-// dropLines closes the lines of projects that are not shared any more.
+// dropLines closes the lines of projects that are not shared any more. A line
+// to a role of the user's own needs no share.
 func (c *Core) dropLines(ctx context.Context, tx *sql.Tx) error {
 	lost, err := list(ctx, tx, scanString, `SELECT c.id FROM channel c JOIN side s ON s.channel_id = c.id JOIN role r ON r.id = s.role_id JOIN project p ON p.id = r.project_id
-		WHERE c.status = 'open' AND r.device_id = '' AND (r.person OR c.remote_person) AND (p.removed OR NOT EXISTS (SELECT 1 FROM share x
+		WHERE c.status = 'open' AND r.device_id = '' AND (r.person OR c.remote_person) AND (p.removed OR c.peer_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM share x
 			WHERE NOT x.ended AND x.peer_id = c.peer_id AND (x.project_id = p.id OR x.workspace_id = p.workspace_id)))`)
 	if err != nil {
 		return err

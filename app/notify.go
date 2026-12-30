@@ -272,7 +272,7 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 		before, known := n.status[m.ID]
 		if title, me := words.personal(m, known, before); title != "" && !first && !(m.Kind == core.Result && onBoard[m.ReplyTo]) && on(in.settings, "notify_mac") { // the card tells it
 			if _, held := place(m.ChannelID, me); !held {
-				notes = append(notes, Note{ID: "line:" + m.ID, Title: title, Body: m.Title})
+				notes = append(notes, Note{ID: "line:" + m.ID, Title: title, Body: m.Title, Phone: true})
 			}
 		}
 		mine := m.ToRole
@@ -305,7 +305,7 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 			delete(n.shown, m.ID)
 			gone = append(gone, m.ID)
 		}
-		if !first && known && !words.roles[m.ToRole].Person && !onBoard[m.ID] && before != core.Done && m.Status == core.Done && words.roles[m.ToRole].DoneMessage && words.roles[m.ToRole].DeviceID == "" && !held && !aside[words.roles[m.ToRole].ProjectID] {
+		if !first && known && !words.roles[m.ToRole].Person && !words.roles[m.FromRole].Person && !onBoard[m.ID] && before != core.Done && m.Status == core.Done && words.roles[m.ToRole].DoneMessage && words.roles[m.ToRole].DeviceID == "" && !held && !aside[words.roles[m.ToRole].ProjectID] {
 			notes = append(notes, Note{ID: "done:" + m.ID, Title: words.say("درخواست %s انجام شد", "The request of %s is done", words.sender(m)), Subtitle: words.role(m.ToRole), Body: m.Title})
 		}
 	}

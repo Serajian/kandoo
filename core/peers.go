@@ -496,10 +496,7 @@ func (c *Core) receiveMessage(ctx context.Context, tx *sql.Tx, ch Channel, id st
 		if w.Kind == Task {
 			return fmt.Errorf("a task for a person without a role: %w", ErrNotAllowed)
 		}
-		m.Status = Done // no agent takes it from here
-		if w.Kind == Question {
-			m.Status = Delivered // until they answer
-		}
+		m.Status = arrivalAtPerson(w.Kind)
 	}
 	if w.Kind == Task {
 		m.Checks, m.Body = w.Checks, strings.TrimSuffix(w.Body, conditions(w.Checks))

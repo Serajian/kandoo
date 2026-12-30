@@ -428,7 +428,8 @@ func (c *Core) RejectCard(ctx context.Context, id string) error {
 // Undelivered counts what a removal of the role would throw away.
 func (c *Core) Undelivered(ctx context.Context, roleID string) (channels, messages int, err error) {
 	err = c.db.QueryRowContext(ctx, `SELECT
-		(SELECT count(*) FROM side s JOIN channel c ON c.id = s.channel_id WHERE s.role_id = ?1 AND c.status = 'open'),
+		(SELECT count(*) FROM side s JOIN channel c ON c.id = s.channel_id WHERE s.role_id = ?1 AND c.status = 'open'
+			AND NOT EXISTS (SELECT 1 FROM side x JOIN role p ON p.id = x.role_id WHERE x.channel_id = c.id AND p.person)),
 		(SELECT count(*) FROM message WHERE to_role = ?1 AND status IN (?2, ?3) AND NOT wiped)`,
 		roleID, Waiting, Approved).Scan(&channels, &messages)
 	return channels, messages, err

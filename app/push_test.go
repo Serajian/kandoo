@@ -56,20 +56,25 @@ func (h *handset) state() (s State) {
 	return s
 }
 
-// send posts a file the way the page does.
-func (h *handset) send(about obj, name, content string) (out Answer) {
+// send posts a file of a chat the way the page does.
+func (h *handset) send(about obj, name, content string) Answer {
+	h.t.Helper()
+	return h.form("/chat", "chat", about, name, content)
+}
+
+func (h *handset) form(path, field string, about obj, name, content string) (out Answer) {
 	h.t.Helper()
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
-	chat, _ := json.Marshal(about)
-	form.WriteField("chat", string(chat))
+	b, _ := json.Marshal(about)
+	form.WriteField(field, string(b))
 	part, err := form.CreateFormFile("file", name)
 	if err != nil {
 		h.t.Fatal(err)
 	}
 	io.WriteString(part, content)
 	form.Close()
-	resp := h.do("POST", "/chat", body.String(), func(r *http.Request) { r.Header.Set("Content-Type", form.FormDataContentType()) })
+	resp := h.do("POST", path, body.String(), func(r *http.Request) { r.Header.Set("Content-Type", form.FormDataContentType()) })
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		h.t.Fatalf("%s: %v", resp.Status, err)
 	}

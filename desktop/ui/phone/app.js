@@ -5,12 +5,13 @@ import {swap, play} from '../motion.js';
 import {btn, sw} from '../views.js';
 import {tasking, jobOf} from '../tasks.js';
 import {loadPics} from '../pics.js';
-import {chatting} from '../chat.js';
+import {C, chatting} from '../chat.js';
 import {calls, inCall, phoneCall} from '../call.js';
 import {sentence} from '../says.js';
 import {dictation} from '../mic.js';
 import {at, head, look, over, page, pane} from './pages.js';
 import {bringing, mark, sized} from './voice.js';
+import {hear, mating, took} from './roles.js';
 
 const $ = id => document.getElementById(id);
 const icon = d => `<svg class="pbig" viewBox="0 0 20 20" aria-hidden="true">${d}</svg>`;
@@ -46,7 +47,7 @@ async function once(){
     const s = await r.json();
     localStorage.setItem('lang', s.Lang = speak(s.Lang));
     await sized; mark(s.Speech);
-    take(s); clearTimeout(timer);
+    take(s); took(); clearTimeout(timer);
     const first = stage !== 'in';
     stage = 'in'; listen();
     phone.follow();
@@ -98,17 +99,18 @@ const sweep = () => canPush && worker.ready.then(r => r.getNotifications()).then
 /* ---------- calls ---------- */
 const READS = ['file.look', 'chat.list', 'chat.look', 'chat.media']; // these change nothing that the page shows
 // Files and recordings go as they are.
-function upload({File:file, Sound:sound, ...chat}){
+function upload(what, about, files){
   const form = new FormData();
-  form.append('chat', JSON.stringify(chat));
-  form.append('file', file || sound, file ? file.name : 'voice');
-  return get('/chat', {method:'POST', body:form, signal:AbortSignal.timeout(15 * 60e3)});
+  form.append(what, JSON.stringify(about));
+  files.forEach(f => form.append('file', f, f.name || 'voice'));
+  return get('/' + what, {method:'POST', body:form, signal:AbortSignal.timeout(15 * 60e3)});
 }
 // call returns {ok, value}, or {ok, code, text}, like the one of the window.
 async function call(method, args = {}, quiet){
   let r;
   try {
-    const a = method === 'chat.send' && (args.File || args.Sound) ? await upload(args)
+    const {File:file, Sound:sound, Files:files, ...about} = args;
+    const a = method === 'chat.send' && (file || sound) ? await upload('chat', about, [file || sound]) : /^(role|message).write$/.test(method) && files.length ? await upload('message', about, files)
       : await get('/call', {method:'POST', body:JSON.stringify({Method:method, Args:args}), keepalive:method === 'call.end', ...(method === 'chat.media' && {signal:AbortSignal.timeout(120e3)})});
     if(a.status === 401) load();
     if(!a.ok) throw Error(a.status);
@@ -169,6 +171,7 @@ function render(){
   Object.assign(document.documentElement, {lang:LANG, dir:LANG === 'fa' ? 'rtl' : 'ltr'});
   const calling = inCall(); // it goes on without the Mac for a while, so nothing hides it
   if(stage === 'in' && over() && !calling) return DO.back(); // what the page was about is done
+  if(stage === 'in' && at.page === 'mate' && !document.hidden) hear(at.id);
   const where = calling ? 'call' : [stage, stage === 'in' && asksPush(), LANG, at.page, at.id].join('|'), html = calling ? phoneCall() : VIEW[stage](), same = shown === where;
   swap($('app'), html, {same, first:!shown, focus:!S.focus});
   shown = where;
@@ -189,6 +192,7 @@ function stand({page = 'home', id = '', n = 0}){
 const open = ({y = 0, ...to}) => {
   stand(to);
   if(at.page === 'chat') chats.enter(at.id);
+  if(at.page === 'mate') C.end = true; // the newest is in sight
   render();
   const x = $('app').querySelector('.pane:not([data-gone])');
   if(x) x.scrollTop = y;
@@ -214,9 +218,10 @@ const voice = bringing({render, toast});
 const chats = chatting({call, render, toast, open:(what, id) => DO.open(what, id), close:() => {}, install:voice.ask, make:() => {}});
 const phone = calls({call, render, toast, go:() => {}, show:() => {}, quiet:chats.quiet, clicked:() => {}});
 const files = Object.assign(document.createElement('input'), {type:'file', multiple:true, onchange:() => { chats.attach(S.peer, files.files); files.value = ''; }});
+const mates = mating({at, call, go, render, chats});
 const decided = () => toast(T('ثبت شد', 'Done'));
 const DO = {
-  ...tasks.DO, ...chats.DO, ...phone.DO, ...voice.DO,
+  ...tasks.DO, ...chats.DO, ...phone.DO, ...voice.DO, ...mates.DO,
   go, back:() => { if(!at.n) return open({page:'home'}); if(!turning){ turning = true; history.back(); } },
   // The first page is always under the others.
   tab:page => { if(page === at.page) return; if(!at.n) return go(page); if(page === 'home') return DO.back(); open({page, n:at.n}); history.replaceState({...at}, ''); },
@@ -278,7 +283,8 @@ document.addEventListener('click', async e => {
   el.disabled = true;
   try { await DO[name](...args); } finally { el.disabled = false; }
 });
-document.addEventListener('input', e => { if(e.target.dataset.input === 'findproj'){ look.q = e.target.value; render(); } });
+const INPUT = {findproj:v => { look.q = v; render(); }, ...mates.INPUT};
+document.addEventListener('input', e => INPUT[e.target.dataset.input]?.(e.target.value));
 document.addEventListener('keydown', e => { if(e.key === 'Enter' && !e.isComposing && e.target.dataset.enter){ e.preventDefault(); const [name, ...args] = e.target.dataset.enter.split('|'); DO[name](...args); } });
 document.addEventListener('change', e => CHANGE[e.target.dataset.change]?.(e.target.value, e.target.dataset.folder));
 

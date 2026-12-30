@@ -7,6 +7,7 @@ import {doing, owner, wants} from '../far.js';
 import {picSrc} from '../pics.js';
 import {callButtons} from '../call.js';
 import {C, composer, line, roomName, rooms, snippet, talk} from '../chat.js';
+import {mate, matePage, mateTitle, onRoles, roles, tabs as whom, unheard} from './roles.js';
 
 const svg = (d, size = 22) => `<svg viewBox="0 0 20 20" width="${size}" height="${size}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const PHONE = svg('<rect x="5.6" y="2.4" width="8.8" height="15.2" rx="2"/><path d="M9 15h2"/>'), BELL = svg('<path d="M5.6 8.2a4.4 4.4 0 0 1 8.8 0c0 3.4 1.4 4.6 1.4 4.6H4.2s1.4-1.2 1.4-4.6ZM8.6 15.6a1.6 1.6 0 0 0 2.8 0"/>'), DOWN = svg('<path d="m5.5 8 4.5 4.5L14.5 8"/>', 18),
@@ -66,8 +67,9 @@ const VIEW = {
   },
   job:id => { const j = I.job[id]; return head(txt(j.Title)) + pane(inside(j), 'pjob'); },
   photo:id => head(T('عکس', 'Picture')) + pane(`<img class="pshot" src="${C.img[id].src}" alt="">`),
-  chats:() => top(t('chats')) + pane(rooms().map(r => `<button class="pcard proom" data-key="r ${r.PeerID}" data-a="go|chat|${r.PeerID}"><b><bdi>${esc(roomName(r.PeerID))}</bdi></b><span class="pm rwhen">${r.Last ? when(r.Last.CreatedAt) : ''}</span>
-      <span class="pm cut" dir="auto">${r.Last ? esc((r.Last.Mine ? T('تو: ', 'You: ') : '') + snippet(r.Last)) : T('هنوز پیامی نیست', 'No messages yet')}</span>${r.Unread ? `<span class="new">${fa(r.Unread)}</span>` : ''}</button>`).join('') || `<p class="none">${T('با هر کسی که کانال باز داشته باشی، اینجا می‌توانی گفتگو کنی.', 'You can chat here with everybody you have an open channel with.')}</p>`),
+  chats:() => top(t('chats')) + pane(whom(unread()) + (onRoles() ? roles() : rooms().map(r => `<button class="pcard proom" data-key="r ${r.PeerID}" data-a="go|chat|${r.PeerID}"><b><bdi>${esc(roomName(r.PeerID))}</bdi></b><span class="pm rwhen">${r.Last ? when(r.Last.CreatedAt) : ''}</span>
+      <span class="pm cut" dir="auto">${r.Last ? esc((r.Last.Mine ? T('تو: ', 'You: ') : '') + snippet(r.Last)) : T('هنوز پیامی نیست', 'No messages yet')}</span>${r.Unread ? `<span class="new">${fa(r.Unread)}</span>` : ''}</button>`).join('') || `<p class="none">${T('با هر کسی که کانال باز داشته باشی، اینجا می‌توانی گفتگو کنی.', 'You can chat here with everybody you have an open channel with.')}</p>`)),
+  mate:id => head(mateTitle(id)) + pane(matePage(id), 'pchat'),
   chat:id => head(`<bdi>${esc(roomName(id))}</bdi>`, I.room[id].Open ? callButtons(I.room[id], line(id)?.Online) : '') + pane(talk(C.peer === id ? C.all : []) + composer(I.room[id]), 'pchat'),
   shot:id => head(T('عکس', 'Picture')) + pane(`<img class="pshot" src="${picSrc(id)}" alt="">`),
 
@@ -88,7 +90,7 @@ const VIEW = {
       ${away.length ? `<h2 class="sect">${T('کنار گذاشته‌شده', 'Set aside')}</h2>${away.slice(0, MORE).map(p => `<div class="prow2 gone" data-key="p ${p.ID}"><span class="l">${bdi(p.Name)}</span>${btn(T('برگردان', 'Bring back'), 'aside|' + p.ID, 'quiet')}</div>`).join('')}${away.length > MORE ? `<p class="pm">${T(`${fa(away.length - MORE)} پروژهٔ دیگر هم کنار گذاشته شده. جستجو کن.`, `${away.length - MORE} more are set aside. Search for them.`)}</p>` : ''}` : ''}`, 'plist');
   },
   form:() => {
-    const m = S.m, own = D.projects.filter(p => !p.DeviceID), p = own.find(p => p.ID === m.proj), role = doer(m, p), far = I.remote[role];
+    const m = S.m, own = D.Projects.filter(p => !p.DeviceID && (!isAside(p.ID) || p.ID === m.proj)), p = own.find(p => p.ID === m.proj), role = doer(m, p), far = I.remote[role];
     const chip = (id, l) => `<button class="chip" aria-pressed="${role === id}" data-a="role|${id}">${l}</button>`, wrong = (id, on, l) => `<p id="${id}" class="badtxt" role="alert">${on ? l : ''}</p>`;
     return head(t('newTask')) + pane(!own.length ? `<p>${T('اول روی مک یک پروژه بساز. هر کار در تختهٔ یک پروژه است.', 'Make a project on the Mac first. Every task is on the board of a project.')}</p>` : `<label class="flab" for="t-text">${T('چه کاری انجام شود؟', 'What is to be done?')}</label>
       <textarea id="t-text" class="field" rows="4" dir="auto" aria-describedby="t-bad" placeholder="${T('خط اول عنوان کار می‌شود، بقیه شرح آن', 'The first line is the title, the rest describes it')}">${esc(m.text || '')}</textarea>${wrong('t-bad', m.bad === 'text', T('اول بنویس چه کاری انجام شود', 'First write what is to be done'))}
@@ -100,9 +102,10 @@ const VIEW = {
 const face = j => `<button class="pcard ${calls(j) ? 'calls' : ''}" data-key="${j.ID}" data-a="go|job|${j.ID}"><b dir="auto">${txt(j.Title)}</b><span class="pm">${dots(!look.proj && bdi(I.proj[j.ProjectID]?.Name), j.RoleID ? bdi(doing(j)) : T('بدون نقش', 'No role'), j.PeerID && owner(j))}</span>${j.Ended ? '' : lined(j)}${flagged(j)}</button>`;
 
 const TABS = [['home', BELL, () => T('منتظر تو', 'Needs you')], ['board', BOARD, () => t('taskBoard')], ['chats', TALK, () => t('chats')]];
+const unread = () => D.Chats.reduce((n, r) => n + r.Unread, 0);
 const isTab = page => TABS.some(([k]) => k === page);
-const tabs = () => { const n = {home:waiting().length, chats:D.Chats.reduce((n, r) => n + r.Unread, 0)}; return `<nav class="ptabs">${TABS.map(([k, pic, l]) => `<button data-a="tab|${k}" ${at.page === k ? 'aria-current="page"' : ''}>${pic}<span>${l()}${n[k] ? ' ' + fa(n[k]) : ''}</span></button>`).join('')}</nav>`; };
+const tabs = () => { const n = {home:waiting().length, chats:unread() + unheard()}; return `<nav class="ptabs">${TABS.map(([k, pic, l]) => `<button data-a="tab|${k}" ${at.page === k ? 'aria-current="page"' : ''}>${pic}<span>${l()}${n[k] ? ' ' + fa(n[k]) : ''}</span></button>`).join('')}</nav>`; };
 
 // over says that the page has lost what it is about: it was answered, here or on the Mac, or is gone.
-export const over = () => { const j = I.job[at.id]; return {ask:() => !j || !asking(j), check:() => !j || !isCheck(j), job:() => !j, msg:() => !I.msg[at.id] || !needsMe(I.msg[at.id]), shot:() => !picSrc(at.id), photo:() => !C.img[at.id], chat:() => !I.room[at.id]}[at.page]?.() || false; };
+export const over = () => { const j = I.job[at.id]; return {ask:() => !j || !asking(j), check:() => !j || !isCheck(j), job:() => !j, msg:() => !I.msg[at.id] || !needsMe(I.msg[at.id]), shot:() => !picSrc(at.id), photo:() => !C.img[at.id], chat:() => !I.room[at.id], mate:() => !mate(at.id)}[at.page]?.() || false; };
 export const page = () => over() || !VIEW[at.page] ? '' : VIEW[at.page](at.id) + (isTab(at.page) ? tabs() : '');

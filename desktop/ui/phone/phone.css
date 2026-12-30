@@ -120,6 +120,20 @@ button.pcard{flex:none;transition:background .15s var(--ease)}
 #app .callico{display:grid;place-items:center;width:44px;height:44px;flex:none}
 #app .callico svg{width:22px;height:22px}
 
+/* messages to a role */
+#app .seg{display:flex;flex:none}
+#app .seg button{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;font-size:var(--t2)}
+.pmate{display:flex;align-items:flex-start;gap:12px}
+.pmate .l,.pwith>span:last-child{flex:1;min-width:0}
+.pmate .pr{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
+[dir="rtl"] .pwith{direction:rtl}
+.pwith{display:flex;align-items:center;gap:10px;min-width:0}
+#app .phead .pwith .pm{font-weight:400}
+#app .pane>.phow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:4px 16px 10px;border-bottom:1px solid var(--line);font-size:var(--t2);line-height:1.7;color:var(--sub)}
+.phow>span{flex:1 1 100%}
+#app .phow .btn{min-height:44px;padding:8px 14px;font-size:var(--t2)}
+#app b.btxt{display:block;font-weight:600}
+
 /* a call: whom one talks to, or what they show, and the way out */
 .pcallp{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
 .pwho{display:flex;flex-direction:column;align-items:center;gap:10px;padding:24px;text-align:center}

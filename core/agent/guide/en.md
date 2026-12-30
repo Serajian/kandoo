@@ -357,6 +357,7 @@ Only devices of your own Tailscale account can reach it. If you lose the phone, 
 - Answer the questions of agents and messages, and check finished tasks.
 - See the board of every project and give new tasks.
 - Chat with your colleague: text, pictures, files and voice messages.
+- Write to any role: in “Chats”, press “Roles”. Roles of projects you set aside are there too. A role of your own gets the message without approval, one of a colleague after they allow it. The answer of the agent comes in the same place.
 - Speak instead of typing: press the small microphone in the corner of a text field. The first time, the language installed on the Mac comes over to the phone once (about 30 to 40 MB). Your voice becomes text on the phone itself and goes nowhere.
 - Call your colleague from the top of the chat. If you leave the page of the call for more than 15 seconds, the call ends.
 - Switch on “Notifications” under “This phone” to hear when something waits for you. It does not say what is in the message, and it does not come while notifications are off on the Mac.

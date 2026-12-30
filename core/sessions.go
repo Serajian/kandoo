@@ -291,8 +291,12 @@ func (c *Core) ready(ctx context.Context, q querier, roleID string) ([]Message, 
 	if err != nil {
 		return nil, err
 	}
+	me, err := list(ctx, q, scanString, `SELECT id FROM role WHERE project_id = ? AND person AND device_id = ''`, r.ProjectID)
+	if err != nil {
+		return nil, err
+	}
 	all = slices.DeleteFunc(all, func(m Message) bool {
-		if m.Job != nil && !m.InLine { // the user has just asked for it
+		if m.Job != nil && !m.InLine || slices.Contains(me, m.FromRole) { // the user has just asked for it
 			return false
 		}
 		return !held[SnoozeAll].IsZero() || !held[SnoozeProject(r.ProjectID)].IsZero() || !held[SnoozeChannel(m.ChannelID)].IsZero()

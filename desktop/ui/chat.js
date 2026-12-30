@@ -21,6 +21,7 @@ const WRITE = svg('<path d="M3.6 5.2h12.8M3.6 10h12.8M3.6 14.8h7.4"/>');
 const BOOK = svg('<path d="M5.4 3.6h9.2v13L10 13.2l-4.6 3.4Z"/><path d="M10 6.2v4M8 8.2h4"/>'), BOOKEND = svg('<path d="M5.4 3.6h9.2v13L10 13.2l-4.6 3.4Z"/><path d="m8 8.4 1.5 1.5L12.2 7"/>');
 const LIST = svg('<path d="M7.4 5.2h9M7.4 10h9M7.4 14.8h9M3.6 5.2h.1M3.6 10h.1M3.6 14.8h.1"/>');
 const UP = svg('<path d="m5 12.4 5-5 5 5"/>'), DOWN = svg('<path d="m5 7.6 5 5 5-5"/>'), CROSS = svg('<path d="m5.4 5.4 9.2 9.2M14.6 5.4l-9.2 9.2"/>');
+export {CROSS};
 
 const STEP = 200; // messages shown at once
 const PICTURE = /\.(png|jpe?g|gif|webp|heic)$/i, LARGE = 10 << 20;

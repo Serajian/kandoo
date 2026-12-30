@@ -321,7 +321,12 @@ button.tag:hover{background:var(--rail)}
 .modal{scroll-padding-bottom:76px}
 .modal>.row2:last-child{position:sticky;bottom:-24px;z-index:1;margin:0 -26px -24px;padding:12px 26px 20px;background:var(--panel)}
 .modal.wide{width:min(720px,100%)}
+.mtop{display:flex;align-items:flex-start;gap:12px}
+.mtop h2{flex:1;min-width:0;font-size:var(--t4)}
+.cross{flex:none;margin:-4px 0;margin-inline-end:-8px}
 .modal.pal{padding:10px}
+.palq{display:flex;align-items:center;gap:6px}
+.palq .cross{margin:0}
 .bar{display:flex;gap:6px;margin:14px 0 20px}
 .bar i{flex:1;height:3px;border-radius:99px;background:var(--line2)}
 .bar i.on{background:var(--tint)}

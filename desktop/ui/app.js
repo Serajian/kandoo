@@ -168,7 +168,7 @@ function draw(moving){
   loadPics(call, render);
   if(running.size) showBusy();
   $('shell').inert = !!S.modal;
-  if(opened && !S.focus) ($('modal').querySelector('input:not([type=password]),textarea') || $('modal').querySelector('.modal button'))?.focus();
+  if(opened && !S.focus) ($('modal').querySelector('input:not([type=password]),textarea') || $('modal').querySelector('.modal>.row2:last-child .btn:not(:disabled)') || $('modal').querySelector('.modal button'))?.focus({preventScroll:true});
   if(S.focus){ const x = $(S.focus); S.focus = null; if(x){ x.focus(); x.select?.(); } }
   if(S.scroll){ S.scroll = false; document.querySelector('.row.on,.prow.on')?.scrollIntoView({block:'nearest'}); }
   play(moving);

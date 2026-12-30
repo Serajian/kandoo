@@ -45,15 +45,15 @@ export function speechPart(){
 
 // speechTitle and speechAsk are the dialog that opens when somebody speaks and no language is installed.
 export const speechTitle = () => busy().length ? T('در حال نصب', 'Installing') : spoken() ? T('نصب شد', 'Installed') : T('نوشتن با صدا یک بار نصب می‌خواهد', 'Writing by voice needs one installation');
-export function speechAsk(m, close){
+export function speechAsk(m){
   const now = busy(), all = listed(), p = all.find(p => p.ID === m.pack) || all[0];
   const foot = html => `<div class="row2" style="margin-top:20px">${html}</div>`;
-  if(now.length) return `<div class="rows" style="margin-top:12px">${now.map(row).join('')}</div><p class="hint" style="margin-top:10px">${T('لازم نیست منتظر بمانی. وقتی تمام شد خبرت می‌کنیم.', 'No need to wait. You are told when it is done.')}</p>${foot(close)}`;
-  if(spoken()) return `<p class="quiet" style="margin-top:8px">${T('حالا می‌توانی با صدا بنویسی.', 'Now you can write by voice.')}</p>${foot(close)}`;
+  if(now.length) return `<div class="rows" style="margin-top:12px">${now.map(row).join('')}</div><p class="hint" style="margin-top:10px">${T('لازم نیست منتظر بمانی. وقتی تمام شد خبرت می‌کنیم.', 'No need to wait. You are told when it is done.')}</p>`;
+  if(spoken()) return `<p class="quiet" style="margin-top:8px">${T('حالا می‌توانی با صدا بنویسی.', 'Now you can write by voice.')}</p>`;
   return `<p class="quiet" style="margin-top:8px">${T('زبانی که حرف می‌زنی را انتخاب کن. صدایت از این مک بیرون نمی‌رود.', 'Choose the language you speak. Your voice does not leave this Mac.')}</p>
     <label style="display:block;margin-top:14px">${T('زبان', 'Language')}<select id="sp-pack" class="field" style="max-width:100%;margin-top:5px" data-change="speechPack">${all.map(x => `<option value="${x.ID}" ${x === p ? 'selected' : ''}>${esc(packName(x))} · ${bytes(x.Size)}</option>`).join('')}</select></label>
     ${p.Weak ? `<p class="hint" style="margin-top:7px">${T('دقت این زبان هنوز کم است.', 'This language is not very accurate yet.')}</p>` : ''}${failed(p)}
-    ${foot(btn(p.Error ? T('دوباره', 'Try again') : T('نصب کن', 'Install'), 'spget|' + p.ID, 'pri') + btn(T('فعلاً نه', 'Not now'), 'close', 'quiet'))}`;
+    ${foot(btn(p.Error ? T('دوباره', 'Try again') : T('نصب کن', 'Install'), 'spget|' + p.ID, 'pri') + btn(T('فعلاً نه', 'Not now'), 'close'))}`;
 }
 
 // speechBar tells once those who had a Kandoo with the model inside.

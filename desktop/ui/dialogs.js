@@ -3,7 +3,7 @@ import {D, I, S, T, t, fa, esc, txt, count, when, bytes, SEP, iso, names, KINDS,
   roleName, projOf, projRoles, chansOfRole, deviceName, chKind, otherEnd, endName, chTitle, chState, chBad,
   sharesOf, sharedWith, invitedTo, few, apart, reach, link, asking, near, threadOf, pending, needsMe, snoozed, sizeOf, inStore, canWipe, staying, HEX, CLIP, homesOf, homeName, sessName, finds} from './data.js';
 import {sw, seg, lrow, tog, btn, inp, face, diff, threadBody, tokenForm, theirFace, finder, homeSelect} from './views.js';
-import {C, roomName, quoted, topicOf, ofTopic, fresh, written} from './chat.js';
+import {C, roomName, quoted, CROSS, topicOf, ofTopic, fresh, written} from './chat.js';
 import {MARKS, markName, mark} from './marks.js';
 import {speechAsk, speechTitle} from './speech.js';
 import {taskForm} from './tasks.js';
@@ -12,10 +12,11 @@ import {farWay} from './way.js';
 import {boardAsk, boardSwitch, boardTitle, offeredName, sees, third} from './far.js';
 import {picked, hits, token, offers, field, lately} from './pick.js';
 
-const close = () => btn(T('بستن', 'Close'), 'close', 'quiet');
-const cancel = () => btn(t('cancel'), 'close', 'quiet');
+// Every dialog closes with the cross at its top, Esc or a click beside it. One that does something has “Cancel” next to its button too.
+const cross = () => `<button class="ico cross" data-a="close" data-tip="${T('بستن', 'Close')}" aria-label="${T('بستن', 'Close')}">${CROSS}</button>`;
+const cancel = () => btn(t('cancel'), 'close');
 const box = (title, body, o = {}) => `<div class="ovl ${o.top ? 'top' : ''}" data-close="1"><div class="modal ${o.cls || ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}" ${o.w ? `style="width:min(${o.w}px,100%)"` : ''}>
-    ${o.bare ? '' : `<div class="row2" style="justify-content:space-between"><h2 style="font-size:var(--t4)">${txt(title)}</h2>${o.w ? '' : close()}</div>`}${body}</div></div>`;
+    ${o.bare ? '' : `<div class="mtop"><h2>${txt(title)}</h2>${cross()}</div>`}${body}</div></div>`;
 const ask = (title, text, yes, action, o = {}) => box(title, `<p class="quiet" style="margin-top:8px">${text}</p>${o.more || ''}<div class="row2" style="margin-top:20px">${btn(yes, action, o.bad ? 'del' : 'pri')}${cancel()}</div>`, {w:o.w || 480});
 const row2 = (html, top = 20) => `<div class="row2" style="margin-top:${top}px">${html}</div>`;
 const pickRow = (on, action, title, note, right = '') => `<button class="lrow ${on ? 'on' : ''}" aria-pressed="${!!on}" data-a="${action}"><span class="tickbox">${on ? '✓' : ''}</span><span class="l"><b>${title}</b><span class="path" style="direction:inherit">${note}</span></span><span class="v">${right}</span></button>`;
@@ -116,7 +117,7 @@ function shareTo(m, all, sent){
     ${g.all.length ? `<div class="tofield">${to.map(p => token('to', p)).join('')}${field('sh-to', to.length ? '' : T('نام یا ایمیل همکار', 'Name or email of a colleague'), 'to', T('نام یا ایمیل همکار', 'Name or email of a colleague'))}</div>
       <div class="chips tooffer">${offers(g, OFFER)}</div><p class="hint" role="status" ${m.bad && !to.length ? 'style="color:var(--bad)"' : ''}>${says}</p>
       ${old.length ? `<p class="errbox" style="margin-top:8px">${T(`کندوی ${few(old.map(p => p.Name))} قدیمی است و دعوت بدون لینک را نمی‌شناسد. باید به‌روز شود، یا با لینک دعوتش کن.`, `The Kandoo of ${few(old.map(p => p.Name))} is too old for an invite without a link. It needs an update, or invite them with a link.`)}</p>` : ''}
-      ${row2(btn(to.length > 1 ? T(`فرستادن دعوت برای ${fa(to.length)} نفر`, `Send the invite to ${to.length} people`) : T('فرستادن دعوت', 'Send the invite'), 'offershare', 'pri', old.length ? 'disabled' : '') + link, 14)}`
+      ${row2(btn(to.length > 1 ? T(`فرستادن دعوت برای ${fa(to.length)} نفر`, `Send the invite to ${to.length} people`) : T('فرستادن دعوت', 'Send the invite'), 'offershare', 'pri', old.length ? 'disabled' : '') + cancel() + link, 14)}`
     : `<p class="quiet">${known ? T('با همهٔ کسانی که با آن‌ها وصل هستی مشترک است یا دعوت شده‌اند.', 'Everybody you are connected with has it or is invited.') : T('هنوز با کسی وصل نیستی. اولین بار با لینک دعوت کن.', 'You are not connected with anybody yet. The first time takes a link.')}</p>${row2(link, 14)}`}
     ${known ? `<div class="row2 toknown"><span class="hint">${known}</span>${btn(T('مدیریت', 'Manage'), 'shareway|who', 'quiet')}</div>` : ''}`;
 }
@@ -140,7 +141,7 @@ function sharein(m){
     <p class="quiet" style="margin-top:12px">${ws ? T(`${who} می‌خواهد فضای کاری «${name}» را با تو مشترک کند.`, `${who} wants to share the workspace “${name}” with you.`) : T(`${who} می‌خواهد پروژهٔ «${name}» را با تو مشترک کند.`, `${who} wants to share the project “${name}” with you.`)}
     ${ws ? inside.length ? T('پروژه‌هایش: ', 'Its projects: ') + few(inside) + '.' : T('هنوز پروژه‌ای در آن نیست.', 'There is no project in it yet.') : ''}</p>
     <p class="hint" style="margin-top:8px">${T('اگر قبول کنی، بدون نقش به کندوی تو می‌آید. هر دو نام و کارت نقش‌های هم و کارهای هم را روی یک تخته می‌بینید: ', 'If you accept, it comes to your Kandoo without a role. You see the names and cards of each other’s roles, and each other’s tasks on one board: ')}${sees()} ${third(ws)}</p>
-    ${row2(btn(T('قبول', 'Accept'), 'answershare|1', 'pri') + btn(t('reject'), 'answershare|', 'quiet'), 22)}`);
+    ${row2(btn(T('قبول', 'Accept'), 'answershare|1', 'pri') + btn(t('reject'), 'answershare|'), 22)}`);
 }
 
 function remote(m){
@@ -167,7 +168,7 @@ function askin(m){
   return box(t('askChan'), `<div class="row2" style="gap:11px;margin-top:12px">${face(I.peer[r.peer], true)}<div><div style="font-weight:600">${who}</div><div class="hint">${T('در پروژهٔ ', 'In ')}${iso(esc(I.proj[r.project]?.Name || r.Project))}${r.shares.length ? '' : ' · ' + T('با تو مشترک نیست', 'not shared with you')}</div></div></div>
     <p class="quiet" style="margin-top:12px">${T(`نقش ${iso(esc(r.Role))} می‌خواهد با نقش ${iso(esc(roleName(a.RoleID)))} تو کانال داشته باشد.`, `${iso(esc(r.Role))} asks for a channel with your role ${iso(esc(roleName(a.RoleID)))}.`)}</p>
     <div class="sect">${t('theirCard')}</div><p class="quiet body" dir="auto">${esc(r.Card) || T('هنوز ننوشته', 'Not written yet')}</p>
-    ${m.side ? sideForm(m.side) : ''}${row2(btn(t('accept'), 'askyes', 'pri', m.side ? '' : 'disabled') + btn(t('reject'), 'askno', 'quiet'), 22)}`);
+    ${m.side ? sideForm(m.side) : ''}${row2(btn(t('accept'), 'askyes', 'pri', m.side ? '' : 'disabled') + btn(t('reject'), 'askno'), 22)}`);
 }
 
 /* ---------- a new channel ---------- */
@@ -177,8 +178,8 @@ const fits = (q, ...texts) => (q || '').trim().split(/\s+/).every(w => finds(w, 
 const caret = on => `<span class="caret" aria-hidden="true">${on ? '▾' : T('◂', '▸')}</span>`;
 
 function newChannel(m){
-  const r = I.role[m.role], c = I.chan[m.done], head = `<div class="row2" style="justify-content:space-between"><h2 style="font-size:var(--t4)">${t('newChannel')}</h2>${close()}</div>`;
-  const page = (body, foot) => box(t('newChannel'), head + body + (foot ? row2(foot, 14) : ''), {bare:true});
+  const r = I.role[m.role], c = I.chan[m.done];
+  const page = (body, foot) => box(t('newChannel'), body + (foot ? row2(foot, 14) : ''));
   if(m.done) return page(`<p style="font-weight:600;margin-top:14px">${T('کانال ساخته شد', 'The channel is open')}</p><p class="quiet">${esc(c ? chTitle(c) : '')}</p>`,
     btn(t('newMsg'), 'compose|' + m.done, 'pri') + btn(t('chanPrefs'), 'chanprefs|' + m.done));
   if(m.link) return page(`<p class="quiet" style="margin-top:8px">${T('این لینک را بفرست. طرف مقابل آن را در کندوی خودش باز می‌کند، کارت نقش تو را می‌بیند و نقش خودش را انتخاب می‌کند.', 'Send this link. The other person opens it in their own Kandoo, sees your role card and picks their role.')}</p>
@@ -214,7 +215,7 @@ function newChannel(m){
   return page(`<div class="row2" style="margin-top:12px"><span class="hint">${T('نقش من', 'My role')}</span>${mark(r)}<b><bdi>${esc(r.Name)}</bdi></b><span class="hint"><bdi>${esc(projOf(r.ID)?.Name)}</bdi></span>${D.roles.length > 1 ? btn(T('عوض کردن', 'Change'), 'wizrole|', 'quiet') : ''}</div>
     <div class="sect">${T('به کی وصل شود؟', 'Who should it talk to?')}</div>${finder(2, m.q, 'mq', T('جستجوی نقش، پروژه یا آدم', 'Search a role, project or person'))}${list(rows)}
     ${r.DeviceID ? '' : `<div class="rows" style="border-top:1px solid var(--line);padding-top:4px">${roleRow(link, 'm|to|link', '<span class="av" aria-hidden="true">＋</span>', T('کسی که در این فهرست نیست', 'Somebody who is not in this list'), T('با لینک دعوت', 'With an invite link'))}</div>${link ? reachForm(m) : ''}`}`,
-    `<span class="l hint" role="status" style="flex:1;min-width:0;min-height:3.8em;align-content:center">${says}</span>${btn(label, 'wizgo', cls, link ? canInvite(m) ? '' : 'disabled' : x ? '' : 'disabled')}`);
+    `<span class="l hint" role="status" style="flex:1;min-width:0;min-height:3.8em;align-content:center">${says}</span>${btn(label, 'wizgo', cls, link ? canInvite(m) ? '' : 'disabled' : x ? '' : 'disabled')}${cancel()}`);
 }
 
 const spaceInvite = v => { const ws = v.Space.n, list = v.Space.l.map(n => iso(esc(n))).join(SEP());
@@ -229,7 +230,7 @@ function invite(m){
     : v.Expired ? T('وقت این دعوت تمام شده. یک لینک تازه بگیر.', 'This invite has expired. Ask for a new link.') : v.Blocked ? T('این شخص را مسدود کرده‌ای.', 'You blocked this person.')
     : v.Test !== D.Test ? (v.Test ? T('این دعوت مال حالت آزمایشی است. اول آن را از تنظیمات روشن کن.', 'This invite is for the test mode. Turn it on in the settings first.') : T('این دعوت واقعی است و حالا در حالت آزمایشی هستی.', 'This is a real invite and you are in test mode.'))
     : !D.Net.Running ? T('کندو به Tailscale وصل نیست. اول از تنظیمات وارد شو.', 'Kandoo is not connected to Tailscale. Sign in from the settings first.') : '';
-  return box(t('invite'), `<div class="row2" style="justify-content:space-between"><div class="row2" style="gap:11px">${face({Name:v.Name}, true)}<div><div style="font-weight:600">${esc(v.Name)}</div><div class="hint">${v.Known ? T('از قبل با او در ارتباطی', 'You are in touch with them already') : T('اولین ارتباطت با اوست. مطمئن شو لینک را خودش فرستاده.', 'This is your first contact. Make sure they sent the link themselves.')}</div></div></div>${close()}</div>
+  return box(t('invite'), `<div class="row2" style="justify-content:space-between"><div class="row2" style="gap:11px">${face({Name:v.Name}, true)}<div><div style="font-weight:600">${esc(v.Name)}</div><div class="hint">${v.Known ? T('از قبل با او در ارتباطی', 'You are in touch with them already') : T('اولین ارتباطت با اوست. مطمئن شو لینک را خودش فرستاده.', 'This is your first contact. Make sure they sent the link themselves.')}</div></div></div>${cross()}</div>
     ${v.Space ? spaceInvite(v) + (bad ? `<p class="errbox" style="margin-top:16px">${bad}</p>` : '') : `<h1 style="font-size:22px;margin-top:14px">${t('inviteFrom', esc(v.Name))}</h1>
     <p class="quiet" style="margin-top:6px">${T('با قبول کردن، یک کانال دوطرفه ساخته می‌شود. تا قبول نکنی هیچ پیامی رد و بدل نمی‌شود.', 'Accepting opens a two way channel. Nothing is sent until you say so.')}</p>
     <div class="sect">${t('theirSide')}</div><div class="rows">${lrow(t('project'), '', `<span class="v">${esc(v.Role.Project)}</span>`)}${lrow(t('role'), '', `<span class="v">${esc(v.Role.Role)}</span>`)}${lrow(t('fileCap'), '', `<span class="v">${fa(v.FileCapMB)}</span>${mbUnit()}`)}</div>
@@ -237,7 +238,7 @@ function invite(m){
     ${bad ? `<p class="errbox" style="margin-top:16px">${bad}</p>` : `<div class="sect">${t('pickMyRole')}</div><p class="hint">${t('pickMyRoleNote')}</p>
     ${find(m, D.roles.filter(r => !r.DeviceID))}<div class="rows">${D.roles.filter(r => !r.DeviceID && roleHit(m, r)).map(r => roleRow(r, m.role === r.ID, 'inviterole|' + r.ID)).join('') || none(m.q ? t('noHit') : T('اول یک پروژه بساز و نقش خودت را در آن اضافه کن.', 'Create a project and a role in it first.'))}</div>${m.side ? sideForm(m.side) : ''}`}`}
     ${m.waiting ? `<p class="wait" style="margin-top:18px">${T('در حال وصل شدن به کندوی او. اگر صفحهٔ Tailscale در مرورگر باز شد، آن‌جا هم اشتراک را قبول کن.', 'Connecting to their Kandoo. If a Tailscale page opened in the browser, accept the share there too.')}</p>` : ''}
-    ${row2(btn(v.Space ? T('قبول', 'Accept') : t('accept'), 'acceptinvite', 'pri', bad || !v.Space && !m.role || m.waiting ? 'disabled' : '') + btn(t('decline'), 'close', 'quiet'), 22)}`, {bare:true});
+    ${row2(btn(v.Space ? T('قبول', 'Accept') : t('accept'), 'acceptinvite', 'pri', bad || !v.Space && !m.role || m.waiting ? 'disabled' : '') + btn(t('decline'), 'close'), 22)}`, {bare:true});
 }
 
 /* ---------- a channel ---------- */
@@ -365,7 +366,7 @@ function space(m){
     <input id="sq" class="srch" style="margin-top:14px" placeholder="${t('searchHere')}" aria-label="${t('searchHere')}" value="${esc(m.q || '')}" data-live="mq">
     <div class="chips" style="margin-top:8px;align-items:center"><span class="hint">${t('purgeBy3')}</span>${['all', 'd1', 'd7', 'd30'].map(k => `<button class="chip ${m.age === k ? 'on' : ''}" aria-pressed="${m.age === k}" data-a="m|age|${k}">${t(k === 'all' ? 'olderAll' : k)}</button>`).join('')}</div>
     <div class="rows" style="margin-top:10px;max-height:330px;overflow:auto">${rows.map(r => pickRow(m.sel[r.key], 'spacesel|' + r.key, esc(r.name), r.kind + SEP() + count(r.ms.length, 'پیام', 'messages') + (r.files ? SEP() + count(r.files, 'پیوست', 'files') : ''), bytes(r.size))).join('') || none(t('purgeNone'))}</div>
-    <div class="row2" style="margin-top:18px;justify-content:space-between"><span class="hint">${ids.length ? files ? t('purgeCount', fa(ids.length), fa(files)) : T(`${fa(ids.length)} پیام پاک می‌شود`, `${ids.length} messages will be cleared`) + '. ' + T('برگشت ندارد.', 'This cannot be undone.') : ''}</span>${btn(t('purgeDo'), 'purge', 'del', ids.length ? '' : 'disabled')}</div>${stayNote(D.Messages)}<p class="hint" style="margin-top:10px">${t('purgeKeep')}</p>`, {cls:'wide'});
+    <div class="row2" style="margin-top:18px"><span class="hint" style="flex:1 1 200px">${ids.length ? files ? t('purgeCount', fa(ids.length), fa(files)) : T(`${fa(ids.length)} پیام پاک می‌شود`, `${ids.length} messages will be cleared`) + '. ' + T('برگشت ندارد.', 'This cannot be undone.') : ''}</span>${btn(t('purgeDo'), 'purge', 'del', ids.length ? '' : 'disabled')}${cancel()}</div>${stayNote(D.Messages)}<p class="hint" style="margin-top:10px">${t('purgeKeep')}</p>`, {cls:'wide'});
 }
 
 function look(m){
@@ -426,7 +427,7 @@ const DIALOGS = {
   addroles:m => box(t('addRole'), `<p class="quiet" style="margin-top:8px">${T('هر پوشه یک نقش در پروژهٔ ' + iso(esc(I.proj[m.project]?.Name)) + ' می‌شود و MCP و hook و اسکیل کندو در آن نصب می‌شود.', 'Each folder becomes a role in ' + iso(esc(I.proj[m.project]?.Name)) + ', and Kandoo installs its MCP, hook and skill there.')}</p>${folders(m)}${row2(btn(T('افزودن', 'Add'), 'addroles', 'pri', m.folders?.some(f => f.on) ? '' : 'disabled') + cancel())}`, {cls:'wide'}),
   movech:m => box(T('کانال‌های بین‌پروژه‌ای', 'Cross project channels'), `<p class="quiet" style="margin-top:8px">${T('این جابه‌جایی ' + fa(m.lost.length) + ' کانال را از قاعدهٔ بدون دعوت بیرون می‌برد، چون دو سرشان دیگر در یک فضای کاری نیستند. نگهشان دارم یا ببندم؟', 'This move takes ' + m.lost.length + ' channels out of the no invite rule, because their two ends no longer share a workspace. Keep them or close them?')}</p>
     <div class="rows" style="margin-top:12px">${m.lost.map(id => `<div class="lrow"><span class="l"><b>${esc(chTitle(I.chan[id]))}</b></span></div>`).join('')}</div>${row2(btn(T('نگهشان دار', 'Keep them'), 'moved|1', 'pri') + btn(T('ببند', 'Close them'), 'moved|', 'del') + cancel())}<p class="hint" style="margin-top:10px">${T('کانالی که نگه داشته شود با نشان «از قبل» می‌آید. بستن کانال، پیام‌های گذشته را پاک نمی‌کند.', 'A kept channel is marked grandfathered. Closing one does not delete past messages.')}</p>`, {w:560}),
-  msg:m => I.msg[m.id] ? box(I.msg[m.id].Title, `<div class="row2" style="justify-content:flex-end;margin-bottom:-26px">${close()}</div>${threadBody(threadOf(I.msg[m.id]), 'h2')}`, {bare:true}) : '',
+  msg:m => I.msg[m.id] ? box(I.msg[m.id].Title, `<div class="row2" style="justify-content:flex-end;margin-bottom:-30px">${cross()}</div>${threadBody(threadOf(I.msg[m.id]), 'h2')}`, {bare:true}) : '',
   wipe:m => { const all = I.thread[m.id] || [], ms = all.filter(canWipe); return ask(t('purgeTitle'), t('purgeCount', fa(ms.length), fa(ms.reduce((n, x) => n + x.Files.length, 0))) + '. ' + t('purgeKeep') + ' ' + T('برگشت ندارد.', 'This cannot be undone.'), t('purgeDo'), 'wipe', {bad:true, more:stayNote(all)}); },
   nonstop:() => ask(T('بدون توقف برود سراغ کار بعدی؟', 'Go on to the next task without stopping?'), T(`${iso(esc(roleName(S.role)))} با کسی کانالی دارد که کارهایش تأیید تو را لازم ندارد. تا این کلید روشن است، کاری که او بفرستد بدون اینکه ببینی انجام می‌شود.`, `${iso(esc(roleName(S.role)))} has a channel with somebody whose tasks need no approval. While this is on, what they send is carried out before you see it.`), T('روشن کن', 'Turn it on'), 'nonstop|1|1'),
   okall:() => ask(t('approveAll'), T(fa(pending().length) + ' پیام بدون باز کردن تأیید می‌شود و به ایجنت‌ها می‌رسد.', pending().length + ' messages are approved unread and go to the agents.'), t('approveAll'), 'okall'),
@@ -456,11 +457,11 @@ const DIALOGS = {
   backup:() => box(t('backup'), `<p class="quiet" style="margin-top:8px">${T('با این رمز قفل می‌شود. اگر گمش کنی، فایل دیگر باز نمی‌شود.', 'It is locked with this password. Without it nobody can open the file, you included.')}</p><div class="rows" style="margin-top:10px">${pw('b-pw', T('رمز، دست‌کم ۸ حرف', 'Password, at least 8 characters'))}${pw('b-pw2', T('دوباره', 'Again'))}</div>${row2(btn(t('backupMake'), 'backup', 'pri') + cancel())}`, {w:480}),
   restore:() => box(t('restoreTitle'), `<p class="quiet" style="margin-top:8px">${t('restoreNote')}</p><div class="rows" style="margin-top:10px">${pw('b-pw', T('رمز فایل', 'Password of the file'))}</div>${row2(btn(t('restoreDo'), 'restore', 'pri') + cancel())}`, {w:480}),
   snooze:m => { const p = I.proj[S.project], held = snoozed(m.scope); return box(t('snooze'), `<p class="quiet" style="margin-top:8px">${T('پیام‌ها می‌آیند و در صف می‌مانند. نه نشانی، نه اعلانی، و تا برنگردانی چیزی به ایجنت نمی‌رسد.', 'Messages keep arriving and wait in the queue. No badge, no notification, nothing reaches an agent until you resume.')}</p>
-    <div class="sect">${t('snoozeScope')}</div>${seg([['all', t('scopeAll')], ...(p ? [['project:' + p.ID, t('scopeProj', esc(p.Name))]] : [])], m.scope, 'm|scope')}${held ? `<p class="hint" style="margin-top:10px;color:var(--accent-ink)">${t('snoozeOn', when(held))}</p>` : ''}
-    ${row2(btn(t('snoozeHour'), 'snz|1|' + m.scope, 'pri') + btn(t('snoozeTomorrow'), 'snz|2|' + m.scope) + (held ? btn(t('snoozeOff'), 'unsnooze|' + m.scope, 'quiet') : ''))}<p class="hint" style="margin-top:12px">${T('برای نگه داشتن فقط یک کانال، از تنظیمات همان کانال.', 'To hold a single channel, use the settings of that channel.')}</p>`, {w:460}); },
+    ${p ? `<div class="sect">${t('snoozeScope')}</div>${seg([['all', t('scopeAll')], ['project:' + p.ID, t('scopeProj', esc(p.Name))]], m.scope, 'm|scope')}` : ''}${held ? `<p class="hint" style="margin-top:10px;color:var(--accent-ink)">${t('snoozeOn', when(held))}</p>` : ''}
+    ${row2(btn(t('snoozeHour'), 'snz|1|' + m.scope, 'pri') + btn(t('snoozeTomorrow'), 'snz|2|' + m.scope) + (held ? btn(t('snoozeOff'), 'unsnooze|' + m.scope) : '') + cancel())}<p class="hint" style="margin-top:12px">${T('برای نگه داشتن فقط یک کانال، از تنظیمات همان کانال.', 'To hold a single channel, use the settings of that channel.')}</p>`, {w:460}); },
   keys:() => { const k = (key, l) => `<div class="lrow"><span class="l">${l}</span><span class="v"><kbd dir="ltr" style="border:1px solid var(--line2);border-radius:3px;padding:1px 6px">${key}</kbd></span></div>`;
-    return box(t('shortcuts'), `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:0 28px;align-items:start;margin-top:14px"><div class="rows">${k('↑ ↓', t('keyNav'))}${k('↵', t('keyOk'))}${k('⌫', t('keyNo'))}${k('⌘K', t('keyPal'))}${k('⌘N', t('keyNew'))}${k('⌘,', t('prefs'))}${k('⇧⌘D', t('keySay'))}${k('⌘ +', t('keyIn'))}${k('⌘ −', t('keyOut'))}${k('⌘ 0', t('keyZero'))}${k('⌥↑ ⌥↓', T('جابه‌جا کردن کارت روی تخته', 'Move a card on the board'))}${k('?', t('keyHelp'))}${k('Esc', t('keyEsc'))}</div><div><div class="sect" style="margin-top:0">${T('در تماس', 'In a call')}</div><div class="rows">${k('⌘D', T('بستن و باز کردن میکروفون', 'Microphone on and off'))}${k('Space', T('حرف زدن با میکروفون بسته، تا وقتی نگه داری', 'Talk with a closed microphone, while you hold it'))}${k('⌘E', T('روشن و خاموش کردن دوربین', 'Camera on and off'))}${k('⌃⌘T', T('شروع و پایان اشتراک صفحه', 'Start and stop sharing the screen'))}${k('⌃⌘F', T('تمام‌صفحه', 'Full screen'))}${k('⇧M', T('پنجرهٔ جدا برای تماس، و برگشت', 'A window of its own for the call, and back'))}</div></div></div>${row2(close())}`, {w:760}); },
-  speech:m => box(speechTitle(), speechAsk(m, close()), {w:460}),
-  palette:() => box(t('keyPal'), `<input id="pq" placeholder="${t('palettePh')}" aria-label="${t('palettePh')}" value="${esc(S.m.q || '')}" data-live="mq" autocomplete="off"><div class="rows">${paletteHits().map(([k, n, a], i) => `<button class="lrow ${i === (S.m.at || 0) ? 'on' : ''}" data-a="${a}" style="margin:0;border-radius:0"><span class="l">${txt(n)}</span><span class="v">${k}</span></button>`).join('') || `<p class="quiet" style="padding:14px">${t('emptySearch')}</p>`}</div>`, {bare:true, top:true, cls:'pal', w:520}),
+    return box(t('shortcuts'), `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:0 28px;align-items:start;margin-top:14px"><div class="rows">${k('↑ ↓', t('keyNav'))}${k('↵', t('keyOk'))}${k('⌫', t('keyNo'))}${k('⌘K', t('keyPal'))}${k('⌘N', t('keyNew'))}${k('⌘,', t('prefs'))}${k('⇧⌘D', t('keySay'))}${k('⌘ +', t('keyIn'))}${k('⌘ −', t('keyOut'))}${k('⌘ 0', t('keyZero'))}${k('⌥↑ ⌥↓', T('جابه‌جا کردن کارت روی تخته', 'Move a card on the board'))}${k('?', t('keyHelp'))}${k('Esc', t('keyEsc'))}</div><div><div class="sect" style="margin-top:0">${T('در تماس', 'In a call')}</div><div class="rows">${k('⌘D', T('بستن و باز کردن میکروفون', 'Microphone on and off'))}${k('Space', T('حرف زدن با میکروفون بسته، تا وقتی نگه داری', 'Talk with a closed microphone, while you hold it'))}${k('⌘E', T('روشن و خاموش کردن دوربین', 'Camera on and off'))}${k('⌃⌘T', T('شروع و پایان اشتراک صفحه', 'Start and stop sharing the screen'))}${k('⌃⌘F', T('تمام‌صفحه', 'Full screen'))}${k('⇧M', T('پنجرهٔ جدا برای تماس، و برگشت', 'A window of its own for the call, and back'))}</div></div></div>`, {w:760}); },
+  speech:m => box(speechTitle(), speechAsk(m), {w:460}),
+  palette:() => box(t('keyPal'), `<div class="palq"><input id="pq" placeholder="${t('palettePh')}" aria-label="${t('palettePh')}" value="${esc(S.m.q || '')}" data-live="mq" autocomplete="off">${cross()}</div><div class="rows">${paletteHits().map(([k, n, a], i) => `<button class="lrow ${i === (S.m.at || 0) ? 'on' : ''}" data-a="${a}" style="margin:0;border-radius:0"><span class="l">${txt(n)}</span><span class="v">${k}</span></button>`).join('') || `<p class="quiet" style="padding:14px">${t('emptySearch')}</p>`}</div>`, {bare:true, top:true, cls:'pal', w:520}),
 };
 export const modal = () => S.modal ? DIALOGS[S.modal]?.(S.m) || '' : '';

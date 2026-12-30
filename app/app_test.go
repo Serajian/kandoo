@@ -168,7 +168,7 @@ func newDesk(t *testing.T) *desk {
 		Version: "1.0.0", Command: command, Home: root, Lang: "en",
 		Secrets: func(test bool) core.Secrets { return keys[test] },
 		Network: func(string, string, func()) Network { return d.net },
-		Shell:   d.shell, Log: slog.New(logs.Handler()), Logs: logs, Speech: &speech.Store{Dir: d.dir + " Speech", HTTP: &http.Client{Transport: nowhere{}}}, Changed: func() {}, SignedOut: d.shell.signedOut, WriteCard: d.shell.writeCard, AskGuide: d.shell.askGuide, Pages: phonePages,
+		Shell:   d.shell, Log: slog.New(logs.Handler()), Logs: logs, Speech: &speech.Store{Dir: d.dir + " Speech", HTTP: &http.Client{Transport: nowhere{}}}, Changed: func() {}, SignedOut: d.shell.signedOut, WriteCard: d.shell.writeCard, AskGuide: d.shell.askGuide, Pages: phonePages, Engine: phoneEngine,
 	}, d.dir)
 	if err != nil {
 		t.Fatal(err)

@@ -9,8 +9,20 @@ const STOP = svg('<rect x="5.6" y="5.6" width="8.8" height="8.8" rx="1.8" fill="
 const LIMIT = 300; // seconds
 const IDLE = 5 * 60e3; // the model leaves the memory after this
 
+// overhear gives heard what the microphone hears, as the model takes it. Where that is not possible the words come
+// only at the end.
+function overhear(stream, heard){
+  const ctx = new AudioContext({sampleRate:16000});
+  ctx.audioWorklet.addModule('/pcm.js').then(() => {
+    const node = new AudioWorkletNode(ctx, 'pcm');
+    node.port.onmessage = e => heard(e.data);
+    ctx.createMediaStreamSource(stream).connect(node).connect(ctx.destination); // it gives no sound, but a node that leads nowhere may not run
+  }).catch(e => console.error('speech', e));
+  return ctx;
+}
+
 // tape starts to record, or says why it cannot. secs grows until the limit, then full is called.
-export async function tape(toast, {tick, full}){
+export async function tape(toast, {tick, full, heard}){
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({audio:true}); }
   catch(e){
@@ -24,10 +36,13 @@ export async function tape(toast, {tick, full}){
   const parts = [], mr = new MediaRecorder(stream, {mimeType:type, audioBitsPerSecond:48000}), done = new Promise(ok => mr.onstop = ok), from = Date.now();
   mr.ondataavailable = e => parts.push(e.data);
   mr.start();
+  let ear;
+  try { ear = heard && overhear(stream, heard); } catch(e){ console.error('speech', e); }
   const r = {secs:0, stop(){
     clearInterval(timer);
     if(mr.state !== 'inactive') mr.stop();
     stream.getTracks().forEach(x => x.stop());
+    if(ear?.state !== 'closed') ear?.close();
     return done.then(() => new Blob(parts, {type:mr.mimeType}));
   }};
   const timer = setInterval(() => {
@@ -39,13 +54,13 @@ export async function tape(toast, {tick, full}){
 }
 
 /* ---------- speech to text ---------- */
-let worker, asked = 0, sleep;
+let worker, asked = 0, sleep, drafted = () => {};
 const waiting = new Map();
 function wake(){
   clearTimeout(sleep);
   if(worker) return;
   worker = new Worker('hear.js');
-  worker.onmessage = ({data:{id, text, error}}) => { const w = waiting.get(id); waiting.delete(id); if(error === undefined) w?.ok(text); else { w?.no(new Error(error)); quit(); } rest(); };
+  worker.onmessage = ({data:{id, live, text, error}}) => { if(live) return drafted(live, text); const w = waiting.get(id); waiting.delete(id); if(error === undefined) w?.ok(text); else { w?.no(new Error(error)); quit(); } rest(); };
   worker.onerror = e => { waiting.forEach(w => w.no(new Error(e.message))); waiting.clear(); quit(); };
 }
 const quit = () => { clearTimeout(sleep); worker?.terminate(); worker = null; };
@@ -59,12 +74,13 @@ export async function words(blob, lang){
 
 // What is written from left to right is a link, an address, a key or a token. Nobody says those aloud, and secrets must not be said.
 const FIELD = 'textarea, input:not([type]), input[type="text"]', NOT = '.ltr, .num, [readonly], :disabled';
+const count = text => text.split(/\s+/).filter(Boolean).length;
 const takes = el => !!el?.matches?.(FIELD) && !el.matches(NOT);
 
 export function dictation({call, toast, install}){
   if(!canHear) return;
   const box = document.body.appendChild(Object.assign(document.createElement('div'), {id:'dict'}));
-  let el = null, label = '', state = '', rec = null, turn = 0, send = false; // state: '', ask, on, busy
+  let el = null, label = '', state = '', rec = null, turn = 0, send = false, draft = '', from = 0, cut = '', room = null; // state: '', ask, on, busy
 
   function draw(){
     const on = state === 'on', say = on ? T('تمام شد، بنویس', 'Done, write it') : T('با صدا بنویس', 'Write by voice');
@@ -72,9 +88,17 @@ export function dictation({call, toast, install}){
     box.innerHTML = !el ? '' : state === 'busy' ? `<span class="spin" role="status" aria-label="${T('در حال نوشتن', 'Writing it down')}"></span>`
       : (on ? `<span class="bell red"></span><span id="dict-time" role="timer">${clock(rec?.secs || 0)}</span>
         ${langs().length > 1 ? `<select data-tip="${T('زبانی که حرف می‌زنی', 'The language you speak')}" aria-label="${T('زبانی که حرف می‌زنی', 'The language you speak')}">${langs().map(x => `<option value="${esc(x)}" ${x === spoken() ? 'selected' : ''}>${esc(langName(x))}</option>`).join('')}</select>` : ''}` : '')
-      + `<button type="button" class="go" data-d="go" data-tip="${esc(say)} (⇧⌘D)" aria-label="${esc(say)}">${on ? STOP : DICTATE}</button>`;
+      + `<button type="button" class="go" data-d="go" ${S.phone ? '' : `data-tip="${esc(say)} (⇧⌘D)"`} aria-label="${esc(say)}">${on ? STOP : DICTATE}</button>`;
     place();
   }
+  // While it records the box is wide. roomy finds where it stands then, and bare gives the field its room back.
+  function roomy(r, w, h, low, side){
+    const pad = h + 12 + 'px';
+    if(r.height >= 100) return low ? {paddingBottom:pad, [side]:'12px'} : {paddingTop:pad};
+    if(r.width > w * 2.2) return {[side]:w + 12 + 'px'};
+    return el.localName === 'textarea' && low ? {paddingBottom:pad, [side]:'12px', minHeight:h + 60 + 'px'} : {};
+  }
+  function bare(x){ if(room && x) for(const k in room) x.style[k] = ''; room = null; }
   // place keeps the button in its field while the page scrolls, grows or is drawn again.
   function place(){
     if(!el) return;
@@ -82,37 +106,61 @@ export function dictation({call, toast, install}){
     // The field of the chat stays when another person is chosen, and what was said is not for them.
     if(!el || state && el.getAttribute('aria-label') !== label) return leave();
     const r = el.getBoundingClientRect(), left = document.documentElement.dir === 'rtl', h = box.offsetHeight;
-    const x = left ? r.left + 5 : r.right - box.offsetWidth - 5, y = r.height < 60 ? r.top + (r.height - h) / 2 : getComputedStyle(el).resize === 'none' ? r.bottom - h - 6 : r.top + 6; // away from the grip
+    const w = box.offsetWidth, low = getComputedStyle(el).resize === 'none', x = left ? r.left + 5 : r.right - w - 5;
+    let y = r.height < 60 ? r.top + (r.height - h) / 2 : low ? r.bottom - h - 6 : r.top + 6; // away from the grip
+    if(state === 'on'){
+      room ||= roomy(r, w, h, low, left ? 'paddingLeft' : 'paddingRight');
+      Object.assign(el.style, room); // it may have been drawn anew
+      if(!Object.keys(room).length) y = r.top - h - 6;
+    }
     box.style.transform = `translate(${Math.round(x)}px,${Math.round(Math.max(6, Math.min(innerHeight - h - 6, y)))}px)`;
     // Hidden with a field that is under something or scrolled away, but never while it records.
     box.classList.toggle('off', !state && document.elementFromPoint(left ? r.right - 6 : r.left + 6, r.top + r.height / 2) !== el);
   }
   // leave forgets the field, and what was said for it.
-  function leave(){ turn++; rec?.stop(); rec = null; el = null; state = ''; draw(); }
+  function leave(){ turn++; deaf(); rec?.stop(); rec = null; bare(el); el = null; state = ''; draw(); }
+
+  // show writes what was heard so far where the cursor is, in place of the last draft. Without text it is as it was before.
+  function show(text){
+    if(!el?.isConnected) return;
+    if(draft && !el.value.startsWith(draft, from)) draft = ''; // the field was filled anew
+    if(!draft){ if(!text) return; from = el.selectionStart; cut = el.value.slice(from, el.selectionEnd); }
+    if(text && /\S$/.test(el.value.slice(0, from))) text = ' ' + text;
+    const to = from + (draft || cut).length;
+    el.setRangeText(text || cut, from, to, text ? 'end' : 'select');
+    draft = text;
+    el.dispatchEvent(new Event('input', {bubbles:true}));
+    if(text && el.selectionEnd === el.value.length) el.scrollTop = el.scrollHeight;
+  }
+  const deaf = () => worker?.postMessage({live:0});
+  drafted = (of, text) => { if(of === turn && state === 'on') show(text); };
 
   async function begin(){
     if(!spoken()) return install();
-    const mine = ++turn;
-    state = 'ask'; send = false; label = el.getAttribute('aria-label'); draw();
-    wake(); worker.postMessage({pack:packFor(spoken())}); rest(); // the model loads while the user speaks
-    const r = await tape(toast, {tick:r => { const s = box.querySelector('#dict-time'); if(s) s.textContent = clock(r.secs); }, full:() => mine === turn && write()});
+    const mine = ++turn, lang = spoken(), pack = packFor(lang);
+    state = 'ask'; send = false; draft = ''; label = el.getAttribute('aria-label'); draw();
+    wake(); worker.postMessage({pack}); rest(); // the model loads while the user speaks
+    const r = await tape(toast, {tick:r => { const s = box.querySelector('#dict-time'); if(s) s.textContent = clock(r.secs); }, full:() => mine === turn && write(), heard:pcm => { if(mine === turn && state === 'on') worker?.postMessage({live:mine, pcm}, [pcm.buffer]); }});
     if(mine !== turn) return r?.stop();
     rec = r; state = r ? 'on' : ''; draw();
+    if(r) worker?.postMessage({live:mine, lang, pack});
   }
   async function write(){
     const mine = turn, r = rec;
-    rec = null; state = 'busy'; draw();
+    rec = null; state = 'busy'; deaf(); draw();
     let text = '';
     try {
       text = await words(await r.stop(), spoken());
-      if(mine === turn && !text) toast(T('حرفی شنیده نشد', 'No words were heard'), true);
+      if(mine === turn && !text && !draft) toast(T('حرفی شنیده نشد', 'No words were heard'), true);
     } catch(e){
       console.error('speech', e);
-      if(mine === turn) toast(T('صدا به متن تبدیل نشد', 'The speech could not be turned into text'), true);
+      if(mine === turn && !draft) toast(T('صدا به متن تبدیل نشد', 'The speech could not be turned into text'), true);
     }
     place(); // the field may have changed since
     if(mine !== turn) return;
     state = '';
+    if(count(draft) > count(text)) text = draft.trim(); // the model stops too early now and then, and what stood there must not get lost
+    bare(el); show('');
     if(text) insert(text); else if(document.activeElement !== el) el = null;
     draw();
     if(text && send && el.id === 'chat-in') document.getElementById('chat-send')?.click();
@@ -135,7 +183,13 @@ export function dictation({call, toast, install}){
     const what = e.target.closest('[data-d]')?.dataset.d;
     if(what === 'go') press();
   });
-  box.addEventListener('change', e => { D.Settings.speech_lang = e.target.value; call('setting', {Key:'speech_lang', Value:e.target.value}); el?.focus({preventScroll:true}); });
+  box.addEventListener('change', e => {
+    D.Settings.speech_lang = e.target.value; call('setting', {Key:'speech_lang', Value:e.target.value}); el?.focus({preventScroll:true});
+    if(state === 'on'){ show(''); worker?.postMessage({live:turn, lang:spoken(), pack:packFor(spoken())}); }
+  });
+  // The draft changes until the end, so nobody can type into it. What was said is sent once it is written.
+  document.addEventListener('beforeinput', e => { if(draft && state && e.target === el) e.preventDefault(); }, true);
+  document.addEventListener('click', e => { if(state === 'on' && el.id === 'chat-in' && e.target.closest('#chat-send')){ e.preventDefault(); e.stopPropagation(); send = true; write(); } }, true);
   document.addEventListener('keydown', e => {
     if(e.metaKey && e.shiftKey && e.code === 'KeyD'){ e.preventDefault(); press(); }
     // Enter ends the recording. In the chat the message goes too, once it is written; in other fields nothing else happens.
@@ -144,6 +198,6 @@ export function dictation({call, toast, install}){
       if(state !== 'ask') send = true;
       if(state === 'on') write();
     }
-    else if(e.key === 'Escape' && state && state !== 'busy'){ e.stopPropagation(); const was = el; leave(); if(was.isConnected){ el = was; el.focus(); draw(); } }
+    else if(e.key === 'Escape' && state && state !== 'busy'){ e.stopPropagation(); const was = el; bare(el); show(''); leave(); if(was.isConnected){ el = was; el.focus(); draw(); } }
   }, true);
 }

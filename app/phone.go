@@ -259,8 +259,8 @@ func (p *phones) changed() {
 /* ---------- what a phone can ask for ---------- */
 
 // Messages come from other people, so the pages load nothing from outside and
-// run no script but their own.
-const phonePolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+// run no script but their own. Speech becomes text on the phone, in WebAssembly.
+const phonePolicy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 func (p *phones) handler(host string) http.Handler {
 	mux := http.NewServeMux()
@@ -272,6 +272,8 @@ func (p *phones) handler(host string) http.Handler {
 	mux.HandleFunc("POST /push", p.known(p.subscribe))
 	mux.HandleFunc("POST /chat", p.known(p.sendFile))
 	mux.HandleFunc("GET /chat/{file}", p.known(p.giveFile))
+	mux.HandleFunc("GET /speech/engine/{file}", p.known(p.giveSpeech(p.app.Engine)))
+	mux.HandleFunc("GET /speech/{file}", p.known(p.giveSpeech(os.DirFS(p.app.Speech.Dir))))
 	mux.Handle("GET /", p.pages())
 	guarded := http.NewCrossOriginProtection().Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -509,6 +511,7 @@ func (p *phones) giveState(w http.ResponseWriter, r *http.Request) {
 	}
 	// What only the settings of the Mac show stays there.
 	s.Homes, s.Git, s.SignedOut, s.Stores, s.Kept, s.Events, s.Changes, s.Phone = nil, nil, nil, nil, nil, nil, nil, own
+	s.Speech = p.app.Speech.Packs()
 	s.Messages = phoneMessages(s.Messages, s.Jobs)
 	if c, err := r.Cookie(phoneCookie); err == nil {
 		setToken(w, c.Value) // a browser forgets one that is never renewed
@@ -600,7 +603,7 @@ func (p *phones) events(w http.ResponseWriter, r *http.Request) {
 var phoneMethods = []string{
 	"message.approve", "message.reject",
 	"job.add", "job.ask", "job.raise", "job.move", "job.note", "job.answer", "job.review", "job.see", "wish.answer", "wish.forget",
-	"chat.list", "chat.media",
+	"chat.list", "chat.media", "chat.heard",
 	"call.start", "call.say", "call.end", "call.report",
 	"role.open", // work that is started needs its agent
 }
@@ -608,7 +611,7 @@ var phoneMethods = []string{
 func phoneMay(method string, args json.RawMessage) error {
 	switch method {
 	case "setting":
-		if in, err := decode[struct{ Key, Value string }](args); err != nil || in.Key != settingAside {
+		if in, err := decode[struct{ Key, Value string }](args); err != nil || in.Key != settingAside && in.Key != settingSpeech {
 			return core.ErrNotAllowed
 		}
 		return nil
@@ -678,6 +681,15 @@ func slow(w http.ResponseWriter) {
 	c, until := http.NewResponseController(w), time.Now().Add(15*time.Minute)
 	_ = c.SetReadDeadline(until)
 	_ = c.SetWriteDeadline(until)
+}
+
+// giveSpeech gives what turns speech into text, so that no sound has to leave the phone.
+func (p *phones) giveSpeech(files fs.FS) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		slow(w)
+		w.Header().Set("Cache-Control", "no-cache") // the page keeps it itself
+		http.ServeFileFS(w, r, files, r.PathValue("file"))
+	}
 }
 
 // sendFile sends a picture, a file or a recording in a chat. The form holds a

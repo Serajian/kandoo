@@ -82,7 +82,8 @@ func run(dir string, log *slog.Logger, logs *app.Logs) error {
 	}
 	models := &speech.Store{Dir: dir + " Speech", HTTP: slowly()}
 	s := &shell{log: log, exe: exe, quietly: filepath.Join(dir, "start-quietly"), dock: dock.New(), categories: map[string]bool{}}
-	assets, err := Assets(os.DirFS(resource(exe, "speech")), os.DirFS(models.Dir), macSound(listen, s.during, log))
+	engine := os.DirFS(resource(exe, "speech"))
+	assets, err := Assets(engine, os.DirFS(models.Dir), macSound(listen, s.during, log))
 	if err != nil {
 		return err
 	}
@@ -147,6 +148,7 @@ func run(dir string, log *slog.Logger, logs *app.Logs) error {
 		WriteCard: agent.WriteCard,
 		AskGuide:  agent.AskGuide,
 		Pages:     pages,
+		Engine:    engine,
 	}, dir)
 	if s.ui.err != nil {
 		log.Error("open the data", "error", s.ui.err)

@@ -134,3 +134,25 @@ button.pcard{flex:none;transition:background .15s var(--ease)}
 #v-screen{object-fit:contain}
 #v-me{position:absolute;z-index:1;top:14px;inset-inline-end:14px;width:104px;height:140px;object-fit:cover;border-radius:var(--r1);background:#111;transform:scaleX(-1)}
 .pwho .av.big{width:88px;height:88px;flex-basis:88px;margin-bottom:6px;font-size:34px}
+
+/* writing by voice: the button lies in the field that is written in */
+#app [dir] textarea.field,#app textarea.field,#app input.field:not([type=search]){resize:none}
+[dir="rtl"] #app :is(textarea,input:not([type=search])).field{padding-left:52px}
+[dir="ltr"] #app :is(textarea,input:not([type=search])).field{padding-right:52px}
+#dict{height:44px;border-radius:22px;font-size:var(--t2)}
+#dict.on{padding-inline:14px 3px}
+#dict button{width:40px;height:40px;border-radius:50%;background:var(--sel);color:var(--accent-ink)}
+#dict button::before{content:"";position:absolute;inset-block:-2px;width:44px} /* large enough for a finger */
+#dict.on .go,#dict.on .go:hover{background:var(--tint);color:var(--on-tint)}
+#dict button svg{width:20px;height:20px}
+#dict select{height:40px;font-size:16px;max-width:110px} /* below 16px an iPhone zooms in */
+#sheet{width:100%;max-width:560px;margin:auto auto 0;padding:20px 16px calc(16px + env(safe-area-inset-bottom));border:0;border-radius:20px 20px 0 0;background:var(--panel);color:var(--ink)}
+#sheet[open]{display:flex;flex-direction:column;gap:14px;animation:rise .22s var(--ease)}
+#sheet::backdrop{background:rgb(27 25 21/.4)}
+#sheet h2{font-size:var(--t4);font-weight:600}
+#sheet p{color:var(--sub);line-height:1.8}
+#sheet .pm{display:block;margin-top:8px;font-size:var(--t1);color:var(--sub)}
+#sheet .btn{justify-content:center;width:100%;min-height:48px;font-size:var(--t3)}
+#sheet .badtxt{color:var(--bad)}
+@keyframes rise{from{transform:translateY(40%);opacity:0}}
+@media (prefers-reduced-motion:reduce){#sheet[open]{animation:none}}

@@ -1,6 +1,7 @@
 // The worker that turns speech into text, with the models of tinyasr
 // (https://github.com/dkaraush/tinyasr, GPL-3.0) in WebAssembly. It gets
-// {id, pcm, lang, pack} and answers {id, text} or {id, error}. Without pcm it only loads the model. No sound goes anywhere else.
+// {id, pcm, lang, pack} and answers {id, text} or {id, error}. Without pcm it only loads the model. What is
+// said right now comes with live instead, see listen. No sound goes anywhere else.
 const fetched = async name => { const r = await fetch('/speech/' + name); if(!r.ok) throw new Error(name + ': ' + r.status); return r; };
 const unpacked = async name => new Uint8Array(await new Response((await fetched(name)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 
@@ -47,7 +48,46 @@ function hear(model, pcm, lang){
   return text.trim();
 }
 
-onmessage = async ({data:{id, pcm, lang, pack}}) => {
+/* ---------- while somebody speaks ---------- */
+// {live, lang, pack} starts, {live, pcm} goes on and {live:0} ends. The answers are {live, text}: all words so far.
+// They are only a draft. A session can lose the last words at its end, so hear writes the whole once more.
+let live = null;
+const joined = (text, all) => all.reduce((a, w) => a + (a && !w.join ? ' ' : '') + w.text, text);
+function listen({live:id, pcm, lang, pack}){
+  if(pcm){
+    if(live?.id === id){ live.parts.push(pcm); live.next ||= setTimeout(follow); }
+    return;
+  }
+  if(live){ clearTimeout(live.next); if(live.session) x.tinyasr_session_free(live.session); }
+  live = id ? {id, parts:[], sure:'', session:0, next:0} : null;
+  const mine = live;
+  if(mine) load(pack).then(model => {
+    if(live !== mine) return;
+    const name = new TextEncoder().encode(lang + '\0'), l = put(name);
+    try { mine.session = must(err => x.tinyasr_session_new(model, l, x.tinyasr_clock(), 0, 1, err, ERR)); } finally { x.tinyasr_dealloc(l, name.length); }
+  }).catch(() => {}); // hear says what is wrong
+}
+// follow takes all that has come by now, so that a slow phone does not fall behind by asking too often.
+function follow(){
+  live.next = 0;
+  if(!live.session){ live.next = setTimeout(follow, 100); return; }
+  const parts = live.parts.splice(0), pcm = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
+  parts.reduce((at, p) => { pcm.set(p, at); return at + p.length; }, 0);
+  const p = x.tinyasr_alloc(pcm.length * 4);
+  new Float32Array(x.memory.buffer, p, pcm.length).set(pcm);
+  const said = JSON.parse(str(x.tinyasr_session_push(live.session, p, pcm.length)));
+  x.tinyasr_dealloc(p, pcm.length * 4);
+  let open = null;
+  for(const e of said){
+    if(e.type === 'commit'){ live.sure = joined(live.sure, e.words); open = []; }
+    if(e.type === 'partial') open = [...e.open, ...e.tail];
+  }
+  if(open) postMessage({live:live.id, text:joined(live.sure, open)});
+}
+
+onmessage = async ({data}) => {
+  if(data.live !== undefined) return listen(data);
+  const {id, pcm, lang, pack} = data;
   if(!pcm) return load(pack).catch(() => {});
   try { postMessage({id, text:hear(await load(pack), pcm, lang)}); }
   catch(e){ postMessage({id, error:String(e?.message || e)}); }

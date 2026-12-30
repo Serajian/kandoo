@@ -314,11 +314,11 @@ If you started to share your screen while Kandoo was behind other windows, closi
 > prefs|speech | Speech
 1. Install your language once, under “Speech” in Settings (about 30 to 40 MB).
 2. In any text field, except for passwords, links, addresses and numbers, press the small microphone in its corner or ⇧⌘D, and speak.
-3. Press again and the text is written. In a chat, Enter sends it once it is written. Esc throws the sound away.
+3. The words come while you speak and may still change a little. Press again and the final text takes their place. In a chat, Enter or “Send” sends it once it is written. Esc throws away what you said.
 Your voice becomes text on this Mac and goes nowhere. It needs macOS 13.3 or newer.
 ### voicetext | chats | How do I turn a voice message into text?
 > prefs|speech | Speech
-Press the button beside the voice message that writes its text. If the language was wrong, the button under the text writes it in another one. The language has to be installed under “Speech”. The other side is not told.
+Press the button beside the voice message that writes its text. If the language was wrong, the button under the text writes it in another one. The language has to be installed under “Speech”. The other side is not told. The phone has the same button.
 
 ## Storage
 ### storage | prefs | What is a storage space good for?
@@ -355,6 +355,7 @@ Only devices of your own Tailscale account can reach it. If you lose the phone, 
 - Answer the questions of agents and messages, and check finished tasks.
 - See the board of every project and give new tasks.
 - Chat with your colleague: text, pictures, files and voice messages.
+- Speak instead of typing: press the small microphone in the corner of a text field. The first time, the language installed on the Mac comes over to the phone once (about 30 to 40 MB). Your voice becomes text on the phone itself and goes nowhere.
 - Call your colleague from the top of the chat. If you leave the page of the call for more than 15 seconds, the call ends.
 - Switch on “Notifications” under “This phone” to hear when something waits for you. It does not say what is in the message, and it does not come while notifications are off on the Mac.
 The Mac has to be on, with Kandoo open. When somebody calls you, only the Mac rings, and you can only show your screen from the Mac.

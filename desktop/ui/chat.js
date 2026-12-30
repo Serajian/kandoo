@@ -101,7 +101,7 @@ const topicList = () => `<div class="tlist" data-key="topics">${[...C.topics].re
 const ico = (icon, action, label, on) => `<button class="ico ${on ? 'on' : ''}" data-a="${action}" data-tip="${label}" aria-label="${label}" ${on === undefined ? '' : `aria-pressed="${!!on}"`}>${icon}</button>`;
 
 function content(m){
-  const f = m.File, hears = canHear && !S.phone; // the languages are on the Mac
+  const f = m.File, hears = canHear;
   if(!f) return '';
   // What was heard stays when the recording is cleared. Another language is a click away, because nobody says which one was spoken.
   const busy = C.hearing.has(m.ID), was = C.heardAs[m.ID] || (/[\u0600-\u06FF]/.test(m.Heard) ? 'fa' : 'en'), others = hears ? langs().filter(x => x !== was) : [];

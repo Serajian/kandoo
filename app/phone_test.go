@@ -6,6 +6,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -183,6 +185,42 @@ func TestPhone_ShutsOutEverybodyElse(t *testing.T) {
 	}
 }
 
+func TestPhone_GetsTheSpeechModelsOnlyOnceItIsLetIn(t *testing.T) {
+	d, h := withPhone(t)
+	if err := os.MkdirAll(d.dir+" Speech", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(d.dir+" Speech", "en-fa.tzf.gz"), []byte("model"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{"/speech/en-fa.tzf.gz": "model", "/speech/engine/tinyasr.wasm": "engine"}
+	for path := range files {
+		if got := h.do("GET", path, "").StatusCode; got != http.StatusUnauthorized {
+			t.Errorf("%s before the user said yes: want 401, got %d", path, got)
+		}
+	}
+	h.letIn()
+	for path, want := range files {
+		resp := h.do("GET", path, "")
+		if b, _ := io.ReadAll(resp.Body); string(b) != want || resp.ContentLength != int64(len(want)) {
+			t.Errorf("%s: want %q and its size, got %d %q of %d", path, want, resp.StatusCode, b, resp.ContentLength)
+		}
+		if p := resp.Header.Get("Content-Security-Policy"); !strings.Contains(p, "script-src 'self' 'wasm-unsafe-eval';") {
+			t.Errorf("%s: the engine may not run under %q", path, p)
+		}
+	}
+	var s State
+	if err := json.NewDecoder(h.do("GET", "/state", "").Body).Decode(&s); err != nil || len(s.Speech) == 0 {
+		t.Errorf("want the languages in the state, got %d and %v", len(s.Speech), err)
+	}
+	if got := h.do("GET", "/speech/..%2Fkandoo.db", "").StatusCode; got == http.StatusOK {
+		t.Error("a file outside the folder was given")
+	}
+	if got := h.call("setting", obj{"Key": "speech_lang", "Value": "en"}); got.Code != "" || d.state().Settings["speech_lang"] != "en" {
+		t.Errorf("want the spoken language changed, got %+v", got)
+	}
+}
+
 func TestPhone_CallsOnlyWhatItsPagesNeed(t *testing.T) {
 	d, h := withPhone(t)
 	h.letIn()
@@ -301,5 +339,7 @@ func TestPages_AreSentAgainOnlyWhenTheyChanged(t *testing.T) {
 		t.Error("other files have the same tag")
 	}
 }
+
+var phoneEngine = fstest.MapFS{"tinyasr.wasm": {Data: []byte("engine")}}
 
 var phonePages = fstest.MapFS{"phone/index.html": {Data: []byte("<p>phone</p>")}, "phone/sw.js": {Data: []byte("1")}}

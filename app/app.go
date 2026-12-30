@@ -81,6 +81,7 @@ type Config struct {
 	// HearsMac says that this Mac lets Kandoo listen to its other programs.
 	HearsMac bool
 	Pages    fs.FS  // the interface, for a phone
+	Engine   fs.FS  // what turns speech into text, for a phone
 	Changed  func() // the state is not what it was
 	// SignedOut asks an agent whether the user has to sign in to it.
 	SignedOut func(ctx context.Context, a core.Agent, home string) bool

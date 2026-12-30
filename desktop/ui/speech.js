@@ -11,7 +11,7 @@ const NAMES = {'ku-Kurmanji':['کردی کرمانجی', 'Kurmanji Kurdish'], 'k
   tr:['ترکی استانبولی', 'Turkish'], az:['ترکی آذربایجانی', 'Azerbaijani'], ba:['باشقیری', 'Bashkir']};
 const usual = {};
 export const langName = (code, to = LANG) => NAMES[code]?.[to === 'fa' ? 0 : 1] || (usual[to] ||= new Intl.DisplayNames(to, {type:'language'})).of(code);
-const packName = p => new Intl.ListFormat(LANG).format([...p.Langs].sort((a, b) => (b === LANG) - (a === LANG)).map(x => langName(x)));
+export const packName = p => new Intl.ListFormat(LANG).format([...p.Langs].sort((a, b) => (b === LANG) - (a === LANG)).map(x => langName(x)));
 
 const here = () => D.Speech.filter(p => p.Here), busy = () => D.Speech.filter(p => p.Busy);
 export const langs = () => [...new Set(here().flatMap(p => p.Langs))];

@@ -8,7 +8,9 @@ import {loadPics} from '../pics.js';
 import {chatting} from '../chat.js';
 import {calls, inCall, phoneCall} from '../call.js';
 import {sentence} from '../says.js';
+import {dictation} from '../mic.js';
 import {at, head, look, over, page, pane} from './pages.js';
+import {bringing, mark, sized} from './voice.js';
 
 const $ = id => document.getElementById(id);
 const icon = d => `<svg class="pbig" viewBox="0 0 20 20" aria-hidden="true">${d}</svg>`;
@@ -43,6 +45,7 @@ async function once(){
     if(!r.ok) throw Error(r.status);
     const s = await r.json();
     localStorage.setItem('lang', s.Lang = speak(s.Lang));
+    await sized; mark(s.Speech);
     take(s); clearTimeout(timer);
     const first = stage !== 'in';
     stage = 'in'; listen();
@@ -207,12 +210,13 @@ history.replaceState({...at}, '');
 
 /* ---------- what a tap does ---------- */
 const tasks = tasking({call, render, toast, close:() => DO.back(), open:() => {}, show:() => {}, setRole:() => {}});
-const chats = chatting({call, render, toast, open:(what, id) => DO.open(what, id), close:() => {}, install:() => {}, make:() => {}});
+const voice = bringing({render, toast});
+const chats = chatting({call, render, toast, open:(what, id) => DO.open(what, id), close:() => {}, install:voice.ask, make:() => {}});
 const phone = calls({call, render, toast, go:() => {}, show:() => {}, quiet:chats.quiet, clicked:() => {}});
 const files = Object.assign(document.createElement('input'), {type:'file', multiple:true, onchange:() => { chats.attach(S.peer, files.files); files.value = ''; }});
 const decided = () => toast(T('ثبت شد', 'Done'));
 const DO = {
-  ...tasks.DO, ...chats.DO, ...phone.DO,
+  ...tasks.DO, ...chats.DO, ...phone.DO, ...voice.DO,
   go, back:() => { if(!at.n) return open({page:'home'}); if(!turning){ turning = true; history.back(); } },
   // The first page is always under the others.
   tab:page => { if(page === at.page) return; if(!at.n) return go(page); if(page === 'home') return DO.back(); open({page, n:at.n}); history.replaceState({...at}, ''); },
@@ -265,7 +269,8 @@ const DO = {
     await load();
   },
 };
-const CHANGE = {lang:async v => { localStorage.setItem('lang', v); await load(); arrived(); }, formproj:v => { Object.assign(S.m, {proj:v, role:undefined, text:$('t-text').value}); render(); }};
+const CHANGE = {lang:async v => { localStorage.setItem('lang', v); await load(); arrived(); }, formproj:v => { Object.assign(S.m, {proj:v, role:undefined, text:$('t-text').value}); render(); }, heardAs:(v, id) => v && DO.chear(id, v)};
+dictation({call, toast, install:voice.ask});
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-a]');
   if(!el || el.disabled) return;
@@ -275,7 +280,7 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('input', e => { if(e.target.dataset.input === 'findproj'){ look.q = e.target.value; render(); } });
 document.addEventListener('keydown', e => { if(e.key === 'Enter' && !e.isComposing && e.target.dataset.enter){ e.preventDefault(); const [name, ...args] = e.target.dataset.enter.split('|'); DO[name](...args); } });
-document.addEventListener('change', e => CHANGE[e.target.dataset.change]?.(e.target.value));
+document.addEventListener('change', e => CHANGE[e.target.dataset.change]?.(e.target.value, e.target.dataset.folder));
 
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); offer = e; render(); });
 addEventListener('appinstalled', () => { added = true; render(); });

@@ -37,8 +37,11 @@ if [ -e "$signing" ]; then
 	pass=$(uuidgen)
 	/usr/bin/openssl pkcs12 -export -inkey "$signing" -in packaging/signing.pem -out "$tmp/key.p12" -passout "pass:$pass"
 	security create-keychain -p "$pass" "$chain"
+	security set-keychain-settings "$chain" # else it locks itself after 5 minutes, and signing waits for a password for ever
 	security import "$tmp/key.p12" -k "$chain" -P "$pass" -T /usr/bin/codesign >/dev/null
 	security set-key-partition-list -S apple-tool:,apple: -s -k "$pass" "$chain" >/dev/null
+	# macOS 26, which GitHub has, only finds it in a keychain of the search list.
+	[ -z "${CI:-}" ] || security list-keychains -d user -s "$chain" $(security list-keychains -d user | tr -d '"')
 	signer="--keychain $chain --sign $(/usr/bin/openssl x509 -in packaging/signing.pem -noout -fingerprint -sha1 | sed 's/.*=//; s/://g')"
 else
 	echo "no $signing: this build is only for trying out" >&2

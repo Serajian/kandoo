@@ -6,7 +6,7 @@ import {btn, sw} from '../views.js';
 import {tasking, jobOf} from '../tasks.js';
 import {loadPics} from '../pics.js';
 import {C, chatting} from '../chat.js';
-import {calls, inCall, phoneCall} from '../call.js';
+import {calls, inCall, phoneCall, ringing, ringPage} from '../call.js';
 import {sentence} from '../says.js';
 import {dictation} from '../mic.js';
 import {at, head, look, over, page, pane} from './pages.js';
@@ -169,10 +169,10 @@ const me = () => head(T('این گوشی', 'This phone')) + pane(`
 let shown = '';
 function render(){
   Object.assign(document.documentElement, {lang:LANG, dir:LANG === 'fa' ? 'rtl' : 'ltr'});
-  const calling = inCall(); // it goes on without the Mac for a while, so nothing hides it
-  if(stage === 'in' && over() && !calling) return DO.back(); // what the page was about is done
+  const calling = inCall(), rings = stage === 'in' && ringing(); // a call goes on without the Mac for a while, so nothing hides it
+  if(stage === 'in' && over() && !calling && !rings) return DO.back(); // what the page was about is done
   if(stage === 'in' && at.page === 'mate' && !document.hidden) hear(at.id);
-  const where = calling ? 'call' : [stage, stage === 'in' && asksPush(), LANG, at.page, at.id].join('|'), html = calling ? phoneCall() : VIEW[stage](), same = shown === where;
+  const where = calling ? 'call' : rings ? 'ring' : [stage, stage === 'in' && asksPush(), LANG, at.page, at.id].join('|'), html = calling ? phoneCall() : rings ? ringPage() : VIEW[stage](), same = shown === where;
   swap($('app'), html, {same, first:!shown, focus:!S.focus});
   shown = where;
   if(stage === 'in') loadPics(call, render);

@@ -1,4 +1,4 @@
-// What one hears at this page during a call. The ring of the other one comes from Go, because their window may be closed.
+// What one hears at this page during a call. A Mac rings from Go, because its window may be closed. A phone rings here.
 let ac = null, end;
 
 // tone is even, like that of a telephone. note fades away.
@@ -17,6 +17,7 @@ function voice(hz, at, long){
 }
 // Each says how long it takes. All of it is laid out at once, because timers sleep in a hidden window.
 const SOUNDS = {
+  ring:() => { for(let i = 0; i < 17; i++) [[784, 0], [1047, .16], [1319, .32], [1047, .48], [1568, .68], [1319, .94]].forEach(([hz, at]) => note(hz, i * 3 + at + .05, .65)); return 51; }, // like desktop/sounds/make.mjs
   ringing:() => { for(let i = 0; i < 12; i++) tone(425, i * 4 + .1, 1); return 48; },
   up:() => { note(659, .05, .3); note(988, .18, .5); return .8; },
   down:() => { note(784, .05, .25); note(523, .18, .5); return .8; },

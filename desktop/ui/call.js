@@ -1,6 +1,6 @@
 // Calls with other people: ringing, the sound and the pictures, and what the user sees of them.
 // Go rings and carries the packets. The two pages agree on the rest with each other.
-import {D, I, S, SIDE, T, fa, esc, zero, when, exact, clock} from './data.js';
+import {D, I, S, SIDE, T, fa, esc, zero, when, exact, clock, snoozed} from './data.js';
 import {btn, face} from './views.js';
 import {play} from './sounds.js';
 import {macSound} from './macsound.js';
@@ -142,10 +142,20 @@ export function phoneCall(){
     <button class="btn pend" data-a="callend">${svg(HANGUP, 20)}${T('تمام', 'End')}</button></div></section>`;
 }
 
+// ringing is the call that waits for an answer.
+export const ringing = () => { const c = D.Call; return SIDE || K || !c || c.Mine || !zero(c.Since) || c.ID === gone ? null : c; };
+// ringPage is what rings on a phone, whatever it showed before.
+export function ringPage(){
+  const c = ringing();
+  return `<section class="pcallp" data-key="ring" role="alertdialog" aria-labelledby="ring-who" aria-describedby="ring-what"><div class="pwho">${face(I.peer[c.PeerID], true)}
+    <h1 id="ring-who">${T(`<bdi>${esc(name(c.PeerID))}</bdi> زنگ می‌زند`, `<bdi>${esc(name(c.PeerID))}</bdi> is calling`)}</h1><p id="ring-what">${c.Video ? T('تماس تصویری', 'Video call') : T('تماس صوتی', 'Voice call')}</p>
+    <div class="pask">${c.Video ? btn(svg(CAM, 20) + T('جواب با تصویر', 'Answer with video'), 'callyes|1', 'pri') + btn(T('فقط صدا', 'Voice only'), 'callyes') : btn(T('جواب', 'Answer'), 'callyes', 'pri')}${btn(T('رد کن', 'Decline'), 'callend', 'pend')}</div>
+    <p>${T('مکت هم زنگ می‌خورد. هر جا جواب بدهی، بقیه ساکت می‌شوند.', 'Your Mac rings too. Once you answer on one, the others stop.')}</p></div></section>`;
+}
 // ringCard is what rings, on whatever page the user is.
 export function ringCard(){
-  const c = D.Call;
-  if(SIDE || K || !c || c.Mine || !zero(c.Since) || c.ID === gone) return '';
+  const c = ringing();
+  if(!c) return '';
   return `<div class="ring" data-key="ring" role="alertdialog" aria-labelledby="ring-who" aria-describedby="ring-what">${face(I.peer[c.PeerID], true)}
     <h2 id="ring-who">${T(`<bdi>${esc(name(c.PeerID))}</bdi> زنگ می‌زند`, `<bdi>${esc(name(c.PeerID))}</bdi> is calling`)}</h2><p class="mt" id="ring-what">${c.Video ? T('تماس تصویری', 'Video call') : T('تماس صوتی', 'Voice call')}</p>
     <div class="row2">${c.Video ? btn(T('جواب با تصویر', 'Answer with video'), 'callyes|1', 'pri') + btn(T('فقط صدا', 'Voice only'), 'callyes') : btn(T('جواب', 'Answer'), 'callyes', 'pri')}${btn(T('رد کن', 'Decline'), 'callend', 'del')}</div></div>`;
@@ -234,6 +244,7 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
   async function begin(k, video){
     K = {id:'', since:'', up:false, read:0, work:Promise.resolve(), them:{}, mic:null, clean:null, cam:null, screen:null, sound:null, place:{}, ratio:{}, box:{w:900, h:640}, big:'', full:'', held:'', top:1, gone:0, quiet:0, energy:NaN, ...k};
     k = K;
+    chime();
     if(S.phone) navigator.wakeLock?.request('screen').then(x => K === k ? k.lock = x : x.release()).catch(() => {}); // a dark screen would end the call
     show('chats'); // the chat of this person becomes the stage
     k.mic = await microphone();
@@ -269,7 +280,7 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
   }
   function end(why = ''){
     const id = K ? K.id : D.Call?.ID;
-    if(K) over(K.since ? 'down' : ''); else { gone = id; render(); }
+    if(K) over(K.since ? 'down' : ''); else { gone = id; chime(); render(); }
     return id && call('call.end', {ID:id, Why:why}, true); // without an id it ends as soon as Go has given it one
   }
   const lost = k => { if(K !== k) return; toast(T('ارتباط تماس قطع شد', 'The connection of the call was lost'), true); return end('lost'); };
@@ -326,11 +337,21 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
   const next = (k, work) => { k.work = k.work.then(() => K === k && work(k)).catch(e => { console.error('call', e); return lost(k); }); };
 
   const WHY = {declined:w => T(`${w} تماس را رد کرد`, `${w} declined the call`), busy:w => T(`${w} در تماس دیگری است`, `${w} is in another call`), nobody:w => T(`${w} جواب نداد`, `${w} did not answer`), lost:() => T('ارتباط تماس قطع شد', 'The connection of the call was lost')};
+  // chime rings on a phone while somebody calls. A page that nobody touched yet may stay silent.
+  let chimes = '';
+  function chime(){
+    const id = S.phone && !snoozed('all') && ringing()?.ID || '';
+    if(id === chimes) return;
+    chimes = id;
+    play(id && 'ring');
+    navigator.vibrate?.(id ? Array(17).fill([600, 400, 600, 1400]).flat() : 0);
+  }
   // follow takes what Go knows about the call.
   function follow(){
     if(SIDE) return;
     const c = D.Call?.Phone && !S.phone ? null : D.Call, k = K; // a phone of the user looks after its own
     if(c && c.ID !== known){ known = c.ID; quiet(); } // a voice message gives way
+    chime();
     if(!k){
       // This page knows nothing of a call that goes on: it was loaded anew.
       if(c && c.ID !== gone && (c.Mine || !zero(c.Since))) end('lost');
@@ -585,7 +606,7 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
       if(!c || K) return;
       S.peer = c.PeerID;
       const k = await begin({id:c.ID, peer:c.PeerID, mine:false, seen:true}, video);
-      if(!k) return D.Call?.ID === c.ID && !K ? end() : null;
+      if(!k) return S.phone ? (chime(), render()) : D.Call?.ID === c.ID && !K ? end() : null; // without a microphone the phone leaves it to the Mac
       render();
       if(!(await call('call.answer', {ID:k.id})).ok && K === k) over();
     },

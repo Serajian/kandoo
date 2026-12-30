@@ -128,6 +128,86 @@ func TestPush_RingsAPhoneThatDoesNotShowKandoo(t *testing.T) {
 	eventually(t, "an address that is gone is forgotten", func() bool { return !h.state().Phone.Push })
 }
 
+// word is what the phone asks for when a notification comes.
+func (h *handset) word() (w PushWord) {
+	h.t.Helper()
+	if err := json.NewDecoder(h.do("GET", "/word", "").Body).Decode(&w); err != nil {
+		h.t.Fatal(err)
+	}
+	return w
+}
+
+func TestPush_RingsAPhoneAgainAndAgainWhileSomebodyCalls(t *testing.T) {
+	for name, tc := range map[string]struct {
+		end    func(ali, sara *desk, id string)
+		missed bool
+	}{
+		"nobody answers":  {func(_, sara *desk, id string) { must[any](sara, "call.end", obj{"ID": id}) }, true},
+		"the Mac does":    {func(ali, _ *desk, id string) { must[any](ali, "call.answer", obj{"ID": id}) }, false},
+		"the Mac says no": {func(ali, _ *desk, id string) { must[any](ali, "call.end", obj{"ID": id}) }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ali, sara := callers(t)
+			service := &bringer{status: http.StatusCreated}
+			ali.app.phones.http = &http.Client{Transport: service}
+			ali.app.phones.beat = 20 * time.Millisecond
+			h := openDoor(ali)
+			h.letIn()
+			h.push(pushTo)
+			if w := h.word(); w != (PushWord{}) {
+				t.Errorf("want no word of a call before there is one, got %+v", w)
+			}
+			id := sara.ring(true)
+			eventually(t, "the phone rings again and again", func() bool { return service.rang() > 3 })
+			caller := ali.state().Peers[0].Name
+			if w := h.word(); w != (PushWord{Who: caller, Video: true, Rings: true}) {
+				t.Errorf("want who calls, got %+v", w)
+			}
+			service.mu.Lock()
+			first := service.got[0]
+			service.mu.Unlock()
+			if first.ContentLength != 0 || first.Header.Get("TTL") != "45" {
+				t.Errorf("want nothing in it, and no ring that comes too late, got %d bytes, TTL %q", first.ContentLength, first.Header.Get("TTL"))
+			}
+
+			tc.end(ali, sara, id)
+			eventually(t, "the phone hears of the end", func() bool { return !h.word().Rings })
+			if w := h.word(); w != (PushWord{Who: caller, Video: true, Missed: tc.missed}) {
+				t.Errorf("want missed %v, got %+v", tc.missed, w)
+			}
+			time.Sleep(100 * time.Millisecond) // what is on its way arrives
+			n := service.rang()
+			time.Sleep(200 * time.Millisecond)
+			if more := service.rang(); more != n {
+				t.Errorf("rang %d times more after the end", more-n)
+			}
+			service.mu.Lock()
+			defer service.mu.Unlock()
+			for _, r := range service.got {
+				if r.Header.Get("TTL") != "45" {
+					t.Error("want the missed call told once, not also as something that waits")
+				}
+			}
+		})
+	}
+}
+
+func TestPush_StaysSilentAboutACallWhileEverythingIsHeld(t *testing.T) {
+	ali, sara := callers(t)
+	service := &bringer{status: http.StatusCreated}
+	ali.app.phones.http = &http.Client{Transport: service}
+	h := openDoor(ali)
+	h.letIn()
+	h.push(pushTo)
+	must[any](ali, "snooze", obj{"Scope": "all", "Until": time.Now().Add(time.Hour)})
+	sara.ring(false)
+	eventually(t, "the call is there", func() bool { return ali.state().Call.rings() })
+	time.Sleep(200 * time.Millisecond)
+	if n := service.rang(); n != 0 || h.word() != (PushWord{}) {
+		t.Errorf("rang %d times with the word %+v, want nothing", n, h.word())
+	}
+}
+
 func TestPush_TakesOnlyTheAddressOfAService(t *testing.T) {
 	_, h := withPhone(t)
 	h.letIn()

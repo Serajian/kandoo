@@ -25,10 +25,20 @@ async function page(path){
   }
 }
 
-// The Mac says only that something waits, so nobody on the way can read what.
+// What comes over the service says only that something waits, so nobody on the way can read what.
+// Who calls the phone asks the Mac itself. Without an answer it stays with those words.
+async function word(){
+  try { const r = await fetch('/word', {cache:'no-store', signal:AbortSignal.timeout(3000)}); return r.ok ? await r.json() : {}; } catch { return {}; }
+}
 self.addEventListener('push', e => e.waitUntil((async () => {
-  const fa = await (await (await caches.open(KEPT)).match('/lang'))?.text() !== 'en';
-  await self.registration.showNotification(fa ? 'کندو' : 'Kandoo', {body:fa ? 'چیزی منتظر توست' : 'Something waits for you', dir:fa ? 'rtl' : 'ltr', icon:'/phone/icon-192.png', tag:'kandoo', renotify:true});
+  const fa = await (await (await caches.open(KEPT)).match('/lang'))?.text() !== 'en', w = await word(), say = (f, en) => fa ? f : en;
+  const kind = w.Video ? say('تماس تصویری', 'Video call') : say('تماس صوتی', 'Voice call');
+  const [title, body] = !w.Who ? [say('کندو', 'Kandoo'), say('چیزی منتظر توست', 'Something waits for you')]
+    : w.Rings ? [say(`${w.Who} زنگ می‌زند`, `${w.Who} is calling`), kind + say('. بزن تا جواب بدهی', '. Tap to answer')]
+    : w.Missed ? [say('تماس بی‌پاسخ', 'Missed call'), `${w.Who} · ${kind}`]
+    : [w.Who, say('این تماس روی دستگاه دیگری جواب گرفت', 'This call was taken care of on another device')];
+  const calm = !!w.Who && !w.Rings; // the end of a call takes the place of its ring without a sound
+  await self.registration.showNotification(title, {body, dir:fa ? 'rtl' : 'ltr', icon:'/phone/icon-192.png', tag:'kandoo', ...(calm ? {silent:true} : {renotify:true}), ...(w.Rings && {requireInteraction:true, vibrate:[600, 400, 600]})});
 })()));
 self.addEventListener('notificationclick', e => {
   e.notification.close();

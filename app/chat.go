@@ -114,13 +114,17 @@ func (n *notifier) lookCall(in news) (notes []Note, gone []string) {
 	}
 	if n.rang != "" {
 		gone = append(gone, "call:"+n.rang)
+		if in.over.ID == n.rang && in.over.Missed {
+			n.missed = in.over.PeerID
+		}
 	}
 	if n.rang = id; id != "" {
+		n.missed = ""
 		body := in.names.say("تماس صوتی", "Voice call")
 		if in.call.Video {
 			body = in.names.say("تماس تصویری", "Video call")
 		}
-		notes = append(notes, Note{ID: "call:" + id, Title: in.names.say("%s زنگ می‌زند", "%s is calling", strings.TrimSpace(in.names.peers[in.call.PeerID].Name)), Body: body, Page: "chat:" + in.call.PeerID})
+		notes = append(notes, Note{ID: "call:" + id, Title: in.names.say("%s زنگ می‌زند", "%s is calling", in.caller()), Body: body, Page: "chat:" + in.call.PeerID})
 	}
 	return notes, gone
 }
@@ -143,13 +147,16 @@ func (n *notifier) lookChats(in news, first bool) (notes []Note, gone []string) 
 		if first || r.Unread <= before || r.PeerID == in.reading || !on(in.settings, "notify_mac") || !on(in.settings, "chat_notify") {
 			continue
 		}
-		body := in.names.say("پیام تازه در گفتگو", "New message in your chat")
+		body, told := in.names.say("پیام تازه در گفتگو", "New message in your chat"), false
 		if r.Last != nil && r.Last.Call != "" {
 			body = in.names.say("تماس بی‌پاسخ", "Missed call")
+			if told = n.missed == r.PeerID; told { // the phones know from the ring
+				n.missed = ""
+			}
 		} else if r.Unread > 1 {
 			body = in.names.say("%d پیام تازه در گفتگو", "%d new messages in your chat", r.Unread)
 		}
-		notes = append(notes, Note{ID: id, Title: strings.TrimSpace(in.names.peers[r.PeerID].Name), Body: body, Page: id, Phone: true})
+		notes = append(notes, Note{ID: id, Title: strings.TrimSpace(in.names.peers[r.PeerID].Name), Body: body, Page: id, Phone: !told})
 	}
 	return notes, gone
 }

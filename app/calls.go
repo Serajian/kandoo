@@ -61,7 +61,10 @@ type CallView struct {
 }
 
 // CallOver is the last call that ended.
-type CallOver struct{ ID, Why string }
+type CallOver struct {
+	ID, PeerID, Why string
+	Missed          bool // it rang here, and the user does not know
+}
 
 // callSignal is what two Kandoos say about a call. An open with a port is also
 // the answer to a ring.
@@ -189,13 +192,21 @@ func (a *App) callChanged(ctx context.Context) {
 	a.changed() // for the notification
 }
 
-func (a *App) answerCall(ctx context.Context, in byID) error {
+type callAnswer struct {
+	ID string
+
+	phone string // the user answers there
+	page  *tailnet.Peer
+}
+
+func (a *App) answerCall(ctx context.Context, in callAnswer) error {
 	a.mu.Lock()
 	c := a.calling
 	if c == nil || c.ID != in.ID || !c.rings() {
 		a.mu.Unlock()
 		return core.ErrWrongStatus
 	}
+	c.Phone, c.page = in.phone, in.page
 	var device string
 	for device = range c.devices { // it came from one
 	}
@@ -320,7 +331,9 @@ func (a *App) finish(id, why string, tell bool) {
 		}
 		c.tell(s)
 	}
+	missed := rang && why != whyElsewhere && !(tell && why == whyEnded)
 	a.dropCall(why)
+	a.callOver.Missed = missed
 	a.mu.Unlock()
 	if c.bridge != nil {
 		c.bridge.Close()
@@ -330,7 +343,7 @@ func (a *App) finish(id, why string, tell bool) {
 		talked = max(time.Since(c.Since), time.Second)
 	}
 	if why != whyElsewhere {
-		if err := a.core.NoteCall(ctx, c.PeerID, kindOf(c.Video), c.Mine, talked, rang && !(tell && why == whyEnded)); err != nil {
+		if err := a.core.NoteCall(ctx, c.PeerID, kindOf(c.Video), c.Mine, talked, missed); err != nil {
 			a.Log.Error("note a call", "error", err)
 		}
 	}
@@ -343,7 +356,7 @@ func (a *App) dropCall(why string) {
 	c := a.calling
 	c.timer.Stop()
 	close(c.out)
-	a.calling, a.callOver = nil, CallOver{ID: c.ID, Why: why}
+	a.calling, a.callOver = nil, CallOver{ID: c.ID, PeerID: c.PeerID, Why: why}
 }
 
 // hangUp ends the call before the app closes, and gives the other end a moment

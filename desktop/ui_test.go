@@ -9,6 +9,8 @@ func TestUI_ShowsWhatOthersWriteAsText(t *testing.T) { runNode(t, "testdata/raw.
 
 func TestUI_WritesTheWordsWhileSomebodySpeaks(t *testing.T) { runNode(t, "testdata/live.mjs") }
 
+func TestUI_NotifiesAPhoneWhateverTheMacAnswers(t *testing.T) { runNode(t, "testdata/push.mjs") }
+
 func runNode(t *testing.T, script string) {
 	t.Helper()
 	t.Parallel()

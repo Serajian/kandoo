@@ -66,6 +66,7 @@ type phones struct {
 	app  *App
 	http *http.Client  // for the notifications
 	away time.Duration // see phoneAway
+	beat time.Duration // see ringBeat
 
 	mu      sync.Mutex
 	stop    context.CancelFunc // nil while the door is closed
@@ -74,6 +75,7 @@ type phones struct {
 	asks    []*phoneAsk
 	key     *ecdsa.PrivateKey        // see pushKey
 	streams map[chan struct{}]string // the pages that are open, with the ID of their phone
+	told    ringing
 }
 
 // PhoneView is what the settings show.
@@ -272,6 +274,7 @@ func (p *phones) handler(host string) http.Handler {
 	mux.HandleFunc("POST /call", p.known(p.take))
 	mux.HandleFunc("POST /leave", p.known(p.leave))
 	mux.HandleFunc("POST /push", p.known(p.subscribe))
+	mux.HandleFunc("GET /word", p.known(p.giveWord))
 	mux.HandleFunc("POST /chat", p.known(p.sendFile))
 	mux.HandleFunc("GET /chat/{file}", p.known(p.giveFile(p.app.core.ChatFile)))
 	mux.HandleFunc("POST /message", p.known(p.sendFile))
@@ -505,7 +508,7 @@ func (p *phones) giveState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	own := PhoneView{Push: phoneOf(r).Push != ""}
-	if s.Call != nil && s.Call.Phone != phoneOf(r).ID {
+	if s.Call != nil && !s.Call.rings() && s.Call.Phone != phoneOf(r).ID {
 		s.Call = nil
 	}
 	if key, err := p.pushKey(); err != nil { // everything else works without it
@@ -622,7 +625,7 @@ var phoneMethods = []string{
 	"message.approve", "message.reject",
 	"job.add", "job.ask", "job.raise", "job.move", "job.note", "job.answer", "job.review", "job.see", "wish.answer", "wish.forget",
 	"chat.list", "chat.media", "chat.heard",
-	"call.start", "call.say", "call.end", "call.report",
+	"call.start", "call.answer", "call.say", "call.end", "call.report",
 	"role.open", // work that is started needs its agent
 }
 
@@ -695,6 +698,14 @@ func (p *phones) call(r *http.Request, method string, args json.RawMessage) (any
 		own := ownOf(r)
 		in.phone, in.page = phoneOf(r).ID, &own
 		return p.app.startCall(r.Context(), in)
+	case "call.answer":
+		in, err := decode[callAnswer](args)
+		if err != nil {
+			return nil, err
+		}
+		own := ownOf(r)
+		in.phone, in.page = phoneOf(r).ID, &own
+		return nil, p.app.answerCall(r.Context(), in)
 	}
 	return p.app.Call(r.Context(), method, args)
 }

@@ -1,5 +1,14 @@
 [
   {
+    "Version": "1.0.19",
+    "Fa": [
+      "تماس همکارت روی گوشی هم زنگ می‌خورد، هم‌زمان با مک: روی هر کدام جواب بدهی، دیگری ساکت می‌شود. بعد از آپدیت، کندو را یک بار روی گوشی باز کن."
+    ],
+    "En": [
+      "Calls of your colleague ring on your phone too, together with the Mac: once you answer on one, the other stops. After the update, open Kandoo on the phone once."
+    ]
+  },
+  {
     "Version": "1.0.18",
     "Fa": [
       "کار تخته به سشن‌های خوابیدهٔ برنامهٔ Claude هم می‌رسد: «شروع» همان سشن خودت را باز و بیدار می‌کند، نه یک پنجرهٔ تازهٔ ترمینال.",

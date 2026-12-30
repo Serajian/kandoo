@@ -141,6 +141,8 @@ button.pcard{flex:none;transition:background .15s var(--ease)}
 .pwho h1{font-size:var(--t5);font-weight:700;overflow-wrap:anywhere}
 .pwho p{color:var(--sub);line-height:1.8}
 .pwho .calltime{font-size:var(--t4);font-variant-numeric:tabular-nums}
+.pask{display:flex;flex-direction:column;gap:10px;width:100%;max-width:300px;margin:22px 0 14px}
+#app .pask .btn{width:100%;margin:0}
 #app .pend{gap:8px;min-width:160px;margin-top:14px;background:#B5332A;color:#fff;border-color:transparent}
 .seen{justify-content:flex-end;background:#111}
 .seen .pwho{position:relative;gap:2px;padding:56px 24px 20px;background:linear-gradient(transparent,rgb(0 0 0/.75) 40%)}

@@ -379,7 +379,8 @@ Only devices of your own Tailscale account can reach it. If you lose the phone, 
 - Speak instead of typing: press the small microphone in the corner of a text field. The first time, the language installed on the Mac comes over to the phone once (about 30 to 40 MB). Your voice becomes text on the phone itself and goes nowhere.
 - Call your colleague from the top of the chat. If you leave the page of the call for more than 15 seconds, the call ends.
 - Switch on “Notifications” under “This phone” to hear when something waits for you. It does not say what is in the message, and it does not come while notifications are off on the Mac.
-The Mac has to be on, with Kandoo open. When somebody calls you, only the Mac rings, and you can only show your screen from the Mac.
+- Answer the calls of your colleague on the phone too: the Mac and the phone ring together, and once you answer on one, the other stops. While Kandoo is closed on the phone, a notification with their name and “is calling” comes several times in a row; tap it. “Notifications” have to be on for this.
+The Mac has to be on, with Kandoo open. You can only show your screen from the Mac.
 ### backup | prefs | How do I make a backup?
 > prefs|adv | Advanced
 1. In Settings, “Advanced” tab, press “Create” beside “Encrypted backup”.

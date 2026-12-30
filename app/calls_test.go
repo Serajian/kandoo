@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"strings"
@@ -234,6 +235,43 @@ func TestCall_FromAPhoneGoesThroughTheMacAndEndsWithItsPage(t *testing.T) {
 	eventually(t, "the end after the page is closed", func() bool { return ali.state().Call == nil && sara.state().Call == nil })
 	if got := ali.lastCall(); got.CallSecs == 0 || !got.Mine {
 		t.Errorf("want the call in the chat, got %+v", got)
+	}
+}
+
+func TestCall_IsAnsweredOnAPhoneAndGoesOnThere(t *testing.T) {
+	ali, sara := callers(t)
+	h := openDoor(ali)
+	h.letIn()
+	id := sara.ring(true)
+	eventually(t, "it rings on the phone and on the Mac", func() bool { return h.state().Call.rings() && ali.rung() })
+	if a := h.call("call.answer", obj{"ID": id}); a.Code != "" {
+		t.Fatalf("answer on the phone: %+v", a)
+	}
+	c := h.state().Call
+	if c == nil || c.Bridge == "" || c.Phone == "" || ali.state().Call.Phone != c.Phone {
+		t.Fatalf("want the call at the phone, got %+v", c)
+	}
+	if ali.rung() {
+		t.Error("the Mac still rings after the answer on the phone")
+	}
+	if err := ali.app.answerCall(t.Context(), callAnswer{ID: id}); !errors.Is(err, core.ErrWrongStatus) {
+		t.Errorf("want no second answer, got %v", err)
+	}
+	if a := h.call("call.end", obj{"ID": id}); a.Code != "" {
+		t.Fatalf("hang up on the phone: %+v", a)
+	}
+	eventually(t, "the end on both sides", func() bool { return ali.state().Call == nil && sara.state().Call == nil })
+}
+
+func TestCall_LeavesThePhoneOnceTheMacAnswers(t *testing.T) {
+	ali, sara := callers(t)
+	h := openDoor(ali)
+	h.letIn()
+	id := sara.ring(false)
+	eventually(t, "it rings on the phone", func() bool { return h.state().Call.rings() })
+	must[any](ali, "call.answer", obj{"ID": id})
+	if c := h.state().Call; c != nil {
+		t.Errorf("want no word on the phone of a call that the Mac has, got %+v", c)
 	}
 }
 

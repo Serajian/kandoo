@@ -37,6 +37,7 @@ type notifier struct {
 	shown  map[string]bool
 	unread map[string]int // chat messages by person, as far as they were told
 	rang   string         // the call that was told
+	missed string         // the person whose missed call the phones were told of
 }
 
 type news struct {
@@ -54,6 +55,7 @@ type news struct {
 	skills   map[string]bool // the roles whose newer skill waits for a yes
 	reading  string          // the person whose chat is in front of the user
 	call     *CallView
+	over     CallOver
 }
 
 func (n *notifier) step(ctx context.Context) error {
@@ -83,16 +85,27 @@ func (n *notifier) step(ctx context.Context) error {
 		}
 	}
 	n.app.mu.Lock()
-	in.reading, in.call = n.app.reading, n.app.calling.view()
+	in.reading, in.call, in.over = n.app.reading, n.app.calling.view(), n.app.callOver
 	n.app.mu.Unlock()
 	in.names = namesOf(n.app.lang(in.settings), roles, channels, peers)
 	n.record(ctx, in)
+	rang := n.rang
 	notes, gone, waiting, trouble := n.look(in)
 	for _, id := range gone {
 		n.app.Shell.Withdraw(id)
 	}
+	if n.rang != rang && rang != "" {
+		if err := n.app.phones.called(ctx, in.over.ID == rang && in.over.Missed); err != nil {
+			return err
+		}
+	}
+	if n.rang != rang && n.rang != "" {
+		if err := n.app.phones.calling(ctx, n.rang, PushWord{Who: in.caller(), Video: in.call.Video}); err != nil {
+			return err
+		}
+	}
 	if slices.ContainsFunc(notes, func(n Note) bool { return n.Phone }) {
-		if err := n.app.phones.ring(ctx); err != nil {
+		if err := n.app.phones.ring(ctx, pushKept); err != nil {
 			return err
 		}
 	}
@@ -132,6 +145,8 @@ func (n *notifier) record(ctx context.Context, in news) {
 	}
 }
 
+func (in news) caller() string { return strings.TrimSpace(in.names.peers[in.call.PeerID].Name) }
+
 func on(settings map[string]string, key string) bool { return settings[key] != "0" }
 
 // look compares and remembers. It has no other effect, so that it can be tested.
@@ -141,8 +156,8 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 		n.ready, n.shown = true, map[string]bool{}
 	}
 	words, aside := in.names, asideOf(in.settings)
-	notes, gone = n.lookChats(in, first)
 	ring, quiet := n.lookCall(in)
+	notes, gone = n.lookChats(in, first)
 	notes, gone = append(notes, ring...), append(gone, quiet...)
 	// place says whether a side wants to be told, and whether it is held back.
 	place := func(channelID, roleID string) (notify, held bool) {

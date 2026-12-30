@@ -133,7 +133,7 @@ func (c *Core) openInRole(ctx context.Context, roleID, path string) (*os.File, e
 	}
 	rel, err := filepath.Rel(r.Folder, path)
 	if err != nil || !filepath.IsLocal(rel) {
-		return nil, fmt.Errorf("an agent can only attach files of its own folder: %w", ErrNotAllowed)
+		return nil, fmt.Errorf("an agent can only use files of its own folder: %w", ErrNotAllowed)
 	}
 	root, err := os.OpenRoot(r.Folder)
 	if err != nil {

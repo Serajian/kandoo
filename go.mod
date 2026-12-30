@@ -11,6 +11,7 @@ require (
 	github.com/wailsapp/wails/v3 v3.2.0
 	github.com/zalando/go-keyring v0.2.9
 	golang.org/x/crypto v0.59.0
+	golang.org/x/image v0.46.0
 	modernc.org/sqlite v1.64.0
 	tailscale.com v1.106.8
 )
@@ -119,7 +120,6 @@ require (
 	go4.org/netipx v0.0.0-20260823151212-3075585bcbeb // indirect
 	golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba // indirect
 	golang.org/x/exp/typeparams v0.0.0-20260811152304-ee035b5b010f // indirect
-	golang.org/x/image v0.46.0 // indirect
 	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/net v0.62.0 // indirect
 	golang.org/x/oauth2 v0.37.0 // indirect

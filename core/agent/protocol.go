@@ -42,7 +42,9 @@ type Request struct {
 	Card    string          `json:"card,omitempty"`
 	Name    string          `json:"name,omitempty"`
 	Avatar  string          `json:"avatar,omitempty"`
-	Checks  []string        `json:"checks,omitempty"` // of a message of kind task
+	Photo   string          `json:"photo,omitempty"`   // the path of a picture, instead of an avatar
+	Project bool            `json:"project,omitempty"` // the avatar or photo is for the project of the role
+	Checks  []string        `json:"checks,omitempty"`  // of a message of kind task
 	Job     *Task           `json:"job,omitempty"`
 }
 

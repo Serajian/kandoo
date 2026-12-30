@@ -172,7 +172,8 @@ func (a *App) changed() {
 
 func (a *App) serveAgents(ctx context.Context) {
 	s := agent.NewServer(a.core)
-	s.SetAvatar = func(ctx context.Context, roleID, avatar string) error { return a.changeAvatar(ctx, roleID, avatar, "") }
+	s.SetAvatar = func(ctx context.Context, id, avatar string) error { return a.changeAvatar(ctx, id, avatar, "") }
+	s.SetPhoto = a.agentPhoto
 	if err := s.Serve(ctx); err != nil && ctx.Err() == nil {
 		a.Log.ErrorContext(ctx, "listen for agents", "error", err)
 		a.mu.Lock()

@@ -8,10 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	_ "image/jpeg" // the formats an avatar may have
-	_ "image/png"
+	"image/jpeg"
+	_ "image/png" // with jpeg, the formats an avatar may have
+	"io"
 	"regexp"
 	"strings"
+
+	"golang.org/x/image/draw"
 )
 
 // An avatar is "" for the one Kandoo gives by itself, mark:NAME for one of its
@@ -82,6 +85,69 @@ func (c *Core) SetAvatar(ctx context.Context, id, avatar, photo string) (old str
 		return fmt.Errorf("avatar of %s: %w", id, ErrNotFound)
 	})
 	return old, err
+}
+
+const (
+	maxPictureFile   = 20 << 20
+	maxPicturePixels = 40_000_000 // a small file can claim to be huge
+)
+
+// AgentPicture reads a picture from the folder of a role, for an agent. It
+// comes back square, in the two sizes the app makes of what the user picks.
+//
+// shortcut: a photo that a camera only marked as turned stays on its side; read
+// that mark when agents set photos and not only drawings.
+func (c *Core) AgentPicture(ctx context.Context, roleID, path string) (small, large string, err error) {
+	f, err := c.openInRole(ctx, roleID, path)
+	if err != nil {
+		return "", "", err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return "", "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", "", fmt.Errorf("not a file: %w", ErrInvalid)
+	}
+	if info.Size() > maxPictureFile {
+		return "", "", fmt.Errorf("over %d MB: %w", maxPictureFile>>20, ErrInvalid)
+	}
+	size, _, err := image.DecodeConfig(f)
+	if err != nil {
+		return "", "", fmt.Errorf("want a PNG or JPEG picture, %w: %w", err, ErrInvalid)
+	}
+	if size.Width*size.Height > maxPicturePixels {
+		return "", "", fmt.Errorf("%d by %d pixels is too large: %w", size.Width, size.Height, ErrInvalid)
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return "", "", err
+	}
+	pic, _, err := image.Decode(io.LimitReader(f, maxPictureFile))
+	if err != nil {
+		return "", "", fmt.Errorf("want a PNG or JPEG picture, %w: %w", err, ErrInvalid)
+	}
+	if small, err = square(pic, 96); err != nil {
+		return "", "", err
+	}
+	large, err = square(pic, 1024)
+	return small, large, err
+}
+
+// square cuts the middle out of a picture, as square in ui/app.js does.
+func square(pic image.Image, side int) (string, error) {
+	b := pic.Bounds()
+	n := min(b.Dx(), b.Dy())
+	side = min(side, n)
+	from := image.Rect(0, 0, n, n).Add(b.Min).Add(image.Pt((b.Dx()-n)/2, (b.Dy()-n)/2))
+	to := image.NewRGBA(image.Rect(0, 0, side, side))
+	draw.Draw(to, to.Bounds(), image.White, image.Point{}, draw.Src)
+	draw.CatmullRom.Scale(to, to.Bounds(), pic, from, draw.Over, nil)
+	var out bytes.Buffer
+	if err := jpeg.Encode(&out, to, &jpeg.Options{Quality: 88}); err != nil {
+		return "", err
+	}
+	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(out.Bytes()), nil
 }
 
 // Photos lists the large pictures that lie in a space.

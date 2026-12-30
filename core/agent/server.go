@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -21,7 +22,9 @@ type Server struct {
 	core *core.Core
 
 	// SetAvatar lets the app also clean up the photo that was there before.
-	SetAvatar func(ctx context.Context, roleID, avatar string) error
+	SetAvatar func(ctx context.Context, id, avatar string) error
+	// SetPhoto lets the app also keep the large picture in a space of the user.
+	SetPhoto func(ctx context.Context, id, small, large string) error
 	// AskDelay is how long the terminal has a question for itself.
 	AskDelay time.Duration
 
@@ -33,10 +36,12 @@ type Server struct {
 type waiter struct{ stop context.CancelFunc }
 
 func NewServer(c *core.Core) *Server {
-	return &Server{core: c, waiting: map[string]*waiter{}, AskDelay: 5 * time.Second, SetAvatar: func(ctx context.Context, roleID, avatar string) error {
-		_, err := c.SetAvatar(ctx, roleID, avatar, "")
+	set := func(ctx context.Context, id, avatar string) error {
+		_, err := c.SetAvatar(ctx, id, avatar, "")
 		return err
-	}}
+	}
+	return &Server{core: c, waiting: map[string]*waiter{}, AskDelay: 5 * time.Second, SetAvatar: set,
+		SetPhoto: func(ctx context.Context, id, small, _ string) error { return set(ctx, id, small) }}
 }
 
 // Serve listens until ctx ends.
@@ -444,16 +449,35 @@ func (s *Server) remind(ctx context.Context, role core.Role, r Request) (string,
 	return "The other side is reminded.", nil
 }
 
-// look renames the role or changes its avatar. "auto" is the one Kandoo gives
-// by itself.
+// look renames the role, or changes its avatar or that of its project. "auto"
+// is the one Kandoo gives by itself.
 func (s *Server) look(ctx context.Context, role core.Role, r Request) (string, error) {
-	if r.Name == "" && r.Avatar == "" {
-		return "", fmt.Errorf("give a name or an avatar: %w", core.ErrInvalid)
+	switch {
+	case r.Name == "" && r.Avatar == "" && r.Photo == "":
+		return "", fmt.Errorf("give a name, an avatar or a photo: %w", core.ErrInvalid)
+	case r.Avatar != "" && r.Photo != "":
+		return "", fmt.Errorf("give an avatar or a photo, not both: %w", core.ErrInvalid)
+	case r.Project && r.Name != "":
+		return "", fmt.Errorf("only the avatar or photo of the project can be set here, not its name: %w", core.ErrInvalid)
 	}
 	if r.Avatar != "" && r.Avatar != "auto" && !slices.Contains(core.Marks, r.Avatar) {
 		return "", fmt.Errorf("no avatar %q, choose auto, %s: %w", r.Avatar, strings.Join(core.Marks, ", "), core.ErrInvalid)
 	}
+	id, whose := role.ID, "This role"
+	if r.Project {
+		id, whose = role.ProjectID, "The project"
+	}
 	var done []string
+	if r.Photo != "" { // before the name: this is what can go wrong
+		small, large, err := s.core.AgentPicture(ctx, role.ID, r.Photo)
+		if err != nil {
+			return "", fmt.Errorf("photo %s: %w", filepath.Base(r.Photo), err)
+		}
+		if err := s.SetPhoto(ctx, id, small, large); err != nil {
+			return "", fmt.Errorf("the photo is not set: %w", err)
+		}
+		done = append(done, whose+" has the photo now.")
+	}
 	if r.Name != "" {
 		role.Name = r.Name
 		if err := s.core.SetRole(ctx, role); err != nil {
@@ -466,10 +490,10 @@ func (s *Server) look(ctx context.Context, role core.Role, r Request) (string, e
 		if r.Avatar != "auto" {
 			avatar = "mark:" + r.Avatar
 		}
-		if err := s.SetAvatar(ctx, role.ID, avatar); err != nil {
+		if err := s.SetAvatar(ctx, id, avatar); err != nil {
 			return "", err
 		}
-		done = append(done, fmt.Sprintf("Its avatar is now %s.", r.Avatar))
+		done = append(done, fmt.Sprintf("%s has the avatar %s now.", whose, r.Avatar))
 	}
 	return strings.Join(done, " "), nil
 }

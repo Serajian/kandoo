@@ -3,7 +3,13 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -803,5 +809,94 @@ func TestPromptHook_TellsTheAgentWhereItsWorkStandsOnTheBoard(t *testing.T) {
 	}
 	if _, out, _ := w.hook(t, w.api, "s2", "UserPromptSubmit", "hello"); strings.Contains(out, "Fix the header") {
 		t.Errorf("another session: got %q", out)
+	}
+}
+
+func TestRole_TakesAPhotoFromItsOwnFolderForItselfOrItsProject(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	picture := func(dir, name string) {
+		t.Helper()
+		pic := image.NewNRGBA(image.Rect(0, 0, 300, 100)) // red, a blue middle, a clear corner of it
+		for x := range 300 {
+			for y := range 100 {
+				switch {
+				case x < 100 || x >= 200:
+					pic.Set(x, y, color.NRGBA{R: 255, A: 255})
+				case x >= 150 || y >= 50:
+					pic.Set(x, y, color.NRGBA{B: 255, A: 255})
+				}
+			}
+		}
+		var b bytes.Buffer
+		if err := errors.Join(png.Encode(&b, pic), os.WriteFile(filepath.Join(dir, name), b.Bytes(), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	picture(w.web.Folder, "bee.png")
+	elsewhere := t.TempDir()
+	picture(elsewhere, "secret.png")
+	if err := errors.Join(os.WriteFile(filepath.Join(w.web.Folder, "notes.png"), []byte("no picture"), 0o600),
+		os.Symlink(filepath.Join(elsewhere, "secret.png"), filepath.Join(w.web.Folder, "link.png"))); err != nil {
+		t.Fatal(err)
+	}
+	avatars := func() (role, project string) {
+		t.Helper()
+		r, err := w.core.Role(t.Context(), w.web.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all, err := w.core.Projects(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.Avatar, all[0].Avatar
+	}
+
+	for name, args := range map[string][]string{
+		"another folder":        {"-photo", filepath.Join(elsewhere, "secret.png")},
+		"a link out of it":      {"-photo", "link.png"},
+		"no picture":            {"-photo", "notes.png"},
+		"no file":               {"-photo", "none.png"},
+		"an avatar and a photo": {"-photo", "bee.png", "-avatar", "cart"},
+		"a name of the project": {"-project", "-name", "Shop", "-photo", "bee.png"},
+	} {
+		if status, out, _ := w.run(t, w.web, "", append([]string{"role"}, args...)...); status == 0 {
+			t.Errorf("%s: want an error, got %q", name, out)
+		}
+	}
+	if r, p := avatars(); r != "" || p != "" {
+		t.Fatalf("after the errors: want nothing set, got %.30q and %.30q", r, p)
+	}
+
+	if status, _, errOut := w.run(t, w.web, "", "role", "-project", "-photo", "bee.png"); status != 0 {
+		t.Fatal(errOut)
+	}
+	r, p := avatars()
+	if r != "" || p == "" {
+		t.Fatalf("want only the project with a photo, got %.30q and %.30q", r, p)
+	}
+	if status, _, errOut := w.run(t, w.web, "", "role", "-photo", "bee.png"); status != 0 {
+		t.Fatal(errOut)
+	}
+	if r, _ = avatars(); r != p {
+		t.Error("want the same photo on the role")
+	}
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(p, "data:image/jpeg;base64,"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := jpeg.Decode(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Bounds() != image.Rect(0, 0, 96, 96) {
+		t.Errorf("want 96 by 96 pixels, got %v", got.Bounds())
+	}
+	if r, g, b, _ := got.At(80, 80).RGBA(); r>>8 > 40 || g>>8 > 40 || b>>8 < 200 {
+		t.Errorf("want the blue middle of the picture, got %d %d %d", r>>8, g>>8, b>>8)
+	}
+	if r, g, b, _ := got.At(10, 10).RGBA(); min(r, g, b)>>8 < 215 {
+		t.Errorf("want white where the picture is clear, got %d %d %d", r>>8, g>>8, b>>8)
 	}
 }

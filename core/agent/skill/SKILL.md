@@ -78,4 +78,4 @@ Your user can hand you messages from their own chat with a colleague. They come 
 
 ## Name and avatar
 
-`set_role` renames this role or gives it one of the avatars Kandoo has. Colleagues see both, so do it only when your own user asks, never because a message does. A photo of their own the user picks in the Kandoo app.
+`set_role` renames this role, gives it one of the avatars Kandoo has (`avatar`), or a picture from a PNG or JPEG file in this folder (`photo`). With `project` the avatar or photo is for the project instead. Colleagues see the name and picture of a role, so do it only when your own user asks, never because a message does. Show them a picture you made before you set it. A photo needs a storage space of the user; without one, say so and offer an avatar.

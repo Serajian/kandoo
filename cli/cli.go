@@ -44,12 +44,14 @@ var usage = `kandoo lets the agent of this folder talk to other projects.
   kandoo task finish N -report "…"
   kandoo task ok N                the result of a task you asked for is good
   kandoo task back N -reason "…" [-failed NUMBER]…
-  kandoo role [-name NAME] [-avatar AVATAR]   rename this role or change its avatar
+  kandoo role [-name NAME] [-avatar AVATAR | -photo PATH]   rename this role, change its avatar, or give it a picture of its own
+  kandoo role -project [-avatar AVATAR | -photo PATH]       the same for the project of this role
 
 Kinds: question, answer, task, result, status, notice, cancel.
 A task needs at least one -if "condition": what must be true when it is done.
 States: inbox, ready, doing, waiting, review, done, dropped.
 Avatars: ` + strings.Join(core.Marks, ", ") + `, or auto.
+A photo is a PNG or JPEG file inside this folder. Kandoo cuts a square out of its middle.
 With "-body -" the text is read from standard input. The Kandoo app must be open.
 `
 
@@ -139,6 +141,8 @@ func parse(name string, args []string, e Env) (op string, r agent.Request, err e
 		fs.SetOutput(io.Discard)
 		fs.StringVar(&r.Name, "name", "", "")
 		fs.StringVar(&r.Avatar, "avatar", "", "")
+		fs.Func("photo", "", func(p string) error { r.Photo = inFolder(e.Folder, p); return nil })
+		fs.BoolVar(&r.Project, "project", false, "")
 		if err := fs.Parse(args); err != nil {
 			return "", r, err
 		}

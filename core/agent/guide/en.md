@@ -55,7 +55,7 @@ When no session is open, the message stays in the mailbox. Turn on “Open a ses
 1. Open the page of the workspace, project or role.
 2. Press the avatar beside its name and choose one. The avatars of roles can also be pressed in the settings of the project, “Roles” tab. For a picture of your own you need a storage space.
 3. The name of a project or workspace changes in its own settings (the gear at the top of the page), the name of a role in its settings, under “Folder and agent”.
-You can also tell the agent of a role to change the name or avatar of that role.
+You can also tell the agent of a role to change the name or avatar of that role, or to make a PNG or JPEG file from its own folder the picture of that role or its project.
 ### remove | ws project role | How do I remove a project, a role or a workspace?
 - Role: open it, press the gear above it, and “Remove” at the bottom of its settings.
 - Project: the gear above the project, “Settings” tab, at the bottom. Its roles and channels go too.

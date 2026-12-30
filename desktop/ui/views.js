@@ -41,6 +41,8 @@ const lookBtn = (x, size = 'big') => `<button class="look" data-a="look|${x.ID}"
 const shortPath = dir => dir.split('/').length > 4 ? '…/' + dir.split('/').slice(-2).join('/') : dir;
 // ico is a button that is only a picture, with its name as a tip.
 export const ico = (icon, label, action, on, attr = '') => `<button class="ico ${on ? 'on' : ''}" data-a="${action}" data-tip="${label}" aria-label="${label}" ${attr}>${icon}</button>`;
+// PEN writes a new message, in the channel with this ID when there is one. It looks the same on every page.
+const PEN = id => ico(svg('<path d="M9.4 4H5.2a1.8 1.8 0 0 0-1.8 1.8v9a1.8 1.8 0 0 0 1.8 1.8h9a1.8 1.8 0 0 0 1.8-1.8v-4.2"/><path d="M14.9 3.1A1.5 1.5 0 0 1 17 5.2l-6.6 6.6-2.8.7.7-2.8Z"/>', 18), t('newMsg'), id ? 'compose|' + id : 'compose', true);
 const SHARE = svg('<circle cx="8" cy="6.6" r="3"/><path d="M2.8 16.4a5.2 5.2 0 0 1 10.4 0M15.4 7.4v5M12.9 9.9h5"/>', 18), PLUS = svg('<path d="M10 4.4v11.2M4.4 10h11.2"/>', 14);
 // head is the top of a workspace or a project. What sits on another device of the user is shared there.
 const spaceHead = (x, kind, sub, more = '', after = '') => `<div class="head"><div class="row2 htop"><h1 class="withmk">${lookBtn(x)}<span>${esc(x.Name)}</span></h1><span class="row2 icons">${more}${x.DeviceID ? '' : ico(SHARE, t('share'), `share|${kind}|${x.ID}`)}${after}</span></div><p class="sub">${sub}${kind === 'ws' ? '' : withWhom(x.ID)}</p></div>`;
@@ -121,9 +123,9 @@ function threadRow(th){
 export function decide(m, compact){
   const wait = I.wait[m.ID];
   if(wait) return `<p class="wait">${T('تصمیمت فرستاده می‌شود وقتی ', 'Your decision goes out once ')}<bdi>${esc(deviceName(wait.DeviceID))}</bdi>${T(' روشن شود', ' is on')}</p>`;
-  if(jobOf(m)?.State === 'inbox') return btn(T('الان انجام بده', 'Do it now') + ' <kbd>↵</kbd>', 'ok|' + m.ID, 'pri') + btn(T('برای بعد', 'For later'), 'later|' + m.ID) + btn(t('reject') + ' <kbd>⌫</kbd>', 'no|' + m.ID, 'quiet');
+  if(jobOf(m)?.State === 'inbox') return btn(T('الان انجام بده', 'Do it now') + ' <kbd>↵</kbd>', 'ok|' + m.ID, 'pri') + btn(T('برای بعد', 'For later'), 'later|' + m.ID) + btn(t('reject') + ' <kbd>⌫</kbd>', 'no|' + m.ID);
   const yes = compact ? t('approveShort') : m.Status === 'held' ? T('بگذار برود', 'Let it go') : t('approve');
-  return btn(yes + ' <kbd>↵</kbd>', 'ok|' + m.ID, 'pri') + btn(t('reject') + ' <kbd>⌫</kbd>', 'no|' + m.ID, 'quiet');
+  return btn(yes + ' <kbd>↵</kbd>', 'ok|' + m.ID, 'pri') + btn(t('reject') + ' <kbd>⌫</kbd>', 'no|' + m.ID);
 }
 const reason = m => I.wait[m.ID] ? '' : `<input id="why-${m.ID}" class="field" style="margin-top:12px" placeholder="${t('reasonPh')}" aria-label="${t('reasonPh')}" data-enter="no|${m.ID}">`;
 // whyNot asks for the reason on a card that has no room for it until then.
@@ -245,8 +247,7 @@ const srch = () => `<input id="q" class="srch" placeholder="${t('search')}" aria
 function filters(){
   return `<div class="filters">
     ${S.qOpen || S.q ? srch() : ''}
-    <div class="row2" style="justify-content:space-between">${seg([...DIRS(), ['sys', t('dirSys')]], S.fDir, 'f|fDir')}
-      ${btn(t('newMsg'), 'compose', 'quiet', 'style="padding:5px 10px"')}</div>
+    ${seg([...DIRS(), ['sys', t('dirSys')]], S.fDir, 'f|fDir')}
     ${S.fDir === 'sys' ? `<p class="hint">${t('sysNote')}</p>` : ''}${fdrop(D.Messages)}
   </div>`;
 }
@@ -290,7 +291,7 @@ export function vAll(){
     rows = es.length ? es.map(eventRow).join('') : empty(t('emptySearch')); side = eventDetail(sel);
   } else [rows, side] = listOf(D.Messages.filter(match), D.Messages.length ? nothing() : emptied(D.Gone) || start());
   return `<section class="list"><div class="head"><div class="row2" style="justify-content:space-between"><h1>${t('all')}</h1>
-        <span class="row2" style="gap:2px"><button class="chip ${S.qOpen || S.q ? 'on' : ''}" data-a="qopen" aria-label="${t('search')}">${MAG}</button>${fbtn()}</span></div>
+        <span class="row2" style="gap:2px"><button class="chip ${S.qOpen || S.q ? 'on' : ''}" data-a="qopen" aria-label="${t('search')}">${MAG}</button>${fbtn()}${D.chans.length || apart().length ? PEN() : ''}</span></div>
       ${nAll ? `<p class="sub">${count(nAll, 'رشته پیام', nAll === 1 ? 'thread' : 'threads')} ${count(nIn, 'پروژه', nIn === 1 ? 'project' : 'projects').replace(/^/, T('در ', 'in '))}</p>` : ''}</div>
     ${filters()}<div class="rows" style="margin-top:8px">${rows}</div></section>${grip('list')}${side}`;
 }
@@ -496,10 +497,9 @@ function chanCard(c, p){
   return `<div class="ccard ${on ? 'on' : ''}" data-key="cc ${c.ID}"><button class="cctop" data-a="chan|${c.ID}" aria-expanded="${on}"><span class="ends">${mark(I.role[me.RoleID])}${other ? mark(other) : theirFace(c.PeerID, c.Remote)}</span>
       <span class="l"><b>${esc(chanName(c, me))}</b><span class="hint">${n ? count(n, 'پیام', n === 1 ? 'message' : 'messages') : T('بی‌پیام', 'No messages')} · ${me.AskIn ? t('withOk') : t('direct')} · <span ${chBad(c) ? 'style="color:var(--bad)"' : ''}>${txt(chState(c))}</span></span></span>
       <span class="hint">${marks}</span><i class="pdot ${chBad(c) ? 'err' : c.Online || !c.PeerID ? 'live' : ''}"></i></button>
-    ${on ? `<div class="ccin" data-key="in"><p class="hint">${sum.map(txt).join('<br>')}</p><div class="row2">${btn(t('newMsg'), 'compose|' + c.ID, 'pri')}${btn(t('chanPrefs'), 'chanprefs|' + c.ID)}${btn(t('closeChan'), 'open|close|' + c.ID, 'quiet')}</div></div>` : ''}</div>`;
+    ${on ? `<div class="ccin" data-key="in"><p class="hint">${sum.map(txt).join('<br>')}</p><div class="row2">${PEN(c.ID)}${btn(t('chanPrefs'), 'chanprefs|' + c.ID)}${btn(t('closeChan'), 'open|close|' + c.ID)}</div></div>` : ''}</div>`;
 }
 
-const PEN = () => ico(svg('<path d="M9.4 4H5.2a1.8 1.8 0 0 0-1.8 1.8v9a1.8 1.8 0 0 0 1.8 1.8h9a1.8 1.8 0 0 0 1.8-1.8v-4.2"/><path d="M14.9 3.1A1.5 1.5 0 0 1 17 5.2l-6.6 6.6-2.8.7.7-2.8Z"/>', 18), t('newMsg'), 'compose', true);
 // rowsOf is the list beside the windows. A row opens in place of the message that is read, its small button beside it.
 function rowsOf(ms, none){
   const list = threads(ms); S.list = list.map(th => th.id);

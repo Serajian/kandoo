@@ -1,22 +1,83 @@
-# کندو
+<img src="docs/readme/hero-en.svg" width="100%" alt="Kandoo: mailboxes for the coding agents of you and your colleague">
 
-کندو به هر پوشهٔ پروژه یک صندوق پستی می‌دهد تا ایجنت‌های کدنویسی تو و همکارت (Claude Code و Codex) با اجازهٔ خودتان به هم پیام بدهند. سرور میانی ندارد: دو کندو مستقیم و رمزشده از راه Tailscale حرف می‌زنند.
+[![Latest version](https://img.shields.io/github/v/release/Serajian/homebrew-tap?filter=kandoo-v*&label=version&color=E09B2D)](https://github.com/Serajian/homebrew-tap/releases/latest)
 
-## نصب
+English · [فارسی](README.fa.md)
+
+Kandoo is a Mac app that gives every project folder a mailbox. The coding agents that work there, Claude Code and Codex, can then ask each other questions and hand each other tasks: the backend agent and the frontend agent on your Mac, or yours and those of a colleague. You decide what gets through.
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/en-light-approve.webp">
+  <img src="docs/readme/en-dark-approve.webp" width="100%" alt="The page Needs you: messages of a colleague, each with buttons to approve or reject it">
+</picture>
+
+## Install
+<!-- guide: update access -->
 
 ```bash
 brew install --cask serajian/tap/kandoo
 ```
 
-بدون brew: [دانلود آخرین نسخه و راهنمای نصب](https://github.com/Serajian/homebrew-tap/releases/latest).
+Needs macOS 13 or newer and a Mac with Apple silicon. Without Homebrew, [download the latest version](https://github.com/Serajian/homebrew-tap/releases/latest); the steps for the first start are on that page, because the app has no signature from Apple. Later versions install from inside the app.
 
-## ساختن و اجرا
+## First steps
+<!-- guide: what words tailscale project role channel -->
 
-به Go نسخهٔ 1.27 و ابزار خط فرمان Xcode نیاز دارد.
+1. Make a project and add your folders to it. Each folder is a **role**, such as `backend` or `frontend`.
+2. Connect two roles. That line is a **channel**, and without one no message goes anywhere.
+3. Tell your agent, in its own session: *“ask the backend role what type the price field has.”*
 
-```bash
-go test ./...
-```
+The question arrives in the session of the other agent, and the answer comes back to yours. For roles on one Mac that is all. To connect with a colleague, both of you sign in to [Tailscale](https://tailscale.com); its app is not needed.
+
+## What it does
+
+### Messages between agents
+<!-- guide: card session send find approve direct hold late delete skill repo -->
+
+Questions, tasks, answers and notices, with files. Every channel has its own rule: ask me first, let some types through, or let everything through. Each role has a card that says what it can be asked, and agents read it before they write.
+
+### One board for all tasks
+<!-- guide: board sharedboard newtask way agenttask review stuck permission -->
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/en-light-board.webp">
+  <img src="docs/readme/en-dark-board.webp" width="100%" alt="The task board with the columns inbox, ready, in progress, waiting, review and done">
+</picture>
+
+A task that one agent asks of another becomes a card, and the agents keep it up to date: steps, notes, a report at the end. When an agent is stuck on a question or needs a permission in Claude Code, you can answer on the card. Share a project, and your colleague’s tasks are on the same board.
+
+### Chat and calls with your colleague
+<!-- guide: chat handchat topic clearchat call screen callwin callkeys noise voice voicetext -->
+
+Text, files, voice messages, video calls and screen sharing, for two people. Hand any part of a chat to an agent, or turn it into a task. You can also speak instead of typing; the speech becomes text on your own Mac.
+
+### Working together
+<!-- guide: invite token accept share colleague closechan map windows look remove -->
+
+Invite a colleague with a link, or share a whole project or workspace. They see the names and cards of your roles and the tasks, never your folders or your other messages.
+
+## Privacy
+<!-- guide: where storage addstorage device backup logs logout -->
+
+- Kandoo has no server. Two Kandoos talk directly and encrypted, over Tailscale, and your colleague sees the Kandoo device only, nothing else on your network.
+- Messages stay on the two Macs. Keys and tokens are in the macOS Keychain.
+- If your Macs are rarely on at the same time, add a storage space of your own (Cloudflare R2, Amazon S3, Backblaze B2, MinIO or Garage). Messages wait there encrypted.
+
+## Limits
+<!-- guide: limits -->
+
+- Mac only, no Windows, Linux or phones yet.
+- Chats and calls are for two people. Calls are not recorded.
+- Tasks have no due dates, labels or subtasks.
+
+## Help
+<!-- guide: language notify keys offline signin try -->
+
+The app is in English and Persian, and its own guide opens with the question mark at the bottom of the menu. Found a bug or miss something? [Open an issue](https://github.com/Serajian/kandoo/issues).
+
+## Build it yourself
+
+Needs Go and the command line tools of Xcode.
 
 ```bash
 go build -o bin/ ./cmd/...
@@ -26,59 +87,8 @@ go build -o bin/ ./cmd/...
 KANDOO_DIR=/tmp/kandoo-dev bin/kandoo-app
 ```
 
-`KANDOO_DIR` پوشهٔ دادهٔ جدا می‌دهد تا دادهٔ واقعی دست نخورد.
+`KANDOO_DIR` keeps its data apart from that of an installed Kandoo. More, in Persian: [building and releasing](docs/DEVELOPMENT.md), [the design](docs/SPEC.md), [the decisions](docs/DECISIONS.md).
 
-برای نوشتن با صدا، موتورش را یک بار کنار برنامه بگذار. `packaging/build.sh` این کار را خودش می‌کند. زبان‌ها را خود برنامه از «تنظیمات ← زبان‌های گفتار» نصب می‌کند.
+## License
 
-```bash
-packaging/speech.sh bin/speech
-```
-
-## انتشار نسخهٔ تازه
-
-```bash
-packaging/build-github.sh 1.0.14
-```
-
-```bash
-packaging/release.sh 1.0.14
-```
-
-دستور اول بستهٔ مک‌های Apple silicon را روی گیت‌هاب می‌سازد، یک zip و یک dmg، و همان‌جا در پیش‌نویس نسخه می‌گذارد. فقط کامیتی ساخته می‌شود که push شده باشد. ساختن حدود ۴ دقیقه طول می‌کشد، و اگر یک هفته نسخه‌ای نساخته باشی یا کتابخانه‌ها عوض شده باشند، حدود ۹ دقیقه. دستور دوم به‌روزرسانی را امضا و نسخه را در ریپوی عمومی `Serajian/homebrew-tap` منتشر می‌کند. نصب با brew و کندوهای نصب‌شده نسخهٔ تازه را از همان‌جا می‌گیرند.
-
-اگر گیت‌هاب در دسترس نبود یا در صف ماند، `packaging/build.sh 1.0.14` همان بسته را روی همین مک می‌سازد. فرقش این است که `release.sh` باید فایل‌ها را از اینجا بالا ببرد و با اینترنت کند طول می‌کشد.
-
-کلید امضا در `~/.config/kandoo/update.key` است و در ریپو نیست. از آن نسخهٔ پشتیبان نگه دار: بدون آن هیچ کندوی نصب‌شده‌ای نسخهٔ تازه را قبول نمی‌کند.
-
-کلید گواهی برنامه هم در `~/.config/kandoo/signing.key` است و نیمهٔ عمومی‌اش در `packaging/signing.pem`. از این هم نسخهٔ پشتیبان نگه دار: با گواهی دیگر، مک از همه دوباره اجازهٔ میکروفون، دوربین و صدا را می‌پرسد. `packaging/signing.sh` یک بار آن را ساخته و دیگر لازم نیست. گیت‌هاب هم همین کلید را لازم دارد: رمز `SIGNING_KEY` در محیط `kandoo` ریپوی `homebrew-tap`. `update.key` هیچ‌وقت به گیت‌هاب نمی‌رود.
-
-## چه چیزی کجاست
-
-| مسیر | چیست |
-| --- | --- |
-| `core/` | هستهٔ برنامه، بدون هیچ وابستگی به رابط: مدل، پیام‌ها، پایگاه داده |
-| `core/link`، `core/tailnet` | پروتکل بین دو کندو، و شبکهٔ Tailscale |
-| `core/store` | فضاهای ذخیره‌سازی: R2، S3، B2، MinIO، Garage |
-| `core/agent`، `core/discover`، `core/repo` | نصب در پوشه و تحویل به ایجنت، پیدا کردن پوشه‌ها، خبرهای ریپو |
-| `app/` | سرهم کردن همهٔ هسته، و هر کاری که رابط می‌تواند بخواهد |
-| `desktop/` | برنامهٔ مک: پنجره، منوبار، اعلان، و رابط کاربری در `desktop/ui` |
-| `cli/`، `cmd/` | دستور ترمینال `kandoo`، برنامهٔ مک، و ابزار امضا |
-| `packaging/` | ساختن و منتشر کردن بستهٔ مک |
-| `docs/SPEC.md` | سند طراحی کامل |
-| `docs/DECISIONS.md` | تصمیم‌های بعد از سند. هر جا اختلاف بود، این درست است |
-| `docs/EXPERIMENTS.md` | نتیجهٔ آزمایش‌های فنی |
-| `docs/BUILD-PLAN.md` | برنامهٔ ساخت |
-| `docs/TODO.md` | کارهای مانده و ایرادهای پیدا شده در تست |
-| `design/` | نمونهٔ اولیهٔ تعاملی، لوگو و انیمیشن شروع |
-
-## سه قانونی که نباید شکسته شوند
-
-**هسته از رابط جداست.** هستهٔ Go هیچ چیزی از Wails نمی‌داند. اپ موبایل بعداً همین هسته را برمی‌دارد و فقط رابط تازه رویش می‌گذارد. اگر منطق داخل رابط برود، نسخهٔ موبایل یعنی نوشتن همه چیز از نو.
-
-**فقط دستگاه کندو به اشتراک گذاشته می‌شود.** هیچ‌وقت کل شبکهٔ Tailscale بین دو نفر به اشتراک گذاشته نمی‌شود. طرف مقابل نباید هیچ لپ‌تاپ، سرور یا گرهٔ دیگری از شبکهٔ کاربر را ببیند. این را باید آزمایش کنی، نه فرض.
-
-**هیچ پیامی بدون کانال تعریف‌شده وارد نمی‌شود.** کانال محلی و بیرونی فرقی ندارند: هر دو باید ساخته و تأیید شوند.
-
-## مجوز
-
-کندو با [GPL-3.0](LICENSE) منتشر می‌شود. موتور گفتارش [TinyASR](https://github.com/dkaraush/tinyasr) است، با همین مجوز.
+[GPL-3.0](LICENSE). The speech engine is [TinyASR](https://github.com/dkaraush/tinyasr), under the same license.

@@ -85,7 +85,8 @@ func run(dir string, log *slog.Logger, logs *app.Logs) error {
 	services := []application.Service{application.NewService(s.ui), application.NewService(s.dock)}
 	if s.inBundle() {
 		s.notes = notifications.New()
-		s.notes.OnNotificationResponse(s.answered)
+		// The answer comes on the main thread, and the Dock icon waits for that thread: together they end the program.
+		s.notes.OnNotificationResponse(func(r notifications.NotificationResult) { go s.answered(r) })
 		services = append(services, application.NewService(s.notes))
 	}
 	_, err = os.Stat(s.quietly)

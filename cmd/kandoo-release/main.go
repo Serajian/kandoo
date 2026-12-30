@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Serajian/kandoo/app/changes"
 )
 
 func main() {
@@ -93,6 +95,7 @@ type manifest struct {
 	Version       string     `json:"version"`
 	Name          string     `json:"name"`
 	PublishedAt   time.Time  `json:"publishedAt"`
+	Notes         string     `json:"notes"` // not signed, so the app shows it as plain text
 	Artifacts     []artifact `json:"artifacts"`
 }
 
@@ -105,7 +108,11 @@ func describe(key, version, from string, zips []string, out io.Writer) error {
 	if err != nil || len(seed) != ed25519.SeedSize {
 		return fmt.Errorf("%s is not a signing key", key)
 	}
-	m := manifest{SchemaVersion: 1, Version: version, Name: "Kandoo " + version, PublishedAt: time.Now().UTC().Truncate(time.Second)}
+	notes, err := changes.Notes(version)
+	if err != nil {
+		return err
+	}
+	m := manifest{SchemaVersion: 1, Version: version, Notes: notes, Name: "Kandoo " + version, PublishedAt: time.Now().UTC().Truncate(time.Second)}
 	for _, zip := range zips {
 		arch, path, _ := strings.Cut(zip, "=")
 		// Without its kind a build would be offered to every Mac.

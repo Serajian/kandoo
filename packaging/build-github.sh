@@ -7,6 +7,8 @@ set -eu
 cd "$(dirname "$0")/.."
 version=${1:?usage: packaging/build-github.sh VERSION}
 echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "not a version: $version" >&2; exit 1; }
+# The app carries the text about its own version, so it has to be there before the build.
+[ "$version" = 0.0.0 ] || [ "$(plutil -extract 0.Version raw app/changes/changes.json)" = "$version" ] || { echo "write what is new in $version at the top of app/changes/changes.json first" >&2; exit 1; }
 repo=Serajian/homebrew-tap
 tag=kandoo-v$version
 

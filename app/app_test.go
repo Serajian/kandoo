@@ -10,12 +10,14 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/Serajian/kandoo/app/changes"
 	"github.com/Serajian/kandoo/core"
 	"github.com/Serajian/kandoo/core/agent"
 	"github.com/Serajian/kandoo/core/secrets"
@@ -77,6 +79,7 @@ type spy struct {
 	withdrawn []string
 	path      string // what the next dialog returns
 	newer     string // the version the update server has
+	news      string // and what is new in it
 	fetched   int
 	rings     bool
 	out       map[login]bool // agents without a sign-in
@@ -102,12 +105,12 @@ func (s *spy) Withdraw(id string) {
 	defer s.mu.Unlock()
 	s.withdrawn = append(s.withdrawn, id)
 }
-func (s *spy) Calling(rings, _ bool)                       { s.mu.Lock(); defer s.mu.Unlock(); s.rings = rings }
-func (s *spy) Badge(int, bool)                             {}
-func (s *spy) SaveAs(string) (string, error)               { return s.path, nil }
-func (s *spy) PickBackup() (string, error)                 { return s.path, nil }
-func (s *spy) CheckUpdate(context.Context) (string, error) { return s.newer, nil }
-func (s *spy) InstallUpdate(context.Context) error         { s.fetched++; return nil }
+func (s *spy) Calling(rings, _ bool)                               { s.mu.Lock(); defer s.mu.Unlock(); s.rings = rings }
+func (s *spy) Badge(int, bool)                                     {}
+func (s *spy) SaveAs(string) (string, error)                       { return s.path, nil }
+func (s *spy) PickBackup() (string, error)                         { return s.path, nil }
+func (s *spy) CheckUpdate(context.Context) (string, string, error) { return s.newer, s.news, nil }
+func (s *spy) InstallUpdate(context.Context) error                 { s.fetched++; return nil }
 func (s *spy) noted(id string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -723,13 +726,14 @@ func TestTellUpdated_NamesTheVersionThatRunsNow(t *testing.T) {
 func TestLookForUpdate_TellsOnceAndFetchesOnlyWhenAllowed(t *testing.T) {
 	d := newDesk(t)
 	must[any](d, "setting", obj{"Key": "auto_update", "Value": "0"})
-	d.shell.newer = "1.1.0"
+	d.shell.newer, d.shell.news = "1.1.0", `[{"Version":"1.1.0","Fa":["ب"],"En":["b"]},{"Version":"1.0.0","Fa":["الف"],"En":["a"]}]`
+	want := Update{Version: "1.1.0", Changes: []changes.Version{{Version: "1.1.0", Fa: []string{"ب"}, En: []string{"b"}}}}
 	for range 2 {
 		if err := d.lookForUpdate(t.Context()); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if u := d.state().Update; u != (Update{Version: "1.1.0"}) || len(d.shell.notes) != 1 || d.shell.fetched != 0 {
+	if u := d.state().Update; !reflect.DeepEqual(u, want) || len(d.shell.notes) != 1 || d.shell.fetched != 0 {
 		t.Errorf("after two looks: %+v, %d notes, fetched %d times", u, len(d.shell.notes), d.shell.fetched)
 	}
 	if n := d.shell.notes[0]; n.Page != "update" || !strings.Contains(n.Body, "1.1.0") {
@@ -739,9 +743,9 @@ func TestLookForUpdate_TellsOnceAndFetchesOnlyWhenAllowed(t *testing.T) {
 	if err := d.lookForUpdate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	d.shell.newer = "" // what the desktop says once the new version waits for a restart
-	want := Update{Version: "1.1.0", Ready: true}
-	if u := must[Update](d, "update.check", obj{}); u != want || d.state().Update != want {
+	d.shell.newer, d.shell.news = "", "" // what the desktop says once the new version waits for a restart
+	want.Ready = true
+	if u := must[Update](d, "update.check", obj{}); !reflect.DeepEqual(u, want) || !reflect.DeepEqual(d.state().Update, want) {
 		t.Errorf("a check forgot the version that is ready: %+v", u)
 	}
 }

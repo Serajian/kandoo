@@ -446,15 +446,15 @@ func launchAgent(exe string) []byte {
 
 /* ---------- updates ---------- */
 
-func (s *shell) CheckUpdate(ctx context.Context) (string, error) {
+func (s *shell) CheckUpdate(ctx context.Context) (version, notes string, err error) {
 	if !s.updates || s.wails.Updater.State() == updater.StateReady {
-		return "", nil
+		return "", "", nil
 	}
 	r, err := s.wails.Updater.Check(ctx)
 	if err != nil || r == nil {
-		return "", plain(err)
+		return "", "", plain(err)
 	}
-	return r.Version, nil
+	return r.Version, r.Notes, nil
 }
 
 // InstallUpdate downloads the newer version and checks its signature. The swap

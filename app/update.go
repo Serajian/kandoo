@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/Serajian/kandoo/app/changes"
 )
 
 // ErrDownload means that the line to the newer version broke off.
@@ -15,7 +17,8 @@ type Update struct {
 	Version string // the newer version, "" for none
 	Ready   bool   // it is on the disk and waits for a restart
 	Error   string
-	Code    string // of the error, when the interface has a sentence for it
+	Code    string            // of the error, when the interface has a sentence for it
+	Changes []changes.Version // what is new since the version that runs
 }
 
 // CheckUpdate looks for a newer version, and remembers what it found.
@@ -26,12 +29,16 @@ func (h *Host) CheckUpdate(ctx context.Context) (Update, error) {
 	if u.Ready {
 		return u, nil // only the restart is left
 	}
-	version, err := h.cfg.Shell.CheckUpdate(ctx)
+	version, notes, err := h.cfg.Shell.CheckUpdate(ctx)
 	return h.setUpdate(func(u *Update) {
 		if version != u.Version {
-			*u = Update{Version: version}
+			*u = h.found(version, notes)
 		}
 	}, err), err
+}
+
+func (h *Host) found(version, notes string) Update {
+	return Update{Version: version, Changes: changes.Since(notes, h.cfg.Version)}
 }
 
 // InstallUpdate fetches the newer version. It runs after a restart.
@@ -104,7 +111,7 @@ func (h *Host) WatchUpdates(ctx context.Context) {
 // lookForUpdate tells the user about each version once, and fetches it when
 // that is allowed.
 func (h *Host) lookForUpdate(ctx context.Context) error {
-	version, err := h.cfg.Shell.CheckUpdate(ctx)
+	version, notes, err := h.cfg.Shell.CheckUpdate(ctx)
 	if err != nil || version == "" {
 		return err
 	}
@@ -113,7 +120,7 @@ func (h *Host) lookForUpdate(ctx context.Context) error {
 	h.small.Unlock()
 	h.setUpdate(func(u *Update) {
 		if !known {
-			*u = Update{Version: version}
+			*u = h.found(version, notes)
 		}
 	}, nil)
 	s, err := h.State(ctx)

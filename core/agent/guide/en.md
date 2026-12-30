@@ -343,6 +343,7 @@ Messages, channels and keys are in the backup, attachments are not.
 1. In Settings, “General” tab, press “Check now” beside “Check for updates”.
 2. If there is a new version, press “Install” and then “Restart”.
 When “Update Kandoo automatically” is on, it does this by itself.
+What the new version changes is written there, under “Check for updates”. After the update, press “What is new in it”.
 ### access | prefs | How do I see what the Mac lets Kandoo do?
 > prefs|gen | General settings
 In Settings, “General” tab, look at “What the Mac allows”: notifications, microphone, camera and the sound of the Mac.

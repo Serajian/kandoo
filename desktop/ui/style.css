@@ -192,6 +192,11 @@ h1,h2,p{margin:0}
 button.lrow{border-radius:var(--r1);padding:11px 10px;margin:0 -10px}
 button.lrow:hover{background:var(--sel)}
 .lrow.on{background:var(--sel)}
+.lrow:has(+.news){border-bottom:0}
+.news{padding-bottom:12px;font-size:var(--t2);line-height:1.8}
+.news b{display:block;font-weight:600;margin-top:6px}
+.news ul{list-style:disc;margin:4px 0 0;padding-inline-start:20px;color:var(--sub);max-width:62ch}
+.newsbtn{color:var(--accent-ink);text-decoration:underline;text-underline-offset:4px}
 .lrow .l{flex:1;min-width:0;font-size:var(--t3);line-height:1.7}
 .lrow .l b{font-weight:600}
 .lrow .v{flex:none;max-width:60%;overflow-wrap:anywhere;font-size:var(--t2);color:var(--sub)}

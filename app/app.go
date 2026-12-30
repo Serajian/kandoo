@@ -45,7 +45,7 @@ type Shell interface {
 	Badge(waiting int, trouble bool)
 	Calling(rings, busy bool) // a call wants to be heard, and nothing may end the app during one
 	OpenAtLogin(on bool) error
-	CheckUpdate(ctx context.Context) (version string, err error)
+	CheckUpdate(ctx context.Context) (version, notes string, err error)
 	InstallUpdate(ctx context.Context) error // gets it ready
 	Restart(ctx context.Context) error       // into the version that is ready
 }

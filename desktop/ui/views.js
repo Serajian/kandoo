@@ -682,6 +682,9 @@ export function accessPart(){
     <p class="hint" style="margin-top:8px">${T('مک هر کدام را یک بار می‌پرسد و جوابت در نسخه‌های بعدی می‌ماند.', 'The Mac asks once for each, and later versions keep your answer.')}</p>`;
 }
 
+// changesIn lists what versions brought. The text of a newer one comes from the internet, so it stays text.
+const changesIn = vs => `<div class="news" id="news">${vs.map(v => `<b>${T('تازه‌های ', 'New in ')}<bdi>${esc(v.Version)}</bdi></b><ul>${(T(v.Fa, v.En) || []).map(x => `<li>${txt(x)}</li>`).join('')}</ul>`).join('')}</div>`;
+
 function prefsGen(){
   const u = D.Update, set = D.Settings;
   const d = S.dl, part = d?.size ? Math.min(100, Math.floor(d.got / d.size * 100)) : 0;
@@ -699,7 +702,7 @@ function prefsGen(){
     <div class="sect">${T('شروع و آپدیت', 'Start and updates')}</div>
     <div class="rows">${setTog(T('باز شدن کندو با روشن شدن مک', 'Open Kandoo when the Mac starts'), 'open_at_login', T('بی‌صدا در منوبار', 'Quietly, in the menu bar'))}
       ${setTog(t('autoUpd'), 'auto_update')}
-      ${lrow(t('checkUpd'), T('نسخهٔ ', 'Version ') + `<bdi>${esc(D.Version)}</bdi>`, d ? '' : u.Version && !u.Ready ? btn(T('نصب کن', 'Install'), 'updinstall', 'pri') : u.Ready ? btn(T('اجرای دوباره', 'Restart'), 'updrestart', 'pri') : btn(t('checkNow'), 'updcheck', 'quiet'), upd)}</div>
+      ${lrow(t('checkUpd'), T('نسخهٔ ', 'Version ') + `<bdi>${esc(D.Version)}</bdi>` + (D.Changes && !u.Changes?.length ? ` · <button class="newsbtn" data-a="set|news|${S.news ? '' : 1}" aria-expanded="${!!S.news}">${T('تازه‌های این نسخه', 'What is new in it')}</button>` : ''), d ? '' : u.Version && !u.Ready ? btn(T('نصب کن', 'Install'), 'updinstall', 'pri') : u.Ready ? btn(T('اجرای دوباره', 'Restart'), 'updrestart', 'pri') : btn(t('checkNow'), 'updcheck', 'quiet'), upd)}${u.Changes?.length ? changesIn(u.Changes) : S.news && D.Changes ? changesIn([D.Changes]) : ''}</div>
     ${accessPart()}
     <div class="sect">${t('shortcuts')}</div><div class="rows"><button class="lrow" data-a="open|keys"><span class="l">${t('shortcuts')}</span><span class="v"><kbd>?</kbd></span></button></div>
     <div class="sect">${t('logout')}</div><div class="row2">${btn(t('logout'), 'open|logout', 'del')}</div>`;

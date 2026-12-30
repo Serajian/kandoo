@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Serajian/kandoo/app/changes"
 	"github.com/wailsapp/wails/v3/pkg/updater"
 	"github.com/wailsapp/wails/v3/pkg/updater/providers/endpoint"
 )
@@ -29,7 +30,7 @@ func TestRun_OffersEachKindOfMacItsOwnSignedZip(t *testing.T) {
 	}
 	pub, _ := base64.StdEncoding.DecodeString(strings.TrimSpace(public.String()))
 	zips := map[string]string{"arm64": "Kandoo-Apple.zip", "amd64": "Kandoo-Intel.zip"}
-	args := []string{"-key", key, "-version", "1.2.0", "-url", "https://example.org/v1"}
+	args := []string{"-key", key, "-version", newest(t), "-url", "https://example.org/v1"}
 	for arch, name := range zips {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("the app for "+arch), 0o600); err != nil {
 			t.Fatal(err)
@@ -46,12 +47,12 @@ func TestRun_OffersEachKindOfMacItsOwnSignedZip(t *testing.T) {
 		t.Fatal(err)
 	}
 	for arch, name := range zips {
-		got, err := from.Check(t.Context(), updater.CheckRequest{CurrentVersion: "1.1.0", Platform: "darwin", Arch: arch})
+		got, err := from.Check(t.Context(), updater.CheckRequest{CurrentVersion: "1.0.0", Platform: "darwin", Arch: arch})
 		if err != nil || got == nil {
 			t.Fatalf("%s: release = %v, err = %v", arch, got, err)
 		}
 		digest := sha256.Sum256([]byte("the app for " + arch))
-		if got.Version != "1.2.0" || got.Metadata["endpoint.artifact.url"] != "https://example.org/v1/"+name || got.Artifact.Size != int64(len("the app for "+arch)) {
+		if got.Version != newest(t) || len(changes.Since(got.Notes, "1.0.0")) == 0 || got.Metadata["endpoint.artifact.url"] != "https://example.org/v1/"+name || got.Artifact.Size != int64(len("the app for "+arch)) {
 			t.Errorf("%s is offered %+v", arch, got)
 		}
 		if v := got.Verification; !bytes.Equal(v.Digest, digest[:]) || !ed25519.Verify(pub, digest[:], v.Signature) {
@@ -66,7 +67,7 @@ func TestRun_RefusesAZipThatDoesNotSayForWhichMac(t *testing.T) {
 	if err := run([]string{"-key", key, "-new"}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{"-key", key, "-version", "1.2.0", "-url", "https://example.org", "Kandoo.zip"}, &bytes.Buffer{}); err == nil {
+	if err := run([]string{"-key", key, "-version", newest(t), "-url", "https://example.org", "Kandoo.zip"}, &bytes.Buffer{}); err == nil {
 		t.Error("a zip for no kind of Mac was taken")
 	}
 }
@@ -83,7 +84,7 @@ func TestRun_SignsAZipItIsOnlyToldAboutLikeOneItHas(t *testing.T) {
 	}
 	artifacts := func(zip string) (string, error) {
 		var out bytes.Buffer
-		err := run([]string{"-key", key, "-version", "1.2.0", "-url", "https://example.org", "arm64=" + zip}, &out)
+		err := run([]string{"-key", key, "-version", newest(t), "-url", "https://example.org", "arm64=" + zip}, &out)
 		_, list, _ := strings.Cut(out.String(), `"artifacts"`) // what comes before holds the time
 		return list, err
 	}
@@ -113,4 +114,25 @@ func TestRun_NeverOverwritesAKey(t *testing.T) {
 	if got, _ := os.ReadFile(key); string(got) != "old" {
 		t.Error("the old key is gone")
 	}
+}
+
+func TestRun_RefusesAVersionNobodyWroteAbout(t *testing.T) {
+	key := filepath.Join(t.TempDir(), "update.key")
+	if err := run([]string{"-key", key, "-new"}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"-key", key, "-version", "999.0.0", "-url", "https://example.org", "arm64=Kandoo-Apple.zip,7," + strings.Repeat("0", 64)}
+	if err := run(args, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "changes.json") {
+		t.Errorf("err = %v, want one that names the file to write in", err)
+	}
+}
+
+// newest is a version that can be released.
+func newest(t *testing.T) string {
+	t.Helper()
+	all, err := changes.All()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return all[0].Version
 }

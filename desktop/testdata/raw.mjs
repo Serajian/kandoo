@@ -6,7 +6,7 @@ for(const k of ['document', 'window', 'localStorage', 'matchMedia', 'MutationObs
 globalThis.innerWidth = 1400;
 
 const ui = new URL('../ui/', import.meta.url);
-const data = await import(new URL('data.js', ui)), {take, S} = data, {vTasks, taskForm, turns} = await import(new URL('tasks.js', ui)), {threadBody, vPending, vAll, accessPart, vProject, vRole, vWs, popover} = await import(new URL('views.js', ui)), {modal, onboarding} = await import(new URL('dialogs.js', ui)), {boardAsk} = await import(new URL('far.js', ui)), {nearer} = await import(new URL('call.js', ui)), {placed, byPlace} = await import(new URL('sort.js', ui));
+const data = await import(new URL('data.js', ui)), {take, S} = data, {vTasks, taskForm, turns} = await import(new URL('tasks.js', ui)), {threadBody, vPending, vAll, accessPart, vProject, vRole, vWs, vPrefs, popover} = await import(new URL('views.js', ui)), {modal, onboarding} = await import(new URL('dialogs.js', ui)), {boardAsk} = await import(new URL('far.js', ui)), {nearer} = await import(new URL('call.js', ui)), {placed, byPlace} = await import(new URL('sort.js', ui));
 const RAW = '<button data-a="joballow|1|1">', X = 'x"\'' + RAW + 'y</button>', at = '2026-12-29T10:00:00Z';
 let bad = 0;
 const want = (ok, what) => { if(!ok){ bad++; console.log(what); } };
@@ -85,6 +85,17 @@ want(form.includes('unfile|0') && form.includes('unfile|1') && form.includes('a.
 const asked = show({...own, State:'waiting', ForUser:true, Ask:{ID:'0k', Questions:[{Text:'Which?', Pictures:[pic], Options:[{Label:'One', Picture:{...pic, ID:'0s'}}, {Label:'Two'}]}]}});
 safe('pictures of a question', asked);
 want(/Which<\/bdi>\?<\/p><div class="shots"><button class="shot"[^>]*data-shot="0p"/.test(asked) && /One<\/bdi><\/b><\/button><div class="shots"><button class="shot"[^>]*data-shot="0s"/.test(asked), 'question: a picture is not where it belongs');
+
+// What is new in a version that is out comes from the internet; what the running one brought opens with a press.
+const was = {Update:data.D.Update, Changes:data.D.Changes}, ver = Version => ({Version, Fa:[X], En:[X]});
+Object.assign(S, {view:'prefs', prefTab:'gen'}); Object.assign(data.D, {Update:{Version:'9.0.2', Changes:[ver('9.0.2'), ver(X)]}, Changes:ver('9.0.0')});
+let news = vPrefs();
+safe('what is new', news);
+want(news.split('<li>').length === 3 && !news.includes('set|news'), 'updates: want what both newer versions brought, and only that');
+data.D.Update = {Version:''};
+want(vPrefs().includes('set|news|1') && !vPrefs().includes('class="news"'), 'updates: what this version brought is not behind its button');
+S.news = '1'; want(vPrefs().includes('New in <bdi>9.0.0'), 'updates: the button does not open what this version brought');
+Object.assign(S, {news:'', view:'tasks'}); Object.assign(data.D, was);
 
 // A new task chooses no project, and a role only where there is just one.
 const blank = (more, ids, m) => {

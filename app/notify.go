@@ -331,18 +331,23 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 			notes = append(notes, Note{ID: key, Title: title, Body: r.Name})
 		}
 	}
+	stale := false // however many roles have an old skill, it is one thing that waits
 	for _, r := range words.roles {
 		if r.Removed || r.DeviceID != "" {
 			continue
 		}
 		trouble = trouble || r.InstallError != ""
 		if in.skills[r.ID] {
-			wait("", r.ID)
+			_, held := place("", r.ID)
+			stale = stale || !held
 		}
 		if r.CardNew != "" {
 			wait("", r.ID)
 			ask("card:"+r.ID+":"+r.CardNew, r, words.say("ایجنت می‌خواهد کارت نقش را عوض کند", "The agent wants to change the role card"))
 		}
+	}
+	if stale {
+		waiting++
 	}
 	for _, c := range words.channels {
 		if !c.Open || c.DeviceID != "" {

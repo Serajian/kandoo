@@ -541,6 +541,15 @@ func TestLook_CountsEverythingThatWaitsForTheUser(t *testing.T) {
 			t.Errorf("%s, held: %d waiting, want none", name, got)
 		}
 	}
+
+	other := mine
+	other.ID = "r2"
+	in := news{skills: map[string]bool{"r": true, "r2": true}, projects: map[string]core.Project{"p": {ID: "p"}}}
+	in.names = namesOf("en", []core.Role{mine, other}, nil, nil)
+	var n notifier
+	if _, _, got, _ := n.look(in); got != 1 {
+		t.Errorf("a newer skill for two roles: %d waiting, want one", got)
+	}
 }
 
 func TestLook_TellsWhenAnAgentEndsATaskOfTheUserAndOnlyThen(t *testing.T) {

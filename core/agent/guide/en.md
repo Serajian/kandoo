@@ -138,6 +138,11 @@ Because that channel is set to “Ask me”: a message does not reach your agent
 1. Open “Needs you” at the top of the menu.
 2. Read the message and press “Approve” or “Reject”. For a task you see “Do it now” or “For later”, and for a message that leaves you “Let it go”. The conditions of a task are listed under its text. “Reject” opens a place for the reason. It is optional, and “Reject it” finishes.
 You can also approve or reject from the Kandoo icon in the menu bar of the Mac. What you approved or rejected before is under “History”, at the bottom of that page.
+### skill | pending role | What does it mean that the Kandoo skill is old?
+> go|pending | Needs you
+The Kandoo skill is the text that teaches an agent how to work with Kandoo. A new version of Kandoo sometimes changes it.
+1. Under “Needs you”, below the messages, press “Look” to see what changed.
+2. “Install all” puts it into every role. The agent reads it in its next session.
 ### direct | chan pending project | How do messages arrive without my approval?
 1. Open the project, press the gear above it, choose the channel under the “Channels” tab and press “Channel settings”.
 2. Under “Incoming from outside”, choose “Direct”.

@@ -291,6 +291,13 @@ want(n > 2 && popover().includes(`>${n} waiting<`) && popover().includes('data-a
 Object.assign(S, {view:'all', fDir:''});
 want(vAll().includes('1 thread in 1 project<'), 'all messages: want the number of its rows, and the projects they are in');
 for(const wsTab of ['map', 'prefs']){ Object.assign(S, {view:'ws', ws:'0w', wsTab}); want(!/[ >]0 (roles|channels|projects)/.test(vWs()), 'workspace: a zero is written, ' + wsTab); }
+// The old skills of many roles are one row, under the messages.
+show(own, {Messages:[msg], Roles:Array.from({length:6}, (_, i) => ({ID:'0' + 'bcdefg'[i], ProjectID:'0a', Name:X + i, Agents:[], Skill:true}))}); S.view = 'pending';
+page = vPending(); safe('old skills', page);
+want(page.includes('of 6 roles is old') && page.includes('and 2 more') && page.split('"skillinstall"').length === 2 && page.indexOf('"skillinstall"') > page.indexOf('open|msg|0m'), 'old skills: want one row for six roles, under the messages');
+want(popover().includes('>2 waiting<'), 'old skills: want them counted once');
+safe('what is new in the skill', dialog('skill', {ids:['0b', '0c'], diffs:[{Old:X, New:'n', roles:[X]}, {Old:'o', New:'n', roles:['b']}]}));
+S.modal = null;
 show(own); want(!popover().includes('>0 waiting'), 'menu bar: a zero is written');
 
 // The first run tells what was skipped from what was done.

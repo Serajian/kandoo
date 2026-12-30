@@ -1,7 +1,7 @@
 // The pages of the window. Each returns HTML, and data-a names what a click does.
 import {grip} from './widths.js';
 import {D, I, S, T, t, fa, esc, txt, count, kind, zero, when, exact, bytes, SEP, iso, names, KINDS, AGENTS, GITS, STORES, LANG,
-  roleName, projOf, projRoles, wsProjects, chansOf, chansOfRole, sessions, deviceName, chKind, sideOf, otherEnd, endName, chTitle, chState, chBad,
+  roleName, projOf, projRoles, wsProjects, chansOf, chansOfRole, sessions, oldSkills, deviceName, chKind, sideOf, otherEnd, endName, chTitle, chState, chBad,
   sharesOf, sharedWith, few, remotesOf, apart, remoteName, theirRoles, between, linkedTo, peerName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, person, byHand, statusText, statusClass, threads, threadOf, pending, decided, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
   snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, HUSH, HELP, HEX, TALK, BOARD, homesOf, homeName, agentName, agentsOf, sessName, finds} from './data.js';
 import {helpOpen} from './help.js';
@@ -302,7 +302,7 @@ export function vAll(){
 }
 
 export function vPending(){
-  const ms = pending(), more = asks(); S.list = ms.map(m => m.ID);
+  const ms = pending(), waits = asks(), old = waits.find(a => a[2] === 'skill'), more = waits.filter(a => a !== old); S.list = ms.map(m => m.ID);
   if(!ms.some(m => m.ID === S.sel)) S.sel = ms[0]?.ID || '';
   const card = m => `<div class="lrow prow ${S.sel === m.ID ? 'on' : ''} ${S.no === m.ID ? 'asks' : ''}" data-key="${m.ID}">
       <button class="pbody" data-a="open|msg|${m.ID}"><span class="rtop">${avatar(m)}<span class="rwho"><bdi>${esc(whoWrote(m))}</bdi>${byHand(m)}</span>
@@ -312,7 +312,7 @@ export function vPending(){
       ${S.no === m.ID ? whyNot(m) : `<div class="row2" style="flex-direction:column;align-items:stretch;width:150px;flex:0 0 150px">${decide(m, true)}</div>`}</div>`;
   return `<section class="pane"><div class="head"><h1>${t('pending')}</h1><p class="sub">${t('pendingSub')}</p></div>
     ${more.length ? `<div class="rows" style="margin-bottom:14px">${more.map(([l, n, a]) => `<button class="lrow" data-a="${a}"><span class="bell"></span><span class="l"><b>${l}</b><span class="path" style="direction:inherit">${txt(n)}</span></span><span class="v">${T('دیدن', 'Look')}</span></button>`).join('')}</div>` : ''}${ms.length ? `<div class="row2" style="margin-bottom:6px">${btn(t('approveAll'), 'open|okall')}</div>${ms.map(card).join('')}`
-      : more.length ? '' : empty(t('emptyPending'), btn(t('all'), 'go|all'))}${past()}</section>`;
+      : waits.length ? '' : empty(t('emptyPending'), btn(t('all'), 'go|all'))}${old ? skillRow(old) : ''}${past()}</section>`;
 }
 // past is what the user has decided before, dim under what waits.
 function past(){
@@ -332,14 +332,18 @@ function asks(){
   undecided().forEach(s => out.push([T('تختهٔ تو را ببیند؟', 'May see your board?'), names(I.peer[s.PeerID]?.Name, (I.ws[s.WorkspaceID] || I.proj[s.ProjectID])?.Name), 'open|boardask|' + s.ID]));
   D.roles.forEach(r => {
     if(r.CardNew) out.push([r.Card ? T('ایجنت کارت نقش را عوض کرده', 'The agent changed the role card') : T('ایجنت کارت نقش را نوشته', 'The agent wrote the role card'), r.Name, 'rolecard|' + r.ID]);
-    if(r.Skill) out.push([T('نسخهٔ تازهٔ اسکیل کندو آماده است', 'A newer Kandoo skill is ready'), r.Name, 'rolecard|' + r.ID]);
   });
   D.chans.forEach(c => {
     if(c.CapAskedMB && !c.CapAskedHere) out.push([T('سقف فایل ' + fa(c.CapAskedMB) + ' مگابایت می‌خواهد', 'Asks for a file cap of ' + c.CapAskedMB + ' MB'), chTitle(c), 'chanprefs|' + c.ID]);
     if(c.AccessNew) out.push([T('فضای ذخیره‌سازی‌اش را عوض کرده', 'Moved to another storage space'), chTitle(c), 'chanprefs|' + c.ID]);
   });
+  const old = oldSkills(), some = old.slice(0, 4).map(r => iso(r.Name)).join(T('، ', ', '));
+  if(old.length) out.push([old.length === 1 ? T('اسکیل کندو در یک نقش قدیمی است', 'The Kandoo skill of one role is old') : T(`اسکیل کندو در ${fa(old.length)} نقش قدیمی است`, `The Kandoo skill of ${old.length} roles is old`), some + (old.length > 4 ? T(` و ${fa(old.length - 4)} نقش دیگر`, ` and ${old.length - 4} more`) : ''), 'skill']);
   return out;
 }
+// skillRow is what asks says about old skills. It stands under the messages, because nobody waits for it.
+const skillRow = ([l, n]) => `<div class="lrow" data-key="skills" style="margin-top:14px"><span class="bell"></span><span class="l"><b>${l}</b><span class="path" style="direction:inherit">${txt(n)}</span></span>
+    <span class="row2">${btn(T('دیدن', 'Look'), 'skill')}${btn(oldSkills().length === 1 ? T('نصب کن', 'Install') : T('نصب همه', 'Install all'), 'skillinstall', 'pri')}</span></div>`;
 
 /* ---------- workspace ---------- */
 const line = (d, c, extra = '') => {
@@ -590,7 +594,7 @@ function roleCard(r){
       <div class="prof">${lookBtn(r, 'huge')}<h1><bdi>${esc(r.Name)}</bdi></h1><p class="sub"><bdi>${esc(projOf(r.ID)?.Name)}</bdi> · ${agentsOf(r)} · ${sessions(r.ID).length ? T('ایجنت باز', 'Agent open') : T('سشنی باز نیست', 'No session')}</p></div>
       ${r.InstallError ? `<p class="errbox">${t('errInstall')}<br><bdi>${esc(r.InstallError)}</bdi><br>${btn(t('tryAgain'), 'reinstall', 'quiet', 'style="margin-top:8px"')}</p>` : ''}
       ${signedOut(r, r.Agents)}
-      ${r.Skill ? `<div class="note">${T('نسخهٔ تازهٔ اسکیل کندو آماده است. اول تغییرش را ببین، بعد نصب کن.', 'A newer Kandoo skill is ready. Look at what changed, then install it.')} ${btn(T('دیدن تغییر', 'See the change'), 'skill')}</div>` : ''}
+      ${r.Skill ? `<div class="note">${T('نسخهٔ تازهٔ اسکیل کندو آماده است. اول تغییرش را ببین، بعد نصب کن.', 'A newer Kandoo skill is ready. Look at what changed, then install it.')} ${btn(T('دیدن تغییر', 'See the change'), 'skill|' + r.ID)}</div>` : ''}
       ${r.CardNew ? `<div class="box"><b>${r.Card ? T('ایجنت کارت را عوض کرده و منتظر توست', 'The agent changed the card and waits for you') : T('ایجنت کارت را نوشته و منتظر توست', 'The agent wrote the card and waits for you')}</b>${r.Card ? diff(r.Card, r.CardNew) : `<p class="p" dir="auto" style="font-size:var(--t3);margin-top:10px">${esc(r.CardNew)}</p>`}
           <div class="row2" style="margin-top:12px">${btn(t('approveShort'), 'cardok', 'pri')}${btn(t('reject'), 'cardno', 'quiet')}</div></div>` : ''}
       <div class="sect" style="padding-top:18px">${t('roleCard')}</div><p class="hint" style="margin-bottom:8px">${t('cardNote')}</p>

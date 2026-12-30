@@ -169,6 +169,8 @@ export const agentName = (a, dir) => `<bdi>${AGENTS[a]}</bdi>` + (dir || homesOf
 export const sessName = s => s.Name || s.Topic || t('noName');
 export const agentsOf = r => r.Agents.map(a => a === r.DefaultAgent && r.Home ? agentName(a, r.Home) : `<bdi>${AGENTS[a]}</bdi>`).join(SEP());
 export const finds = (q, ...texts) => texts.join(' ').toLowerCase().includes((q || '').trim().toLowerCase());
+// oldSkills are the roles whose Kandoo skill is not the newest. Together they are one thing that waits.
+export const oldSkills = () => D.roles.filter(r => r.Skill);
 export const sessions = roleID => D.Sessions.filter(s => s.RoleID === roleID);
 export const deviceName = id => id ? I.dev[id]?.Name || T('دستگاه دیگر', 'another device') : D.DeviceName;
 // ext: with another person, int: inside one project, xp: between two own projects

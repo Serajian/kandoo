@@ -1,6 +1,6 @@
 // The window: asks Go for the state, draws it, and turns clicks into calls.
 import {Call, Events} from '/wails/runtime.js';
-import {D, I, S, NOFILTER, POP, PART, SIDE, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, chansOfRole, projRoles, projOf, chTitle, sideOf, canWipe, joins, sender, between, asking, reach, link, apart} from './data.js';
+import {D, I, S, NOFILTER, POP, PART, SIDE, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, chansOfRole, projRoles, projOf, chTitle, sideOf, canWipe, joins, sender, oldSkills, between, asking, reach, link, apart} from './data.js';
 import {L} from './texts.js';
 import {sidebar, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn, wsMap, projMap} from './views.js';
 import {vChats, chatting} from './chat.js';
@@ -486,7 +486,19 @@ const DO = {
   savecard:async () => { if((await call('role.card', {ID:S.role, Card:$('card').value.trim()})).ok){ S.cardEdit = false; await load(); } },
   cardok:() => call('role.card', {ID:S.role, Card:I.role[S.role].CardNew}), cardno:() => call('role.cardReject', {ID:S.role}), reinstall:() => call('role.install', {ID:S.role}),
   openrole:id => call('role.open', {ID:id}), cardwrite:() => call('role.cardWrite', {ID:S.role}), signin:(a, home) => call('agent.signIn', {Agent:a, Home:home}),
-  skill:async () => { const r = await call('role.skill', {ID:S.role}); if(r.ok) open('skill', r.value); }, skillinstall:async () => { if((await call('role.skillInstall', {ID:S.role})).ok) close(); },
+  // skill shows what is new for one role or for all, once for those who have the same old text.
+  skill:async id => {
+    const roles = oldSkills().filter(r => !id || r.ID === id), got = await Promise.all(roles.map(r => call('role.skill', {ID:r.ID}))), diffs = {};
+    if(!roles.length || !got.every(r => r.ok)) return;
+    got.forEach(({value:v}, i) => (diffs[v.Old] ||= {...v, roles:[]}).roles.push(roles[i].Name));
+    open('skill', {ids:roles.map(r => r.ID), diffs:Object.values(diffs)});
+  },
+  skillinstall:async () => {
+    const ids = S.modal === 'skill' ? S.m.ids : oldSkills().map(r => r.ID);
+    for(const ID of ids) if(!(await call('role.skillInstall', {ID})).ok) return;
+    if(S.modal === 'skill') close();
+    toast(T('نصب شد. ایجنت در سشن بعدی‌اش آن را می‌خواند.', 'Installed. The agent reads it in its next session.'));
+  },
   rmrole:async () => { const r = await call('role.undelivered', {ID:S.role}); if(r.ok) open('rmrole', {left:r.value}); },
   rmrolego:async () => { const p = I.role[S.role].ProjectID; if((await call('role.remove', {ID:S.role})).ok) showTab(p, 'role'); },
 

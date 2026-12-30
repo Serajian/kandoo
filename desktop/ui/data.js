@@ -26,6 +26,9 @@ export const AGENTS = {claude:'Claude Code', codex:'Codex'};
 export const STORES = {r2:'Cloudflare R2', s3:'Amazon S3', b2:'Backblaze B2', minio:'MinIO', garage:'Garage'};
 export const GITS = {github:'GitHub', gitlab:'GitLab', hamgit:'Hamgit'};
 
+// asideList are the projects of colleagues the user wants to hear nothing of. They are in no list, on no map and not on the board of all.
+export const isAside = id => I.aside.has(id);
+
 const by = (list, key = 'ID') => Object.fromEntries(list.map(x => [x[key], x]));
 
 export function take(state){
@@ -60,6 +63,9 @@ export function take(state){
   D.asks.forEach(a => { if(!a.Here && a.Guest?.RoleID) I.remote[a.RemoteID] ||= {...a.Guest, peer:I.share[a.share].PeerID, shares:[]}; });
   D.asks = D.asks.filter(a => I.remote[a.RemoteID]);
   D.roles = D.Roles.filter(r => !r.Removed);
+  let away; try { away = JSON.parse(D.Settings?.aside || '[]'); } catch {}
+  I.aside = new Set(Array.isArray(away) ? away : []);
+  D.projects = D.Projects.filter(p => !isAside(p.ID));
   D.chans = D.Channels.filter(c => c.Open && !c.Remote?.Person && !c.Sides.some(s => s.Person)); // the user made those
 }
 
@@ -104,7 +110,7 @@ export const bytes = n => n < 1024 * 1024 ? fa(Math.ceil(n / 1024)) + T(' کیل
 export const roleName = id => I.role[id]?.Name || '';
 export const projOf = roleID => I.proj[I.role[roleID]?.ProjectID];
 export const projRoles = id => D.roles.filter(r => r.ProjectID === id);
-export const wsProjects = id => D.Projects.filter(p => p.WorkspaceID === id);
+export const wsProjects = id => D.projects.filter(p => p.WorkspaceID === id);
 export const chansOfRole = id => D.chans.filter(c => c.Sides.some(s => s.RoleID === id));
 export const chansOf = id => D.chans.filter(c => c.Sides.some(s => I.role[s.RoleID]?.ProjectID === id));
 // theirRoles are the roles of others that this project has a channel with, each as the list of its channels.
@@ -122,6 +128,8 @@ const chanWith = (a, b) => chansOfRole(a).find(c => c.Sides.some(s => s.RoleID =
 export const taken = (a, b) => !!chanWith(a, b);
 // A workspace is shared with all its projects, or a project alone.
 export const sharesOf = id => D.Shares.filter(s => s.ProjectID === id || s.WorkspaceID && s.WorkspaceID === (I.ws[id]?.ID || I.proj[id]?.WorkspaceID));
+// lent is a project that a colleague shared with the user.
+export const lent = id => sharesOf(id).some(s => !s.Own);
 // invitedTo are the own invites to a project or workspace that nobody has answered.
 export const invitedTo = id => D.Invites.filter(v => v.Here && (v.ProjectID === id || v.WorkspaceID && v.WorkspaceID === (I.ws[id]?.ID || I.proj[id]?.WorkspaceID)));
 // few names the first two, whatever their number.

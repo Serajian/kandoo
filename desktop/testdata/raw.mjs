@@ -353,6 +353,20 @@ safe('what is new in the skill', dialog('skill', {ids:['0b', '0c'], diffs:[{Old:
 S.modal = null;
 show(own); want(!popover().includes('>0 waiting'), 'menu bar: a zero is written');
 
+// What was set aside is in no list, on no map and not on the board of all, but what waits for the user is.
+const store = {Shares:[{ID:'0h', PeerID:'p', ProjectID:'0z', TheirBoard:'on', Theirs:{}}], Workspaces:[{ID:'0w', Name:'W'}], Projects:[{ID:'0a', Name:'Mine', WorkspaceID:'0w'}, {ID:'0z', Name:'Stock', WorkspaceID:'0w'}], Messages:[],
+  Jobs:[{ID:'j1', ProjectID:'0z', PeerID:'p', Owner:'P', State:'doing', Title:'theirs', Live:true}, {ID:'j2', ProjectID:'0z', State:'waiting', ForUser:true, Title:'asks me'}, {ID:'j3', ProjectID:'0a', State:'ready', Title:'mine'}]};
+const {sidebar:side} = await import(new URL('views.js', ui)), {vTasks:all} = await import(new URL('tasks.js', ui));
+for(const [Settings, on] of [[{}, true], [{aside:'["0z"]'}, false], [{aside:'{'}, true]]){
+  show(own, {...store, Settings}); Object.assign(S, {view:'ws', ws:'0w', wsTab:'map', open:{'0w':true}, job:''});
+  want(vWs().includes('Stock') === on && side().includes('Stock') === on && side().includes('asideopen') === !on, 'set aside: map or sidebar, ' + Settings.aside);
+  want(all().includes('theirs') === on && all().includes('asks me') && all().includes('mine'), 'set aside: board, ' + Settings.aside);
+  Object.assign(S, {view:'project', project:'0z'});
+  want(vProject().includes('data-a="aside|0z"') && vProject().includes('theirs') === false, 'set aside: no switch on its page');
+}
+Object.assign(S, {view:'project', project:'0a'}); want(!vProject().includes('data-a="aside|'), 'set aside: a switch on a project of the user');
+S.open = {}; show(own);
+
 // The first run tells what was skipped from what was done.
 S.ob = {step:5, folders:null, agent:'claude'};
 show(own, {Projects:[], Roles:[], Jobs:[], Net:{Running:true}});

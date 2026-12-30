@@ -104,6 +104,13 @@ If the link does not work, it is probably too old or used already. Ask for a new
 6. They get the project without a role, see your roles in it and ask them for a channel. Their own role may be in this project or in any other one of theirs.
 You see the names and cards of each other’s roles, and each other’s tasks with their attachments on one board. The folder of the project and messages stay hidden. If the project is shared with another colleague too, they see your tasks as well.
 “Manage” in the same window shows who has it, takes back an invite without an answer, or ends a share. An invite without a link needs a recent Kandoo at both ends. If theirs is too old, the window says so.
+### aside | project tasks ws | I do not want to follow a project of my colleague. What can I do?
+1. Open the project from the menu.
+2. Turn off “Keep me posted on this project” under its name.
+From then on the project and its tasks are not in the menu, on the map of the workspace, on the board of all projects or in notifications. It stays shared, and your colleague is not told.
+What waits for you still reaches you: a message, a request, a question of your own agent, or a task you asked for that your colleague did not accept.
+To take it back, press “Set aside” at the bottom of the menu, open the project and turn the same switch on.
+Only a project that a colleague shared with you has this switch.
 ### colleague | chan project ws | How do I message a role of my colleague in a shared project?
 1. Open the project from the menu. The roles your colleague has in this project are listed under it too. One without a channel is dimmed. A role of another project that has a channel with this one is not here: it is in the settings of the project, under “Channels”.
 2. Press the role. Find your own role under “From which of your roles?” and press “Ask for a channel”. Your role may be in a project that is not shared with them.

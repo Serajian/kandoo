@@ -129,7 +129,7 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 	if first {
 		n.ready, n.shown = true, map[string]bool{}
 	}
-	words := in.names
+	words, aside := in.names, asideOf(in.settings)
 	notes, gone = n.lookChats(in, first)
 	ring, quiet := n.lookCall(in)
 	notes, gone = append(notes, ring...), append(gone, quiet...)
@@ -177,6 +177,9 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 		own := j.Manual || j.PeerID == "" && j.FromRole == j.RoleID && slices.ContainsFunc(j.Log, func(e core.JobEntry) bool { return e.Kind == "ask" && e.Who == "" })
 		ended := j.State == core.JobDone && own && j.AskedBy == "" && len(j.Log) > 0 && j.Log[len(j.Log)-1].Who != "" && (j.PeerID != "" || words.roles[j.RoleID].DoneMessage)
 		ended = ended || j.Ended != ""
+		if ended && j.Ended == "" && aside[j.ProjectID] {
+			continue // nobody waits for the user
+		}
 		if first || held || !notify || j.DeviceID != "" || same || !stuck && !ended || !on(in.settings, "notify_mac") {
 			continue
 		}
@@ -296,7 +299,7 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 			delete(n.shown, m.ID)
 			gone = append(gone, m.ID)
 		}
-		if !first && known && !words.roles[m.ToRole].Person && !onBoard[m.ID] && before != core.Done && m.Status == core.Done && words.roles[m.ToRole].DoneMessage && words.roles[m.ToRole].DeviceID == "" && !held {
+		if !first && known && !words.roles[m.ToRole].Person && !onBoard[m.ID] && before != core.Done && m.Status == core.Done && words.roles[m.ToRole].DoneMessage && words.roles[m.ToRole].DeviceID == "" && !held && !aside[words.roles[m.ToRole].ProjectID] {
 			notes = append(notes, Note{ID: "done:" + m.ID, Title: words.say("درخواست %s انجام شد", "The request of %s is done", words.sender(m)), Subtitle: words.role(m.ToRole), Body: m.Title})
 		}
 	}
@@ -369,7 +372,7 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 			break
 		}
 		r := words.roles[e.RoleID]
-		if in.held[core.SnoozeAll] || r.ProjectID != "" && in.held[core.SnoozeProject(r.ProjectID)] {
+		if in.held[core.SnoozeAll] || r.ProjectID != "" && (in.held[core.SnoozeProject(r.ProjectID)] || aside[r.ProjectID]) {
 			continue
 		}
 		tell := on(in.settings, "notify_"+string(e.Topic))

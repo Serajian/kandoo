@@ -6,7 +6,7 @@ import {sw, seg, lrow, tog, btn, inp, face, diff, threadBody, tokenForm, theirFa
 import {C, roomName, quoted, CROSS, topicOf, ofTopic, fresh, written} from './chat.js';
 import {MARKS, markName, mark} from './marks.js';
 import {speechAsk, speechTitle} from './speech.js';
-import {taskForm} from './tasks.js';
+import {taskForm, onBoard} from './tasks.js';
 import {filesOf, picSrc} from './pics.js';
 import {farWay} from './way.js';
 import {boardAsk, boardSwitch, boardTitle, offeredName, sees, third} from './far.js';
@@ -415,7 +415,7 @@ export function paletteHits(){
   D.chans.forEach(c => hit.push([t('tabChans'), chTitle(c), 'gochan|' + c.ID]));
   pending().forEach(m => hit.push([t('approveShort'), m.Title, 'open|msg|' + m.ID]));
   D.Messages.filter(m => !needsMe(m)).slice(0, 200).forEach(m => hit.push([t('tabMsgs'), m.Title, 'gomsg|' + m.ID]));
-  D.Jobs.forEach(j => hit.push([t('tasks'), (j.PeerID ? iso(j.Owner) + ' ' : '') + (j.Num ? fa(j.Num) : '') + ' · ' + j.Title, 'gojob|' + j.ID]));
+  D.Jobs.filter(onBoard).forEach(j => hit.push([t('tasks'), (j.PeerID ? iso(j.Owner) + ' ' : '') + (j.Num ? fa(j.Num) : '') + ' · ' + j.Title, 'gojob|' + j.ID]));
   hit.push(['', t('newMsg'), 'compose'], ['', t('newTask'), 'newtask'], ['', t('newChannel'), 'wiz'], ['', t('newProject'), 'open|newproj'], ['', T('لینک دعوت دارم', 'I have an invite link'), 'open|invite'], ['', t('prefs'), 'go|prefs'], ['', t('snooze'), 'open|snooze']);
   return hit.filter(h => !q || (h[1] + ' ' + h[0]).toLowerCase().includes(q)).slice(0, 9);
 }

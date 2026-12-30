@@ -904,6 +904,29 @@ func TestLook_TellsHowAColleagueEndedATaskOfTheUser(t *testing.T) {
 	}
 }
 
+func TestLook_IsQuietAboutAProjectThatWasSetAsideUnlessItAsksTheUser(t *testing.T) {
+	t.Parallel()
+	in := func(state core.JobState, ended string, forUser bool, peer string) news {
+		return news{names: namesOf("en", nil, nil, []core.Peer{{ID: "sara", Name: "Sara"}}), settings: map[string]string{settingAside: `["shop"]`},
+			jobs: []core.Job{{ID: "a", ProjectID: "shop", PeerID: peer, Manual: true, ForUser: forUser, State: state, Ended: ended, Log: []core.JobEntry{{Who: "sara", State: state}}}}}
+	}
+	for _, c := range []struct {
+		name string
+		to   news
+		want int
+	}{
+		{"done by a colleague", in(core.JobDone, "", false, "sara"), 0},
+		{"refused by a colleague", in(core.JobDropped, core.EndRefused, false, "sara"), 1},
+		{"a question for the user", in(core.JobWaiting, "", true, ""), 1},
+	} {
+		n := notifier{}
+		n.look(in(core.JobDoing, "", false, c.to.jobs[0].PeerID))
+		if notes, _, _, _ := n.look(c.to); len(notes) != c.want {
+			t.Errorf("%s: got %d notes, want %d: %+v", c.name, len(notes), c.want, notes)
+		}
+	}
+}
+
 func TestLook_CountsTheInviteOfAColleagueUntilItIsAnswered(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {

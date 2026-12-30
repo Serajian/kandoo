@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"maps"
 	"slices"
 	"time"
@@ -119,12 +120,25 @@ type DeviceView struct {
 
 // publicSettings are what the interface may read and set.
 var publicSettings = []string{"theme", "language", "badge", "notify_mac", "notify_agents", "notify_devices", "notify_repo", "notify_channels", "chat_notify", core.SettingChatSeen,
-	"auto_update", settingLogin, core.SettingAutoDelete, core.SettingJobCheck, "device_name", "welcomed", "zoom", "speech_lang", "speech_told", "side", "list", "people", "drawer", "noise", "maps", "board"}
+	"auto_update", settingLogin, core.SettingAutoDelete, core.SettingJobCheck, "device_name", "welcomed", "zoom", "speech_lang", "speech_told", "side", "list", "people", "drawer", "noise", "maps", "board", settingAside}
 
 // boardKeeps is how long a task that ended stays on the board.
 const boardKeeps = 7 * 24 * time.Hour
 
 const settingLogin = "open_at_login"
+
+// settingAside holds the projects of colleagues the user wants to hear nothing of, as a JSON list of ids.
+const settingAside = "aside"
+
+func asideOf(settings map[string]string) map[string]bool {
+	var ids []string
+	_ = json.Unmarshal([]byte(settings[settingAside]), &ids) // empty until something is set aside
+	out := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out
+}
 
 func (a *App) lang(settings map[string]string) string {
 	return cmp.Or(settings["language"], a.Lang, "en")

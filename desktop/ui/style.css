@@ -123,6 +123,8 @@ h1,h2,p{margin:0}
 .nav[draggable="true"]{cursor:grab}
 .gl{font-size:var(--t1);color:var(--mut);padding:18px 9px 5px}
 .gl.top{display:flex;align-items:center;justify-content:space-between;padding-block:16px 4px;padding-inline:9px 3px;font-size:var(--t2);font-weight:600;color:var(--accent-ink)}
+.gl.aside{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:start}
+.gl.aside:hover{color:var(--ink)}
 .gl.top .ico{width:24px;height:24px;color:inherit}
 .pdot{width:6px;height:6px;border-radius:50%;background:var(--mut);flex:0 0 6px;margin:0 1.5px}
 .pdot.live{background:var(--good)}

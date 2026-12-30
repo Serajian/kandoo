@@ -1,6 +1,6 @@
 // The window: asks Go for the state, draws it, and turns clicks into calls.
 import {Call, Events} from '/wails/runtime.js';
-import {D, I, S, NOFILTER, POP, PART, SIDE, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, chansOfRole, projRoles, projOf, chTitle, sideOf, canWipe, joins, sender, oldSkills, between, asking, reach, link, apart} from './data.js';
+import {D, I, S, isAside, NOFILTER, POP, PART, SIDE, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, chansOfRole, projRoles, projOf, chTitle, sideOf, canWipe, joins, sender, oldSkills, between, asking, reach, link, apart} from './data.js';
 import {L} from './texts.js';
 import {sidebar, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn, wsMap, projMap} from './views.js';
 import {vChats, chatting} from './chat.js';
@@ -510,7 +510,10 @@ const DO = {
   gittest:k => afterChange('git-' + k, call('git.check', {Service:k}, true), GITS[k] + T(' جواب داد', ' answers')),
   tstoken:off => afterChange('ts', call('net.token', {Token:off ? '' : val('ts-tok')}, true), off ? T('توکن پاک شد', 'The token is gone') : T('درست است و ذخیره شد', 'Works, saved')).then(ok => ok && wipeField('ts-tok')),
 
-  setting:(k, v) => call('setting', {Key:k, Value:v}), savename:async () => { if((await call('profile.set', {Name:val('pname')})).ok){ S.editName = false; await load(); } },
+  setting:(k, v) => call('setting', {Key:k, Value:v}),
+  aside:id => { const off = !isAside(id); if(off) S.open.aside = true; return call('setting', {Key:'aside', Value:JSON.stringify(off ? [...I.aside, id] : [...I.aside].filter(x => x !== id))}); },
+  asideopen:() => { S.open.aside = !S.open.aside; render(); },
+  savename:async () => { if((await call('profile.set', {Name:val('pname')})).ok){ S.editName = false; await load(); } },
   adddev:async () => { const m = {}; open('adddev', m); const r = await call('device.link'); if(r.ok){ m.link = r.value; render(); } else if(S.m === m) close(); },
   join:async () => {
     if(!(await call('device.join', {Link:val('j-link')})).ok) return;

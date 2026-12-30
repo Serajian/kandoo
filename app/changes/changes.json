@@ -1,5 +1,14 @@
 [
   {
+    "Version": "1.0.16",
+    "Fa": [
+      "پروژه‌ای را که همکارت مشترک کرده و نمی‌خواهی در جریانش باشی، کنار بگذار: کلیدش زیر نام خود پروژه است."
+    ],
+    "En": [
+      "Set aside a project a colleague shared with you when you do not want to follow it: the switch is under the name of the project."
+    ]
+  },
+  {
     "Version": "1.0.15",
     "Fa": [
       "وقتی ایجنت دربارهٔ شکل چیزی از تو می‌پرسد، مثل یک موکاپ، عکسش را کنار همان سؤال می‌بینی. رویش بزن تا بزرگ شود.",

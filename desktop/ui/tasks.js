@@ -1,6 +1,6 @@
 // The board: the tasks of the agents as cards in columns, and the drawer with everything about one of them.
 import {grip} from './widths.js';
-import {D, I, S, T, t, fa, esc, txt, when, names, iso, CLIP, GEAR, HELP, TALK, roleName, projRoles, otherEnd, remotesOf, sessions} from './data.js';
+import {D, I, S, T, t, fa, esc, txt, when, names, iso, CLIP, GEAR, HELP, TALK, roleName, projRoles, otherEnd, remotesOf, isAside, sessions} from './data.js';
 import {btn, inp} from './views.js';
 import {attached, base64, chosen, fileAt, MB, MOST} from './pics.js';
 import {unseen, steps} from './way.js';
@@ -130,17 +130,19 @@ function board(jobs){
 }
 export const newBtn = (p, r) => btn('+ ' + t('newTask'), `newtask|${p}|${r}`, 'pri', 'data-key="newtask"');
 
+// onBoard leaves out what lies in a project that was set aside, unless it waits for the user.
+export const onBoard = j => !isAside(j.ProjectID) || calls(j) || !!j.Ended;
 // barOf is the line above the board, and what of the tasks it lets through.
 function barOf(first, of, hint, p, r){
   const all = people(p), whose = {key:'jobWho', name:T('آدم', 'People'), one:['نفر', 'person', 'people'], all:all.length ? [{ID:'me', Name:T('خودم', 'Me')}, ...lately(all, j => j.PeerID)] : []};
   const at = picked(first), who = picked(whose), fits = (list, id) => !list.length || list.some(x => x.ID === id);
   const only = at.length === 1 ? at[0].ID : '';
   return [`<div class="row2 bbar">${filterLine([first, whose], hint)}<span class="row2 x"><button class="ico" data-a="jobprefs" data-tip="${T('تنظیمات کارها', 'Settings of tasks')}" aria-label="${T('تنظیمات کارها', 'Settings of tasks')}">${GEAR}</button>${newBtn(p || only, p ? only : '')}</span></div>`,
-    D.Jobs.filter(j => (!p || j.ProjectID === p) && fits(at, of(j)) && fits(who, j.PeerID || 'me')), only];
+    D.Jobs.filter(j => (p ? j.ProjectID === p : onBoard(j)) && fits(at, of(j)) && fits(who, j.PeerID || 'me')), only];
 }
 
 export function vTasks(){
-  const of = j => j.ProjectID, [bar, jobs, at] = barOf({key:'jobProj', name:T('پروژه', 'Projects'), one:['پروژه', 'project', 'projects'], all:lately(D.Projects, of)}, of, T('نام پروژه یا آدم', 'Name of a project or person'), '');
+  const of = j => j.ProjectID, [bar, jobs, at] = barOf({key:'jobProj', name:T('پروژه', 'Projects'), one:['پروژه', 'project', 'projects'], all:lately(D.projects, of)}, of, T('نام پروژه یا آدم', 'Name of a project or person'), '');
   return `<section class="boardp"><div class="head"><h1>${t('taskBoard')}</h1></div>${bar}${above(at)}${board(jobs)}</section>`;
 }
 // projTasks is the board of one project.

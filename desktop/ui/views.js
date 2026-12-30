@@ -2,7 +2,7 @@
 import {grip} from './widths.js';
 import {D, I, S, T, t, fa, esc, txt, count, kind, zero, when, exact, bytes, SEP, iso, names, KINDS, AGENTS, GITS, STORES, LANG,
   roleName, projOf, projRoles, wsProjects, chansOf, chansOfRole, sessions, oldSkills, deviceName, chKind, sideOf, otherEnd, endName, chTitle, chState, chBad,
-  sharesOf, sharedWith, few, remotesOf, apart, remoteName, theirRoles, between, linkedTo, peerName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, person, byHand, statusText, statusClass, threads, threadOf, pending, decided, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
+  sharesOf, sharedWith, isAside, lent, few, remotesOf, apart, remoteName, theirRoles, between, linkedTo, peerName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, person, byHand, statusText, statusClass, threads, threadOf, pending, decided, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
   snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, HUSH, HELP, HEX, TALK, BOARD, homesOf, homeName, agentName, agentsOf, sessName, finds} from './data.js';
 import {helpOpen} from './help.js';
 import {filterLine} from './pick.js';
@@ -82,7 +82,7 @@ export function sidebar(){
         <span style="font-size:9px;color:var(--mut)" aria-hidden="true">${S.open[w.ID] ? '▾' : T('◂', '▸')}</span>
       </button>${S.open[w.ID] ? `<div class="tree" data-key="in ${w.ID}">${ps.map(projRow).join('')}</div>` : ''}`;
   };
-  const np = pending().length + asks().length, nAll = Object.keys(I.thread).length, loose = D.Projects.filter(p => !I.ws[p.WorkspaceID]), until = snoozed('all'), unread = D.Chats.reduce((n, r) => n + r.Unread, 0);
+  const np = pending().length + asks().length, nAll = Object.keys(I.thread).length, loose = D.projects.filter(p => !I.ws[p.WorkspaceID]), away = D.Projects.filter(p => isAside(p.ID)), until = snoozed('all'), unread = D.Chats.reduce((n, r) => n + r.Unread, 0);
   const hold = until ? t('snoozeOn', when(until)) : t('snooze');
   return `<aside class="side">
     <button ${nav(S.view === 'pending')} data-a="go|pending"><span class="bell ${np ? '' : 'off'}"></span><span class="l">${t('pending')}</span>${np ? `<span class="cnt">${fa(np)}</span>` : ''}</button>
@@ -93,6 +93,7 @@ export function sidebar(){
     ${D.Workspaces.map(wsBlock).join('')}
     <div class="gl top" data-drop=""><span>${t('noSpace')}</span>${ico(PLUS, t('newProject'), 'open|newproj')}</div>
     ${loose.length ? loose.map(projRow).join('') : D.Projects.length ? `<p class="hint" style="padding:0 9px">${t('dragHint')}</p>` : ''}
+    ${away.length ? `<button class="gl aside" data-a="asideopen" aria-expanded="${!!S.open.aside}"><span>${T('کنار گذاشته‌شده', 'Set aside')} ${fa(away.length)}</span><span aria-hidden="true">${S.open.aside ? '▾' : T('◂', '▸')}</span></button>${S.open.aside ? away.map(projRow).join('') : ''}` : ''}
     <div class="foot">
       <button class="ico ${S.view === 'prefs' ? 'on' : ''}" data-a="go|prefs" ${S.view === 'prefs' ? 'aria-current="page"' : ''} data-tip="${t('prefs')}" aria-label="${t('prefs')}">${GEAR}</button>
       <button class="ico ${until ? 'on' : ''}" data-a="open|snooze" data-tip="${hold}" aria-label="${hold}">${HUSH}</button>
@@ -528,6 +529,10 @@ const openSome = () => T('از فهرست، پیامی را باز کن.', 'Open
 // emptied stands where Kandoo cleared all there was by itself.
 const emptied = gone => D.Settings.auto_delete === '1' && gone.length ? empty(T('پیام‌های اینجا پاک شده‌اند، چون پاک شدن خودکار روشن است.', 'The messages here were cleared, because clearing by itself is on.'), btn(T('تنظیم پاک شدن', 'Setting for clearing'), 'prefs|conn|store')) : '';
 
+// asideRow lets the user set the project of a colleague aside, and take it back.
+const asideRow = p => lent(p.ID) || isAside(p.ID) ? `<div class="rows" style="margin-top:8px">${tog(T('در جریان این پروژه باشم', 'Keep me posted on this project'), !isAside(p.ID), 'aside|' + p.ID,
+  T('خاموش باشد، در فهرست پروژه‌ها، نقشه، تخته و اعلان‌ها نمی‌آید. اشتراک سر جایش می‌ماند، و چیزی که مستقیم از خودت یا نقشت بخواهند باز هم به تو می‌رسد.', 'When it is off, the project is not in the lists, on the map, on the board or in notifications. It stays shared, and what they ask of you or your roles still reaches you.'))}</div>` : '';
+
 export function vProject(){
   const p = I.proj[S.project];
   if(!p) return vAll();
@@ -536,7 +541,7 @@ export function vProject(){
   const beside = desk(openSome()); // before the rows, which mark the message that is read there
   const head = spaceHead(p, 'project', join(w ? iso(esc(w.Name)) : t('noSpace'), rolesIn(p.ID), cs.length && chans(cs.length), esc(elsewhere(p))), talks ? PEN() : '', winBtn(GEAR, t('tabPrefs'), 'set') + winMenu());
   const none = ms.length ? nothing() : emptied(msgsOf(p.ID, D.Gone)) || (talks ? empty(T('هنوز پیامی نیست.', 'No messages yet.'), btn(t('newMsg'), 'compose', 'pri')) : rs.length ? empty(t('emptyInbox'), btn(t('newChannel'), 'wiz', 'pri')) : noRoles(p));
-  return `<section class="list">${head}${sift(ms)}<div class="rows" style="margin-top:8px">${rowsOf(ms.filter(match), none)}</div></section>${grip('list')}${beside}`;
+  return `<section class="list">${head}${asideRow(p)}${sift(ms)}<div class="rows" style="margin-top:8px">${rowsOf(ms.filter(match), none)}</div></section>${grip('list')}${beside}`;
 }
 // projSet is all there is to set in a project: its roles, its channels and the rest.
 function projSet(p){

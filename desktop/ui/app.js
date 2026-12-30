@@ -189,6 +189,12 @@ function show(view, more = {}){
   if(p?.WorkspaceID){ S.ws = p.WorkspaceID; S.open[S.ws] = true; }
   render();
   chat.refresh();
+  if(view === 'prefs') access();
+}
+// access looks again at what the Mac allows. The user may change it outside of Kandoo.
+async function access(){
+  try { S.access = await go('Access') || []; } catch { S.access = []; }
+  render();
 }
 const ofProject = c => { const s = c.Sides.find(s => I.role[s.RoleID]?.ProjectID === S.project) || c.Sides[0]; return s?.RoleID; };
 const showChannel = id => { const c = I.chan[id], p = c && (chansOf(S.project).includes(c) ? I.proj[S.project] : projOf(c.Sides[0]?.RoleID)); if(p) show('project', {project:p.ID, pTab:'chan', chan:id}); };
@@ -512,6 +518,14 @@ const DO = {
   },
   restore:async () => { const r = await call('backup.restore', {Password:$('b-pw').value}); if(r.ok && r.value){ show('all'); toast(T('پشتیبان برگشت', 'The backup is back')); } },
   logout:async wipe => { if((await call('logout', {Wipe:!!wipe})).ok){ S.ob = null; show('all'); } },
+  accessask:async only => {
+    if(S.asking) return;
+    try {
+      for(const {Kind, State} of S.access) if(only ? Kind === only : State === 'unasked'){ S.asking = Kind; render(); await go('AskAccess', Kind); await access(); }
+    } catch(e){ toast(T('نشد: ', 'Did not work: ') + (e?.message || e), true); }
+    S.asking = ''; render();
+  },
+  accessopen:k => go('OpenAccess', k).catch(e => toast(T('نشد: ', 'Did not work: ') + (e?.message || e), true)),
   updcheck:() => afterChange('update', call('update.check', {}, true), t('updLatest')), updinstall:async () => { fetching(0, 0); await call('update.install'); S.dl = null; await load(); }, updrestart:() => call('update.restart'),
 
   folder:i => { const f = area().folders[i]; f.on = !f.on; render(); }, folderagent:(i, a) => { const f = area().folders[i]; f.use = toggle(f.use, a); render(); },
@@ -746,5 +760,6 @@ if(window._wails) for(const [name, at] of [['handleDragOver', 0], ['handlePlatfo
 Events.On('page', e => { if(!POP && D && !S.ob){ const p = [].concat(e.data)[0]; if(I.msg[p]) DO.gomsg(p); else if(p?.startsWith('no:')){ const m = I.msg[p.slice(3)]; if(m && needsMe(m)){ show('pending', {sel:m.ID, scroll:true}); DO.no(m.ID); } else show('pending'); } else if(p?.startsWith('chat:')){ show('chats'); DO.chat(p.slice(5)); } else if(p?.startsWith('job:')) DO.gojob(p.slice(4)); else if(p === 'update') DO.prefs('gen'); else if(p === 'speech') DO.prefs('speech'); else if(p) show(p); } });
 setInterval(() => document.hidden || render(), 60000); // “yesterday” and a snooze end by themselves
 document.addEventListener('visibilitychange', () => document.hidden || load());
+if(!POP) window.addEventListener('focus', () => D && S.view === 'prefs' && access());
 load();
 if(!POP) import('./splash.js').then(s => s.splash());

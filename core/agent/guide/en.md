@@ -322,6 +322,12 @@ Messages, channels and keys are in the backup, attachments are not.
 1. In Settings, “General” tab, press “Check now” beside “Check for updates”.
 2. If there is a new version, press “Install” and then “Restart”.
 When “Update Kandoo automatically” is on, it does this by itself.
+### access | prefs | How do I see what the Mac lets Kandoo do?
+> prefs|gen | General settings
+In Settings, “General” tab, look at “What the Mac allows”: notifications, microphone, camera and the sound of the Mac.
+1. To answer them all, press “Allow all” and answer each question of the Mac.
+2. If one is “Refused”, press “System Settings” and turn it on there. The Mac does not ask again.
+Later versions keep your answer.
 ### language | prefs | How do I change the language, the theme or the size of the page?
 > prefs|gen | General settings
 Language and theme are in Settings, under “General”. Press ⌘+ and ⌘− to make the page larger or smaller, and ⌘0 for the actual size.
@@ -329,7 +335,7 @@ You can also pull the edge of a column to make it wider. A double click on the e
 ### notify | prefs | How do I get fewer or more notifications?
 > prefs|notif | Notifications
 In Settings, under “Notifications”, every kind has its own switch. The one for chat messages is in the “Chat” tab. The one for a channel is in its “Channel settings”, and the news that an agent finished is on the page of each role.
-If nothing comes at all, look in System Settings, Notifications, whether Kandoo is allowed.
+If nothing comes at all, look under “What the Mac allows” in the “General” tab whether notifications are allowed.
 While you share your screen with somebody, the Mac itself keeps all notifications silent. Kandoo shows them again a few seconds after the sharing in its own call ends. To get them at once, turn on when mirroring or sharing the display in System Settings, Notifications. The other person then sees what they say, too.
 ### repo | role prefs | How do I hear about pushes and pipeline failures?
 > prefs|conn|git | Git accounts

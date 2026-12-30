@@ -7,14 +7,14 @@ import {macSound} from './macsound.js';
 import {cleanVoice} from './clean.js';
 import {tips} from './tip.js';
 
-const svg = (d, size = 16) => `<svg viewBox="0 0 20 20" width="${size}" height="${size}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+export const svg = (d, size = 16) => `<svg viewBox="0 0 20 20" width="${size}" height="${size}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const OFF = '<path d="m3.4 3.4 13.2 13.2"/>';
 const PHONE = '<path d="M6.9 3.4 4.8 3.6A1.6 1.6 0 0 0 3.3 5.3c.4 5.9 5.5 11 11.4 11.4a1.6 1.6 0 0 0 1.7-1.5l.2-2.1-3.7-1.7-1.5 1.6a9.4 9.4 0 0 1-4.4-4.4l1.6-1.5Z"/>';
 const HANGUP = '<path d="M2.6 12.2c-.5-.6-.5-1.4 0-2 3.8-3.9 11-3.9 14.8 0 .5.6.5 1.4 0 2l-1 1.1-3.3-1.3v-2.2a10.6 10.6 0 0 0-6.2 0V12l-3.3 1.3Z"/>';
-const CAM = '<rect x="2.4" y="5.2" width="10.4" height="9.6" rx="2"/><path d="m12.8 9 4.8-2.6v7.2L12.8 11"/>';
-const MIC = '<rect x="7.4" y="2.6" width="5.2" height="9" rx="2.6"/><path d="M4.4 9.4a5.6 5.6 0 0 0 11.2 0M10 15v2.6"/>';
+export const CAM = '<rect x="2.4" y="5.2" width="10.4" height="9.6" rx="2"/><path d="m12.8 9 4.8-2.6v7.2L12.8 11"/>';
+export const MIC = '<rect x="7.4" y="2.6" width="5.2" height="9" rx="2.6"/><path d="M4.4 9.4a5.6 5.6 0 0 0 11.2 0M10 15v2.6"/>';
 const SCREEN = '<rect x="2.6" y="3.8" width="14.8" height="10" rx="1.6"/><path d="M7 16.8h6M10 11V6.8M7.9 8.7 10 6.6l2.1 2.1"/>';
-const SPEAKER = '<path d="M3 8v4h2.8l4.2 3.6V4.4L5.8 8Z"/><path d="M12.8 7.4a3.6 3.6 0 0 1 0 5.2M14.9 5.2a6.7 6.7 0 0 1 0 9.6"/>';
+export const SPEAKER = '<path d="M3 8v4h2.8l4.2 3.6V4.4L5.8 8Z"/><path d="M12.8 7.4a3.6 3.6 0 0 1 0 5.2M14.9 5.2a6.7 6.7 0 0 1 0 9.6"/>';
 
 const BIG = '<path d="M12 3.4h4.6V8M8 16.6H3.4V12M16.2 3.8 11.6 8.4M3.8 16.2l4.6-4.6"/>';
 const WHOLE = '<path d="M3.4 7V4.6a1.2 1.2 0 0 1 1.2-1.2H7M13 3.4h2.4a1.2 1.2 0 0 1 1.2 1.2V7M16.6 13v2.4a1.2 1.2 0 0 1-1.2 1.2H13M7 16.6H4.6a1.2 1.2 0 0 1-1.2-1.2V13"/>';

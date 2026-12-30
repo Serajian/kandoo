@@ -11,6 +11,7 @@ import {speechPart} from './speech.js';
 import {checks, mine, jobOf, projTasks, who} from './tasks.js';
 import {undecided, wants, offeredName} from './far.js';
 import {way} from './way.js';
+import {CAM, MIC, SPEAKER, svg} from './call.js';
 
 export const sw = (on, action, label, off) => `<button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" data-a="${action}" ${off ? 'disabled' : ''}><i></i></button>`;
 export const seg = (options, cur, action) => `<div class="seg">${options.map(([v, l]) =>
@@ -546,6 +547,28 @@ export function vRole(){
 const on = k => D.Settings[k] !== '0';
 const setTog = (label, key, note) => tog(label, on(key), `setting|${key}|${on(key) ? 0 : 1}`, note);
 
+const ACCESS = {__proto__:null,
+  notifications:[() => '<path d="M5.4 13.4V9a4.6 4.6 0 0 1 9.2 0v4.4l1.4 1.6H4ZM8.4 17.2h3.2"/>', 'اعلان‌ها', 'Notifications', 'خبر پیام تازه و پایان کارها', 'News of messages and finished work'],
+  microphone:[() => MIC, 'میکروفون', 'Microphone', 'تماس، پیام صوتی و نوشتن با گفتار', 'Calls, voice messages and writing by voice'],
+  camera:[() => CAM, 'دوربین', 'Camera', 'فقط در تماس تصویری', 'Only in a video call'],
+  sound:[() => SPEAKER, 'صدای مک', 'Sound of the Mac', 'صدای صفحه‌ای که در تماس نشان می‌دهی', 'Goes along with a screen you share in a call'],
+};
+// accessPart shows what the Mac lets Kandoo do. The Mac asks once for each; after a no only its own settings help.
+export function accessPart(){
+  const all = (S.access || []).filter(a => ACCESS[a.Kind]);
+  if(!all.length) return '';
+  const row = ({Kind:k, State:s}) => {
+    const [icon, f, e, noteF, noteE] = ACCESS[k], asking = S.asking === k;
+    const word = asking ? T('منتظر جواب تو به مک', 'The Mac waits for your answer') : {given:T('داده شده', 'Allowed'), denied:T('رد شده', 'Refused')}[s] || T('هنوز پرسیده نشده', 'Not asked yet');
+    return `<div class="lrow">${svg(icon(), 18)}<span class="l">${T(f, e)}<span class="path" style="direction:inherit">${T(noteF, noteE)}</span></span>
+      <span class="v" role="status" style="${asking ? '' : s === 'given' ? 'color:var(--good)' : s === 'denied' ? 'color:var(--bad)' : ''}">${word}</span>${asking || s === 'given' ? '' : s === 'denied' ? btn(T('تنظیمات مک', 'System Settings'), 'accessopen|' + k, 'quiet') : S.asking ? '' : btn(T('اجازه بده', 'Allow'), 'accessask|' + k, 'quiet')}</div>`;
+  };
+  const open = all.filter(a => a.State === 'unasked');
+  return `<div class="sect" style="display:flex;align-items:center;justify-content:space-between">${T('دسترسی‌های مک', 'What the Mac allows')}${open.length && !S.asking ? btn(T('گرفتن همه', 'Allow all'), 'accessask', 'pri') : ''}</div>
+    <div class="rows">${all.map(row).join('')}</div>
+    <p class="hint" style="margin-top:8px">${T('مک هر کدام را یک بار می‌پرسد و جوابت در نسخه‌های بعدی می‌ماند.', 'The Mac asks once for each, and later versions keep your answer.')}</p>`;
+}
+
 function prefsGen(){
   const u = D.Update, set = D.Settings;
   const d = S.dl, part = d?.size ? Math.min(100, Math.floor(d.got / d.size * 100)) : 0;
@@ -564,6 +587,7 @@ function prefsGen(){
     <div class="rows">${setTog(T('باز شدن کندو با روشن شدن مک', 'Open Kandoo when the Mac starts'), 'open_at_login', T('بی‌صدا در منوبار', 'Quietly, in the menu bar'))}
       ${setTog(t('autoUpd'), 'auto_update')}
       ${lrow(t('checkUpd'), T('نسخهٔ ', 'Version ') + `<bdi>${esc(D.Version)}</bdi>`, d ? '' : u.Version && !u.Ready ? btn(T('نصب کن', 'Install'), 'updinstall', 'pri') : u.Ready ? btn(T('اجرای دوباره', 'Restart'), 'updrestart', 'pri') : btn(t('checkNow'), 'updcheck', 'quiet'), upd)}</div>
+    ${accessPart()}
     <div class="sect">${t('shortcuts')}</div><div class="rows"><button class="lrow" data-a="open|keys"><span class="l">${t('shortcuts')}</span><span class="v"><kbd>?</kbd></span></button></div>
     <div class="sect">${t('logout')}</div><div class="row2">${btn(t('logout'), 'open|logout', 'del')}</div>`;
 }

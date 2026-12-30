@@ -23,7 +23,10 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/updater"
 
 	"github.com/Serajian/kandoo/app"
+	"github.com/Serajian/kandoo/core"
 	"github.com/Serajian/kandoo/desktop/callwin"
+	"github.com/Serajian/kandoo/desktop/macaccess"
+	"github.com/Serajian/kandoo/desktop/macsound"
 )
 
 // shell is the Mac around the app: windows, menu bar, dialogs, notifications.
@@ -301,6 +304,30 @@ func (s *shell) answered(r notifications.NotificationResult) {
 	if s.ui.Call(context.Background(), "message.approve", args).Error != "" {
 		s.show(id) // the message says what is the matter
 	}
+}
+
+/* ---------- what the Mac allows ---------- */
+
+// access leaves out what this Mac does not have or does not tell.
+func (s *shell) access() []Access {
+	all := []Access{}
+	for _, k := range macaccess.Kinds {
+		if k == macaccess.Notifications && !s.inBundle() || k == macaccess.Sound && !macsound.Can() {
+			continue
+		}
+		if state := k.Get(); state != macaccess.Unknown {
+			all = append(all, Access{Kind: k, State: state})
+		}
+	}
+	return all
+}
+
+func (s *shell) openAccess(k macaccess.Kind) error {
+	page := k.Settings(agentLabel)
+	if page == "" {
+		return fmt.Errorf("access to %q: %w", k, core.ErrNotFound)
+	}
+	return s.OpenURL(page)
 }
 
 /* ---------- start at login ---------- */

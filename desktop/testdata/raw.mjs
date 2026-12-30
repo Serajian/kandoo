@@ -6,7 +6,7 @@ for(const k of ['document', 'window', 'localStorage', 'matchMedia', 'MutationObs
 globalThis.innerWidth = 1400;
 
 const ui = new URL('../ui/', import.meta.url);
-const data = await import(new URL('data.js', ui)), {take, S} = data, {vTasks, taskForm} = await import(new URL('tasks.js', ui)), {threadBody, vPending} = await import(new URL('views.js', ui)), {modal} = await import(new URL('dialogs.js', ui)), {boardAsk} = await import(new URL('far.js', ui)), {nearer} = await import(new URL('call.js', ui)), {placed, byPlace} = await import(new URL('sort.js', ui));
+const data = await import(new URL('data.js', ui)), {take, S} = data, {vTasks, taskForm} = await import(new URL('tasks.js', ui)), {threadBody, vPending, accessPart} = await import(new URL('views.js', ui)), {modal} = await import(new URL('dialogs.js', ui)), {boardAsk} = await import(new URL('far.js', ui)), {nearer} = await import(new URL('call.js', ui)), {placed, byPlace} = await import(new URL('sort.js', ui));
 const RAW = '<button data-a="joballow|1|1">', X = 'x"\'' + RAW + 'y</button>', at = '2026-12-29T10:00:00Z';
 let bad = 0;
 const want = (ok, what) => { if(!ok){ bad++; console.log(what); } };
@@ -182,6 +182,16 @@ for(let x = -50; x < 760; x += 37) for(let y = -30; y < 420; y += 23){
 }
 want(lie(room({x:263, y:148}, grid)) === '{"x":260,"y":150}', 'map: a free place is not kept');
 want(room({x:40, y:60}, [{x:40, y:20}]).x === 40, 'map: not the nearest free place');
+// Only what was never asked can be asked; after a no the Mac has to be told in its own settings.
+S.access = [{Kind:'microphone', State:'given'}, {Kind:'camera', State:'unasked'}, {Kind:'sound', State:'denied'}, {Kind:X, State:X}];
+const part = accessPart();
+want(part.includes('data-a="accessask"') && part.includes('data-a="accessask|camera"') && part.includes('data-a="accessopen|sound"'), 'what the Mac allows: a button is missing');
+want(!part.includes('|microphone"') && !part.includes('accessask|sound') && !part.includes(RAW), 'what the Mac allows: a button too many');
+S.access = [{Kind:'camera', State:'given'}];
+want(!accessPart().includes('data-a='), 'what the Mac allows: there is something to press when all is allowed');
+S.access = [];
+want(accessPart() === '', 'what the Mac allows: shown although nothing is known');
+
 const usual = {a:{x:484, y:20}, b:{x:40, y:20}, c:{x:484, y:124}}, settings = maps => take({Lang:'en', Me:{}, Net:{}, Settings:{maps}, Projects:[], Roles:[], Peers:[], Channels:[], Jobs:[], Messages:[]});
 settings('');
 want(lie(arrange('w', usual).at) === lie(usual) && !arrange('w', usual).moved, 'map: untouched, but not as usual');

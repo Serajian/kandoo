@@ -13,6 +13,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/Serajian/kandoo/app"
+	"github.com/Serajian/kandoo/desktop/macaccess"
 )
 
 //go:embed ui
@@ -44,6 +45,19 @@ func (u *UI) Zoom(factor float64)    { u.shell.main.SetZoom(factor) }
 func (u *UI) HidePopover()           { u.shell.popover.Hide() }
 func (u *UI) Sharing(on bool)        { u.shell.Sharing(on) }
 func (u *UI) Quit()                  { u.shell.wails.Quit() }
+
+// Access is what the user lets Kandoo do on this Mac.
+type Access struct {
+	Kind  macaccess.Kind
+	State macaccess.State
+}
+
+func (u *UI) Access() []Access { return u.shell.access() }
+
+// AskAccess comes back when the user has answered the Mac.
+func (u *UI) AskAccess(kind macaccess.Kind) { kind.Ask() }
+
+func (u *UI) OpenAccess(kind macaccess.Kind) error { return u.shell.openAccess(kind) }
 
 // Assets serves the pages. Messages come from other people, so the pages may
 // load nothing from outside and run no script but their own. A blob: is made by

@@ -139,14 +139,14 @@ export function decide(m, compact){
 }
 const reason = m => I.wait[m.ID] ? '' : `<input id="why-${m.ID}" class="field" style="margin-top:12px" placeholder="${t('reasonPh')}" aria-label="${t('reasonPh')}" data-enter="no|${m.ID}">`;
 // whyNot asks for the reason on a card that has no room for it until then.
-const whyNot = m => `<div class="whynot" data-key="why ${m.ID}"><label class="hint" for="why-${m.ID}">${t('reasonPh')}</label><input id="why-${m.ID}" class="field" data-enter="no|${m.ID}" autocomplete="off">
+export const whyNot = m => `<div class="whynot" data-key="why ${m.ID}"><label class="hint" for="why-${m.ID}">${t('reasonPh')}</label><input id="why-${m.ID}" class="field" data-enter="no|${m.ID}" autocomplete="off">
   <div class="row2" style="margin-top:9px">${btn(T('رد کن', 'Reject it'), 'no|' + m.ID, 'del')}${btn(t('cancel'), 'nono', 'quiet')}</div></div>`;
 
 export function fileList(m){
   if(!m.Files.length) return '';
   const gone = f => m.Wiped ? t('cleared') : I.role[m.ToRole]?.DeviceID || I.role[m.FromRole]?.DeviceID ? T('روی دستگاه دیگر', 'on another device') : T('در راه', 'on its way');
   return `<div class="sect">${t('attachments')}</div>` + m.Files.map(f => `<div class="att"><span style="color:var(--mut)">${CLIP}</span><span class="n"><bdi>${esc(f.Name)}</bdi></span>
-    <span class="s">${bytes(f.Size)}</span>${f.Here && !m.Wiped ? btn(T('نشان دادن در Finder', 'Show in Finder'), 'file|' + f.ID, 'quiet', 'style="padding:4px 10px"') : `<span class="s">${gone(f)}</span>`}</div>`).join('');
+    <span class="s">${bytes(f.Size)}</span>${f.Here && !m.Wiped && S.phone ? '' : f.Here && !m.Wiped ? btn(T('نشان دادن در Finder', 'Show in Finder'), 'file|' + f.ID, 'quiet', 'style="padding:4px 10px"') : `<span class="s">${gone(f)}</span>`}</div>`).join('');
 }
 
 // signedOut warns about the agents of a role on this device that nobody is signed in to.
@@ -192,7 +192,7 @@ export function storeLine(ms){
 }
 
 // conditions belong to what the user says yes to, like the text itself.
-const conditions = m => m.Checks?.length ? `<div class="sect">${T('شرط تمام شدن', 'Done when')}</div>${checks(m.Checks.map(Text => ({Text})))}` : '';
+export const conditions = m => m.Checks?.length ? `<div class="sect">${T('شرط تمام شدن', 'Done when')}</div>${checks(m.Checks.map(Text => ({Text})))}` : '';
 export function threadBody(th, title = 'h1'){
   const m = th.root, focus = th.err || th.ask || th.last;
   const steps = ['stepSent', 'stepGot', 'stepWait', 'stepHand', 'stepDone'];
@@ -327,7 +327,7 @@ function past(){
       <span class="v">${m.Status === 'rejected' ? T('رد کردی', 'You rejected it') : T('تأیید کردی', 'You approved it')}</span></button>`).join('')}</div>${all.length > n ? btn(T(`${fa(Math.min(20, all.length - n))} مورد دیگر`, `${Math.min(20, all.length - n)} more`), 'morepast', 'quiet') : ''}`;
 }
 // What waits for a yes without being a message: what, whose, where. The badge of the Mac counts the same in notify.go.
-function asks(){
+export function asks(){
   const out = incoming().map(a => [T('می‌خواهد کانال بزند', 'Asks for a channel'), remoteName(I.remote[a.RemoteID]) + ' ↔ ' + iso(roleName(a.RoleID)), 'open|askin|' + a.ID]);
   D.Invites.filter(v => !v.Here && v.Status === 'asked').forEach(v => out.push([T('می‌خواهد با تو مشترک کند', 'Wants to share with you'), names(I.peer[v.PeerID]?.Name, offeredName(v)), 'open|sharein|' + v.ID]));
   D.Jobs.filter(j => !j.PeerID).forEach(j => {

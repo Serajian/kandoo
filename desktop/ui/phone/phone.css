@@ -26,3 +26,66 @@ body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent;-webkit-te
 #app .wide{width:100%}
 #app .field{max-width:none;min-height:48px;font-size:16.5px} /* below 16px an iPhone zooms in */
 @media (min-width:640px){#app{max-width:560px;margin-inline:auto}}
+
+/* the pages */
+.phead.under h1{font-size:var(--t4);font-weight:600;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;text-align:start}
+.pico{flex:none;display:grid;place-items:center;width:44px;height:44px;margin-inline:-10px;border-radius:50%;color:var(--sub)}
+.pico:active,.pcard:active,.prow2 button:active{background:var(--sel2)}
+button.pcard{flex:none;transition:background .15s var(--ease)}
+.pcard b{display:block;overflow-wrap:anywhere}
+.pcard.calls{box-shadow:inset 0 0 0 1px var(--accent)}
+#app .pm{display:block;font-size:var(--t1);line-height:1.7;color:var(--sub);overflow-wrap:anywhere}
+#app .flag{display:inline-block;font-size:var(--t1)}
+#app .none{margin:auto;color:var(--sub)}
+.pmore{display:flex;gap:10px;margin-top:auto;padding-top:14px;font-size:var(--t2)}
+.pmore svg{flex:none;width:20px;height:20px;margin-top:3px}
+.pmore b{font-weight:600}
+.pane h2{font-size:var(--t4);font-weight:600;line-height:1.6;overflow-wrap:anywhere}
+.ptext{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+#app .pane .ptext{color:var(--ink)}
+.pfoot{display:flex;flex-wrap:wrap;gap:10px;padding:10px 16px 14px;background:var(--panel)}
+.pfoot>.btn{flex:1 1 40%}
+.pfoot>:is(.wait,.whynot,.jword){flex:1 1 100%}
+.pfoot .field{width:100%;margin-top:6px}
+.pfoot .row2>.btn{flex:1}
+#app kbd{display:none}
+.ptabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border-top:1px solid var(--line);padding:4px 8px 6px}
+.ptabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;font-size:var(--t1);color:var(--sub)}
+.ptabs svg{width:22px;height:22px}
+.ptabs [aria-current]{color:var(--accent-ink);font-weight:600}
+.pickp{display:flex;align-items:center;gap:10px;text-align:start}
+.pickp .l{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#app .chips{gap:8px}
+#app .chip{min-height:40px;padding:6px 14px;border:1px solid var(--line2);font-size:var(--t2);color:var(--ink)}
+#app .chip[aria-pressed=true]{background:var(--tint);border-color:var(--tint);color:var(--on-tint);font-weight:600}
+#app .plist{gap:0}
+.prow2{display:flex;align-items:center;gap:8px;min-height:52px;border-bottom:1px solid var(--line)}
+.prow2>button:not(.pico,.btn){flex:1;min-width:0;display:flex;align-items:baseline;gap:8px;min-height:52px;padding:12px 0;text-align:start;overflow-wrap:anywhere}
+.prow2 [aria-current=true]{color:var(--accent-ink);font-weight:600}
+.prow2 .pico{margin:0}
+.prow2 .l{flex:1;color:var(--sub)}
+.psrch{position:relative;margin-bottom:8px}
+.psrch svg{position:absolute;inset-inline-start:14px;top:16px;width:16px;height:16px;color:var(--sub)}
+.psrch .field{width:100%;padding-inline-start:40px}
+#app textarea.field{min-height:120px;line-height:1.7;padding:11px 14px}
+#app .flab{margin:8px 0 0;font-size:var(--t2);color:var(--sub);outline:none}
+#app .badtxt{margin:0;color:var(--bad);font-size:var(--t2)}
+#app .badtxt:empty{display:none}
+#app .jask{margin:0}
+#app .jask p{font-size:var(--t3);color:var(--ink)}
+#app .jopt{min-height:48px;margin-top:8px;padding:11px 14px;font-size:var(--t3)}
+#app .jask .row2>.btn{flex:1}
+#app .jask .wordbtn{min-width:44px;min-height:44px;font-size:var(--t2)}
+#app :is(.quiet,.hint,.tagm,.checks,.jflag,.jwhy,.mt){font-size:var(--t2)}
+#app :is(.dmeta,.jflag,.jwhy,.mt,.tagm){font-size:var(--t1)}
+#app .pjob>.row2{margin-top:0!important}
+#app .pjob>.row2>.btn{flex:1 1 40%}
+#app .jnote{flex-wrap:nowrap}
+#app .pjob>.jnote>.btn{flex:none}
+#app .jrest{margin-inline:0;gap:8px}
+#app .sect{padding:14px 0 2px;font-size:var(--t2)}
+#app .shot{width:132px;height:100px}
+#app .jask .shot{width:100%;height:auto}
+.pshot{width:100%;height:auto;border-radius:var(--r1)}
+.toast{inset-block-end:calc(84px + env(safe-area-inset-bottom))}
+.pfoot .btn.quiet{border-color:var(--line2)}

@@ -1,7 +1,7 @@
 // The window: asks Go for the state, draws it, and turns clicks into calls.
 import {Call, Events} from '/wails/runtime.js';
 import {D, I, S, isAside, NOFILTER, POP, PART, SIDE, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, chansOfRole, projRoles, projOf, chTitle, sideOf, canWipe, joins, sender, oldSkills, between, asking, reach, link, apart} from './data.js';
-import {L} from './texts.js';
+import {sentence} from './says.js';
 import {sidebar, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn, wsMap, projMap} from './views.js';
 import {vChats, chatting} from './chat.js';
 import {loadPics} from './pics.js';
@@ -12,7 +12,7 @@ import {vTasks, tasking, jobOf} from './tasks.js';
 import {picking, keptBoard} from './pick.js';
 import {helpDrawer, helping} from './help.js';
 import {desk, desking, kindOf, onDesk, partName, put, there, windows} from './desk.js';
-import {morph, play, canMove} from './motion.js';
+import {morph, swap, play, canMove} from './motion.js';
 import {moving} from './map.js';
 import './tip.js';
 import {widths, settle as settleWidths} from './widths.js';
@@ -23,22 +23,6 @@ const val = id => $(id)?.value.trim() ?? '';
 const go = (method, ...args) => Call.ByName('github.com/Serajian/kandoo/desktop.UI.' + method, ...args);
 
 /* ---------- calls ---------- */
-const SAYS = {
-  elsewhere:['این مال دستگاه دیگری از توست', 'This belongs to another device of yours'], closed:['این کانال بسته شده', 'This channel is closed'],
-  blocked:['این شخص مسدود است', 'This person is blocked'], too_big:['فایل از سقف این کانال بزرگ‌تر است', 'A file is larger than this channel allows'],
-  too_late:['این پیام دیگر در این مرحله نیست', 'This message has moved on already'], reminders:['سقف یادآوری این پیام پر شده', 'No more reminders are allowed for this message'],
-  password:['رمز درست نیست، یا کمتر از ۸ حرف است', 'The password is wrong, or shorter than 8 characters'], offline:['کندو به Tailscale وصل نیست', 'Kandoo is not connected to Tailscale'],
-  invite:['این لینک کار نمی‌کند: یا کامل نیست، یا وقتش تمام شده، یا قبلاً استفاده شده. یکی تازه بگیر', 'This link does not work: it is cut off, too old or used already. Ask for a new one'],
-  signed_out:['به Claude وارد نشده‌ای', 'You are not signed in to Claude'],
-  in_call:['الان در تماس هستی', 'You are in a call'],
-  device_off:['آن دستگاه روشن نیست. این کار را وقتی روشن بود انجام بده', 'That device is off. Do this once it is on'], need_token:['برای این کار توکن Tailscale لازم است', 'This needs a Tailscale token'],
-  download:L.updBroke, still_shared:['Tailscale هنوز دسترسی را نگه داشته. از صفحهٔ دستگاه‌ها برش دار', 'Tailscale still keeps the access. Take it away on the machines page'],
-  ts_token:['Tailscale این توکن را قبول نکرد', 'Tailscale did not accept the token'], no_answer:['از آن طرف جوابی نیامد. ببین کندوی آن طرف باز است و دوباره بزن', 'No answer from the other side. Check that Kandoo is open there and try again'],
-  token:['سرویس این توکن را قبول نکرد', 'The service did not accept the token'], access:['این توکن به این ریپو راه ندارد', 'This token cannot reach the repository'],
-  not_allowed:['این کار اجازه ندارد', 'This is not allowed'], exists:['چنین چیزی از قبل هست', 'This is there already'], not_found:['پیدا نشد', 'Not found'],
-  invalid:['چیزی خالی مانده یا درست نیست', 'Something is empty or not right'],
-};
-export const sentence = r => SAYS[r.Code] ? T(...SAYS[r.Code]) : T('نشد: ', 'Did not work: ') + r.Error;
 
 // call returns {ok, value}, or {ok, code, text, error}. Trouble shows as a toast unless quiet.
 async function call(method, args = {}, quiet){
@@ -118,21 +102,12 @@ function page(){
 }
 
 const last = {};
-// paint changes a part of the page. As long as it is the same page, it keeps what the user typed.
+// paint changes a part of the page.
 function paint(part, el, html, sig){
   const same = last[part]?.sig === sig;
   if(same && last[part].html === html) return;
-  const {activeElement:at} = el.ownerDocument, act = el.contains(at) ? at : null, typed = {};
-  if(same) el.querySelectorAll('input[id],textarea[id]').forEach(x => { if(x.value !== x.defaultValue) typed[x.id] = x.value; });
-  const focus = act && {id:act.id, a:act.dataset.a, from:act.selectionStart, to:act.selectionEnd, dir:act.selectionDirection};
-  morph(el, html, !!last[part] && !same);
+  swap(el, html, {same, first:!last[part], focus:!S.focus});
   last[part] = {html, sig};
-  el.querySelectorAll('input,textarea').forEach(x => { const v = typed[x.id] ?? x.defaultValue; if(x.value !== v) x.value = v; });
-  el.querySelectorAll('select').forEach(x => { const i = [...x.options].findIndex(o => o.defaultSelected); x.selectedIndex = Math.max(0, i); });
-  if(focus && !S.focus && !el.contains(el.ownerDocument.activeElement)){
-    const x = focus.id ? $(focus.id) : focus.a ? el.querySelector(`[data-a="${CSS.escape(focus.a)}"]`) : null;
-    if(x && el.contains(x)){ x.focus({preventScroll:true}); if(focus.from != null) try { x.setSelectionRange(focus.from, focus.to, focus.dir); } catch {} }
-  }
 }
 
 let drawn = '';

@@ -108,6 +108,20 @@ export function morph(el, html, turned){
   inside(el, t.content, turned);
 }
 
+// swap does the same and, as long as it is the same page, keeps what the user typed and where they are.
+export function swap(el, html, {same, first, focus:keeps}){
+  const {activeElement:at} = el.ownerDocument, act = el.contains(at) ? at : null, typed = {};
+  if(same) el.querySelectorAll('input[id],textarea[id]').forEach(x => { if(x.value !== x.defaultValue) typed[x.id] = x.value; });
+  const focus = act && {id:act.id, a:act.dataset.a, from:act.selectionStart, to:act.selectionEnd, dir:act.selectionDirection};
+  morph(el, html, !first && !same);
+  el.querySelectorAll('input,textarea').forEach(x => { const v = typed[x.id] ?? x.defaultValue; if(x.value !== v) x.value = v; });
+  el.querySelectorAll('select').forEach(x => { const i = [...x.options].findIndex(o => o.defaultSelected); x.selectedIndex = Math.max(0, i); });
+  if(focus && keeps && !el.contains(el.ownerDocument.activeElement)){
+    const x = focus.id ? el.ownerDocument.getElementById(focus.id) : focus.a ? el.querySelector(`[data-a="${CSS.escape(focus.a)}"]`) : null;
+    if(x && el.contains(x)){ x.focus({preventScroll:true}); if(focus.from != null) try { x.setSelectionRange(focus.from, focus.to, focus.dir); } catch {} }
+  }
+}
+
 /* ---------- the motion ---------- */
 const SIDES = ['paddingTop', 'paddingBottom', 'marginTop', 'marginBottom', 'borderTopWidth', 'borderBottomWidth'];
 const ENDS = ['paddingLeft', 'paddingRight', 'marginInlineStart', 'marginInlineEnd', 'borderLeftWidth', 'borderRightWidth'];

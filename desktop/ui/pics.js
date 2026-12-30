@@ -1,5 +1,5 @@
 // The files of tasks: pictures as pictures, others as a line. The key of one is its id, or its path as long as it is only about to be attached.
-import {T, t, esc, bytes, CLIP} from './data.js';
+import {S, T, t, esc, bytes, CLIP} from './data.js';
 import {btn} from './views.js';
 
 const PICTURE = /\.(png|jpe?g|gif|webp|heic|svg)$/i, LARGE = 10 << 20;
@@ -26,7 +26,7 @@ export const chosen = files => parted(files, f => `<div class="shot" data-key="f
 
 // attached are those of a card. missing says why one is not here.
 export const attached = (files, missing) => parted(files, f => `<button class="shot" data-key="f ${esc(f.ID)}" data-shot="${esc(f.ID)}" data-a="open|shot|${esc(f.ID)}" aria-label="${T('بزرگ دیدن ', 'Enlarge ')}${esc(f.Name)}">${img(f)}</button>`,
-  f => line(f, f.Here ? btn(T('نشان دادن در Finder', 'Show in Finder'), 'file|' + esc(f.ID), 'quiet', 'style="padding:4px 10px"') : `<span class="s">${missing}</span>`));
+  f => line(f, f.Here && S.phone ? '' : f.Here ? btn(T('نشان دادن در Finder', 'Show in Finder'), 'file|' + esc(f.ID), 'quiet', 'style="padding:4px 10px"') : `<span class="s">${missing}</span>`));
 
 export const base64 = blob => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result.split(',')[1]); f.onerror = no; f.readAsDataURL(blob); });
 

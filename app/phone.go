@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -569,6 +570,11 @@ func phoneMay(method string, args json.RawMessage) error {
 		if in, err := decode[core.NewJob](args); err != nil || len(in.Files) > 0 {
 			return core.ErrNotAllowed
 		}
+	case "file.look": // a picture of a card or a message, by its id
+		if in, err := decode[struct{ Key string }](args); err != nil || filepath.IsAbs(in.Key) {
+			return core.ErrNotAllowed
+		}
+		return nil
 	}
 	if !slices.Contains(phoneMethods, method) {
 		return core.ErrNotAllowed

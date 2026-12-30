@@ -383,4 +383,19 @@ want(!put.at.gone && !clash(put.at.a, put.at.c) && put.at.c.y > 124, 'map: a lat
 settings('{');
 want(!arrange('w', usual).moved, 'map: a broken setting');
 want(wire(usual.a, usual.b).d === wire(usual.b, usual.a).d && wire(usual.a, usual.b).d.startsWith('M236 47'), 'map: line: ' + wire(usual.a, usual.b).d);
+// The phone draws the same things on pages of its own, and has no button for what only the Mac can do.
+const {page:phonePage, at:spot, look, over, waiting} = await import(new URL('phone/pages.js', ui));
+S.phone = true; S.ob = null;
+const phone = (page_, id, job, more) => { show(job, more); Object.assign(spot, {page:page_, id}); S.job = id; S.jobPast = true; return phonePage(); };
+const asks1 = {...own, State:'waiting', ForUser:true, Files:[{ID:'0q', Name:X, Size:1, Here:true}], Ask:{ID:'0s', Questions:[{Text:X, Options:[{Label:X, Note:X}]}]}}, ready1 = {...own, State:'review', ForUser:true, AskedBy:'', Log:[line({Kind:'report'})]};
+for(const [name, out] of [['question', phone('ask', '0c', asks1)], ['permission', phone('ask', '0c', {...asks1, Ask:{ID:'0s', Tool:X, Text:X, Folder:X}})], ['check', phone('check', '0c', ready1)], ['task', phone('job', '0c', asks1)], ['task of a colleague', phone('job', '0c', far)],
+  ['message', phone('msg', '0m', own, {Messages:[{...msg, Files:[{ID:'0q', Name:X, Size:1, Here:true}]}]})], ['first page', phone('home', '', asks1, {Messages:[msg]})], ['board', phone('board', '', {...far, State:'doing'})], ['projects', phone('pick', '', own, {Projects:[{ID:'0a', Name:X}]})]]){
+  safe('phone, ' + name, out);
+  want(!/data-a="(file|open\|task|openrole|gochan)\|/.test(out), 'phone, ' + name + ': a button that only the Mac can follow');
+}
+S.m = {proj:'0a', files:[]}; safe('phone, new task', phone('form', '', own, {Projects:[{ID:'0a', Name:X}]}));
+phone('home', '', ready1, {Messages:[msg]}); want(waiting().length === 2, 'phone: want the message and the check, got ' + waiting().length);
+want(phone('ask', '0c', own) === '' && over(), 'phone: the page of a question that was answered stays');
+look.proj = 'gone'; want(phone('board', '', own).includes('All projects'), 'phone: the board of a project that is gone');
+S.phone = false;
 process.exit(bad ? 1 : 0);

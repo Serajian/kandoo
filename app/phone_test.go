@@ -187,6 +187,9 @@ func TestPhone_CallsOnlyWhatItsPagesNeed(t *testing.T) {
 	if got := h.call("setting", obj{"Key": "aside", "Value": `["x"]`}); got.Code != "" {
 		t.Errorf("want a project set aside, got %+v", got)
 	}
+	if got := h.call("file.look", obj{"Key": "no-such-file"}); got.Code != "not_found" {
+		t.Errorf("want a picture looked for by its id, got %+v", got)
+	}
 	for method, args := range map[string]obj{
 		"job.add":      {"ProjectID": role.ProjectID, "Title": "x", "Files": []string{"/etc/passwd"}},
 		"setting":      {"Key": "phone", "Value": "1"},

@@ -40,7 +40,7 @@ const shortPath = dir => dir.split('/').length > 4 ? '…/' + dir.split('/').sli
 export const ico = (icon, label, action, on, attr = '') => `<button class="ico ${on ? 'on' : ''}" data-a="${action}" data-tip="${label}" aria-label="${label}" ${attr}>${icon}</button>`;
 const SHARE = svg('<circle cx="8" cy="6.6" r="3"/><path d="M2.8 16.4a5.2 5.2 0 0 1 10.4 0M15.4 7.4v5M12.9 9.9h5"/>', 18), PLUS = svg('<path d="M10 4.4v11.2M4.4 10h11.2"/>', 14);
 // head is the top of a workspace or a project. What sits on another device of the user is shared there.
-const spaceHead = (x, kind, sub, more = '', after = '') => `<div class="head"><div class="row2 htop"><h1 class="withmk">${lookBtn(x)}<span>${esc(x.Name)}</span></h1><span class="row2 icons">${more}${x.DeviceID ? '' : ico(SHARE, t('share'), `share|${kind}|${x.ID}`)}${after}</span></div><p class="sub">${sub}${withWhom(x.ID)}</p></div>`;
+const spaceHead = (x, kind, sub, more = '', after = '') => `<div class="head"><div class="row2 htop"><h1 class="withmk">${lookBtn(x)}<span>${esc(x.Name)}</span></h1><span class="row2 icons">${more}${x.DeviceID ? '' : ico(SHARE, t('share'), `share|${kind}|${x.ID}`)}${after}</span></div><p class="sub">${sub}${kind === 'ws' ? '' : withWhom(x.ID)}</p></div>`;
 const elsewhere = x => x?.DeviceID ? T('روی ', 'on ') + deviceName(x.DeviceID) : '';
 
 const roleMark = (r, size = '') => mark(r, size, r.InstallError ? 'err' : sessions(r.ID).length ? 'live' : '');
@@ -370,6 +370,15 @@ export function wsMap(w){
       `<span style="color:var(--accent-ink)"><i class="ln"></i>${T('کانال دارند', 'Have channels')}</span><span><i class="ln"></i>${T('وصل، هنوز بی‌کانال', 'Linked, no channel yet')}</span>`);
 }
 
+// wsList stands under the map: the projects to open, and small below them who has a part in this.
+function wsList(w, ps){
+  if(!ps.length) return '';
+  const people = {}, all = new Set(sharesOf(w.ID).map(s => s.PeerID));
+  for(const s of [...sharesOf(w.ID), ...ps.flatMap(p => sharesOf(p.ID))]) (people[s.PeerID] ||= new Set()).add(I.proj[s.ProjectID]?.Name || '');
+  return `<div class="sect">${t('wsProjects')}</div><div class="rows">${ps.map(p => { const n = pendP(p.ID), cs = chansOf(p.ID).length, some = projRoles(p.ID).length + theirRoles(p.ID).length; return `<button class="lrow" data-key="wp-${p.ID}" data-a="project|${p.ID}">${mark(p, 'mid')}<span class="l"><b>${esc(p.Name)}</b><span class="hint" style="display:block">${some ? rolesIn(p.ID) + (cs ? SEP() + chans(cs) : '') : T('هنوز نقشی ندارد', 'No role yet')}</span></span>${n ? `<span class="cnt">${count(n, 'منتظر', 'waiting')}</span>` : ''}</button>`; }).join('')}
+      ${addRow('+ ' + t('addProject'), 'open|newproj')}</div>
+    ${Object.keys(people).length ? `<div class="sect">${T('مشترک با', 'Shared with')}</div><div class="with">${Object.entries(people).map(([id, on]) => `<button class="who" data-a="share|ws|${w.ID}" data-tip="${esc(all.has(id) ? T('همهٔ این فضا', 'All of this workspace') : [...on].map(iso).join(SEP()))}">${face(I.peer[id])}<bdi>${esc(I.peer[id]?.Name || '?')}</bdi></button>`).join('')}</div>` : ''}`;
+}
 const onlyDelivers = () => `<p class="note">${txt(t('notKandoo'))}</p>`;
 const mb = T => T('مگابایت', 'MB');
 
@@ -377,14 +386,14 @@ export function vWs(){
   const w = I.ws[S.ws];
   if(!w) return vAll();
   const ps = wsProjects(w.ID), sub = (w.Note ? iso(esc(w.Note)) + SEP() : '') + count(ps.length, 'پروژه', ps.length === 1 ? 'project' : 'projects') + (w.DeviceID ? SEP() + esc(elsewhere(w)) : '');
-  const tabs = `<div class="tabs">${[['map', 'wsMap'], ['in', 'wsIn'], ['prefs', 'wsPrefs']].map(([k, l]) => `<button class="${S.wsTab === k ? 'on' : ''}" data-a="set|wsTab|${k}">${t(l)}</button>`).join('')}</div>`;
-  const head = spaceHead(w, 'ws', sub) + tabs;
+  const tabs = `<div class="tabs">${[['map', 'wsMap'], ['in', 'wsIn']].map(([k, l]) => `<button class="${S.wsTab === k ? 'on' : ''}" aria-pressed="${S.wsTab === k}" data-a="set|wsTab|${k}">${t(l)}</button>`).join('')}</div>`;
+  const set = S.wsTab === 'prefs', head = spaceHead(w, 'ws', sub, '', ico(GEAR, t('wsPrefs'), 'set|wsTab|' + (set ? 'map' : 'prefs'), set, `aria-pressed="${set}"`)) + tabs;
   if(S.wsTab === 'in'){
     const [rows, side] = listOf(msgsOfWs(w.ID), ps.length ? start() : empty(t('emptyWs'), btn(t('addProject'), 'open|newproj', 'pri')));
     return `<section class="list">${head}<div class="rows" style="margin-top:8px">${rows}</div></section>${grip('list')}${side}`;
   }
   const kept = D.chans.filter(c => c.Legacy && c.Sides.some(s => projOf(s.RoleID)?.WorkspaceID === w.ID));
-  const inner = S.wsTab === 'map' ? wsMap(w) : `
+  const inner = S.wsTab === 'map' ? wsMap(w) + wsList(w, ps) : `
     <div class="sect">${T('نام', 'Name')}</div>
     <div class="rows">${lrow(T('نام', 'Name'), '', inp('ws-name', w.Name, {save:'ws|Name', label:T('نام', 'Name')}))}${lrow(T('یک خط توضیح', 'One line'), '', inp('ws-note', w.Note, {save:'ws|Note', label:T('یک خط توضیح', 'One line')}))}</div>
     <div class="sect">${t('inherit')}</div>

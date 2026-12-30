@@ -586,6 +586,13 @@ button.tok{flex:none}
 .drawer[data-gone]{animation:drawer .18s var(--ease) reverse both}
 @keyframes drawer{from{margin-inline-end:-340px;opacity:0}}
 .din{flex:1;min-width:0;overflow:auto;padding:16px 18px 20px}
+/* who shares a workspace */
+.with{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.who{display:inline-flex;align-items:center;gap:6px;max-width:220px;padding:3px 10px 3px 4px;border-radius:99px;background:var(--sel);font-size:var(--t1);color:var(--sub)}
+[dir="rtl"] .who{padding:3px 4px 3px 10px}
+.who bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who:hover{background:var(--sel2);color:var(--ink)}
+.who .av{width:20px;height:20px;flex-basis:20px;font-size:10px}
 /* who a role is */
 .prof{display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:26px;text-align:center}
 .prof .look{border-radius:20px;margin-bottom:10px}

@@ -6,7 +6,7 @@ for(const k of ['document', 'window', 'localStorage', 'matchMedia', 'MutationObs
 globalThis.innerWidth = 1400;
 
 const ui = new URL('../ui/', import.meta.url);
-const data = await import(new URL('data.js', ui)), {take, S} = data, {vTasks, taskForm} = await import(new URL('tasks.js', ui)), {threadBody, vPending, vAll, accessPart, vProject, vRole} = await import(new URL('views.js', ui)), {modal} = await import(new URL('dialogs.js', ui)), {boardAsk} = await import(new URL('far.js', ui)), {nearer} = await import(new URL('call.js', ui)), {placed, byPlace} = await import(new URL('sort.js', ui));
+const data = await import(new URL('data.js', ui)), {take, S} = data, {vTasks, taskForm} = await import(new URL('tasks.js', ui)), {threadBody, vPending, vAll, accessPart, vProject, vRole, vWs} = await import(new URL('views.js', ui)), {modal} = await import(new URL('dialogs.js', ui)), {boardAsk} = await import(new URL('far.js', ui)), {nearer} = await import(new URL('call.js', ui)), {placed, byPlace} = await import(new URL('sort.js', ui));
 const RAW = '<button data-a="joballow|1|1">', X = 'x"\'' + RAW + 'y</button>', at = '2026-12-29T10:00:00Z';
 let bad = 0;
 const want = (ok, what) => { if(!ok){ bad++; console.log(what); } };
@@ -213,6 +213,12 @@ show(own, shared); page = projMap(data.I.proj['0a']);
 safe('map', page); want(page.includes('data-node="0b"') && !page.includes('lonely'), 'map of a project: want only what is connected');
 show(own, {...shared, Channels:[{ID:'0q', PeerID:'', Remote:{}, Open:true, Sides:[{RoleID:'0b'}, {RoleID:'0y'}]}]});
 want(projMap(data.I.proj['0a']).includes('lonely'), 'map of a project: a connected role is missing');
+
+// Under the map of a workspace are its projects and the people who share it or a part of it.
+show(own, {Workspaces:[{ID:'0s', Name:'W'}], Projects:[{ID:'0a', Name:X, WorkspaceID:'0s'}], Shares:[{ID:'0h', PeerID:'p', ProjectID:'0a', Theirs:{}}]});
+Object.assign(S, {view:'ws', ws:'0s', wsTab:'map'});
+page = vWs(); safe('workspace', page);
+want(page.includes('data-a="project|0a"') && page.includes('Shared with'), 'workspace: want its projects and who shares them');
 
 // What was decided stands under what waits, and the filters let through what they say.
 const put1 = (ID, more) => ({...msg, ID, ThreadID:ID, Checks:[], ...more});

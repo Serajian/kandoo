@@ -53,12 +53,12 @@ When no session is open, the message stays in the mailbox. Turn on “Open a ses
 ### look | ws project role | How do I change a name or an avatar?
 1. Open the page of the workspace, project or role.
 2. Press the avatar beside its name and choose one. The avatars of roles can also be pressed in the settings of the project, “Roles” tab. For a picture of your own you need a storage space.
-3. The name of a project or workspace changes under its own “Settings” tab, the name of a role in its settings, under “Folder and agent”.
+3. The name of a project or workspace changes in its own settings (the gear at the top of the page), the name of a role in its settings, under “Folder and agent”.
 You can also tell the agent of a role to change the name or avatar of that role.
 ### remove | ws project role | How do I remove a project, a role or a workspace?
 - Role: open it, press the gear above it, and “Remove” at the bottom of its settings.
 - Project: the gear above the project, “Settings” tab, at the bottom. Its roles and channels go too.
-- Workspace: its “Settings” tab, at the bottom. Its projects stay.
+- Workspace: the gear above it, at the bottom. Its projects stay.
 Your folders and code stay as they are. Only Kandoo leaves them.
 
 ## Channels and colleagues
@@ -98,8 +98,9 @@ If the link does not work, it is probably too old or used already. Ask for a new
 1. Open the project or workspace from the menu.
 2. Press the icon “Share” at the top of the page.
 3. Type their name or email and choose them from what is offered, several people at once if you like. Then press “Send the invite”. No link is needed: the invite waits under “Needs you” in their Kandoo, and it is shared once they press “Accept”.
-4. If you never had a channel or a share with them, press “Invite link for somebody new”, then “Make the invite link”, and send them the link.
-5. They get the project without a role, see your roles in it and ask them for a channel. Their own role may be in this project or in any other one of theirs.
+4. In a workspace, “Shared with” under the map says who has a part in it or in its projects.
+5. If you never had a channel or a share with them, press “Invite link for somebody new”, then “Make the invite link”, and send them the link.
+6. They get the project without a role, see your roles in it and ask them for a channel. Their own role may be in this project or in any other one of theirs.
 You see the names and cards of each other’s roles, and each other’s tasks with their attachments on one board. The folder of the project and messages stay hidden. If the project is shared with another colleague too, they see your tasks as well.
 “Manage” in the same window shows who has it, takes back an invite without an answer, or ends a share. An invite without a link needs a recent Kandoo at both ends. If theirs is too old, the window says so.
 ### colleague | chan project ws | How do I message a role of my colleague in a shared project?

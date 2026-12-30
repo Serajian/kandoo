@@ -138,6 +138,19 @@ func TestAskJob_BringsItsFilesAndHasThemAtBothEndsAfterwards(t *testing.T) {
 	wantFiles(t, x.ali, done(t)(x.ali.Job(t.Context(), id)).Files, "a.txt=A")
 }
 
+func TestReceiveBoard_KeepsTheFilesOfATaskWhoseCardComesBeforeTheYes(t *testing.T) {
+	t.Parallel()
+	x := newShared(t)
+	r := x.saraRole()
+	x.sync()
+	id := done(t)(x.ali.AddJob(t.Context(), core.NewJob{RoleID: r.ID, Title: "a", Files: []string{newFile(t, "a.txt", "A")}})).ID
+	x.tell(x.ali, x.sara)
+	x.board(x.sara, x.ali)
+	wantFiles(t, x.ali, done(t)(x.ali.Job(t.Context(), id)).Files, "a.txt=A")
+	x.files(x.ali, x.sara)
+	wantFiles(t, x.sara, done(t)(x.sara.Job(t.Context(), id)).Files, "a.txt=A")
+}
+
 func TestEditJob_BringsAColleagueTheFilesBeforeTheySayYes(t *testing.T) {
 	t.Parallel()
 	x := newShared(t)

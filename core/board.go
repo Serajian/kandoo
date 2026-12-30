@@ -364,8 +364,18 @@ func (c *Core) ReceiveBoard(ctx context.Context, peerID, shareID string, cards [
 			}
 			over = append(over, gone...)
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM job_wish WHERE here AND share_id = ?1 AND kind = ?2 AND job_id IN (SELECT id FROM far_job WHERE share_id = ?1)`, shareID, WishNew); err != nil {
+		// The card may be here before the yes is, see hearWishes.
+		came, err := c.wishes(ctx, tx, `WHERE here AND share_id = ?1 AND kind = ?2 AND job_id IN (SELECT id FROM far_job WHERE share_id = ?1)`, shareID, WishNew)
+		if err != nil {
 			return err
+		}
+		for _, w := range came {
+			if err := c.keepOwn(ctx, tx, w.ID, shareID); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM job_wish WHERE id = ? AND here`, w.ID); err != nil {
+				return err
+			}
 		}
 		for _, id := range over {
 			if err := c.waitsOver(ctx, tx, id); err != nil {

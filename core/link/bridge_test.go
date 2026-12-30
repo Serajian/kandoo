@@ -47,10 +47,7 @@ func TestBridge_CarriesBothWaysAndTakesPacketsOnlyFromTheOtherBridge(t *testing.
 	var fars []net.PacketConn
 	for range 2 {
 		far := udp(t)
-		b, err := link.NewBridge(far, here)
-		if err != nil {
-			t.Fatal(err)
-		}
+		b := link.NewBridge(udp(t), far, here, func(netip.Addr) bool { return true })
 		t.Cleanup(b.Close)
 		ends, fars = append(ends, b), append(fars, far)
 	}
@@ -102,5 +99,18 @@ func TestSignal_ArrivesWithThePersonAndTheDeviceItCameFrom(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("nothing was heard")
+	}
+}
+
+func TestBridge_TakesNoPageFromAnotherDevice(t *testing.T) {
+	t.Parallel()
+	here, far, other := netip.MustParseAddr("127.0.0.1"), udp(t), udp(t)
+	b := link.NewBridge(udp(t), far, here, func(netip.Addr) bool { return false })
+	t.Cleanup(b.Close)
+	b.Reach(netip.MustParseAddrPort(other.LocalAddr().String()).Port())
+	post(t, udp(t), b.Addr(), "I am the page")
+	other.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	if n, _, err := other.ReadFrom(make([]byte, 100)); err == nil {
+		t.Errorf("want nothing from a stranger, got %d bytes", n)
 	}
 }

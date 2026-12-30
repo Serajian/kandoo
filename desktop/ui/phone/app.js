@@ -6,6 +6,7 @@ import {btn, sw} from '../views.js';
 import {tasking, jobOf} from '../tasks.js';
 import {loadPics} from '../pics.js';
 import {chatting} from '../chat.js';
+import {calls, inCall, phoneCall} from '../call.js';
 import {sentence} from '../says.js';
 import {at, head, look, over, page, pane} from './pages.js';
 
@@ -45,6 +46,7 @@ async function once(){
     take(s); clearTimeout(timer);
     const first = stage !== 'in';
     stage = 'in'; listen();
+    phone.follow();
     if(first) arrived();
   } catch { gone(); }
   render();
@@ -104,7 +106,7 @@ async function call(method, args = {}, quiet){
   let r;
   try {
     const a = method === 'chat.send' && (args.File || args.Sound) ? await upload(args)
-      : await get('/call', {method:'POST', body:JSON.stringify({Method:method, Args:args}), ...(method === 'chat.media' && {signal:AbortSignal.timeout(120e3)})});
+      : await get('/call', {method:'POST', body:JSON.stringify({Method:method, Args:args}), keepalive:method === 'call.end', ...(method === 'chat.media' && {signal:AbortSignal.timeout(120e3)})});
     if(a.status === 401) load();
     if(!a.ok) throw Error(a.status);
     r = await a.json();
@@ -162,12 +164,14 @@ const me = () => head(T('این گوشی', 'This phone')) + pane(`
 let shown = '';
 function render(){
   Object.assign(document.documentElement, {lang:LANG, dir:LANG === 'fa' ? 'rtl' : 'ltr'});
-  if(stage === 'in' && over()) return DO.back(); // what the page was about is done
-  const where = [stage, stage === 'in' && asksPush(), LANG, at.page, at.id].join('|'), html = VIEW[stage](), same = shown === where;
+  const calling = inCall(); // it goes on without the Mac for a while, so nothing hides it
+  if(stage === 'in' && over() && !calling) return DO.back(); // what the page was about is done
+  const where = calling ? 'call' : [stage, stage === 'in' && asksPush(), LANG, at.page, at.id].join('|'), html = calling ? phoneCall() : VIEW[stage](), same = shown === where;
   swap($('app'), html, {same, first:!shown, focus:!S.focus});
   shown = where;
   if(stage === 'in') loadPics(call, render);
   chats.settle();
+  phone.settle();
   if(S.focus){ const x = $(S.focus); S.focus = null; x?.focus(); }
   play();
 }
@@ -192,7 +196,11 @@ function go(page, id = ''){
   history.pushState({...at}, '');
 }
 let turning = false; // on the way back already
-addEventListener('popstate', e => { turning = false; open(e.state || {page:'home'}); });
+addEventListener('popstate', e => {
+  turning = false;
+  if(inCall()) return history.pushState({...at}, ''); // the way back is the button that ends it
+  open(e.state || {page:'home'});
+});
 stand(history.state || {});
 if(at.page === 'chat') S.peer = at.id;
 history.replaceState({...at}, '');
@@ -200,10 +208,11 @@ history.replaceState({...at}, '');
 /* ---------- what a tap does ---------- */
 const tasks = tasking({call, render, toast, close:() => DO.back(), open:() => {}, show:() => {}, setRole:() => {}});
 const chats = chatting({call, render, toast, open:(what, id) => DO.open(what, id), close:() => {}, install:() => {}, make:() => {}});
+const phone = calls({call, render, toast, go:() => {}, show:() => {}, quiet:chats.quiet, clicked:() => {}});
 const files = Object.assign(document.createElement('input'), {type:'file', multiple:true, onchange:() => { chats.attach(S.peer, files.files); files.value = ''; }});
 const decided = () => toast(T('ثبت شد', 'Done'));
 const DO = {
-  ...tasks.DO, ...chats.DO,
+  ...tasks.DO, ...chats.DO, ...phone.DO,
   go, back:() => { if(!at.n) return open({page:'home'}); if(!turning){ turning = true; history.back(); } },
   // The first page is always under the others.
   tab:page => { if(page === at.page) return; if(!at.n) return go(page); if(page === 'home') return DO.back(); open({page, n:at.n}); history.replaceState({...at}, ''); },

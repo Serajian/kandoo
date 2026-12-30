@@ -68,6 +68,9 @@ func (l *loopback) Dial(ctx context.Context, node string) (net.Conn, error) {
 func (l *loopback) ListenPacket(ctx context.Context, _ netip.Addr) (net.PacketConn, error) {
 	return (&net.ListenConfig{}).ListenPacket(ctx, "udp4", "127.0.0.1:0")
 }
+func (l *loopback) ListenPhone(ctx context.Context) (net.PacketConn, error) {
+	return l.ListenPacket(ctx, netip.Addr{})
+}
 func (l *loopback) Run(ctx context.Context) { <-ctx.Done() }
 func (l *loopback) State() tailnet.State {
 	l.mu.Lock()
@@ -85,7 +88,7 @@ func (l *loopback) Own(context.Context, string) (tailnet.Peer, error) {
 	if l.caller == "" {
 		return tailnet.Peer{}, tailnet.ErrStranger
 	}
-	return tailnet.Peer{ID: l.caller, Name: "pixel"}, nil
+	return tailnet.Peer{ID: l.caller, Name: "pixel", Addrs: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}}, nil
 }
 
 // spy is a desktop that writes down what it was asked for.

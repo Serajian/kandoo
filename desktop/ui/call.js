@@ -53,8 +53,8 @@ const state = () => !K.since ? K.mine ? K.reached ? T('زنگ می‌خورد…
 const time = () => `<span class="calltime" role="timer" data-calm>${state()}</span>`;
 const round = (icon, action, label, cls = '', on, keys = '') => `<button class="cb ${cls}" data-a="${action}" data-tip="${esc(label)}" ${keys && `data-keys="${keys}"`} aria-label="${esc(label)}" ${on === undefined ? '' : `aria-pressed="${!!on}"`}>${svg(icon, 18)}</button>`;
 const mic = () => round(K.muted && !K.talk ? MIC + OFF : MIC, 'callmic', K.muted ? T('روشن کردن میکروفون', 'Turn the microphone on') : T('بستن میکروفون', 'Mute the microphone'), K.talk ? 'on' : '', K.muted, '⌘D');
-// noise is how the user's voice is cleaned: strong unless they chose the usual way of the Mac.
-const strong = () => D.Settings.noise !== 'normal';
+// noise is how the user's voice is cleaned: strong unless they chose the usual way of the Mac. A phone does it by itself.
+const strong = () => !S.phone && D.Settings.noise !== 'normal';
 function noiseMenu(){
   const row = (is, value, name, what) => `<button class="nsrow" data-a="callclean|${value}" data-key="ns-${value}" aria-pressed="${is}"><span class="nsck">${is ? svg(CHECK) : ''}</span><span>${name}<small>${what}</small></span></button>`;
   return `<div class="noise" data-key="noise" role="group" aria-labelledby="ns-h"><p id="ns-h">${T('حذف نویز میکروفون', 'Noise removal for your microphone')}</p>${
@@ -129,6 +129,17 @@ export function stage(){
 // callBar keeps the call at hand on every other page.
 export const callBar = () => !K || SIDE || here() ? '' : `<div class="callbar" data-key="callbar">${face(I.peer[K.peer])}<span class="cut"><b><bdi>${esc(name(K.peer))}</bdi></b> <span class="mt">${time()}</span></span>${mic()}${K.win ? btn(BACK(), 'callwin', 'quiet') : btn(T('برگشت', 'Back'), 'callback', 'quiet')}${hang()}</div>`;
 
+// phoneCall is the call on a phone. It has the whole page, because it ends with it.
+export const inCall = () => !!K;
+export function phoneCall(){
+  const id = K.them.screen ? 'screen' : K.them.cam ? 'them' : '', who = esc(name(K.peer));
+  const video = (id, label) => `<video id="v-${id}" data-key="v-${id}" autoplay playsinline muted aria-label="${label}"></video>`;
+  return `<section class="pcallp ${id && 'seen'}" data-key="call" aria-label="${T('تماس با ', 'Call with ')}${who}">
+    ${id ? video(id, id === 'screen' ? T(`صفحهٔ ${who}`, `The screen of ${who}`) : who) : ''}${K.cam ? video('me', T('تو', 'You')) : ''}
+    <div class="pwho" data-key="who">${id ? '' : face(I.peer[K.peer], true)}<h1><bdi>${who}</bdi></h1><p>${time()}</p><p>${T('از این صفحه بیرون نرو، تماس قطع می‌شود', 'Stay on this page, or the call ends')}</p>
+    <button class="btn pend" data-a="callend">${svg(HANGUP, 20)}${T('تمام', 'End')}</button></div></section>`;
+}
+
 // ringCard is what rings, on whatever page the user is.
 export function ringCard(){
   const c = D.Call;
@@ -156,9 +167,9 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
     try { return (await media().getUserMedia(wants)).getTracks()[0]; }
     catch(e){
       if(K) K.trouble = what + ' ' + e?.name;
-      const it = settings[what](T);
-      toast(e?.name === 'NotFoundError' ? T(`${it} پیدا نشد`, `No ${it.toLowerCase()} was found`)
-        : T(`کندو اجازهٔ ${it} ندارد. در تنظیمات مک، بخش Privacy & Security، قسمت ${what}، کندو را روشن کن`, `Kandoo may not use the ${it.toLowerCase()}. Turn it on in System Settings, Privacy & Security, ${what}`), true);
+      const it = settings[what](T), ways = S.phone ? T(`در تنظیمات گوشی، اجازهٔ ${it} را به کندو بده`, `Allow Kandoo the ${it.toLowerCase()} in the settings of the phone`)
+        : T(`کندو اجازهٔ ${it} ندارد. در تنظیمات مک، بخش Privacy & Security، قسمت ${what}، کندو را روشن کن`, `Kandoo may not use the ${it.toLowerCase()}. Turn it on in System Settings, Privacy & Security, ${what}`);
+      toast(e?.name === 'NotFoundError' ? T(`${it} پیدا نشد`, `No ${it.toLowerCase()} was found`) : ways, true);
       return null;
     }
   }
@@ -186,6 +197,7 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
   async function begin(k, video){
     K = {id:'', since:'', up:false, read:0, work:Promise.resolve(), them:{}, mic:null, clean:null, cam:null, screen:null, sound:null, place:{}, ratio:{}, box:{w:900, h:640}, big:'', full:'', held:'', top:1, ...k};
     k = K;
+    if(S.phone) navigator.wakeLock?.request('screen').then(x => K === k ? k.lock = x : x.release()).catch(() => {}); // a dark screen would end the call
     show('chats'); // the chat of this person becomes the stage
     k.mic = await microphone();
     if(K === k && k.mic && video) k.cam = await camera();
@@ -211,6 +223,7 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
     part();
     K = null; gone = k.id || gone;
     clearTimeout(k.limit);
+    k.lock?.release().catch(() => {});
     if(k.pc) report(k).catch(e => console.error('report of the call', e)).finally(() => k.pc.close());
     [k.clean, k.mic, k.cam, k.screen, k.sound].forEach(x => x?.stop());
     sound.srcObject = played.srcObject = null; played.muted = false;
@@ -279,7 +292,7 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
   // follow takes what Go knows about the call.
   function follow(){
     if(SIDE) return;
-    const c = D.Call, k = K;
+    const c = D.Call?.Phone && !S.phone ? null : D.Call, k = K; // a phone of the user looks after its own
     if(c && c.ID !== known){ known = c.ID; quiet(); } // a voice message gives way
     if(!k){
       // This page knows nothing of a call that goes on: it was loaded anew.
@@ -514,7 +527,7 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
     w.close();
     render();
   }
-  if(!SIDE) addEventListener('pagehide', () => K?.win?.close());
+  if(!SIDE) addEventListener('pagehide', () => S.phone ? K && end() : K?.win?.close());
   const swap = (i, track) => K.out?.[i]?.replaceTrack(track);
   const DO = {
     callzoom:() => { K.zoom = null; render(); },

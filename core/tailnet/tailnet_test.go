@@ -96,6 +96,11 @@ func TestNet_TwoDevicesReachEachOther(t *testing.T) {
 		defer pc.Close()
 		ends[n] = pc
 	}
+	phone, err := a.ListenPhone(t.Context()) // during a call, so beside the other one
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer phone.Close()
 	packet := make([]byte, 2000)
 	wait(t, "a packet gets from b to a", func() bool {
 		if _, err := ends[b].WriteTo([]byte("alo"), ends[a].LocalAddr()); err != nil {
@@ -104,6 +109,14 @@ func TestNet_TwoDevicesReachEachOther(t *testing.T) {
 		ends[a].SetReadDeadline(time.Now().Add(time.Second))
 		n, from, err := ends[a].ReadFrom(packet)
 		return err == nil && string(packet[:n]) == "alo" && from.String() == ends[b].LocalAddr().String()
+	})
+	wait(t, "a packet gets from b to the way of a phone", func() bool {
+		if _, err := ends[b].WriteTo([]byte("salam"), phone.LocalAddr()); err != nil {
+			t.Fatal(err)
+		}
+		phone.SetReadDeadline(time.Now().Add(time.Second))
+		n, _, err := phone.ReadFrom(packet)
+		return err == nil && string(packet[:n]) == "salam"
 	})
 }
 

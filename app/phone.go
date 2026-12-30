@@ -36,6 +36,7 @@ const (
 
 	phoneAsks  = 2 * time.Minute  // how long a phone that says nothing more stays in the question
 	phoneRetry = 20 * time.Second // after the door could not be opened
+	phoneAway  = 15 * time.Second // how long a call lasts without the page of the phone
 )
 
 // phone is one that the user let in. Its token is known only to itself, and is
@@ -61,7 +62,8 @@ type phoneAsk struct {
 // here once.
 type phones struct {
 	app  *App
-	http *http.Client // for the notifications
+	http *http.Client  // for the notifications
+	away time.Duration // see phoneAway
 
 	mu      sync.Mutex
 	stop    context.CancelFunc // nil while the door is closed
@@ -497,6 +499,9 @@ func (p *phones) giveState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	own := PhoneView{Push: phoneOf(r).Push != ""}
+	if s.Call != nil && s.Call.Phone != phoneOf(r).ID {
+		s.Call = nil
+	}
 	if key, err := p.pushKey(); err != nil { // everything else works without it
 		p.app.Log.ErrorContext(r.Context(), "the key of the notifications", "error", err)
 	} else if b, err := key.PublicKey.Bytes(); err == nil {
@@ -535,6 +540,17 @@ func (p *phones) leave(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (p *phones) isOpen(id string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, of := range p.streams {
+		if of == id {
+			return true
+		}
+	}
+	return false
+}
+
 // events tells a page that something changed, for as long as it is open.
 func (p *phones) events(w http.ResponseWriter, r *http.Request) {
 	id, ch := phoneOf(r).ID, make(chan struct{}, 1)
@@ -545,8 +561,14 @@ func (p *phones) events(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		p.mu.Lock()
 		delete(p.streams, ch)
+		away := p.away
 		p.mu.Unlock()
 		p.app.changed()
+		time.AfterFunc(away, func() {
+			if !p.isOpen(id) {
+				p.app.phoneGone(id)
+			}
+		})
 	}()
 	w.Header().Set("Content-Type", "text/event-stream")
 	out := http.NewResponseController(w)
@@ -579,6 +601,7 @@ var phoneMethods = []string{
 	"message.approve", "message.reject",
 	"job.add", "job.ask", "job.raise", "job.move", "job.note", "job.answer", "job.review", "job.see", "wish.answer", "wish.forget",
 	"chat.list", "chat.media",
+	"call.start", "call.say", "call.end", "call.report",
 	"role.open", // work that is started needs its agent
 }
 
@@ -625,21 +648,29 @@ func (p *phones) take(w http.ResponseWriter, r *http.Request) {
 		p.give(w, r, Reply(nil, fmt.Errorf("%q from a phone: %w", in.Method, err)))
 		return
 	}
-	v, err := p.call(r.Context(), in.Method, in.Args)
+	v, err := p.call(r, in.Method, in.Args)
 	logFailed(r.Context(), p.app.Log, in.Method, err)
 	p.give(w, r, Reply(v, err))
 }
 
-func (p *phones) call(ctx context.Context, method string, args json.RawMessage) (any, error) {
-	if method != "chat.look" {
-		return p.app.Call(ctx, method, args)
+func (p *phones) call(r *http.Request, method string, args json.RawMessage) (any, error) {
+	switch method {
+	case "chat.look": // it is seen, but what is in front of the user on the Mac is something else
+		in, err := decode[byID](args)
+		if err != nil {
+			return nil, err
+		}
+		return nil, p.app.core.SeeChat(r.Context(), in.ID)
+	case "call.start":
+		in, err := decode[callStart](args)
+		if err != nil {
+			return nil, err
+		}
+		own := ownOf(r)
+		in.phone, in.page = phoneOf(r).ID, &own
+		return p.app.startCall(r.Context(), in)
 	}
-	// It is seen, but what is in front of the user on the Mac is something else.
-	in, err := decode[byID](args)
-	if err != nil {
-		return nil, err
-	}
-	return nil, p.app.core.SeeChat(ctx, in.ID)
+	return p.app.Call(r.Context(), method, args)
 }
 
 // slow gives a request the time that a file needs over a mobile network.

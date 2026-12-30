@@ -6,11 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"net"
+	"net/netip"
 	"slices"
 	"time"
 
 	"github.com/Serajian/kandoo/core"
 	"github.com/Serajian/kandoo/core/link"
+	"github.com/Serajian/kandoo/core/tailnet"
 )
 
 const (
@@ -38,6 +41,7 @@ type liveCall struct {
 	CallView
 	devices map[string]bool // those it rings at, or the only one after the answer
 	bridge  *link.Bridge
+	page    *tailnet.Peer // the phone that has the page of the call, nil for the window
 	timer   *time.Timer
 	out     chan telling  // closed at the end
 	told    chan struct{} // closed when out is empty after that
@@ -53,6 +57,7 @@ type CallView struct {
 	Since   time.Time // zero while it rings
 	Bridge  string    // where the packets go
 	Said    []string  // what the page at the other end said, in its order
+	Phone   string    // the phone of the user that has this call, empty for the Mac
 }
 
 // CallOver is the last call that ended.
@@ -134,10 +139,15 @@ func (a *App) mayCall(ctx context.Context, peerID string) error {
 	return nil
 }
 
-func (a *App) startCall(ctx context.Context, in struct {
+type callStart struct {
 	PeerID string
 	Video  bool
-}) (any, error) {
+
+	phone string // the user calls from there
+	page  *tailnet.Peer
+}
+
+func (a *App) startCall(ctx context.Context, in callStart) (any, error) {
 	if err := a.mayCall(ctx, in.PeerID); err != nil {
 		return nil, err
 	}
@@ -145,7 +155,7 @@ func (a *App) startCall(ctx context.Context, in struct {
 	if len(devices) == 0 {
 		return nil, link.ErrDeviceOff
 	}
-	v := CallView{ID: rand.Text(), PeerID: in.PeerID, Video: in.Video, Mine: true}
+	v := CallView{ID: rand.Text(), PeerID: in.PeerID, Video: in.Video, Mine: true, Phone: in.phone}
 	// An older Kandoo does not tell, so nobody would ever know.
 	v.Reached = slices.ContainsFunc(devices, func(d string) bool { return !a.hub.TellsRinging(d) })
 	a.mu.Lock()
@@ -154,6 +164,7 @@ func (a *App) startCall(ctx context.Context, in struct {
 		return nil, errInCall
 	}
 	a.calling = a.newCall(v, devices, ringFor)
+	a.calling.page = in.page
 	a.calling.tell(callSignal{Kind: "ring", Video: in.Video})
 	a.mu.Unlock()
 	a.callChanged(ctx)
@@ -208,14 +219,42 @@ func (a *App) connect(ctx context.Context, c *liveCall, device string) error {
 	if err != nil {
 		return err
 	}
-	if c.bridge, err = link.NewBridge(far, at); err != nil {
+	near, mine, err := a.nearEnd(ctx, c.page)
+	if err != nil {
+		far.Close()
 		return err
 	}
+	c.bridge = link.NewBridge(near, far, at, mine)
 	c.timer.Stop()
 	c.Since, c.Bridge = time.Now(), c.bridge.Addr()
 	c.devices = map[string]bool{device: true}
 	c.tell(callSignal{Kind: "open", Port: c.bridge.Port()})
 	return nil
+}
+
+// nearEnd is where the page of a call sends its packets: this computer only, or
+// the phone it is on.
+func (a *App) nearEnd(ctx context.Context, page *tailnet.Peer) (net.PacketConn, func(netip.Addr) bool, error) {
+	if page == nil {
+		near, err := net.ListenPacket("udp4", "127.0.0.1:0")
+		// Nobody else reaches it, and the page sends from any address of this Mac.
+		return near, func(netip.Addr) bool { return true }, err
+	}
+	near, err := a.net.ListenPhone(ctx)
+	return near, page.Has, err
+}
+
+// phoneGone ends the call of a phone that left its page.
+func (a *App) phoneGone(phone string) {
+	a.mu.Lock()
+	id := ""
+	if c := a.calling; c != nil && c.Phone == phone {
+		id = c.ID
+	}
+	a.mu.Unlock()
+	if id != "" {
+		a.finish(id, whyLost, true)
+	}
 }
 
 func (a *App) sayInCall(_ context.Context, in struct{ ID, Text string }) error {

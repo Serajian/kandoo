@@ -5,7 +5,8 @@ import {asks, btn, conditions, decide, fileList, whyNot} from '../views.js';
 import {acts, asking, calls, COLS, doer, doingWhat, flagged, flags, inColumn, inside, lined, needs, onBoard, PAGE, question, stateName, theirs, who} from '../tasks.js';
 import {doing, owner, wants} from '../far.js';
 import {picSrc} from '../pics.js';
-import {C, composer, roomName, rooms, snippet, talk} from '../chat.js';
+import {callButtons} from '../call.js';
+import {C, composer, line, roomName, rooms, snippet, talk} from '../chat.js';
 
 const svg = (d, size = 22) => `<svg viewBox="0 0 20 20" width="${size}" height="${size}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const PHONE = svg('<rect x="5.6" y="2.4" width="8.8" height="15.2" rx="2"/><path d="M9 15h2"/>'), BELL = svg('<path d="M5.6 8.2a4.4 4.4 0 0 1 8.8 0c0 3.4 1.4 4.6 1.4 4.6H4.2s1.4-1.2 1.4-4.6ZM8.6 15.6a1.6 1.6 0 0 0 2.8 0"/>'), DOWN = svg('<path d="m5.5 8 4.5 4.5L14.5 8"/>', 18),
@@ -19,7 +20,7 @@ export const look = {proj:'', column:'', q:''}; // the board: which project, whi
 
 const icon = (pic, label, action) => `<button class="pico" data-a="${action}" aria-label="${label}">${pic}</button>`;
 const top = title => `<header class="phead"><h1>${title}</h1>${icon(PHONE, T('این گوشی', 'This phone'), 'go|me')}</header>`;
-export const head = title => `<header class="phead under">${icon(back(), T('برگشت', 'Back'), 'back')}<h1 dir="auto">${title}</h1></header>`;
+export const head = (title, more = '') => `<header class="phead under">${icon(back(), T('برگشت', 'Back'), 'back')}<h1 dir="auto">${title}</h1>${more}</header>`;
 export const pane = (body, cls = '') => `<section class="pane ${cls}" data-key="${at.page} ${at.id}">${body}</section>`;
 const foot = body => body ? `<footer class="pfoot">${body}</footer>` : '';
 const pcard = (action, small, title, more = '') => `<button class="pcard" data-key="${action}" data-a="go|${action}"><span class="pm">${small}</span><b dir="auto">${title}</b>${more}</button>`;
@@ -67,7 +68,7 @@ const VIEW = {
   photo:id => head(T('عکس', 'Picture')) + pane(`<img class="pshot" src="${C.img[id].src}" alt="">`),
   chats:() => top(t('chats')) + pane(rooms().map(r => `<button class="pcard proom" data-key="r ${r.PeerID}" data-a="go|chat|${r.PeerID}"><b><bdi>${esc(roomName(r.PeerID))}</bdi></b><span class="pm rwhen">${r.Last ? when(r.Last.CreatedAt) : ''}</span>
       <span class="pm cut" dir="auto">${r.Last ? esc((r.Last.Mine ? T('تو: ', 'You: ') : '') + snippet(r.Last)) : T('هنوز پیامی نیست', 'No messages yet')}</span>${r.Unread ? `<span class="new">${fa(r.Unread)}</span>` : ''}</button>`).join('') || `<p class="none">${T('با هر کسی که کانال باز داشته باشی، اینجا می‌توانی گفتگو کنی.', 'You can chat here with everybody you have an open channel with.')}</p>`),
-  chat:id => head(`<bdi>${esc(roomName(id))}</bdi>`) + pane(talk(C.peer === id ? C.all : []) + composer(I.room[id]), 'pchat'),
+  chat:id => head(`<bdi>${esc(roomName(id))}</bdi>`, I.room[id].Open ? callButtons(I.room[id], line(id)?.Online) : '') + pane(talk(C.peer === id ? C.all : []) + composer(I.room[id]), 'pchat'),
   shot:id => head(T('عکس', 'Picture')) + pane(`<img class="pshot" src="${picSrc(id)}" alt="">`),
 
   board:() => {

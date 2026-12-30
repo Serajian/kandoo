@@ -11,6 +11,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -72,7 +73,9 @@ func newWorld(t *testing.T) world {
 		c.Close()
 	})
 	for range 100 {
-		if _, err := os.Stat(agent.SocketPath(dir)); err == nil {
+		// The file is there a moment before anybody listens.
+		if c, err := net.Dial("unix", agent.SocketPath(dir)); err == nil {
+			c.Close()
 			return w
 		}
 		time.Sleep(10 * time.Millisecond)

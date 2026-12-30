@@ -18,22 +18,24 @@ type Bridge struct {
 	wg        sync.WaitGroup
 }
 
-// NewBridge starts to carry between a socket for this computer only and far,
-// which it closes in the end.
-func NewBridge(far net.PacketConn, peer netip.Addr) (*Bridge, error) {
-	near, err := net.ListenPacket("udp4", "127.0.0.1:0")
-	if err != nil {
-		far.Close()
-		return nil, err
-	}
+// NewBridge starts to carry between near, where the page is, and far, where the
+// Kandoo at peer is. It closes both in the end. mine says which addresses may be
+// those of the page.
+func NewBridge(near, far net.PacketConn, peer netip.Addr, mine func(netip.Addr) bool) *Bridge {
 	b := &Bridge{near: near, far: far, peer: peer}
 	b.wg.Go(func() {
-		carry(near, far, &b.to, func(from netip.AddrPort) bool { b.page.Store(&from); return true })
+		carry(near, far, &b.to, func(from netip.AddrPort) bool {
+			if !mine(from.Addr()) {
+				return false
+			}
+			b.page.Store(&from)
+			return true
+		})
 	})
 	b.wg.Go(func() {
 		carry(far, near, &b.page, func(from netip.AddrPort) bool { to := b.to.Load(); return to != nil && from == *to })
 	})
-	return b, nil
+	return b
 }
 
 // carry moves packets until in is closed. What cannot be sent is lost, as on any

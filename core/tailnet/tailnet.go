@@ -261,6 +261,17 @@ func (n *Net) ListenPacket(_ context.Context, peer netip.Addr) (net.PacketConn, 
 	return srv.ListenPacket("udp", net.JoinHostPort(own.String(), port))
 }
 
+// ListenPhone opens the way for a call that a browser of the user has. The port
+// of ListenPacket is taken at that time, by the other end of the same call.
+func (n *Net) ListenPhone(context.Context) (net.PacketConn, error) {
+	srv, err := n.server()
+	if err != nil {
+		return nil, err
+	}
+	own, _ := srv.TailscaleIPs() // every device has one, whichever the page came with
+	return srv.ListenPacket("udp", net.JoinHostPort(own.String(), "0"))
+}
+
 // ErrStranger means that a device is not one of the user's own.
 var ErrStranger = errors.New("not a device of the user")
 

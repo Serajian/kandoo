@@ -56,7 +56,7 @@ function marked(text){
   for(const all = plain(text); (i = all.indexOf(q, from)) >= 0; from = i + q.length) out += esc(text.slice(from, i)) + '<mark>' + esc(text.slice(i, i + q.length)) + '</mark>';
   return out + esc(text.slice(from));
 }
-const line = id => { const all = D.chans.filter(c => c.PeerID === id); return all.find(c => c.Online) || all.find(c => c.AccessKind) || all[0]; };
+export const line = id => { const all = D.chans.filter(c => c.PeerID === id); return all.find(c => c.Online) || all.find(c => c.AccessKind) || all[0]; };
 export const rooms = () => [...D.Chats].sort((a, b) => (b.Last?.CreatedAt || '').localeCompare(a.Last?.CreatedAt || '') || roomName(a.PeerID).localeCompare(roomName(b.PeerID)));
 
 /* ---------- topics ---------- */

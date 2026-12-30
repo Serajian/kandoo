@@ -407,5 +407,6 @@ safe('phone, chats', phone('chats', '', own, talks));
 const words = phone('chat', '0e', own, talks);
 safe('phone, chat', words);
 want(words.includes('href="/chat/0f"') && !/data-a="(cshow|chand|ctopic|chear)/.test(words), 'phone, chat: want a file to save, and nothing that only the Mac can do');
+want(words.includes('data-a="callgo|"'), 'phone, chat: want a button that calls');
 S.phone = false;
 process.exit(bad ? 1 : 0);

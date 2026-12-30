@@ -116,3 +116,21 @@ button.pcard{flex:none;transition:background .15s var(--ease)}
 #app .bub .att{gap:2px 10px;padding:8px 10px}
 #app .bub .att .n{flex-basis:80%}
 #app .bub .att .btn{margin-inline-start:auto;padding:4px 12px}
+
+#app .callico{display:grid;place-items:center;width:44px;height:44px;flex:none}
+#app .callico svg{width:22px;height:22px}
+
+/* a call: whom one talks to, or what they show, and the way out */
+.pcallp{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
+.pwho{display:flex;flex-direction:column;align-items:center;gap:10px;padding:24px;text-align:center}
+.pwho h1{font-size:var(--t5);font-weight:700;overflow-wrap:anywhere}
+.pwho p{color:var(--sub);line-height:1.8}
+.pwho .calltime{font-size:var(--t4);font-variant-numeric:tabular-nums}
+#app .pend{gap:8px;min-width:160px;margin-top:14px;background:#B5332A;color:#fff;border-color:transparent}
+.seen{justify-content:flex-end;background:#111}
+.seen .pwho{position:relative;gap:2px;padding:56px 24px 20px;background:linear-gradient(transparent,rgb(0 0 0/.75) 40%)}
+.seen :is(.pwho h1,.pwho p,.calltime){color:#fff}
+#v-them,#v-screen{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#v-screen{object-fit:contain}
+#v-me{position:absolute;z-index:1;top:14px;inset-inline-end:14px;width:104px;height:140px;object-fit:cover;border-radius:var(--r1);background:#111;transform:scaleX(-1)}
+.pwho .av.big{width:88px;height:88px;flex-basis:88px;margin-bottom:6px;font-size:34px}

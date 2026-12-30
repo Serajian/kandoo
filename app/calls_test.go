@@ -1,7 +1,9 @@
 package app
 
 import (
+	"context"
 	"net"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -75,7 +77,8 @@ func TestCall_RingsCarriesThePacketsAndStaysInBothChats(t *testing.T) {
 
 	page := map[*desk]net.Conn{}
 	for _, d := range []*desk{ali, sara} {
-		c, err := net.Dial("udp4", d.state().Call.Bridge)
+		// A browser sends from every address of the Mac, also to this one.
+		c, err := (&net.Dialer{LocalAddr: &net.UDPAddr{IP: anyAddress(t)}}).Dial("udp4", d.state().Call.Bridge)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -181,4 +184,70 @@ func TestCallReport_IsRefusedWhenItIsMoreThanNumbers(t *testing.T) {
 			t.Errorf("%s: want it refused", name)
 		}
 	}
+}
+
+func TestCall_FromAPhoneGoesThroughTheMacAndEndsWithItsPage(t *testing.T) {
+	ali, sara := callers(t)
+	h := openDoor(ali)
+	h.letIn()
+	ali.app.phones.mu.Lock()
+	ali.app.phones.away = 50 * time.Millisecond
+	ali.app.phones.mu.Unlock()
+
+	id := ali.ring(false)
+	if h.state().Call != nil {
+		t.Error("want no word on the phone of a call that the Mac has")
+	}
+	must[any](ali, "call.end", obj{"ID": id})
+
+	ctx, leave := context.WithCancel(t.Context())
+	defer leave()
+	h.do("GET", "/events", "", func(r *http.Request) { *r = *r.WithContext(ctx) })
+	if a := h.call("call.start", obj{"PeerID": ali.person()}); a.Code != "" {
+		t.Fatalf("call from the phone: %+v", a)
+	}
+	c := h.state().Call
+	if c == nil || c.Phone == "" || ali.state().Call.Phone != c.Phone {
+		t.Fatalf("want the call at the phone, got %+v", c)
+	}
+	eventually(t, "it rings", func() bool { return sara.state().Call.rings() })
+	must[any](sara, "call.answer", obj{"ID": c.ID})
+	eventually(t, "both have a way", func() bool { return h.state().Call.Bridge != "" && sara.state().Call.Bridge != "" })
+	var page [2]net.Conn
+	for i, at := range []string{h.state().Call.Bridge, sara.state().Call.Bridge} {
+		conn, err := net.Dial("udp4", at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		page[i] = conn
+	}
+	eventually(t, "a packet from the phone to the page of sara", func() bool {
+		page[0].Write([]byte("here is ali"))
+		page[1].Write([]byte("salam"))
+		page[1].SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+		b := make([]byte, 100)
+		n, err := page[1].Read(b)
+		return err == nil && string(b[:n]) == "here is ali"
+	})
+	leave()
+	eventually(t, "the end after the page is closed", func() bool { return ali.state().Call == nil && sara.state().Call == nil })
+	if got := ali.lastCall(); got.CallSecs == 0 || !got.Mine {
+		t.Errorf("want the call in the chat, got %+v", got)
+	}
+}
+
+// anyAddress is one of this computer that is not the loopback, if it has any.
+func anyAddress(t *testing.T) net.IP {
+	t.Helper()
+	all, err := net.InterfaceAddrs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range all {
+		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && n.IP.IsGlobalUnicast() {
+			return n.IP
+		}
+	}
+	return net.IPv4(127, 0, 0, 1)
 }

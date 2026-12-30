@@ -1,5 +1,5 @@
 // The microphone: recording, and speech to text in every field that takes words.
-import {D, POP, T, clock, esc} from './data.js';
+import {D, POP, S, T, clock, esc} from './data.js';
 import {canHear, langName, langs, packFor, spoken} from './speech.js';
 
 const svg = d => `<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -15,10 +15,12 @@ export async function tape(toast, {tick, full}){
   try { stream = await navigator.mediaDevices.getUserMedia({audio:true}); }
   catch(e){
     toast(e?.name === 'NotFoundError' ? T('میکروفونی پیدا نشد', 'No microphone was found')
+      : S.phone ? T('کندو اجازهٔ میکروفون ندارد. در تنظیمات گوشی روشنش کن', 'Kandoo may not use the microphone. Turn it on in the settings of the phone')
       : T('کندو اجازهٔ میکروفون ندارد. در تنظیمات مک، بخش Privacy & Security، قسمت Microphone، کندو را روشن کن', 'Kandoo may not use the microphone. Turn it on in System Settings, Privacy & Security, Microphone'), true);
     return null;
   }
-  const type = ['audio/mp4', 'audio/webm'].find(x => MediaRecorder.isTypeSupported(x));
+  // The first is what every Mac can play; the browser of a phone may pick another sound for the same kind of file.
+  const type = [...(S.phone ? ['audio/mp4;codecs=mp4a.40.2'] : []), 'audio/mp4', 'audio/webm'].find(x => MediaRecorder.isTypeSupported(x));
   const parts = [], mr = new MediaRecorder(stream, {mimeType:type, audioBitsPerSecond:48000}), done = new Promise(ok => mr.onstop = ok), from = Date.now();
   mr.ondataavailable = e => parts.push(e.data);
   mr.start();

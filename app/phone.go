@@ -3,6 +3,7 @@ package app
 import (
 	"compress/gzip"
 	"context"
+	"crypto/ecdsa"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -14,8 +15,10 @@ import (
 	"io/fs"
 	"log"
 	"math/big"
+	"mime"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -42,6 +45,7 @@ type phone struct {
 	Node     string // of the tailnet
 	Hash     string // of the token
 	At       time.Time
+	Push     string `json:",omitempty"` // where a notification for it goes
 }
 
 // phoneAsk is a phone that waits for the user to say yes on the Mac.
@@ -56,13 +60,15 @@ type phoneAsk struct {
 // open to the own devices in the tailnet only, and each of them has to be let in
 // here once.
 type phones struct {
-	app *App
+	app  *App
+	http *http.Client // for the notifications
 
 	mu      sync.Mutex
 	stop    context.CancelFunc // nil while the door is closed
 	door    string             // what the phone opens, empty until it can
 	trouble string
 	asks    []*phoneAsk
+	key     *ecdsa.PrivateKey        // see pushKey
 	streams map[chan struct{}]string // the pages that are open, with the ID of their phone
 }
 
@@ -73,6 +79,10 @@ type PhoneView struct {
 	Trouble string
 	Asks    []PhoneAsk
 	Phones  []PhoneRow
+
+	// Only for the phone itself: what it needs for notifications, and whether it gets them.
+	PushKey string
+	Push    bool
 }
 
 type PhoneAsk struct {
@@ -257,6 +267,9 @@ func (p *phones) handler(host string) http.Handler {
 	mux.HandleFunc("GET /events", p.known(p.events))
 	mux.HandleFunc("POST /call", p.known(p.take))
 	mux.HandleFunc("POST /leave", p.known(p.leave))
+	mux.HandleFunc("POST /push", p.known(p.subscribe))
+	mux.HandleFunc("POST /chat", p.known(p.sendFile))
+	mux.HandleFunc("GET /chat/{file}", p.known(p.giveFile))
 	mux.Handle("GET /", p.pages())
 	guarded := http.NewCrossOriginProtection().Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -336,9 +349,12 @@ func (p *phones) known(next http.HandlerFunc) http.HandlerFunc {
 			p.fail(w, r, err)
 			return
 		}
-		next(w, r.WithContext(context.WithValue(r.Context(), phoneKey{}, x.ID)))
+		next(w, r.WithContext(context.WithValue(r.Context(), phoneKey{}, x)))
 	}
 }
+
+// phoneOf is the phone that asks. known put it there.
+func phoneOf(r *http.Request) phone { return r.Context().Value(phoneKey{}).(phone) }
 
 func (p *phones) find(r *http.Request) (phone, error) {
 	c, err := r.Cookie(phoneCookie)
@@ -480,8 +496,14 @@ func (p *phones) giveState(w http.ResponseWriter, r *http.Request) {
 		p.fail(w, r, err)
 		return
 	}
+	own := PhoneView{Push: phoneOf(r).Push != ""}
+	if key, err := p.pushKey(); err != nil { // everything else works without it
+		p.app.Log.ErrorContext(r.Context(), "the key of the notifications", "error", err)
+	} else if b, err := key.PublicKey.Bytes(); err == nil {
+		own.PushKey = b64(b)
+	}
 	// What only the settings of the Mac show stays there.
-	s.Homes, s.Git, s.SignedOut, s.Stores, s.Kept, s.Events, s.Changes, s.Phone = nil, nil, nil, nil, nil, nil, nil, PhoneView{}
+	s.Homes, s.Git, s.SignedOut, s.Stores, s.Kept, s.Events, s.Changes, s.Phone = nil, nil, nil, nil, nil, nil, nil, own
 	s.Messages = phoneMessages(s.Messages, s.Jobs)
 	if c, err := r.Cookie(phoneCookie); err == nil {
 		setToken(w, c.Value) // a browser forgets one that is never renewed
@@ -505,7 +527,7 @@ func phoneMessages(all []core.Message, jobs []core.Job) []core.Message {
 }
 
 func (p *phones) leave(w http.ResponseWriter, r *http.Request) {
-	if err := p.remove(r.Context(), r.Context().Value(phoneKey{}).(string)); err != nil {
+	if err := p.remove(r.Context(), phoneOf(r).ID); err != nil {
 		p.fail(w, r, err)
 		return
 	}
@@ -515,7 +537,7 @@ func (p *phones) leave(w http.ResponseWriter, r *http.Request) {
 
 // events tells a page that something changed, for as long as it is open.
 func (p *phones) events(w http.ResponseWriter, r *http.Request) {
-	id, ch := r.Context().Value(phoneKey{}).(string), make(chan struct{}, 1)
+	id, ch := phoneOf(r).ID, make(chan struct{}, 1)
 	p.mu.Lock()
 	p.streams[ch] = id
 	p.mu.Unlock()
@@ -556,6 +578,7 @@ func (p *phones) events(w http.ResponseWriter, r *http.Request) {
 var phoneMethods = []string{
 	"message.approve", "message.reject",
 	"job.add", "job.ask", "job.raise", "job.move", "job.note", "job.answer", "job.review", "job.see", "wish.answer", "wish.forget",
+	"chat.list", "chat.media",
 	"role.open", // work that is started needs its agent
 }
 
@@ -570,6 +593,13 @@ func phoneMay(method string, args json.RawMessage) error {
 		if in, err := decode[core.NewJob](args); err != nil || len(in.Files) > 0 {
 			return core.ErrNotAllowed
 		}
+	case "chat.send": // a file comes another way
+		if in, err := decode[core.NewChat](args); err != nil || in.File != "" || len(in.Sound) > 0 {
+			return core.ErrNotAllowed
+		}
+		return nil
+	case "chat.look":
+		return nil
 	case "file.look": // a picture of a card or a message, by its id
 		if in, err := decode[struct{ Key string }](args); err != nil || filepath.IsAbs(in.Key) {
 			return core.ErrNotAllowed
@@ -595,7 +625,113 @@ func (p *phones) take(w http.ResponseWriter, r *http.Request) {
 		p.give(w, r, Reply(nil, fmt.Errorf("%q from a phone: %w", in.Method, err)))
 		return
 	}
-	v, err := p.app.Call(r.Context(), in.Method, in.Args)
+	v, err := p.call(r.Context(), in.Method, in.Args)
 	logFailed(r.Context(), p.app.Log, in.Method, err)
 	p.give(w, r, Reply(v, err))
+}
+
+func (p *phones) call(ctx context.Context, method string, args json.RawMessage) (any, error) {
+	if method != "chat.look" {
+		return p.app.Call(ctx, method, args)
+	}
+	// It is seen, but what is in front of the user on the Mac is something else.
+	in, err := decode[byID](args)
+	if err != nil {
+		return nil, err
+	}
+	return nil, p.app.core.SeeChat(ctx, in.ID)
+}
+
+// slow gives a request the time that a file needs over a mobile network.
+func slow(w http.ResponseWriter) {
+	c, until := http.NewResponseController(w), time.Now().Add(15*time.Minute)
+	_ = c.SetReadDeadline(until)
+	_ = c.SetWriteDeadline(until)
+}
+
+// sendFile sends a picture, a file or a recording in a chat. The form holds a
+// core.NewChat as "chat" and the content as "file".
+func (p *phones) sendFile(w http.ResponseWriter, r *http.Request) {
+	slow(w)
+	r.Body = http.MaxBytesReader(w, r.Body, core.ChatFileMB<<20+1<<16)
+	err := r.ParseMultipartForm(1 << 20)
+	if r.MultipartForm != nil {
+		defer r.MultipartForm.RemoveAll()
+	}
+	if _, tooBig := errors.AsType[*http.MaxBytesError](err); tooBig {
+		p.give(w, r, Reply(nil, core.ErrTooBig))
+		return
+	}
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	v, err := p.takeFile(r)
+	logFailed(r.Context(), p.app.Log, "chat.send", err)
+	p.give(w, r, Reply(v, err))
+}
+
+func (p *phones) takeFile(r *http.Request) (any, error) {
+	in, err := decode[core.NewChat](json.RawMessage(r.FormValue("chat")))
+	if err != nil {
+		return nil, err
+	}
+	src, about, err := r.FormFile("file")
+	if err != nil {
+		return nil, fmt.Errorf("a file is missing: %w", core.ErrInvalid)
+	}
+	defer src.Close()
+	if in.File, in.Sound = "", nil; in.Voice > 0 {
+		if in.Sound, err = io.ReadAll(src); err != nil {
+			return nil, err
+		}
+		return p.app.core.SendChat(r.Context(), in)
+	}
+	dir, err := os.MkdirTemp("", "kandoo-phone-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	name := filepath.Base(about.Filename)
+	if name == "." || name == ".." || name == "/" {
+		return nil, fmt.Errorf("a file without a name: %w", core.ErrInvalid)
+	}
+	in.File = filepath.Join(dir, name)
+	if err := copyTo(in.File, src); err != nil {
+		return nil, err
+	}
+	return p.app.core.SendChat(r.Context(), in)
+}
+
+func copyTo(path string, src io.Reader) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(f, src)
+	return errors.Join(err, f.Close())
+}
+
+// giveFile lets the phone save a file of a chat. It is never shown as a page:
+// somebody else made it.
+func (p *phones) giveFile(w http.ResponseWriter, r *http.Request) {
+	f, err := p.app.core.ChatFile(r.Context(), r.PathValue("file"))
+	if errors.Is(err, core.ErrNotFound) || err == nil && !f.Here {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		p.fail(w, r, err)
+		return
+	}
+	src, err := os.Open(p.app.core.FilePath(f.ID))
+	if err != nil {
+		p.fail(w, r, err)
+		return
+	}
+	defer src.Close()
+	slow(w)
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": f.Name}))
+	http.ServeContent(w, r, "", time.Time{}, src)
 }

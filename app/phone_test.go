@@ -25,6 +25,12 @@ type handset struct {
 func withPhone(t *testing.T) (*desk, *handset) {
 	t.Helper()
 	d := newDesk(t)
+	return d, openDoor(d)
+}
+
+func openDoor(d *desk) *handset {
+	d.t.Helper()
+	t := d.t
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -36,7 +42,7 @@ func withPhone(t *testing.T) (*desk, *handset) {
 	d.net.come("p1")
 	must[any](d, "setting", obj{"Key": "phone", "Value": "1"})
 	eventually(t, "the door is open", func() bool { return strings.HasPrefix(d.state().Phone.Door.Link, "https://"+d.net.web+"/#") })
-	return d, &handset{t: t, d: d}
+	return &handset{t: t, d: d}
 }
 
 func (l *loopback) come(id string) { l.mu.Lock(); defer l.mu.Unlock(); l.caller = id }
@@ -196,6 +202,8 @@ func TestPhone_CallsOnlyWhatItsPagesNeed(t *testing.T) {
 		"repo.token":   {"RoleID": role.ID, "Token": "x"},
 		"phone.answer": {"ID": "x", "Yes": true},
 		"file.look":    {"Key": "/etc/passwd"},
+		"chat.send":    {"PeerID": "x", "File": "/etc/passwd"},
+		"chat.show":    {"ID": "x"},
 		"pick.files":   {},
 		"url.open":     {"URL": "https://example.org"},
 		"nothing":      {},

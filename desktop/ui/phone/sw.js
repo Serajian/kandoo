@@ -22,3 +22,18 @@ async function page(path){
     throw err;
   }
 }
+
+// The Mac says only that something waits, so nobody on the way can read what.
+self.addEventListener('push', e => e.waitUntil((async () => {
+  const fa = await (await (await caches.open(KEPT)).match('/lang'))?.text() !== 'en';
+  await self.registration.showNotification(fa ? 'کندو' : 'Kandoo', {body:fa ? 'چیزی منتظر توست' : 'Something waits for you', dir:fa ? 'rtl' : 'ltr', icon:'/phone/icon-192.png', tag:'kandoo', renotify:true});
+})()));
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const [open] = await self.clients.matchAll({type:'window', includeUncontrolled:true});
+    if(!open) return self.clients.openWindow('/');
+    open.postMessage('home');
+    await open.focus();
+  })());
+});

@@ -71,7 +71,7 @@ export const topicOf = id => C.topics.find(t => t.ID === id);
 const about = c => c && `<bdi>${esc(roleName(c.Sides[0].RoleID))}</bdi> ↔ <bdi>${esc(c.Remote.Role)}</bdi>`;
 const count = n => T(`${fa(n)} پیام`, n === 1 ? '1 message' : `${n} messages`);
 const starts = x => `<div class="topic" data-key="ts-${x.ID}"><span>${T('موضوع: ', 'Topic: ')}<b><bdi>${esc(x.Name)}</bdi></b>${I.chan[x.ChannelID] ? ` <span class="mt">${about(I.chan[x.ChannelID])}</span>` : ''}</span></div>`;
-const ends = x => `<div class="topic" data-key="te-${x.ID}"><span>${T('پایان', 'End')} · ${count(x.Count)}</span>${C.picked ? '' : btn(t('handTo'), 'chandtopic|' + x.ID, 'quiet')}</div>`;
+const ends = x => `<div class="topic" data-key="te-${x.ID}"><span>${T('پایان', 'End')} · ${count(x.Count)}</span>${C.picked || S.phone ? '' : btn(t('handTo'), 'chandtopic|' + x.ID, 'quiet')}</div>`;
 // lines puts the messages in sight and the marks of the topics in one row.
 function lines(all, hit){
   const first = {}, last = {};
@@ -101,23 +101,25 @@ const topicList = () => `<div class="tlist" data-key="topics">${[...C.topics].re
 const ico = (icon, action, label, on) => `<button class="ico ${on ? 'on' : ''}" data-a="${action}" data-tip="${label}" aria-label="${label}" ${on === undefined ? '' : `aria-pressed="${!!on}"`}>${icon}</button>`;
 
 function content(m){
-  const f = m.File;
+  const f = m.File, hears = canHear && !S.phone; // the languages are on the Mac
   if(!f) return '';
   // What was heard stays when the recording is cleared. Another language is a click away, because nobody says which one was spoken.
-  const busy = C.hearing.has(m.ID), was = C.heardAs[m.ID] || (/[\u0600-\u06FF]/.test(m.Heard) ? 'fa' : 'en'), others = langs().filter(x => x !== was);
+  const busy = C.hearing.has(m.ID), was = C.heardAs[m.ID] || (/[\u0600-\u06FF]/.test(m.Heard) ? 'fa' : 'en'), others = hears ? langs().filter(x => x !== was) : [];
   const again = others.length === 1 ? `<button class="again" data-a="chear|${m.ID}|${esc(others[0])}">${T(`${langName(others[0])} بود، دوباره بنویس`, `It was ${langName(others[0])}, write it again`)}</button>`
     : others.length ? `<select class="again" data-change="heardAs" data-folder="${m.ID}" aria-label="${T('زبان دیگری بود', 'It was another language')}"><option value="">${T('زبان دیگری بود؟', 'Another language?')}</option>${others.map(x => `<option value="${esc(x)}">${esc(langName(x))}</option>`).join('')}</select>` : '';
   const heard = m.Heard ? `<div class="btxt heard" dir="auto">${marked(m.Heard)}</div>` : '';
   if(!f.Here) return `<div class="hint">${CLIP} <bdi>${m.Voice ? T('پیام صوتی', 'Voice message') : esc(f.Name)}</bdi> · ${T('از این مک پاک شده', 'cleared from this Mac')}</div>${heard}`;
   if(m.Voice){
     const on = C.audio?.id === f.ID && !C.audio.el.paused;
-    return `<div class="voice" dir="ltr">${ico(on ? PAUSE : PLAY, 'cplay|' + f.ID + '|' + m.Voice, on ? T('توقف', 'Pause') : T('پخش پیام صوتی', 'Play the voice message'))}<span class="prog"><i data-play="${f.ID}" style="width:${C.audio?.id === f.ID ? C.audio.done : 0}%"></i></span><span class="mt">${clock(m.Voice)}</span>${busy ? `<span class="spin" role="status" aria-label="${T('در حال نوشتن', 'Writing it down')}"></span>` : canHear && !m.Heard ? ico(WRITE, 'chear|' + m.ID, T('متنش را بنویس', 'Write it down')) : ''}</div>${heard}${heard && canHear && !busy ? again : ''}`;
+    return `<div class="voice" dir="ltr">${ico(on ? PAUSE : PLAY, 'cplay|' + f.ID + '|' + m.Voice, on ? T('توقف', 'Pause') : T('پخش پیام صوتی', 'Play the voice message'))}<span class="prog"><i data-play="${f.ID}" style="width:${C.audio?.id === f.ID ? C.audio.done : 0}%"></i></span><span class="mt">${clock(m.Voice)}</span>${busy ? `<span class="spin" role="status" aria-label="${T('در حال نوشتن', 'Writing it down')}"></span>` : hears && !m.Heard ? ico(WRITE, 'chear|' + m.ID, T('متنش را بنویس', 'Write it down')) : ''}</div>${heard}${heard && hears && !busy ? again : ''}`;
   }
   if(PICTURE.test(f.Name) && f.Size <= LARGE && C.media[f.ID] !== 'bad') return C.img[f.ID]
     ? `<button class="pic" data-a="open|pic|${f.ID}" aria-label="${T('بزرگ دیدن ', 'Enlarge ')}${esc(f.Name)}"><img src="${C.img[f.ID].src}" ${fit(C.img[f.ID])} alt="${esc(f.Name)}"></button>`
     : `<div class="pic wait0" data-need="${f.ID}">${esc(f.Name)}</div>`;
-  return `<div class="att"><span class="mt">${CLIP}</span><span class="n"><bdi>${marked(f.Name)}</bdi></span><span class="s">${bytes(f.Size)}</span>${btn(T('نشان دادن در Finder', 'Show in Finder'), 'cshow|' + f.ID, 'quiet', 'style="padding:3px 8px"')}</div>`;
+  return `<div class="att"><span class="mt">${CLIP}</span><span class="n"><bdi>${marked(f.Name)}</bdi></span><span class="s">${bytes(f.Size)}</span>${S.phone ? `<a class="btn quiet" href="/chat/${f.ID}" download>${T('ذخیره', 'Save')}</a>` : btn(T('نشان دادن در Finder', 'Show in Finder'), 'cshow|' + f.ID, 'quiet', 'style="padding:3px 8px"')}</div>`;
 }
+// A phone attaches the file itself, the window its path.
+const fileName = f => f.name || f.split('/').pop();
 
 // fit gives a picture its size before it is drawn, so that the messages around it lie where they stay.
 const fit = ({naturalWidth:w, naturalHeight:h}) => { const k = Math.min(1, 260 / h); return `width="${Math.round(w * k)}" height="${Math.round(h * k)}"`; };
@@ -129,21 +131,25 @@ function bubble(m, hit, topic, over){
     <div class="mt"><time datetime="${m.CreatedAt}" data-tip="${exact(m.CreatedAt)}">${when(m.CreatedAt)}</time>${m.Mine ? ' ' + ticks(m) : ''}${handed ? ' · ' + (m.HandedAll ? T('کل گفتگو تا اینجا سپرده شد به ', 'The whole chat up to here was handed to ') : T('سپرده شد به ', 'Handed to ')) + `<bdi>${esc(handed.Name)}</bdi>` + (m.Taken ? '' : T('، هنوز نگرفته', ', not taken yet')) : ''}</div></div>`;
   const cls = `say ${m.Mine ? 'mine' : ''} ${on ? 'pk' : ''} ${hit === m.ID || C.flash === m.ID ? 'fl' : ''}`;
   if(C.picked) return `<div class="${cls} picks" data-msg="${m.ID}" data-a="cpick|${m.ID}"><button class="tickbox" id="pick-${m.ID}" role="checkbox" aria-checked="${!!on}" aria-label="${esc(said(m))}">${on ? '✓' : ''}</button><div inert>${inner}</div>${C.anchor && C.anchor !== m.ID && !on ? btn(T('تا اینجا', 'Up to here'), 'crange|' + m.ID, 'quiet') : ''}</div>`;
-  return `<div class="${cls}" data-msg="${m.ID}"><div>${inner}</div><span class="acts">${I.room[m.PeerID]?.Open ? ico(REPLY, 'creply|' + m.ID, t('reply')) : ''}${ico(ROBOT, 'chand|' + m.ID, t('handTo'))}${!I.room[m.PeerID]?.Open || over ? '' : topic ? ico(BOOKEND, `cend|${topic.ID}|${m.ID}`, T('موضوع اینجا تمام شد', 'The topic ended here')) : ico(BOOK, 'ctopic|' + m.ID, T('موضوع از اینجا شروع شد', 'A topic started here'))}</span></div>`;
+  return `<div class="${cls}" data-msg="${m.ID}"><div>${inner}</div>${S.phone ? '' : `<span class="acts">${I.room[m.PeerID]?.Open ? ico(REPLY, 'creply|' + m.ID, t('reply')) : ''}${ico(ROBOT, 'chand|' + m.ID, t('handTo'))}${!I.room[m.PeerID]?.Open || over ? '' : topic ? ico(BOOKEND, `cend|${topic.ID}|${m.ID}`, T('موضوع اینجا تمام شد', 'The topic ended here')) : ico(BOOK, 'ctopic|' + m.ID, T('موضوع از اینجا شروع شد', 'A topic started here'))}</span>`}</div>`;
 }
 
-function composer(room){
+export function composer(room){
   const id = room.PeerID, to = C.reply[id] && C.all.find(m => m.ID === C.reply[id]), files = C.files[id] || [];
   if(!room.Open) return `<p class="hint cbar">${T('با این شخص کانال بازی نداری، پس نمی‌شود پیام فرستاد. گفتگو می‌ماند.', 'You have no open channel with this person, so nothing can be sent. The chat stays.')}</p>`;
   if(C.picked) return `<div class="cbar" data-key="picks"><span aria-live="polite" style="flex:1">${C.picked.size ? T(`${fa(C.picked.size)} پیام انتخاب شده`, `${C.picked.size} selected`) : T('پیام‌ها را انتخاب کن', 'Pick the messages')}</span>${btn(t('cancel'), 'cpickmode', 'quiet')}${btn(t('makeTask'), 'ctask', '', C.picked.size ? '' : 'disabled')}${btn(t('handTo'), 'chand', 'pri', C.picked.size ? '' : 'disabled')}</div>`;
-  const live = C.topics.find(x => x.Open);
+  const live = !S.phone && C.topics.find(x => x.Open);
   return `${C.topic ? topicForm() : live ? `<div class="cbar" data-key="live"><span style="color:var(--tint)">${BOOK}</span><span class="cut">${T('موضوع باز: ', 'Open topic: ')}<bdi>${esc(live.Name)}</bdi></span>${btn(T('پایان موضوع', 'End the topic'), 'cend|' + live.ID, 'quiet')}</div>` : ''}${room.Old ? `<p class="note cnote">${T('کندوی این شخص هنوز گفتگو را نمی‌شناسد، یا از وقتی به‌روز شده به تو وصل نشده. پیام‌هایت در صف می‌مانند تا آن موقع.', 'Their Kandoo does not know the chat yet, or has not connected since its update. Your messages wait until then.')}</p>` : ''}
     ${to ? `<div class="cbar" data-key="reply"><span style="color:var(--tint)">${REPLY}</span><span class="cut">${quoted(to)}</span>${ico(CROSS, 'creply|', T('جواب نده', 'No reply'))}</div>` : ''}
-    ${files.map((f, i) => `<div class="cbar" data-key="${esc(f)}"><span class="mt">${CLIP}</span><span class="cut"><bdi>${esc(f.split('/').pop())}</bdi></span>${ico(CROSS, 'cunfile|' + i, T('برداشتن فایل', 'Take the file off'))}</div>`).join('')}
+    ${files.map((f, i) => `<div class="cbar" data-key="${esc(fileName(f))}"><span class="mt">${CLIP}</span><span class="cut"><bdi>${esc(fileName(f))}</bdi></span>${ico(CROSS, 'cunfile|' + i, T('برداشتن فایل', 'Take the file off'))}</div>`).join('')}
     ${C.rec ? `<div class="cbar crec" data-key="rec"><span class="bell red"></span><span style="flex:1"><span role="status">${C.rec.full ? T('به سقف ۵ دقیقه رسید', 'This is the limit of 5 minutes') : T('در حال ضبط', 'Recording')}</span> <b id="rec-time">${clock(C.rec.secs)}</b></span>${btn(TRASH + ' ' + T('دور بریز', 'Discard'), 'crecoff', 'quiet')}${btn(t('send'), 'crecsend', 'pri')}</div>`
     : `<div class="cbar" data-key="write">${ico(MIC, 'crec', T('ضبط پیام صوتی', 'Record a voice message'))}${ico(CLIP.replace('width="12" height="12"', 'width="16" height="16"'), 'cfiles', T('پیوست عکس یا فایل', 'Attach pictures or files'))}
       <textarea id="chat-in" class="field" rows="1" dir="auto" data-chat="draft" placeholder="${T('پیام بنویس', 'Write a message')}" aria-label="${T('پیام به ', 'Message to ')}${esc(roomName(id))}">${esc(C.drafts[id] || '')}</textarea>${btn(t('send'), 'csend', 'pri', 'id="chat-send"')}</div>`}`;
 }
+
+// talk is the messages of the open chat.
+export const talk = (here, hit) => `<div class="talk" ${C.older ? 'data-calm' : ''} tabindex="0" role="log" aria-label="${T('پیام‌ها', 'Messages')}">${here.length > C.shown ? btn(T('پیام‌های قدیمی‌تر', 'Older messages'), 'colder', 'quiet', 'style="align-self:center"') : ''}
+      ${lines(here.slice(-C.shown), hit) || (C.peer === S.peer ? `<p class="quiet" style="margin:auto">${T('هنوز پیامی نیست. اولی را تو بنویس.', 'No messages yet. Write the first one.')}</p>` : '')}</div>`;
 
 export function vChats(){
   const all = rooms(), list = all.filter(r => finds(plain(S.pq || ''), plain(roomName(r.PeerID))));
@@ -163,14 +169,13 @@ export function vChats(){
       ${room.Open ? callButtons(room, c?.Online) : ''}${ico(MAG.replace('width="12" height="12"', 'width="15" height="15"'), 'cfind', T('جستجو در پیام‌های این گفتگو', 'Search the messages of this chat'), C.find !== null)}${ico(SELECT, 'cpickmode', T('انتخاب چند پیام، برای سپردن به ایجنت', 'Select messages, to hand them to an agent'), !!C.picked)}${C.topics.length && here.length ? ico(LIST, 'ctopics', T('فهرست موضوع‌های این گفتگو', 'The topics of this chat'), C.list) : ''}${room.Open && !C.picked ? ico(BOOK, 'ctopic', T('شروع موضوع تازه: پیام‌های بعدی زیر یک نام جمع می‌شوند', 'Start a topic: the next messages come together under one name'), !!C.topic) : ''}${written().length && here.length ? ico(ROBOT, 'chandall', T('سپردن کل گفتگو به ایجنت', 'Hand the whole chat to an agent')) : ''}${here.length ? ico(TRASH.replace('width="12" height="12"', 'width="16" height="16"'), 'cwipe|' + S.peer, T('پاک کردن این گفتگو از این مک', 'Clear this chat from this Mac')) : ''}</div>
     ${C.find !== null ? `<div class="cbar cfind" data-key="find"><input id="chat-find" class="srch" data-chat="find" placeholder="${T('در پیام‌ها بگرد', 'Search the messages')}" aria-label="${T('جستجو در گفتگو', 'Search in this chat')}" value="${esc(C.find)}" autocomplete="off" spellcheck="false"><span class="mt" role="status" style="min-width:52px;text-align:center">${n}</span>${ico(UP, 'chit|1', T('قدیمی‌تر', 'Older'))}${ico(DOWN, 'chit|-1', T('تازه‌تر', 'Newer'))}</div>` : ''}
     ${C.list && C.topics.length && here.length ? topicList() : ''}
-    <div class="talk" ${C.older ? 'data-calm' : ''} tabindex="0" role="log" aria-label="${T('پیام‌ها', 'Messages')}">${here.length > C.shown ? btn(T('پیام‌های قدیمی‌تر', 'Older messages'), 'colder', 'quiet', 'style="align-self:center"') : ''}
-      ${lines(here.slice(-C.shown), hit) || (C.peer === S.peer ? `<p class="quiet" style="margin:auto">${T('هنوز پیامی نیست. اولی را تو بنویس.', 'No messages yet. Write the first one.')}</p>` : '')}</div>
+    ${talk(here, hit)}
     ${composer(room)}</section>`;
 }
 
 /* ---------- behaviour ---------- */
 export function chatting({call, render, toast, open, close, install, pop, make}){
-  const $ = id => document.getElementById(id), talk = () => document.querySelector('.talk');
+  const $ = id => document.getElementById(id), talks = () => document.querySelector('.talk');
   const reach = id => { const i = C.all.findIndex(m => m.ID === id); if(i >= 0) C.shown = Math.max(C.shown, C.all.length - i + 20); C.goto = id; };
   const toHit = () => { const m = hits()[C.at]; if(m) reach(m.ID); };
   const quiet = () => { C.audio?.el.pause(); C.audio = null; };
@@ -191,7 +196,7 @@ export function chatting({call, render, toast, open, close, install, pop, make})
   }
   // look tells Go which conversation is really in front of the user.
   function look(){
-    const id = !pop && S.view === 'chats' && !onStage() && document.hasFocus() && !document.hidden && I.room[S.peer] ? S.peer : '';
+    const id = !pop && S.view === 'chats' && !onStage() && (S.phone || document.hasFocus()) && !document.hidden && I.room[S.peer] ? S.peer : '';
     if(id === C.looking && !(id && I.room[id].Unread)) return;
     C.looking = id;
     call('chat.look', {ID:id}, true);
@@ -232,7 +237,7 @@ export function chatting({call, render, toast, open, close, install, pop, make})
     if(C.rec && (S.view !== 'chats' || onStage() || S.peer !== C.rec.peer)) drop();
     if(S.view !== 'chats' || onStage()) quiet();
     look();
-    const el = talk();
+    const el = talks();
     if(!el) return;
     const to = C.goto && el.querySelector(`[data-msg="${CSS.escape(C.goto)}"]`);
     if(to){ C.goto = ''; C.end = false; to.scrollIntoView({block:'center', behavior:canMove() ? 'smooth' : 'auto'}); }
@@ -335,7 +340,7 @@ export function chatting({call, render, toast, open, close, install, pop, make})
       const sound = await r.stop();
       if(C.rec !== r) return;
       C.end = true;
-      if(await send({Sound:await base64(sound), Voice:secs})){ C.rec = null; S.focus = 'chat-in'; await refresh(); }
+      if(await send({Sound:S.phone ? sound : await base64(sound), Voice:secs})){ C.rec = null; S.focus = 'chat-in'; await refresh(); }
       else { r.full = true; render(); } // it stays to be sent again
     },
     chear:async (id, lang) => {
@@ -411,11 +416,11 @@ export function chatting({call, render, toast, open, close, install, pop, make})
     document.addEventListener('keydown', e => {
       if(e.key !== 'Enter' || e.isComposing) return;
       if(C.rec && !S.modal && !e.repeat && !e.target.closest('button, input, textarea, select')) document.querySelector('[data-a="crecsend"]')?.click();
-      if(e.target.id === 'chat-in' && !e.shiftKey){ e.preventDefault(); $('chat-send')?.click(); }
+      if(e.target.id === 'chat-in' && !e.shiftKey && !S.phone){ e.preventDefault(); $('chat-send')?.click(); }
       if(e.target.id === 'topic-name'){ e.preventDefault(); $('topic-go')?.click(); }
       if(e.target.id === 'chat-find'){ e.preventDefault(); DO.chit(e.shiftKey ? -1 : 1); }
     });
-    document.addEventListener('scroll', e => { if(e.target === talk()) scrolled(e.target); }, true);
+    document.addEventListener('scroll', e => { if(e.target === talks()) scrolled(e.target); }, true);
     window.addEventListener('focus', look); window.addEventListener('blur', look);
   }
   // back leaves what is open inside the page, and says whether there was something.
@@ -426,5 +431,5 @@ export function chatting({call, render, toast, open, close, install, pop, make})
     render();
     return true;
   }
-  return {DO, refresh, settle, back, dropped, quiet};
+  return {DO, refresh, settle, back, dropped, quiet, enter, attach};
 }

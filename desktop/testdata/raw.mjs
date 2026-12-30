@@ -397,5 +397,15 @@ S.m = {proj:'0a', files:[]}; safe('phone, new task', phone('form', '', own, {Pro
 phone('home', '', ready1, {Messages:[msg]}); want(waiting().length === 2, 'phone: want the message and the check, got ' + waiting().length);
 want(phone('ask', '0c', own) === '' && over(), 'phone: the page of a question that was answered stays');
 look.proj = 'gone'; want(phone('board', '', own).includes('All projects'), 'phone: the board of a project that is gone');
+const {C} = await import(new URL('chat.js', ui));
+const talked = more => ({ID:'0t', PeerID:'0e', Body:X, Status:'arrived', CreatedAt:new Date().toISOString(), ...more});
+const talks = {Chats:[{PeerID:'0e', Open:true, Calls:true, Unread:1, Last:talked()}]};
+Object.assign(C, {peer:'0e', all:[talked(), talked({ID:'0u', ReplyTo:'0t', Mine:true}), talked({ID:'0v', File:{ID:'0f', Name:X, Size:1, Here:true}}), talked({ID:'0x', Body:'', Heard:X, Voice:3, File:{ID:'0g', Name:'v', Size:1, Here:true}})],
+  topics:[{ID:'0y', Name:X, First:'0t', Last:'0u', Count:2, Open:false}], files:{'0e':[{name:X}]}, reply:{'0e':'0t'}});
+S.peer = '0e';
+safe('phone, chats', phone('chats', '', own, talks));
+const words = phone('chat', '0e', own, talks);
+safe('phone, chat', words);
+want(words.includes('href="/chat/0f"') && !/data-a="(cshow|chand|ctopic|chear)/.test(words), 'phone, chat: want a file to save, and nothing that only the Mac can do');
 S.phone = false;
 process.exit(bad ? 1 : 0);

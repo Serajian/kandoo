@@ -149,7 +149,7 @@ func (n *notifier) lookChats(in news, first bool) (notes []Note, gone []string) 
 		} else if r.Unread > 1 {
 			body = in.names.say("%d پیام تازه در گفتگو", "%d new messages in your chat", r.Unread)
 		}
-		notes = append(notes, Note{ID: id, Title: strings.TrimSpace(in.names.peers[r.PeerID].Name), Body: body, Page: id})
+		notes = append(notes, Note{ID: id, Title: strings.TrimSpace(in.names.peers[r.PeerID].Name), Body: body, Page: id, Phone: true})
 	}
 	return notes, gone
 }

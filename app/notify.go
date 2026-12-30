@@ -18,6 +18,7 @@ type Note struct {
 	Decide   bool   // with a button for yes and one for no; ID is the message
 	Yes, No  string // what stands on the two buttons
 	Page     string // where a click leads, the list of messages when it is empty
+	Phone    bool   // it waits for the user, who can answer it on a phone
 }
 
 // notifier finds out what is new since it looked the last time.
@@ -84,6 +85,11 @@ func (n *notifier) step(ctx context.Context) error {
 	notes, gone, waiting, trouble := n.look(in)
 	for _, id := range gone {
 		n.app.Shell.Withdraw(id)
+	}
+	if slices.ContainsFunc(notes, func(n Note) bool { return n.Phone }) {
+		if err := n.app.phones.ring(ctx); err != nil {
+			return err
+		}
 	}
 	for _, note := range notes {
 		if n.app.test {
@@ -212,7 +218,7 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 				body = words.say("می‌خواهد %s را اجرا کند. در کندو ببین و جواب بده.", "It wants to run %s. See it in Kandoo and answer.", j.Ask.Tool)
 			}
 		}
-		notes = append(notes, Note{ID: "job:" + j.ID, Title: title, Subtitle: subtitle, Body: body, Page: "job:" + j.ID})
+		notes = append(notes, Note{ID: "job:" + j.ID, Title: title, Subtitle: subtitle, Body: body, Page: "job:" + j.ID, Phone: stuck})
 	}
 	n.jobs, n.stuck = jobs, stuckOn
 
@@ -230,7 +236,7 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 			}
 			waiting++
 			if !first && !n.shown[id] && notify && j.DeviceID == "" && on(in.settings, "notify_mac") {
-				notes = append(notes, Note{ID: id, Title: title, Subtitle: words.role(j.RoleID), Body: body, Page: "job:" + j.ID})
+				notes = append(notes, Note{ID: id, Title: title, Subtitle: words.role(j.RoleID), Body: body, Page: "job:" + j.ID, Phone: true})
 			}
 			n.shown[id] = true
 		}
@@ -288,7 +294,7 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 				continue
 			}
 			n.shown[m.ID] = true
-			note := Note{ID: m.ID, Title: words.sender(m), Subtitle: words.role(m.ToRole), Body: m.Title, Decide: true,
+			note := Note{ID: m.ID, Title: words.sender(m), Subtitle: words.role(m.ToRole), Body: m.Title, Decide: true, Phone: true,
 				Yes: words.say("تأیید", "Approve"), No: words.say("رد", "Reject")}
 			if m.Status == core.Held {
 				note.Title = words.say("%s می‌خواهد بفرستد", "%s wants to send", words.role(m.FromRole))

@@ -16,7 +16,10 @@ import (
 )
 
 // Names of the secrets that others keep next to those of the core.
-const SecretTailscale = "tailscale"
+const (
+	SecretTailscale = "tailscale"
+	SecretPush      = "push" // signs the notifications for the phones of the user
+)
 
 func SecretGit(service string) string    { return "git/" + service }
 func SecretGitRole(roleID string) string { return "git-role/" + roleID }
@@ -26,7 +29,7 @@ var GitServices = []string{"github", "gitlab", "hamgit"}
 
 // secretNames lists every secret Kandoo may have; the keychain cannot be asked.
 func (c *Core) secretNames(ctx context.Context) ([]string, error) {
-	names := []string{identitySecret, SecretTailscale}
+	names := []string{identitySecret, SecretTailscale, SecretPush}
 	for _, s := range GitServices {
 		names = append(names, SecretGit(s))
 	}

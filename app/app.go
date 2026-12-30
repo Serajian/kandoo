@@ -132,7 +132,7 @@ func open(ctx context.Context, cfg Config, dir string, test bool) (*App, error) 
 	}
 	a := &App{Config: cfg, core: c, test: test, poke: make(chan struct{}, 1), moreCards: make(chan struct{}, 1),
 		tokens: map[string]string{}, repos: map[string]*watched{}, cardErrors: map[string]string{}}
-	a.phones = phones{app: a, streams: map[chan struct{}]string{}}
+	a.phones = phones{app: a, http: pushClient, streams: map[chan struct{}]string{}}
 	command, err := copyCommand(cfg.Command, dir)
 	if err != nil {
 		cfg.Log.ErrorContext(ctx, "copy the kandoo command", "error", err)

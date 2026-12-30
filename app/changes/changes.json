@@ -1,5 +1,14 @@
 [
   {
+    "Version": "1.0.17",
+    "Fa": [
+      "سشن‌های باز Claude Code بعد از بسته و باز شدن کندو، مثلاً برای آپدیت، دیگر از کار تازه و پیام‌ها جا نمی‌مانند."
+    ],
+    "En": [
+      "Open Claude Code sessions no longer miss new tasks and messages after Kandoo was closed and opened again, for an update for example."
+    ]
+  },
+  {
     "Version": "1.0.16",
     "Fa": [
       "پروژه‌ای را که همکارت مشترک کرده و نمی‌خواهی در جریانش باشی، کنار بگذار: کلیدش زیر نام خود پروژه است.",

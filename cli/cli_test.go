@@ -31,6 +31,7 @@ type world struct {
 	core     *core.Core
 	web, api core.Role
 	ch       string
+	restart  func() // closes Kandoo and opens it again
 }
 
 func newWorld(t *testing.T) world {
@@ -60,28 +61,43 @@ func newWorld(t *testing.T) world {
 		t.Fatal(err)
 	}
 	w.ch = ch.ID
-	ctx, stop := context.WithCancel(context.Background())
+	stop := serve(t, c)
+	t.Cleanup(func() {
+		stop()
+		c.Close()
+	})
+	w.restart = func() {
+		stop()
+		stop = serve(t, c)
+	}
+	return w
+}
+
+// serve listens for agents until stop is called.
+func serve(t *testing.T, c *core.Core) (stop func()) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	server := agent.NewServer(c)
 	server.AskDelay = 0
 	go func() { done <- server.Serve(ctx) }()
-	t.Cleanup(func() {
-		stop()
+	stop = func() {
+		cancel()
 		if err := <-done; err != nil {
 			t.Error(err)
 		}
-		c.Close()
-	})
+	}
 	for range 100 {
 		// The file is there a moment before anybody listens.
-		if c, err := net.Dial("unix", agent.SocketPath(dir)); err == nil {
-			c.Close()
-			return w
+		if conn, err := net.Dial("unix", agent.SocketPath(c.Dir())); err == nil {
+			conn.Close()
+			return stop
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	stop()
 	t.Fatal("Kandoo does not listen")
-	return w
+	return nil
 }
 
 func (w world) run(t *testing.T, role core.Role, stdin string, args ...string) (status int, out, errOut string) {
@@ -204,6 +220,31 @@ func TestWaitHook_LetsGoWhenTheUserGivesTheSessionWork(t *testing.T) {
 	}
 	if !s.Busy || s.Topic != "fix the header" {
 		t.Errorf("want a busy session with its topic, got %+v", s)
+	}
+}
+
+func TestWaitHook_StillWakesTheSessionAfterKandooWasClosedAndOpened(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.direct(t, w.api)
+	w.hook(t, w.api, "s1", "SessionStart", "")
+	woken := make(chan string, 1)
+	go func() {
+		_, _, text := w.hook(t, w.api, "s1", "Stop", "", "wait")
+		woken <- text
+	}()
+	time.Sleep(100 * time.Millisecond) // until it waits
+	w.restart()
+	if status, _, errOut := w.run(t, w.web, "", "send", "-kind", "question", "-channel", w.ch, "-title", "Which path?"); status != 0 {
+		t.Fatalf("send: %s", errOut)
+	}
+	select {
+	case text := <-woken:
+		if !strings.Contains(text, "Which path?") {
+			t.Errorf("want the session woken with the message, got %q", text)
+		}
+	case <-time.After(30 * time.Second):
+		t.Error("want the session woken after the restart, it still waits")
 	}
 }
 

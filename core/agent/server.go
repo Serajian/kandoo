@@ -244,9 +244,10 @@ func (s *Server) stopWaiting(session string) {
 }
 
 // wait blocks until a message for an idle session is there. It ends with ""
-// when the session gets other work or a newer wait takes over.
-func (s *Server) wait(ctx context.Context, _ core.Role, r Request) (string, error) {
-	ctx, stop := context.WithCancel(ctx)
+// when the session gets other work or a newer wait takes over, and with an error
+// when Kandoo closes: the hook then tries again until it is back.
+func (s *Server) wait(call context.Context, _ core.Role, r Request) (string, error) {
+	ctx, stop := context.WithCancel(call)
 	defer stop()
 	me := &waiter{stop}
 	s.mu.Lock()
@@ -271,9 +272,9 @@ func (s *Server) wait(ctx context.Context, _ core.Role, r Request) (string, erro
 		m, err := s.core.Claim(ctx, r.Session)
 		switch {
 		case err == nil && ctx.Err() != nil: // claimed for a hook that has just left
-			return "", s.core.Unclaim(context.WithoutCancel(ctx), m.ID)
+			return "", errors.Join(s.core.Unclaim(context.WithoutCancel(ctx), m.ID), call.Err())
 		case ctx.Err() != nil:
-			return "", nil
+			return "", call.Err()
 		case err == nil:
 			n, err := readNames(ctx, s.core)
 			return n.deliver(s.core, m), err
@@ -282,7 +283,7 @@ func (s *Server) wait(ctx context.Context, _ core.Role, r Request) (string, erro
 		}
 		select {
 		case <-ctx.Done():
-			return "", nil
+			return "", call.Err()
 		case <-changed:
 		case <-tick.C:
 		}

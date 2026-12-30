@@ -192,7 +192,7 @@ const whole = v => { const n = Number(digits(v.trim())); return v.trim() && Numb
 const NEVER = '0001-01-01T00:00:00Z';
 const until = k => { const d = new Date(); if(k === '1') d.setHours(d.getHours() + 1); else { d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); } return d.toISOString(); };
 
-const role = () => { const {Skill, Repo, Writing, CardError, ...r} = I.role[S.role]; return r; };
+const role = () => { const {Skill, Repo, Writing, CardError, Logoless, ...r} = I.role[S.role]; return r; };
 const setRole = change => call('role.set', {...role(), ...change});
 const setProject = change => call('project.set', {...I.proj[S.project], ...change});
 const setSpace = change => call('workspace.set', {...I.ws[S.ws], ...change});
@@ -488,6 +488,7 @@ const DO = {
   setting:(k, v) => call('setting', {Key:k, Value:v}),
   phoneanswer:(id, yes) => call('phone.answer', {ID:id, Yes:!!yes}), phoneremove:id => call('phone.remove', {ID:id}),
   aside:id => { const off = !isAside(id); if(off) S.open.aside = true; return call('setting', {Key:'aside', Value:JSON.stringify(off ? [...I.aside, id] : [...I.aside].filter(x => x !== id))}); },
+  asideall:() => show('prefs', {prefTab:'jobs', asideOnly:'1', asideq:'', asideMax:0}),
   asideopen:() => { S.open.aside = !S.open.aside; render(); },
   savename:async () => { if((await call('profile.set', {Name:val('pname')})).ok){ S.editName = false; await load(); } },
   adddev:async () => { const m = {}; open('adddev', m); const r = await call('device.link'); if(r.ok){ m.link = r.value; render(); } else if(S.m === m) close(); },
@@ -601,7 +602,7 @@ const workOf = el => [el.dataset.a, S.serial, S.project, S.role].join(' ');
 const showBusy = () => [document, phone.page()?.doc].forEach(d => d?.querySelectorAll('[data-a]').forEach(x => x.classList.toggle('busy', !!running.get(workOf(x)))));
 
 // AWAY are the clicks that lead to another page. In a window of its own they go to the main one.
-const AWAY = new Set(['go', 'prefs', 'sysview', 'project', 'role', 'rolecard', 'ws', 'projchans', 'gochan', 'gomsg', 'gojob', 'jobprefs', 'chat', 'winback']);
+const AWAY = new Set(['go', 'prefs', 'sysview', 'project', 'role', 'rolecard', 'ws', 'projchans', 'gochan', 'gomsg', 'gojob', 'jobprefs', 'asideall', 'chat', 'winback']);
 async function clicked(e){
   if(e.target.dataset?.close) return close();
   const el = e.target.closest('[data-a]');
@@ -660,6 +661,7 @@ document.addEventListener('input', e => {
   if(live === 'pick') pick.typed(e.target);
   if(live === 'help') help.typed(e.target.value);
   if(live === 'rq'){ S.rq = e.target.value; render(); }
+  if(live === 'asideq'){ S.asideq = e.target.value; S.asideMax = 0; render(); }
   if(live === 'spq'){ S.spq = e.target.value; render(); }
   if(live === 'mq'){ const m = area(); m.q = e.target.value; m.at = 0; render(); }
   if(e.target.dataset?.folder && !e.target.dataset.change) area().folders[e.target.dataset.folder].name = e.target.value;

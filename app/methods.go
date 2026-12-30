@@ -240,6 +240,7 @@ func init() {
 			in.FromRole = "" // what the user makes is never the work of an agent
 			return a.core.AddJob(ctx, in)
 		})},
+		"job.logos": {run: act((*App).askLogos)},
 		"job.edit": {about: "ID", run: act(func(a *A, ctx C, in struct {
 			ID string
 			core.JobEdit
@@ -563,6 +564,23 @@ func (a *App) skillChange(ctx context.Context, in byID) (any, error) {
 	}
 	old, text, _, err := a.agents.SkillChange(r)
 	return struct{ Old, New string }{old, text}, err
+}
+
+// mostLogos is how many tasks one press may put on the board.
+const mostLogos = 10
+
+func (a *App) askLogos(ctx context.Context, in struct{ Roles []string }) error {
+	if len(in.Roles) > mostLogos {
+		return fmt.Errorf("more than %d roles at once: %w", mostLogos, core.ErrInvalid)
+	}
+	settings, err := a.core.Settings(ctx)
+	if err != nil {
+		return err
+	}
+	n := names{fa: a.lang(settings) == "fa"}
+	return a.core.AskLogos(ctx, in.Roles, n.say("لوگوی این نقش و پروژه‌اش", "A logo for this role and its project"),
+		n.say("هر کدام از نقش و پروژه که عکس ندارد، لوگو بگیرد. راهش در اسکیل kandoo، بخش «Name and avatar» است: اول در پوشه بگرد. اگر لوگویی نبود، یکی طراحی کن، عکسش را همراه سؤال روی همین کار نشانم بده و فقط با تأیید من بگذار. اگر هر دو عکس دارند، کار تمام است.",
+			"Whichever of the role and its project has no picture gets a logo. The kandoo skill says how, under “Name and avatar”: search the folder first. If there is none, design one, show me its picture with a question on this task, and set it only after my yes. If both have a picture, this is done."))
 }
 
 func (a *App) installSkill(ctx context.Context, in byID) error {

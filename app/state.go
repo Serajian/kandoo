@@ -82,6 +82,7 @@ type RoleView struct {
 	Repo      *RepoView
 	Writing   bool // Claude writes the card
 	CardError string
+	Logoless  bool // its agent can be asked for a logo
 }
 
 type RepoView struct {
@@ -121,7 +122,7 @@ type DeviceView struct {
 
 // publicSettings are what the interface may read and set.
 var publicSettings = []string{"theme", "language", "badge", "notify_mac", "notify_agents", "notify_devices", "notify_repo", "notify_channels", "chat_notify", core.SettingChatSeen,
-	"auto_update", settingLogin, core.SettingAutoDelete, core.SettingJobCheck, "device_name", "welcomed", "zoom", settingSpeech, "speech_told", "side", "list", "people", "drawer", "noise", "maps", "board", settingAside, settingPhone}
+	"auto_update", settingLogin, core.SettingAutoDelete, core.SettingJobCheck, "device_name", "welcomed", "zoom", settingSpeech, "speech_told", "side", "list", "people", "drawer", "noise", "maps", "board", "logos_shut", settingAside, settingPhone}
 
 // boardKeeps is how long a task that ended stays on the board.
 const boardKeeps = 7 * 24 * time.Hour
@@ -131,7 +132,7 @@ const settingLogin = "open_at_login"
 // settingSpeech is the language the user speaks when they write by voice.
 const settingSpeech = "speech_lang"
 
-// settingAside holds the projects of colleagues the user wants to hear nothing of, as a JSON list of ids.
+// settingAside holds the projects the user wants to hear nothing of, as a JSON list of ids.
 const settingAside = "aside"
 
 func asideOf(settings map[string]string) map[string]bool {
@@ -158,6 +159,7 @@ func (a *App) State(ctx context.Context) (State, error) {
 		Snoozes: load(&l, c.Snoozes), Commands: load(&l, c.Commands), Chats: load(&l, c.ChatRooms), Settings: map[string]string{}, Git: map[string]bool{}}
 	s.Jobs = slices.DeleteFunc(load(&l, c.Jobs), func(j core.Job) bool { return j.Over() && time.Since(j.DoneAt) > boardKeeps })
 	roles, channels, devices, shares := load(&l, c.Roles), load(&l, c.Channels), load(&l, c.Devices), load(&l, c.Shares)
+	logoless := load(&l, c.Logoless)
 	events := load(&l, func(ctx context.Context) ([]core.Event, error) { return c.Events(ctx, 500) })
 	if l.err != nil {
 		return State{}, l.err
@@ -181,7 +183,7 @@ func (a *App) State(ctx context.Context) (State, error) {
 		s.Git[k] = a.secret(core.SecretGit(k)) != ""
 	}
 	for _, r := range roles {
-		v := RoleView{Role: r, Writing: slices.Contains(cards, r.ID), CardError: cardErrors[r.ID]}
+		v := RoleView{Role: r, Writing: slices.Contains(cards, r.ID), CardError: cardErrors[r.ID], Logoless: slices.Contains(logoless, r.ID)}
 		if !r.Removed && r.DeviceID == "" {
 			v.Repo = a.repoView(settings, r.ID)
 			_, _, changed, err := a.agents.SkillChange(r)

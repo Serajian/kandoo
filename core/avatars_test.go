@@ -157,3 +157,32 @@ func TestWantsLogo_IsOverWithAPictureOrWhenNoneIsWanted(t *testing.T) {
 		want(fmt.Sprintf("after %q", step.avatar), step.role, step.project)
 	}
 }
+
+func TestAskLogos_GivesEveryRoleWithoutAPictureOneTaskOnce(t *testing.T) {
+	t.Parallel()
+	c := open(t, t.TempDir())
+	bare, drawn, unwanted := addRole(t, c, "Bare"), addRole(t, c, "Drawn"), addRole(t, c, "Unwanted")
+	for id, avatar := range map[string]string{drawn.ID: "mark:globe", drawn.ProjectID: "mark:globe", unwanted.ID: "", unwanted.ProjectID: ""} {
+		if _, err := c.SetAvatar(t.Context(), id, avatar, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := c.Logoless(t.Context()); err != nil || !slices.Equal(got, []string{bare.ID}) {
+		t.Errorf("want only the role without a picture, got %v, %v", got, err)
+	}
+	for range 2 { // the second press finds nobody
+		if err := c.AskLogos(t.Context(), []string{bare.ID, drawn.ID, unwanted.ID, "nobody"}, "A logo", "Find it"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	jobs, err := c.Jobs(t.Context())
+	if err != nil || len(jobs) != 1 {
+		t.Fatalf("want one task, got %d, %v", len(jobs), err)
+	}
+	if j := jobs[0]; j.RoleID != bare.ID || j.ProjectID != bare.ProjectID || j.Title != "A logo" || j.Body != "Find it" || j.State != core.JobReady || j.Asked || !j.Manual {
+		t.Errorf("want a task of the user that is not started, got %+v", j)
+	}
+	if got, err := c.Logoless(t.Context()); err != nil || len(got) != 0 {
+		t.Errorf("want nobody left to ask, got %v, %v", got, err)
+	}
+}

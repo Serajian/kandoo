@@ -151,9 +151,19 @@ function barOf(first, of, hint, p, r){
     D.Jobs.filter(j => (p ? j.ProjectID === p : onBoard(j)) && fits(at, of(j)) && fits(who, j.PeerID || 'me')), only];
 }
 
+// logoStrip offers to ask the agents for the logos that are missing, a few at a time.
+const LOGOS = 10; // Go takes no more at once
+const logoless = () => D.Settings.logos_shut === '1' ? [] : lately(D.roles.filter(r => r.Logoless && !isAside(r.ProjectID)), j => j.RoleID);
+function logoStrip(){
+  const n = logoless().length, all = n <= LOGOS;
+  return !n ? '' : `<div class="box bask logos" data-key="logos"><span><b>${n === 1 ? T('یک نقش هنوز لوگو ندارد', 'One role has no logo yet') : T(`${fa(n)} نقش هنوز لوگو ندارند`, `${n} roles have no logo yet`)}</b>
+    <span class="hint">${all ? T('برای هر کدام یک کار در «آماده» می‌آید و هر وقت خواستی شروعش می‌کنی.', 'Each gets a task in “Ready”, and you start it when you like.') : T(`هر بار برای ${fa(LOGOS)} نقش یک کار در «آماده» می‌آید و هر وقت خواستی شروعش می‌کنی.`, `Each time ${LOGOS} of them get a task in “Ready”, and you start it when you like.`)}</span></span>
+    ${btn(all ? T('از ایجنت‌ها بخواه', 'Ask the agents') : T(`از ${fa(LOGOS)} تای اول بخواه`, `Ask the first ${LOGOS}`), 'logoask')}<button class="ico" data-a="setting|logos_shut|1" data-tip="${T('دیگر نشان نده', 'Do not show again')}" aria-label="${T('دیگر نشان نده', 'Do not show again')}">×</button></div>`;
+}
+
 export function vTasks(){
   const of = j => j.ProjectID, [bar, jobs, at] = barOf({key:'jobProj', name:T('پروژه', 'Projects'), one:['پروژه', 'project', 'projects'], all:lately(D.projects, of)}, of, T('نام پروژه یا آدم', 'Name of a project or person'), '');
-  return `<section class="boardp"><div class="head"><h1>${t('taskBoard')}</h1></div>${bar}${above(at)}${board(jobs)}</section>`;
+  return `<section class="boardp"><div class="head"><h1>${t('taskBoard')}</h1></div>${bar}${logoStrip()}${above(at)}${board(jobs)}</section>`;
 }
 // projTasks is the board of one project.
 export function projTasks(p){
@@ -425,6 +435,7 @@ export function tasking({call, render, toast, open:dialog, close, show, setRole}
     jobask:k => { S.jobWord = k; if(k) S.focus = 'jword-' + S.job; render(); },
     jobpast:() => { S.jobPast = !S.jobPast; render(); },
     jobgo:async id => { const j = I.job[id]; if((await call('job.ask', {ID:id})).ok) await wake(j.RoleID); },
+    logoask:async () => { if((await call('job.logos', {Roles:logoless().slice(0, LOGOS).map(r => r.ID)})).ok) toast(T('کارهای لوگو در «آماده» هستند', 'The tasks for the logos are in “Ready”')); },
     jobraise:id => call('job.raise', {ID:id}),
     nonstop:async (on, sure) => {
       const r = I.role[S.role];

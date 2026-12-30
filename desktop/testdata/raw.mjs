@@ -373,7 +373,24 @@ for(const [Settings, on] of [[{}, true], [{aside:'["0z"]'}, false], [{aside:'{'}
   Object.assign(S, {view:'project', project:'0z'});
   want(vProject().includes('data-a="aside|0z"') && vProject().includes('theirs') === false, 'set aside: no switch on its page');
 }
-Object.assign(S, {view:'project', project:'0a'}); want(!vProject().includes('data-a="aside|'), 'set aside: a switch on a project of the user');
+Object.assign(S, {view:'project', project:'0a'}); want(vProject().includes('data-a="aside|0a"'), 'set aside: no switch on a project of the user');
+// Of very many projects the settings show a few, and any one is found by its name.
+const {vPrefs:prefs} = await import(new URL('views.js', ui)), rows = () => prefs().split('data-a="aside|').length - 1;
+show(own, {Workspaces:[{ID:'0w', Name:'Shop'}], Projects:Array.from({length:300}, (_, i) => ({ID:'0' + i, Name:'proj-' + i + '.', WorkspaceID:i === 7 ? '0w' : ''})), Settings:{aside:JSON.stringify(Array.from({length:40}, (_, i) => '0' + i))}});
+Object.assign(S, {view:'prefs', prefTab:'jobs', open:{aside:true}});
+want(rows() === 8 && prefs().includes('292 more projects') && side().split('data-a="project|').length - 1 <= 268 && side().includes('data-a="asideall"'), 'many projects: want a few, and how many more, have ' + rows());
+S.asideq = 'proj-250.'; want(rows() === 1 && prefs().includes('data-a="aside|0250"'), 'many projects: not found by its name');
+S.asideq = 'shop'; want(rows() === 1, 'many projects: not found by its workspace');
+S.asideq = ''; S.asideOnly = '1'; want(rows() === 8 && prefs().includes('32 more projects'), 'many projects: want only what was set aside');
+Object.assign(S, {asideOnly:'', asideMax:'33'}); want(rows() === 33, 'many projects: “More” brings no more');
+S.asideMax = 0;
+// Logos are asked for a few at a time, and not for what was set aside.
+const bare = n => Array.from({length:n}, (_, i) => ({ID:'0r' + i, ProjectID:i ? '0a' : '0z', Name:X, Agents:[], Logoless:true}));
+for(const [n, shut, word] of [[31, '', '30 roles have no logo yet'], [3, '', '2 roles have no logo yet'], [1, '', ''], [31, '1', '']]){
+  show(own, {...store, Roles:bare(n), Settings:{aside:'["0z"]', logos_shut:shut}}); S.view = 'tasks';
+  const board = all(); safe('logos', board);
+  want(board.includes('data-a="logoask"') === !!word && board.includes(word) && board.includes('Ask the first 10') === (n === 31 && !shut), 'logos: wrong for ' + n + ' roles, shut ' + shut);
+}
 S.open = {}; show(own);
 
 // The first run tells what was skipped from what was done.

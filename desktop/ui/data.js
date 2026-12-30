@@ -17,7 +17,7 @@ export const S = {
   view:'all', ws:'', project:'', role:'', chan:'', sel:'', wsTab:'map', pTab:'role', desks:{}, look:'', prefTab:'gen', connTab:'ts', open:{},
   ...NOFILTER(), rq:'', fOpen:false, qOpen:false, past:0,
   access:[], asking:'', modal:null, m:{}, nodeMenu:null, cardEdit:false, editName:false, msg:{}, list:[], focus:null, peer:'', pq:'',
-  no:'', job:'', jobProj:[], jobRole:[], jobWho:[], jobMore:{}, pickOn:false, pickQ:'', lit:'', jobWord:'', jobPast:false,
+  no:'', asideq:'', asideOnly:'', asideMax:0, job:'', jobProj:[], jobRole:[], jobWho:[], jobMore:{}, pickOn:false, pickQ:'', lit:'', jobWord:'', jobPast:false,
 };
 
 export const KINDS = {question:['سؤال','Question'], answer:['جواب','Answer'], task:['درخواست کار','Task'], result:['گزارش نتیجه','Result'],
@@ -26,7 +26,7 @@ export const AGENTS = {claude:'Claude Code', codex:'Codex'};
 export const STORES = {r2:'Cloudflare R2', s3:'Amazon S3', b2:'Backblaze B2', minio:'MinIO', garage:'Garage'};
 export const GITS = {github:'GitHub', gitlab:'GitLab', hamgit:'Hamgit'};
 
-// asideList are the projects of colleagues the user wants to hear nothing of. They are in no list, on no map and not on the board of all.
+// isAside is a project the user wants to hear nothing of. They are in no list, on no map and not on the board of all.
 export const isAside = id => I.aside.has(id);
 
 const by = (list, key = 'ID') => Object.fromEntries(list.map(x => [x[key], x]));

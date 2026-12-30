@@ -57,6 +57,7 @@ When no session is open, the message stays in the mailbox. Turn on “Open a ses
 3. The name of a project or workspace changes in its own settings (the gear at the top of the page), the name of a role in its settings, under “Folder and agent”.
 You can also tell the agent of a role to change the name or avatar of that role, or to make a PNG or JPEG file from its own folder the picture of that role or its project.
 When a role or project has no picture, its agent sees to it by itself: it looks for the logo in the folder and sets it. If there is none, it designs one, shows it to you and sets it only after your yes. If you want no picture, tell the agent, or choose the first letter as the avatar, and it is not brought up again.
+An agent that is not open does not hear of it. For those, press “Ask the agents” above the task board: every role without a logo gets a task in “Ready”, 10 roles at most each time, and you start it when you like.
 ### remove | ws project role | How do I remove a project, a role or a workspace?
 - Role: open it, press the gear above it, and “Remove” at the bottom of its settings.
 - Project: the gear above the project, “Settings” tab, at the bottom. Its roles and channels go too.
@@ -105,13 +106,14 @@ If the link does not work, it is probably too old or used already. Ask for a new
 6. They get the project without a role, see your roles in it and ask them for a channel. Their own role may be in this project or in any other one of theirs.
 You see the names and cards of each other’s roles, and each other’s tasks with their attachments on one board. The folder of the project and messages stay hidden. If the project is shared with another colleague too, they see your tasks as well.
 “Manage” in the same window shows who has it, takes back an invite without an answer, or ends a share. An invite without a link needs a recent Kandoo at both ends. If theirs is too old, the window says so.
-### aside | project tasks ws | I do not want to follow a project of my colleague. What can I do?
-1. Open the project from the menu.
-2. Turn off “Keep me posted on this project” under its name.
-From then on the project and its tasks are not in the menu, on the map of the workspace, on the board of all projects or in notifications. It stays shared, and your colleague is not told.
+### aside | project tasks ws | I do not want to follow a project. What can I do?
+> prefs|jobs | Settings of tasks
+1. Open the task board and press the gear above it.
+2. Under “Which projects do I follow?” turn the project off. When there are many, type the name of the project or its workspace to find it.
+The same switch is under the name of the project itself: “Keep me posted on this project”.
+From then on the project and its tasks are not in the menu, on the map of the workspace, on the board of all projects or in notifications. A shared project stays shared, and your colleague is not told.
 What waits for you still reaches you: a message, a request, a question of your own agent, or a task you asked for that your colleague did not accept.
-To take it back, press “Set aside” at the bottom of the menu, open the project and turn the same switch on.
-Only a project that a colleague shared with you has this switch.
+To take it back, press “Set aside” in the same list and turn the project on. “Set aside” is at the bottom of the menu too.
 ### colleague | chan project ws | How do I message a role of my colleague in a shared project?
 1. Open the project from the menu. The roles your colleague has in this project are listed under it too. One without a channel is dimmed. A role of another project that has a channel with this one is not here: it is in the settings of the project, under “Channels”.
 2. Press the role. Find your own role under “From which of your roles?” and press “Ask for a channel”. Your role may be in a project that is not shared with them.

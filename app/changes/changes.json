@@ -4,12 +4,16 @@
     "Fa": [
       "سشن‌های باز Claude Code بعد از بسته و باز شدن کندو، مثلاً برای آپدیت، دیگر از کار تازه و پیام‌ها جا نمی‌مانند.",
       "نوشتن با صدا در لحظه: کلمه‌ها همان وقت که حرف می‌زنی در کادر می‌آیند، و آخرش متن نهایی جایشان می‌نشیند.",
-      "روی گوشی هم با صدا بنویس، و پیام صوتی همکارت را متن کن. بار اول، زبان یک بار از مک به گوشی می‌آید."
+      "روی گوشی هم با صدا بنویس، و پیام صوتی همکارت را متن کن. بار اول، زبان یک بار از مک به گوشی می‌آید.",
+      "هر پروژه‌ای را می‌توانی دنبال نکنی، نه فقط پروژهٔ همکار: چرخ‌دندهٔ بالای تختهٔ کارها را بزن. با جستجو، هر چند پروژه که داشته باشی.",
+      "نقش‌هایی که لوگو ندارند: بالای تختهٔ کارها از ایجنت‌هایشان بخواه، تا برای هر کدام یک کار در «آماده» بیاید."
     ],
     "En": [
       "Open Claude Code sessions no longer miss new tasks and messages after Kandoo was closed and opened again, for an update for example.",
       "Writing by voice as you speak: the words come into the field at once, and the final text takes their place at the end.",
-      "Write by voice on the phone too, and turn a voice message of your colleague into text. The first time, the language comes over from the Mac once."
+      "Write by voice on the phone too, and turn a voice message of your colleague into text. The first time, the language comes over from the Mac once.",
+      "Any project can be set aside, not only one of a colleague: press the gear above the task board. With a search, however many projects you have.",
+      "Roles without a logo: ask their agents above the task board, and each gets a task in “Ready”."
     ]
   },
   {

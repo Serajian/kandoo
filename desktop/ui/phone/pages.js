@@ -80,12 +80,12 @@ const VIEW = {
       ${of[s].slice(0, n).map(face).join('') || `<p class="none">${T('در این ستون کاری نیست', 'No task in this column')}</p>`}${of[s].length > n ? btn(T('بیشتر', 'More'), 'jobmore|' + s) : ''}`) + foot(btn(t('newTask'), 'new', 'pri wide'));
   },
   pick:() => {
-    const q = look.q.trim().toLowerCase(), all = D.projects.filter(p => p.Name.toLowerCase().includes(q)), away = D.Projects.filter(p => isAside(p.ID));
+    const q = look.q.trim().toLowerCase(), all = D.projects.filter(p => p.Name.toLowerCase().includes(q)), away = D.Projects.filter(p => isAside(p.ID) && p.Name.toLowerCase().includes(q));
     const row = (id, name, more = '', end = '') => `<div class="prow2" data-key="p ${id}"><button data-a="proj|${id}" aria-current="${look.proj === id}"><span>${name}</span>${more}</button>${end}</div>`;
     return head(T('کدام پروژه؟', 'Which project?')) + pane(`<label class="psrch">${MAG}<input id="p-q" class="field" type="search" data-input="findproj" value="${esc(look.q)}" placeholder="${T('جستجو', 'Search')}" aria-label="${T('جستجوی پروژه', 'Search projects')}" autocomplete="off"></label>
-      ${q ? '' : row('', T('همهٔ پروژه‌ها', 'All projects'))}${all.slice(0, MORE).map(p => lent(p.ID) ? row(p.ID, bdi(p.Name), `<span class="pm">${T('مال همکار', 'of a colleague')}</span>`, icon(EYE, T('کنار گذاشتن ', 'Set aside: ') + esc(p.Name), 'aside|' + p.ID)) : row(p.ID, bdi(p.Name))).join('')}
-      ${all.length > MORE ? `<p class="pm">${T(`${fa(all.length - MORE)} پروژهٔ دیگر هم هست. جستجو کن.`, `There are ${all.length - MORE} more. Search for them.`)}</p>` : all.length || !q ? '' : `<p class="none">${t('noHit')}</p>`}
-      ${away.length && !q ? `<h2 class="sect">${T('کنار گذاشته‌شده', 'Set aside')}</h2>${away.map(p => `<div class="prow2 gone" data-key="p ${p.ID}"><span class="l">${bdi(p.Name)}</span>${btn(T('برگردان', 'Bring back'), 'aside|' + p.ID, 'quiet')}</div>`).join('')}` : ''}`, 'plist');
+      ${q ? '' : row('', T('همهٔ پروژه‌ها', 'All projects'))}${all.slice(0, MORE).map(p => row(p.ID, bdi(p.Name), lent(p.ID) ? `<span class="pm">${T('مال همکار', 'of a colleague')}</span>` : '', icon(EYE, T('کنار گذاشتن ', 'Set aside: ') + esc(p.Name), 'aside|' + p.ID))).join('')}
+      ${all.length > MORE ? `<p class="pm">${T(`${fa(all.length - MORE)} پروژهٔ دیگر هم هست. جستجو کن.`, `There are ${all.length - MORE} more. Search for them.`)}</p>` : all.length || away.length || !q ? '' : `<p class="none">${t('noHit')}</p>`}
+      ${away.length ? `<h2 class="sect">${T('کنار گذاشته‌شده', 'Set aside')}</h2>${away.slice(0, MORE).map(p => `<div class="prow2 gone" data-key="p ${p.ID}"><span class="l">${bdi(p.Name)}</span>${btn(T('برگردان', 'Bring back'), 'aside|' + p.ID, 'quiet')}</div>`).join('')}${away.length > MORE ? `<p class="pm">${T(`${fa(away.length - MORE)} پروژهٔ دیگر هم کنار گذاشته شده. جستجو کن.`, `${away.length - MORE} more are set aside. Search for them.`)}</p>` : ''}` : ''}`, 'plist');
   },
   form:() => {
     const m = S.m, own = D.projects.filter(p => !p.DeviceID), p = own.find(p => p.ID === m.proj), role = doer(m, p), far = I.remote[role];

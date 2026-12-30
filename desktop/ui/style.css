@@ -604,6 +604,9 @@ button.tok{flex:none}
 .offer:hover{background:var(--sel2)}
 .more{display:block;width:100%;margin-top:8px}
 .boardp>:is(.bask,.bnote){margin:0 26px 10px;flex-shrink:0}
+.boardp>.logos{display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:none;padding:8px 14px}
+.logos>span{flex:1;min-width:240px}
+.logos .hint{display:block;max-width:none}
 .boardp>.bask{max-width:560px}
 .jend{position:relative}
 .jend .jcard{padding-bottom:44px}

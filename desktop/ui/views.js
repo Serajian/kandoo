@@ -2,10 +2,10 @@
 import {grip} from './widths.js';
 import {D, I, S, T, t, fa, esc, txt, count, kind, zero, when, exact, bytes, SEP, iso, names, KINDS, AGENTS, GITS, STORES, LANG,
   roleName, projOf, projRoles, wsProjects, chansOf, chansOfRole, sessions, oldSkills, deviceName, chKind, sideOf, otherEnd, endName, chTitle, chState, chBad,
-  sharesOf, sharedWith, isAside, lent, few, remotesOf, apart, remoteName, theirRoles, between, linkedTo, peerName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, person, byHand, statusText, statusClass, threads, threadOf, pending, decided, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
+  sharesOf, sharedWith, isAside, few, remotesOf, apart, remoteName, theirRoles, between, linkedTo, peerName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, person, byHand, statusText, statusClass, threads, threadOf, pending, decided, msgsOf, msgsOfRole, msgsOfWs, pendP, errP, anyErr,
   snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, HUSH, HELP, HEX, TALK, BOARD, homesOf, homeName, agentName, agentsOf, sessName, finds} from './data.js';
 import {helpOpen} from './help.js';
-import {filterLine} from './pick.js';
+import {filterLine, lately} from './pick.js';
 import {desk, first, isOpen} from './desk.js';
 import {mark} from './marks.js';
 import {arrange, hand, wire} from './map.js';
@@ -94,7 +94,7 @@ export function sidebar(){
     ${D.Workspaces.map(wsBlock).join('')}
     <div class="gl top" data-drop=""><span>${t('noSpace')}</span>${ico(PLUS, t('newProject'), 'open|newproj')}</div>
     ${loose.length ? loose.map(projRow).join('') : D.Projects.length ? `<p class="hint" style="padding:0 9px">${t('dragHint')}</p>` : ''}
-    ${away.length ? `<button class="gl aside" data-a="asideopen" aria-expanded="${!!S.open.aside}"><span>${T('کنار گذاشته‌شده', 'Set aside')} ${fa(away.length)}</span><span aria-hidden="true">${S.open.aside ? '▾' : T('◂', '▸')}</span></button>${S.open.aside ? away.map(projRow).join('') : ''}` : ''}
+    ${away.length ? `<button class="gl aside" data-a="asideopen" aria-expanded="${!!S.open.aside}"><span>${T('کنار گذاشته‌شده', 'Set aside')} ${fa(away.length)}</span><span aria-hidden="true">${S.open.aside ? '▾' : T('◂', '▸')}</span></button>${S.open.aside ? away.slice(0, ROWS).map(projRow).join('') + (away.length > ROWS ? `<button class="gl" data-a="asideall"><span>${T(`همهٔ ${fa(away.length)} پروژه`, `All ${away.length} projects`)}</span></button>` : '') : ''}` : ''}
     <div class="foot">
       <button class="ico ${S.view === 'prefs' ? 'on' : ''}" data-a="go|prefs" ${S.view === 'prefs' ? 'aria-current="page"' : ''} data-tip="${t('prefs')}" aria-label="${t('prefs')}">${GEAR}</button>
       <button class="ico ${until ? 'on' : ''}" data-a="open|snooze" data-tip="${hold}" aria-label="${hold}">${HUSH}</button>
@@ -530,9 +530,9 @@ const openSome = () => T('از فهرست، پیامی را باز کن.', 'Open
 // emptied stands where Kandoo cleared all there was by itself.
 const emptied = gone => D.Settings.auto_delete === '1' && gone.length ? empty(T('پیام‌های اینجا پاک شده‌اند، چون پاک شدن خودکار روشن است.', 'The messages here were cleared, because clearing by itself is on.'), btn(T('تنظیم پاک شدن', 'Setting for clearing'), 'prefs|conn|store')) : '';
 
-// asideRow lets the user set the project of a colleague aside, and take it back.
-const asideRow = p => lent(p.ID) || isAside(p.ID) ? `<div class="rows" style="margin-top:8px">${tog(T('در جریان این پروژه باشم', 'Keep me posted on this project'), !isAside(p.ID), 'aside|' + p.ID,
-  T('خاموش باشد، در فهرست پروژه‌ها، نقشه، تخته و اعلان‌ها نمی‌آید. اشتراک سر جایش می‌ماند، و چیزی که مستقیم از خودت یا نقشت بخواهند باز هم به تو می‌رسد.', 'When it is off, the project is not in the lists, on the map, on the board or in notifications. It stays shared, and what they ask of you or your roles still reaches you.'))}</div>` : '';
+// asideRow lets the user set a project aside, and take it back.
+const asideRow = p => `<div class="rows" style="margin-top:8px">${tog(T('در جریان این پروژه باشم', 'Keep me posted on this project'), !isAside(p.ID), 'aside|' + p.ID,
+  T('خاموش باشد، در فهرست پروژه‌ها، نقشه، تخته و اعلان‌ها نمی‌آید. چیزی که منتظر خودت باشد باز هم به تو می‌رسد.', 'When it is off, the project is not in the lists, on the map, on the board or in notifications. What waits for you still reaches you.') + (sharesOf(p.ID).length ? T(' اشتراک سر جایش می‌ماند.', ' It stays shared.') : ''))}</div>`;
 
 export function vProject(){
   const p = I.proj[S.project];
@@ -784,6 +784,20 @@ function logPart(){
 const jobPart = () => `<div class="rows ${S.lit === 'job_check' ? 'lit' : ''}" style="margin-top:12px">${tog(T('تأیید پایان کارها با خودم', 'I check finished tasks myself'), D.Settings.job_check === '1', 'setting|job_check|' + (D.Settings.job_check === '1' ? 0 : 1),
     T('کار تمام‌شده در «بررسی» می‌ماند تا خودت آن را به «انجام شد» ببری. کاری که همکارت خواسته با خود اوست.', 'A finished task stays in “Review” until you bring it to “Done”. What a colleague asked for is theirs to check.'))}</div>`;
 
+// followPart is where any project is set aside, and found again among very many.
+const ROWS = 8; // projects at a time
+function followPart(){
+  const away = D.Projects.filter(p => isAside(p.ID)).length, only = away && S.asideOnly, most = Number(S.asideMax) || ROWS;
+  const hits = lately(D.Projects.filter(p => (!only || isAside(p.ID)) && finds(S.asideq, p.Name, I.ws[p.WorkspaceID]?.Name || '')), j => j.ProjectID), rest = hits.length - most;
+  if(!D.Projects.length) return '';
+  return `<div class="sect">${T('در جریان کدام پروژه‌ها باشم؟', 'Which projects do I follow?')}</div>
+    <p class="hint">${T('پروژه‌ای که خاموش باشد، در فهرست پروژه‌ها، نقشه، تخته و اعلان‌ها نمی‌آید. چیزی که منتظر خودت باشد باز هم به تو می‌رسد.', 'A project that is off is not in the lists, on the map, on the board or in notifications. What waits for you still reaches you.')}</p>
+    ${away ? `<div style="margin-top:12px">${seg([['', t('dirAll')], ['1', T('کنار گذاشته‌شده ', 'Set aside ') + fa(away)]], only ? '1' : '', 'set|asideOnly')}</div>` : ''}
+    ${finder(D.Projects.length > ROWS ? 2 : 1, S.asideq, 'asideq', T('نام پروژه یا فضای کاری', 'Name of a project or workspace'))}
+    <div class="rows" style="margin-top:10px">${hits.slice(0, most).map(p => `${tog(iso(esc(p.Name)), !isAside(p.ID), 'aside|' + p.ID, (I.ws[p.WorkspaceID] ? iso(esc(I.ws[p.WorkspaceID].Name)) : t('noSpace')) + withWhom(p.ID))}`).join('') || noHit()}</div>
+    ${rest > 0 ? `<div class="row2" style="margin-top:10px">${btn(T('بیشتر', 'More'), 'set|asideMax|' + (most + 25), 'quiet')}<span class="hint">${T(`${fa(rest)} پروژهٔ دیگر هم هست`, `${rest} more projects`)}</span></div>` : ''}`;
+}
+
 export function vPrefs(){
   const tb = (k, x) => `<button class="${S.prefTab === k ? 'on' : ''}" aria-pressed="${S.prefTab === k}" data-a="set|prefTab|${k}">${t(x)}</button>`;
   let inner;
@@ -793,7 +807,7 @@ export function vPrefs(){
   else if(S.prefTab === 'conn') inner = `<div class="tabs" style="margin-top:12px">${[['ts', 'connTs'], ['git', 'gitAccounts'], ['store', 'storeSpaces']].map(([k, x]) => `<button class="${S.connTab === k ? 'on' : ''}" aria-pressed="${S.connTab === k}" data-a="set|connTab|${k}">${t(x)}</button>`).join('')}</div>`
     + (S.connTab === 'ts' ? netPart() : S.connTab === 'git' ? gitPart() : storePart());
   else if(S.prefTab === 'chat') inner = chatPart();
-  else if(S.prefTab === 'jobs') inner = jobPart();
+  else if(S.prefTab === 'jobs') inner = jobPart() + followPart();
   else if(S.prefTab === 'speech') inner = speechPart();
   else if(S.prefTab === 'notif') inner = `<div class="sect">${t('notifs')}</div>
     <div class="rows">${setTog(t('mbBadge'), 'badge')}${setTog(t('osNotif'), 'notify_mac')}</div>

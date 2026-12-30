@@ -92,15 +92,60 @@ func (c *Core) SetAvatar(ctx context.Context, id, avatar, photo string) (old str
 	return old, err
 }
 
-const noLogo = "no_logo:" // and the id
+const (
+	noLogo    = "no_logo:"    // and the id
+	logoAsked = "logo_asked:" // and the id of a role: there was a task for it, one is enough
+
+	// ?1 is noLogo, r the role and p its project.
+	roleWantsLogo    = `(r.avatar = '' AND NOT EXISTS (SELECT 1 FROM setting WHERE key = ?1 || r.id))`
+	projectWantsLogo = `(p.avatar = '' AND p.device_id = '' AND NOT EXISTS (SELECT 1 FROM setting WHERE key = ?1 || p.id))`
+)
 
 // WantsLogo tells whether a role and its project have no picture yet, and
 // nobody said that they need none.
 func (c *Core) WantsLogo(ctx context.Context, roleID string) (role, project bool, err error) {
-	err = c.db.QueryRowContext(ctx, `SELECT r.avatar = '' AND NOT EXISTS (SELECT 1 FROM setting WHERE key = ?1 || r.id),
-		p.avatar = '' AND p.device_id = '' AND NOT EXISTS (SELECT 1 FROM setting WHERE key = ?1 || p.id)
+	err = c.db.QueryRowContext(ctx, `SELECT `+roleWantsLogo+`, `+projectWantsLogo+`
 		FROM role r JOIN project p ON p.id = r.project_id WHERE r.id = ?2`, noLogo, roleID).Scan(&role, &project)
 	return role, project, err
+}
+
+// logoless picks the roles with an agent here that WantsLogo is true of, and
+// that never had a task for it.
+const logoless = `FROM role r JOIN project p ON p.id = r.project_id
+	WHERE r.device_id = '' AND NOT r.removed AND NOT r.person AND (r.claude OR r.codex)
+	AND (` + roleWantsLogo + ` OR ` + projectWantsLogo + `)
+	AND NOT EXISTS (SELECT 1 FROM setting WHERE key = ?2 || r.id)`
+
+// Logoless are the ids of the roles whose agent can be asked for a logo.
+func (c *Core) Logoless(ctx context.Context) ([]string, error) {
+	return list(ctx, c.db, func(scan func(...any) error) (string, error) {
+		var id string
+		return id, scan(&id)
+	}, `SELECT r.id `+logoless, noLogo, logoAsked)
+}
+
+// AskLogos puts a task for a logo on the board for each of these roles that is
+// still without one. Nobody starts them but the user, or the line of the role.
+func (c *Core) AskLogos(ctx context.Context, roles []string, title, body string) error {
+	return c.inTx(ctx, func(tx *sql.Tx) error {
+		for _, id := range roles {
+			j := Job{RoleID: id, Manual: true, Title: title, Body: body, Checks: []Check{}, State: JobReady}
+			err := tx.QueryRowContext(ctx, `SELECT r.project_id `+logoless+` AND r.id = ?3`, noLogo, logoAsked, id).Scan(&j.ProjectID)
+			if errors.Is(err, sql.ErrNoRows) {
+				continue // it got one meanwhile, or the button was pressed twice
+			}
+			if err != nil {
+				return err
+			}
+			if err := c.insertJob(ctx, tx, &j, ""); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO setting (key, value) VALUES (?, '1')`, logoAsked+id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 const (

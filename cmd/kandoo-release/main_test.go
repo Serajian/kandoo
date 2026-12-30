@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -67,6 +68,37 @@ func TestRun_RefusesAZipThatDoesNotSayForWhichMac(t *testing.T) {
 	}
 	if err := run([]string{"-key", key, "-version", "1.2.0", "-url", "https://example.org", "Kandoo.zip"}, &bytes.Buffer{}); err == nil {
 		t.Error("a zip for no kind of Mac was taken")
+	}
+}
+
+// GitHub has the zip and says what it is; the signature has to be the same.
+func TestRun_SignsAZipItIsOnlyToldAboutLikeOneItHas(t *testing.T) {
+	dir := t.TempDir()
+	key, zip := filepath.Join(dir, "update.key"), filepath.Join(dir, "Kandoo-Apple.zip")
+	if err := run([]string{"-key", key, "-new"}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(zip, []byte("the app"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	artifacts := func(zip string) (string, error) {
+		var out bytes.Buffer
+		err := run([]string{"-key", key, "-version", "1.2.0", "-url", "https://example.org", "arm64=" + zip}, &out)
+		_, list, _ := strings.Cut(out.String(), `"artifacts"`) // what comes before holds the time
+		return list, err
+	}
+	want, err := artifacts(zip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := fmt.Sprintf("%x", sha256.Sum256([]byte("the app")))
+	if got, err := artifacts("Kandoo-Apple.zip,7," + sum); err != nil || got != want {
+		t.Errorf("got %s, err = %v, want %s", got, err, want)
+	}
+	for _, bad := range []string{"Kandoo-Apple.zip,7", "Kandoo-Apple.zip,," + sum, "Kandoo-Apple.zip,0," + sum, "Kandoo-Apple.zip,7,", "Kandoo-Apple.zip,7," + sum[2:]} {
+		if _, err := artifacts(bad); err == nil {
+			t.Errorf("%q was signed", bad)
+		}
 	}
 }
 

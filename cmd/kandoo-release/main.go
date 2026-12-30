@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -14,6 +15,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -32,7 +34,7 @@ func run(args []string, out io.Writer) error {
 	version := f.String("version", "", "version of the build, like 1.2.0")
 	from := f.String("url", "", "address of the folder the zips are downloaded from")
 	f.Usage = func() {
-		fmt.Fprintln(f.Output(), "Usage: kandoo-release -key FILE -new\n       kandoo-release -key FILE -version V -url URL arm64=Kandoo-Apple.zip amd64=Kandoo-Intel.zip > update.json\nSigns the builds of Kandoo, one for each kind of Mac, and describes them for the updater.\nFlags:")
+		fmt.Fprintln(f.Output(), "Usage: kandoo-release -key FILE -new\n       kandoo-release -key FILE -version V -url URL arm64=Kandoo-Apple.zip amd64=Kandoo-Intel.zip > update.json\nSigns the builds of Kandoo, one for each kind of Mac, and describes them for the updater.\nA zip that is not on this Mac comes with its size and sha256: arm64=Kandoo-Apple.zip,SIZE,SUM\nFlags:")
 		f.PrintDefaults()
 	}
 	if err := f.Parse(args); err != nil {
@@ -83,6 +85,7 @@ type artifact struct {
 	Digest        string `json:"digest"`
 	SignatureAlgo string `json:"signatureAlgo"`
 	Signature     string `json:"signature"`
+	sum           []byte
 }
 
 type manifest struct {
@@ -109,10 +112,17 @@ func describe(key, version, from string, zips []string, out io.Writer) error {
 		if arch != "arm64" && arch != "amd64" {
 			return fmt.Errorf("%s does not begin with arm64= or amd64=", zip)
 		}
-		a, err := sign(ed25519.NewKeyFromSeed(seed), path)
+		read := measure
+		if strings.Contains(path, ",") {
+			read = told
+		}
+		a, err := read(path)
 		if err != nil {
 			return err
 		}
+		a.Filetype, a.Platform, a.DigestAlgo, a.SignatureAlgo = "zip", "darwin", "sha256", "ed25519"
+		a.Digest = base64.StdEncoding.EncodeToString(a.sum)
+		a.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(ed25519.NewKeyFromSeed(seed), a.sum)) // the updater checks the signature over the digest
 		a.Arch, a.URL = arch, strings.TrimRight(from, "/")+"/"+a.Filename
 		m.Artifacts = append(m.Artifacts, a)
 	}
@@ -121,7 +131,24 @@ func describe(key, version, from string, zips []string, out io.Writer) error {
 	return e.Encode(m)
 }
 
-func sign(key ed25519.PrivateKey, zip string) (artifact, error) {
+// told takes NAME,SIZE,SUM for a zip that GitHub built and has.
+func told(zip string) (artifact, error) {
+	parts := strings.Split(zip, ",")
+	if len(parts) != 3 {
+		return artifact{}, fmt.Errorf("%s is not NAME,SIZE,SUM", zip)
+	}
+	size, err := strconv.ParseInt(parts[1], 10, 64)
+	if err != nil || size <= 0 {
+		return artifact{}, fmt.Errorf("%s: %q is not a size", parts[0], parts[1])
+	}
+	sum, err := hex.DecodeString(parts[2])
+	if err != nil || len(sum) != sha256.Size {
+		return artifact{}, fmt.Errorf("%s: %q is not a sha256", parts[0], parts[2])
+	}
+	return artifact{Filename: filepath.Base(parts[0]), Size: size, sum: sum}, nil
+}
+
+func measure(zip string) (artifact, error) {
 	file, err := os.Open(zip)
 	if err != nil {
 		return artifact{}, err
@@ -132,10 +159,5 @@ func sign(key ed25519.PrivateKey, zip string) (artifact, error) {
 	if err != nil {
 		return artifact{}, err
 	}
-	digest := hash.Sum(nil)
-	return artifact{
-		Filename: filepath.Base(zip), Filetype: "zip", Size: size, Platform: "darwin",
-		DigestAlgo: "sha256", Digest: base64.StdEncoding.EncodeToString(digest),
-		SignatureAlgo: "ed25519", Signature: base64.StdEncoding.EncodeToString(ed25519.Sign(key, digest)), // the updater checks the signature over the digest
-	}, nil
+	return artifact{Filename: filepath.Base(zip), Size: size, sum: hash.Sum(nil)}, nil
 }

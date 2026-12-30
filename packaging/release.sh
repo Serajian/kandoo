@@ -11,16 +11,25 @@ repo=Serajian/homebrew-tap
 tag=kandoo-v$version
 key=${KANDOO_KEY:-$HOME/.config/kandoo/update.key}
 
-built=$(plutil -extract CFBundleShortVersionString raw dist/Apple/Kandoo.app/Contents/Info.plist)
-[ "$built" = "$version" ] || { echo "dist holds version $built, build $version first" >&2; exit 1; }
+if [ -e dist/github ]; then # build-github.sh was here: GitHub has the files, and checked them
+	[ "$(sed -n 's/^version //p' dist/github)" = "$version" ] || { echo "dist speaks of another version, build $version first" >&2; exit 1; }
+	about() { sed -n "s/^$1 //p" dist/github; } # its size and its sha256
+	zip=Kandoo-Apple.zip,$(about Kandoo-Apple.zip | tr ' ' ,)
+	dmg=$(about Kandoo-Apple.dmg | cut -d' ' -f2)
+else
+	built=$(plutil -extract CFBundleShortVersionString raw dist/Apple/Kandoo.app/Contents/Info.plist)
+	[ "$built" = "$version" ] || { echo "dist holds version $built, build $version first" >&2; exit 1; }
 
-# Any other signature makes macOS ask everybody again for what they allowed already.
-leaf=$(/usr/bin/openssl x509 -in packaging/signing.pem -noout -fingerprint -sha1 | sed 's/.*=//; s/://g')
-codesign --verify --strict -R="identifier \"com.serajian.kandoo\" and certificate leaf = H\"$leaf\"" dist/Apple/Kandoo.app || { echo "dist is not signed with the certificate of Kandoo" >&2; exit 1; }
+	# Any other signature makes macOS ask everybody again for what they allowed already.
+	leaf=$(/usr/bin/openssl x509 -in packaging/signing.pem -noout -fingerprint -sha1 | sed 's/.*=//; s/://g')
+	codesign --verify --strict -R="identifier \"com.serajian.kandoo\" and certificate leaf = H\"$leaf\"" dist/Apple/Kandoo.app || { echo "dist is not signed with the certificate of Kandoo" >&2; exit 1; }
+	zip=dist/Kandoo-Apple.zip
+	dmg=$(shasum -a 256 dist/Kandoo-Apple.dmg | cut -d' ' -f1)
+fi
 
 go run ./cmd/kandoo-release -key "$key" -version "$version" \
 	-url "https://github.com/$repo/releases/download/$tag" \
-	arm64=dist/Kandoo-Apple.zip > dist/update.json
+	arm64="$zip" > dist/update.json
 
 # A draft until every file is there, so nobody is offered half a release. Run
 # the script again to go on after a bad connection.
@@ -35,9 +44,14 @@ until [ -n "$id" ]; do # a new draft takes a moment to show up in the list
 	id=$(gh api "repos/$repo/releases" -q ".[] | select(.tag_name == \"$tag\" and .draft) | .id")
 done
 for file in Kandoo-Apple.dmg Kandoo-Apple.zip update.json; do
-	sum=sha256:$(shasum -a 256 "dist/$file" | cut -d' ' -f1)
+	if [ -e dist/github ] && [ "$file" != update.json ]; then
+		sum=sha256:$(about "$file" | cut -d' ' -f2)
+	else
+		sum=sha256:$(shasum -a 256 "dist/$file" | cut -d' ' -f1)
+	fi
 	try=0
 	until [ "$(gh api "repos/$repo/releases/$id/assets" -q ".[] | select(.name == \"$file\" and .state == \"uploaded\") | .digest")" = "$sum" ]; do
+		[ -e "dist/$file" ] || { echo "$file in the draft is not the one GitHub built" >&2; exit 1; }
 		try=$((try + 1))
 		[ "$try" -le 8 ] || { echo "$file does not get through" >&2; exit 1; }
 		old=$(gh api "repos/$repo/releases/$id/assets" -q ".[] | select(.name == \"$file\") | .id")
@@ -52,6 +66,6 @@ done
 gh release edit "$tag" --repo "$repo" --draft=false --latest
 
 # Homebrew gets the new version last, when the file is there for everybody.
-cask=$(sed -e "s/VERSION/$version/" -e "s/SUM/$(shasum -a 256 dist/Kandoo-Apple.dmg | cut -d' ' -f1)/" packaging/kandoo.rb | base64)
+cask=$(sed -e "s/VERSION/$version/" -e "s/SUM/$dmg/" packaging/kandoo.rb | base64)
 old=$(gh api "repos/$repo/contents/Casks" -q '.[] | select(.name == "kandoo.rb") | .sha')
 gh api -X PUT "repos/$repo/contents/Casks/kandoo.rb" -f message="kandoo $version" -f content="$cask" ${old:+-f sha="$old"} -q .commit.html_url

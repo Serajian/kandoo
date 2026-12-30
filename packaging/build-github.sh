@@ -1,7 +1,7 @@
 #!/bin/sh
-# Has GitHub build the package, so that the big files do not have to go up from
-# here. Leaves what build.sh leaves in dist, and the same files in a draft release:
-# release.sh finds them there and only adds the signature for the updater.
+# Has GitHub build the package and put it in a draft release, so that the big
+# files never pass through the connection here. dist/github says what they are;
+# release.sh goes on from there and only adds the signature for the updater.
 # Usage: packaging/build-github.sh 1.2.0
 set -eu
 cd "$(dirname "$0")/.."
@@ -33,18 +33,9 @@ done
 
 rm -rf dist
 mkdir dist
+echo "version $version" > dist/github
+gh api "repos/$repo/releases" -q ".[] | select(.tag_name == \"$tag\" and .draft) | .assets[] | select(.state == \"uploaded\") | \"\(.name) \(.size) \(.digest | ltrimstr(\"sha256:\"))\"" >> dist/github
 for file in Kandoo-Apple.dmg Kandoo-Apple.zip; do
-	asset=$(gh api "repos/$repo/releases" -q ".[] | select(.tag_name == \"$tag\" and .draft) | .assets[] | select(.name == \"$file\") | \"\(.id) \(.digest)\"")
-	[ -n "$asset" ] || { echo "$file is not in the draft" >&2; exit 1; }
-	try=0
-	until [ "sha256:$(shasum -a 256 "dist/$file" 2>/dev/null | cut -d' ' -f1)" = "${asset#* }" ]; do
-		try=$((try + 1))
-		[ "$try" -le 8 ] || { echo "$file does not get through" >&2; exit 1; }
-		echo "download $file, try $try"
-		# The token goes in through a pipe, so no other program sees it.
-		printf 'header = "Authorization: Bearer %s"\n' "$(gh auth token)" | curl -fsSL -K - -C - -o "dist/$file" \
-			--speed-limit 2000 --speed-time 25 -H "Accept: application/octet-stream" "https://api.github.com/repos/$repo/releases/assets/${asset%% *}" || true
-	done
+	grep -Eq "^$file [0-9]+ [0-9a-f]{64}$" dist/github || { echo "$file is not in the draft" >&2; exit 1; }
 done
-ditto -x -k dist/Kandoo-Apple.zip dist/Apple
-ls -lh dist
+cat dist/github

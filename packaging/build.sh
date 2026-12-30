@@ -26,6 +26,25 @@ flags="-s -w -X github.com/Serajian/kandoo/desktop.Version=$version ${KANDOO_LDF
 	printf '\n===== Go =====\n\n'; cat "$(go env GOROOT)/LICENSE"
 } > "$out/licenses.txt"
 
+# The same certificate each time, or macOS takes every version for another program and
+# asks anew for the microphone, the camera and the rest. The key visits a keychain of
+# this build only.
+signing=${KANDOO_SIGNING_KEY:-$HOME/.config/kandoo/signing.key}
+if [ -e "$signing" ]; then
+	tmp=$(mktemp -d)
+	chain=$tmp/build.keychain
+	trap 'security delete-keychain "$chain" 2>/dev/null; rm -rf "$tmp"' EXIT
+	pass=$(uuidgen)
+	/usr/bin/openssl pkcs12 -export -inkey "$signing" -in packaging/signing.pem -out "$tmp/key.p12" -passout "pass:$pass"
+	security create-keychain -p "$pass" "$chain"
+	security import "$tmp/key.p12" -k "$chain" -P "$pass" -T /usr/bin/codesign >/dev/null
+	security set-key-partition-list -S apple-tool:,apple: -s -k "$pass" "$chain" >/dev/null
+	signer="--keychain $chain --sign $(/usr/bin/openssl x509 -in packaging/signing.pem -noout -fingerprint -sha1 | sed 's/.*=//; s/://g')"
+else
+	echo "no $signing: this build is only for trying out" >&2
+	signer="--sign -"
+fi
+
 # pack makes the app, the zip and the dmg for one kind of Mac.
 pack() { # GOARCH, its name for people
 	app=$out/$2/Kandoo.app
@@ -40,9 +59,9 @@ pack() { # GOARCH, its name for people
 	plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
 	plutil -replace CFBundleVersion -string "$version" "$app/Contents/Info.plist"
 
-	# No Apple Developer account: signed for this build only, so people allow it by hand once.
-	codesign --force --sign - "$in/bin/kandoo"
-	codesign --force --sign - "$app"
+	# No Apple Developer account: people allow the app by hand once.
+	codesign --force $signer "$in/bin/kandoo"
+	codesign --force $signer "$app"
 	codesign --verify --deep --strict "$app"
 
 	# The updater unpacks ._ files as real ones, and those break the signature.

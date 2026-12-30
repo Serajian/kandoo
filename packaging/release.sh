@@ -14,6 +14,10 @@ key=${KANDOO_KEY:-$HOME/.config/kandoo/update.key}
 built=$(plutil -extract CFBundleShortVersionString raw dist/Apple/Kandoo.app/Contents/Info.plist)
 [ "$built" = "$version" ] || { echo "dist holds version $built, build $version first" >&2; exit 1; }
 
+# Any other signature makes macOS ask everybody again for what they allowed already.
+leaf=$(/usr/bin/openssl x509 -in packaging/signing.pem -noout -fingerprint -sha1 | sed 's/.*=//; s/://g')
+codesign --verify --strict -R="identifier \"com.serajian.kandoo\" and certificate leaf = H\"$leaf\"" dist/Apple/Kandoo.app || { echo "dist is not signed with the certificate of Kandoo" >&2; exit 1; }
+
 go run ./cmd/kandoo-release -key "$key" -version "$version" \
 	-url "https://github.com/$repo/releases/download/$tag" \
 	arm64=dist/Kandoo-Apple.zip > dist/update.json

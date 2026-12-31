@@ -60,6 +60,7 @@ func TestRevoke_WaitsUntilNothingIsOpenAndTakesEveryInviteOfThatPerson(t *testin
 	ws := must[core.Workspace](ali, "workspace.add", obj{"Name": "Work"})
 	link := must[struct{ Link string }](ali, "share.new", obj{"WorkspaceID": ws.ID, "Here": true}).Link
 	must[any](sara, "invite.accept", obj{"Link": link})
+	eventually(t, "sara there", func() bool { return len(ali.state().Peers) == 1 })
 	s := &admin{invites: map[string]string{"1": "ali@example.org", "2": "Ali@example.org", "3": "reza@example.org"}}
 	s.serve(ali)
 

@@ -476,6 +476,10 @@ for(const [name, out] of [['question', phone('ask', '0c', asks1)], ['permission'
   want(!/data-a="(file|open\|task|openrole|gochan)\|/.test(out), 'phone, ' + name + ': a button that only the Mac can follow');
 }
 S.m = {proj:'0a', files:[]}; safe('phone, new task', phone('form', '', own, {Projects:[{ID:'0a', Name:X}]}));
+const unstarted = {Late:[{ID:'0l', RoleID:'0b', JobID:'0c', Command:'/flow:task ' + X}]};
+safe('phone, a session that did not start', phone('late', '0l', own, unstarted)); phone('home', '', own, unstarted);
+want(waiting().length === 1, 'phone: a session that did not start is not on the first page');
+want(phone('late', '0l', own, {Late:[]}) === '' && over(), 'phone: the page of a session that started stays');
 phone('home', '', ready1, {Messages:[msg]}); want(waiting().length === 2, 'phone: want the message and the check, got ' + waiting().length);
 want(phone('ask', '0c', own) === '' && over(), 'phone: the page of a question that was answered stays');
 look.proj = 'gone'; want(phone('board', '', own).includes('All projects'), 'phone: the board of a project that is gone');

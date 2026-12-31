@@ -85,7 +85,7 @@ type Config struct {
 	Changed  func() // the state is not what it was
 	// SignedOut asks an agent whether the user has to sign in to it.
 	SignedOut func(ctx context.Context, a core.Agent, home string) bool
-	// OpenCommand opens a session of Claude Code that begins with a command.
+	// OpenCommand opens a session of Claude Code, with a command or without.
 	OpenCommand func(ctx context.Context, dir string, r core.Role, run agent.Run) error
 	// WriteCard lets Claude suggest the card of a role.
 	WriteCard func(ctx context.Context, r core.Role, project string) (string, error)
@@ -149,6 +149,7 @@ func open(ctx context.Context, cfg Config, dir string, test bool) (*App, error) 
 	a.homes = discover.Homes(cfg.Home)
 	a.claude = agent.NewClaudeApp(os.DirFS(filepath.Join(cfg.Home, "Library", "Application Support", "Claude", "claude-code-sessions")))
 	a.server = agent.NewServer(c)
+	a.server.Changed = a.changed
 	a.agents = agent.Installer{Command: command, Dir: dir, Homes: a.homesOf}
 	a.net = cfg.Network(dir, hostname(c.DeviceName(ctx), test), a.changed)
 	a.hub = link.NewHub(c, a.net, cfg.Version, cfg.Log)
@@ -164,7 +165,7 @@ func open(ctx context.Context, cfg Config, dir string, test bool) (*App, error) 
 	a.wg.Go(func() { a.serveAgents(ctx) })
 	a.wg.Go(func() {
 		agent.NewDeliverer(c, cfg.Log, func(ctx context.Context, r core.Role) error {
-			_, err := a.openAgent(ctx, r, false)
+			_, err := a.openAgent(ctx, r, false, false)
 			return err
 		}).Run(ctx)
 	})

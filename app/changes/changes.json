@@ -1,5 +1,16 @@
 [
   {
+    "Version": "1.0.20",
+    "Fa": [
+      "سشنی که از گوشی باز می‌کنی دیگر پشت سؤال Chrome گیر نمی‌کند. این سشن‌ها به مرورگر دسترسی ندارند.",
+      "اگر سشن تا یک دقیقه شروع نشود، گوشی خبر می‌دهد که Claude روی مک منتظر جواب توست."
+    ],
+    "En": [
+      "A session you open from the phone no longer hangs at the question about Chrome. These sessions have no access to the browser.",
+      "When the session does not start within a minute, the phone tells you that Claude waits for your answer on the Mac."
+    ]
+  },
+  {
     "Version": "1.0.19",
     "Fa": [
       "تماس همکارت روی گوشی هم زنگ می‌خورد، هم‌زمان با مک: روی هر کدام جواب بدهی، دیگری ساکت می‌شود. بعد از آپدیت، کندو را یک بار روی گوشی باز کن.",

@@ -27,6 +27,12 @@ type Server struct {
 	SetPhoto func(ctx context.Context, id, small, large string) error
 	// AskDelay is how long the terminal has a question for itself.
 	AskDelay time.Duration
+	// StartDelay is how long a session that Kandoo opened may take until its first
+	// hook. After that the user may try again: Claude Code can stand at a question
+	// of its own on the Mac.
+	StartDelay time.Duration
+	// Changed is called when Late may give something else.
+	Changed func()
 
 	mu      sync.Mutex
 	waiting map[string]*waiter // by session
@@ -44,7 +50,7 @@ func NewServer(c *core.Core) *Server {
 		_, err := c.SetAvatar(ctx, id, avatar, "")
 		return err
 	}
-	return &Server{core: c, waiting: map[string]*waiter{}, born: time.Now(), logos: map[string]time.Time{}, shown: map[string][]core.Picture{}, runs: map[string]*Run{}, AskDelay: 5 * time.Second, SetAvatar: set,
+	return &Server{core: c, waiting: map[string]*waiter{}, born: time.Now(), logos: map[string]time.Time{}, shown: map[string][]core.Picture{}, runs: map[string]*Run{}, AskDelay: 5 * time.Second, StartDelay: time.Minute, Changed: func() {}, SetAvatar: set,
 		SetPhoto: func(ctx context.Context, id, small, _ string) error { return set(ctx, id, small) }}
 }
 

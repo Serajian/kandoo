@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
 	"maps"
 	"slices"
 	"strings"
@@ -146,16 +147,19 @@ func (a *App) tellSignIns(ctx context.Context, before, now, used map[login]bool)
 	return nil
 }
 
-// openRole tells where it opened the agent, see openAgent.
-func (a *App) openRole(ctx context.Context, in struct {
+type openRole struct {
 	ID    string
 	Front bool // the user wants to go there
-}) (any, error) {
+	phone bool
+}
+
+// openRole tells where it opened the agent, see openAgent.
+func (a *App) openRole(ctx context.Context, in openRole) (any, error) {
 	r, err := a.hereRole(ctx, in.ID)
 	if err != nil {
 		return nil, err
 	}
-	return a.openAgent(ctx, r, in.Front)
+	return a.openAgent(ctx, r, in.Front, in.phone)
 }
 
 const (
@@ -165,7 +169,7 @@ const (
 
 // openAgent opens the session that the user has in the Claude app. Only a role
 // without one gets a new session, in a Terminal window.
-func (a *App) openAgent(ctx context.Context, r core.Role, front bool) (string, error) {
+func (a *App) openAgent(ctx context.Context, r core.Role, front, phone bool) (string, error) {
 	open, err := a.core.RoleSessions(ctx, r.ID)
 	if err != nil {
 		return "", err
@@ -173,7 +177,16 @@ func (a *App) openAgent(ctx context.Context, r core.Role, front bool) (string, e
 	if id := appSession(a.claude.Sessions(), r, open); id != "" {
 		return inClaude, agent.OpenClaudeApp(ctx, id, front)
 	}
-	return inTerminal, agent.OpenTerminal(ctx, a.core.Dir(), r)
+	if !phone || r.DefaultAgent == core.Codex {
+		return inTerminal, agent.OpenTerminal(ctx, a.core.Dir(), r)
+	}
+	run := agent.Run{ID: rand.Text(), RoleID: r.ID, Phone: true}
+	a.server.Expect(run)
+	if err := a.OpenCommand(ctx, a.core.Dir(), r, run); err != nil {
+		a.server.Forget(run.ID)
+		return "", err
+	}
+	return inTerminal, nil
 }
 
 // appSession is the session in the Claude app that would get the work of a role:

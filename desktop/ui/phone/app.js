@@ -238,6 +238,7 @@ const DO = {
     render();
   },
   cmdpick:name => { S.cmd.pick = name; render(); }, cmdall:() => { S.cmd.all = true; render(); },
+  told:id => call('command.told', {ID:id}),
   cmdgo:() => starter.run(S.cmd.role, S.cmd.job, cmdText()),
   ok:async id => {
     const job = jobOf(I.msg[id]);

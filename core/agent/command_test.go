@@ -75,6 +75,16 @@ func TestCommandLine_GivesTheShellNothingToRun(t *testing.T) {
 			t.Errorf("want %q, got %q, %v", want, out, err)
 		}
 	}
+	for _, c := range []struct {
+		run  Run
+		want string
+	}{{Run{Phone: true, Command: "/flow:task"}, "2\n--no-chrome\n\n"}, {Run{Phone: true}, "1\n--no-chrome\n\n"}, {Run{}, "0\n\n\n"}} {
+		cmd := exec.Command("/bin/zsh", "-fc", commandLine(core.Role{Folder: folder}, c.run))
+		cmd.Env = []string{"PATH=" + dir + ":/usr/bin:/bin"}
+		if out, err := cmd.CombinedOutput(); err != nil || string(out) != c.want {
+			t.Errorf("%+v: want %q, got %q, %v", c.run, c.want, out, err)
+		}
+	}
 	for _, d := range []string{dir, folder} {
 		if left, _ := filepath.Glob(filepath.Join(d, "*")); slices.ContainsFunc(left, func(p string) bool { return strings.HasSuffix(p, "hacked") || strings.HasSuffix(p, "folder") }) {
 			t.Errorf("something else was run: %q", left)

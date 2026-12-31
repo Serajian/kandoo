@@ -393,7 +393,8 @@ Some commands of Claude Code are locked: an agent may not start them itself. Wit
 - A command that you run from a task takes the task to the new session; the reports and questions that follow come on the same card.
 - The column “Second yes” says which commands ask once more. For merging, tagging and releasing it cannot be switched off.
 - When another session is busy in the same folder, nothing opens and the phone tells you.
-If Claude Code was never opened in that folder, it asks on the Mac itself the first time whether you trust the folder. What it asks once after an update of its own can only be answered on the Mac as well. This is for Claude Code only, and commands that are in the folder of one project only are not on the list.
+- When the session does not start within a minute, “Claude waits for your answer on the Mac” comes on the phone. Answer in the Terminal window on the Mac and the session starts; the news goes away by itself.
+A session that is opened from the phone has no access to the browser Chrome. If Claude Code was never opened in that folder, it asks on the Mac itself the first time whether you trust the folder. What it asks once after an update of its own can only be answered on the Mac as well. Running commands is for Claude Code only, and commands that are in the folder of one project only are not on the list.
 ### backup | prefs | How do I make a backup?
 > prefs|adv | Advanced
 1. In Settings, “Advanced” tab, press “Create” beside “Encrypted backup”.

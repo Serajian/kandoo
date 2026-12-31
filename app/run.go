@@ -88,6 +88,7 @@ type runCommand struct {
 	JobID   string // the task that goes along, or ""
 	Command string // with all that follows it
 	Sure    bool   // the user said yes a second time
+	phone   bool
 }
 
 // Ran says what came of a command.
@@ -157,7 +158,7 @@ func (a *App) runCommand(ctx context.Context, in runCommand) (any, error) {
 	if a.server.Opening(r.ID) {
 		return Ran{State: runBusy}, nil
 	}
-	run := agent.Run{ID: in.ID, RoleID: r.ID, JobID: in.JobID, Command: in.Command}
+	run := agent.Run{ID: in.ID, RoleID: r.ID, JobID: in.JobID, Command: in.Command, Phone: in.phone}
 	a.server.Expect(run)
 	if err := a.OpenCommand(ctx, a.core.Dir(), r, run); err != nil {
 		a.server.Forget(in.ID)

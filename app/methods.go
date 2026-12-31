@@ -102,6 +102,7 @@ func init() {
 		"role.open":         {run: do((*App).openRole)}, // only from this device: it opens a window
 		"command.list":      {run: do((*App).commands)},
 		"command.run":       {run: do((*App).runCommand)}, // like role.open, and never for another device
+		"command.told":      {run: act(func(a *A, _ C, in byID) error { a.server.Told(in.ID); return nil })},
 		"role.cardWrite":    {run: act((*App).askCard)},
 		"agent.signIn":      {run: act((*App).signIn)},
 		"role.undelivered":  {about: "ID", run: do((*App).undelivered)},

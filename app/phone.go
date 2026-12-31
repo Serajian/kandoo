@@ -627,7 +627,7 @@ var phoneMethods = []string{
 	"chat.list", "chat.media", "chat.heard",
 	"call.start", "call.answer", "call.say", "call.end", "call.report",
 	"role.open", // work that is started needs its agent
-	"command.run",
+	"command.run", "command.told",
 }
 
 func phoneMay(method string, args json.RawMessage) error {
@@ -712,6 +712,20 @@ func (p *phones) call(r *http.Request, method string, args json.RawMessage) (any
 		own := ownOf(r)
 		in.phone, in.page = phoneOf(r).ID, &own
 		return nil, p.app.answerCall(r.Context(), in)
+	case "role.open": // nobody is there to answer what a new session asks first
+		in, err := decode[openRole](args)
+		if err != nil {
+			return nil, err
+		}
+		in.phone = true
+		return p.app.openRole(r.Context(), in)
+	case "command.run":
+		in, err := decode[runCommand](args)
+		if err != nil {
+			return nil, err
+		}
+		in.phone = true
+		return p.app.runCommand(r.Context(), in)
 	}
 	return p.app.Call(r.Context(), method, args)
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Serajian/kandoo/core"
+	"github.com/Serajian/kandoo/core/agent"
 )
 
 // Note is one notification of the system.
@@ -56,6 +57,7 @@ type news struct {
 	reading  string          // the person whose chat is in front of the user
 	call     *CallView
 	over     CallOver
+	late     []agent.Run
 }
 
 func (n *notifier) step(ctx context.Context) error {
@@ -73,7 +75,7 @@ func (n *notifier) step(ctx context.Context) error {
 	for scope := range load(&l, c.Snoozes) {
 		in.held[scope] = true
 	}
-	in.jobs = append(in.jobs, load(&l, c.Asks)...)
+	in.jobs, in.late = append(in.jobs, load(&l, c.Asks)...), n.app.server.Late()
 	in.chats, in.shares, in.invites = load(&l, c.ChatRooms), load(&l, c.Shares), load(&l, c.Invites)
 	if l.err != nil {
 		return l.err
@@ -310,8 +312,18 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 			n.shown[id] = true
 		}
 	}
+	// The user pressed a button on the phone and waits for what comes of it, so no snooze holds this back.
+	for _, r := range in.late {
+		id := "late:" + r.ID
+		asked[id] = true
+		if !n.shown[id] && on(in.settings, "notify_mac") {
+			notes = append(notes, Note{ID: id, Title: words.say("Claude روی مک منتظر جواب توست", "Claude waits for your answer on the Mac"), Subtitle: words.role(r.RoleID),
+				Body: words.say("سشنی که از گوشی باز کردی شروع نشد. پنجرهٔ Terminal را ببین.", "The session you opened from the phone did not start. Look at the Terminal window."), Page: "role:" + r.RoleID, Phone: true})
+		}
+		n.shown[id] = true
+	}
 	for id := range n.shown {
-		if (strings.HasPrefix(id, "new:") || strings.HasPrefix(id, "wish:") || strings.HasPrefix(id, "check:")) && !asked[id] {
+		if (strings.HasPrefix(id, "new:") || strings.HasPrefix(id, "wish:") || strings.HasPrefix(id, "check:") || strings.HasPrefix(id, "late:")) && !asked[id] {
 			delete(n.shown, id)
 			gone = append(gone, id)
 		}

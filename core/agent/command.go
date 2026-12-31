@@ -147,26 +147,32 @@ type Run struct {
 	ID      string // of the press of the button
 	RoleID  string
 	JobID   string // the task that goes to the session, or ""
-	Command string
+	Command string // "" for a session that begins with nothing
+	Phone   bool   // the user is not at the Mac
 	at      time.Time
 	arrived bool
+	told    bool // the user does not want to hear that it is late
 }
 
 // OpenCommand starts a new session of Claude Code in a window of the Terminal
-// app, with the command as its first message.
+// app, with the command, if there is one, as its first message.
 func OpenCommand(ctx context.Context, dir string, r core.Role, run Run) error {
 	return inTerminal(ctx, filepath.Join(dir, "run-"+r.ID+".command"), commandLine(r, run))
 }
 
 func commandLine(r core.Role, run Run) string {
-	return "export " + RunVar + "=" + quote(run.ID) + " && " + setHome(core.Claude, r.Home) + "cd " + quote(r.Folder) + " && exec claude " + quote(run.Command)
+	line := "export " + RunVar + "=" + quote(run.ID) + " && " + setHome(core.Claude, r.Home) + "cd " + quote(r.Folder) + " && exec claude"
+	if run.Phone {
+		line += " --no-chrome" // or it first asks on the Mac about the browser
+	}
+	if run.Command != "" {
+		line += " " + quote(run.Command)
+	}
+	return line
 }
 
-// opening is how long a session may take until its first hook. After that the
-// user may try again: Claude Code can stand at a question of its own on the Mac.
-const opening = time.Minute
-
-// Expect notes a run before its session opens.
+// Expect notes a run before its session opens. A newer one of the same role
+// takes the place of those that did not start.
 func (s *Server) Expect(r Run) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -174,9 +180,38 @@ func (s *Server) Expect(r Run) {
 		if time.Since(x.at) > 24*time.Hour {
 			delete(s.runs, id)
 		}
+		x.told = x.told || x.RoleID == r.RoleID
 	}
 	r.at = time.Now()
 	s.runs[r.ID] = &r
+	if r.Phone {
+		time.AfterFunc(s.StartDelay, s.Changed)
+	}
+}
+
+// Late gives the runs from the phone whose session did not start in time, the
+// oldest first.
+func (s *Server) Late() []Run {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []Run{}
+	for _, r := range s.runs {
+		if r.Phone && !r.arrived && !r.told && time.Since(r.at) >= s.StartDelay {
+			out = append(out, *r)
+		}
+	}
+	slices.SortFunc(out, func(a, b Run) int { return a.at.Compare(b.at) })
+	return out
+}
+
+// Told ends the news that a run is late. Its session may still start.
+func (s *Server) Told(id string) {
+	s.mu.Lock()
+	if r := s.runs[id]; r != nil {
+		r.told = true
+	}
+	s.mu.Unlock()
+	s.Changed()
 }
 
 // Expected says whether Expect has seen the run, so that one press opens one session.
@@ -198,7 +233,7 @@ func (s *Server) Opening(roleID string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, r := range s.runs {
-		if r.RoleID == roleID && !r.arrived && time.Since(r.at) < opening {
+		if r.RoleID == roleID && !r.arrived && time.Since(r.at) < s.StartDelay {
 			return true
 		}
 	}
@@ -216,7 +251,8 @@ func (s *Server) arrive(ctx context.Context, role core.Role, r Request) (string,
 	}
 	run.arrived = true
 	s.mu.Unlock()
-	word := "\n\nKandoo: your user started this session with a command from Kandoo, perhaps on their phone, and may not be at this computer. Put every question to them on the task, with move_task to waiting and for_user, or into a window with choices: both reach them in Kandoo. If the next step is a command that only they can start, offer it as an answer with command. "
+	s.Changed()
+	word := "\n\nKandoo: your user started this session from Kandoo, perhaps on their phone, and may not be at this computer. Put every question to them on the task, with move_task to waiting and for_user, or into a window with choices: both reach them in Kandoo. If the next step is a command that only they can start, offer it as an answer with command. "
 	if run.JobID == "" {
 		return word, nil
 	}

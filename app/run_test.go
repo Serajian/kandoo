@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Serajian/kandoo/core"
 	"github.com/Serajian/kandoo/core/agent"
@@ -169,6 +170,67 @@ func TestRun_GivesTheTaskToTheFirstSessionOfThePress(t *testing.T) {
 	}
 	if got := x.press("b", "/flow:task", obj{"JobID": j.ID}); got != "not_allowed" {
 		t.Errorf("for a task that is in work: want not_allowed, got %q", got)
+	}
+}
+
+// Claude Code can stand at a question of its own before the first hook.
+func TestRun_TellsThePhoneWhenTheSessionDoesNotStart(t *testing.T) {
+	x := newRunner(t, `{"/flow:task":false}`)
+	late := func() (out []string) {
+		for _, r := range x.state().Late {
+			out = append(out, r.ID)
+		}
+		return out
+	}
+	x.app.server.StartDelay = time.Millisecond
+	x.press("a", "/flow:task", nil)
+	eventually(t, "the first is late", func() bool { return slices.Equal(late(), []string{"a"}) })
+	j := must[core.Job](x.desk, "job.add", obj{"ProjectID": x.role.ProjectID, "RoleID": x.role.ID, "Title": "Export the orders"})
+	x.press("b", "/flow:task", obj{"JobID": j.ID})
+	eventually(t, "a notice", func() bool { return x.shell.noted("late:b") })
+	if got := late(); !slices.Equal(got, []string{"b"}) {
+		t.Errorf("want only the newest of the role, got %q", got)
+	}
+	if text := x.hook("s", "SessionStart", "b"); !strings.Contains(text, "Export the orders") {
+		t.Errorf("answered at last: want the session told its task, got %q", text)
+	}
+	if got := late(); len(got) != 0 {
+		t.Errorf("once it started: want nothing, got %q", got)
+	}
+	eventually(t, "the notice goes", func() bool {
+		x.shell.mu.Lock()
+		defer x.shell.mu.Unlock()
+		return slices.Contains(x.shell.withdrawn, "late:b")
+	})
+}
+
+func TestRun_StaysQuietAboutASessionTheUserPutAside(t *testing.T) {
+	x := newRunner(t, `{"/flow:task":false}`)
+	x.app.server.StartDelay = time.Millisecond
+	x.press("a", "/flow:task", nil)
+	eventually(t, "it is late", func() bool { return len(x.state().Late) == 1 })
+	if got := x.phone.call("command.told", obj{"ID": "a"}); got.Code != "" {
+		t.Fatalf("put aside: %+v", got)
+	}
+	if got := x.state().Late; len(got) != 0 {
+		t.Errorf("want nothing, got %+v", got)
+	}
+}
+
+func TestRun_KnowsWhoIsNotAtTheMac(t *testing.T) {
+	x := newRunner(t, `{"/flow:task":false}`)
+	must[any](x.desk, "command.run", obj{"ID": "a", "RoleID": x.role.ID, "Command": "/flow:task"})
+	x.app.server.Forget("a")
+	x.press("b", "/flow:task", nil)
+	if got := x.phone.call("role.open", obj{"ID": x.role.ID}); got.Code != "" {
+		t.Fatalf("open the agent: %+v", got)
+	}
+	mac, phone, role := <-x.runs, <-x.runs, <-x.runs
+	if mac.Phone || !phone.Phone || !role.Phone || role.Command != "" {
+		t.Errorf("want only the last two from the phone, got %+v, %+v, %+v", mac, phone, role)
+	}
+	if got := x.state().Late; len(got) != 0 {
+		t.Errorf("in the first minute: want nothing late, got %+v", got)
 	}
 }
 

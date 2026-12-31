@@ -4,7 +4,7 @@ import {D, I, S, T, t, fa, esc, txt, when, names, kind, route, whoWrote, isOut, 
 import {asks, btn, conditions, decide, face as person, fileList, whyNot} from '../views.js';
 import {acts, asking, calls, COLS, doer, doingWhat, flagged, flags, inColumn, inside, lined, needs, onBoard, PAGE, question, stateName, theirs, who} from '../tasks.js';
 import {doing, owner, wants} from '../far.js';
-import {canRun, cmdFoot, cmdPage, runBody, runFoot, runTitle} from '../run.js';
+import {canRun, cmdFoot, code, cmdPage, runBody, runFoot, runTitle} from '../run.js';
 import {isPlan, planWays} from '../plan.js';
 import {picSrc} from '../pics.js';
 import {callButtons} from '../call.js';
@@ -41,8 +41,9 @@ function about(j){
 const mail = m => pcard('msg|' + m.ID, dots(m.Urgent && `<span class="flag">${t('urgent')}</span>`, isOut(m) ? T('پیام ایجنت تو', 'A message of your agent') : T('پیام ', 'A message of ') + bdi(whoWrote(m)), kind(m.Kind), bdi(projOf(isOut(m) ? m.FromRole : m.ToRole)?.Name)), txt(m.Title));
 // A task that came as a message is there as that message.
 const jobs = () => D.Jobs.filter(j => (calls(j) || wants(j).length) && !(j.State === 'inbox' && I.msg[j.MessageID] && needsMe(I.msg[j.MessageID])));
+const unopened = r => pcard('late|' + r.ID, dots(T('سشن باز نشد', 'The session did not open'), bdi(roleName(r.RoleID)), bdi(projOf(r.RoleID)?.Name)), T('<bdi>Claude</bdi> روی مک منتظر جواب توست', 'Claude waits for your answer on the Mac'));
 const order = j => asking(j) ? 0 : isCheck(j) ? 2 : 3;
-export const waiting = () => { const js = jobs().sort((a, b) => order(a) - order(b) || (a.Since < b.Since ? -1 : 1)); return [...js.filter(j => !order(j)).map(about), ...pending().map(mail), ...js.filter(order).map(about)]; };
+export const waiting = () => { const js = jobs().sort((a, b) => order(a) - order(b) || (a.Since < b.Since ? -1 : 1)); return [...D.Late.map(unopened), ...js.filter(j => !order(j)).map(about), ...pending().map(mail), ...js.filter(order).map(about)]; };
 // others are what only the Mac has the pages for.
 const others = () => asks().filter(([, , a]) => !a.startsWith('gojob|') && a !== 'skill');
 
@@ -69,6 +70,13 @@ const VIEW = {
   },
   job:id => { const j = I.job[id]; return head(txt(j.Title)) + pane(inside(j) + (j.State === 'ready' && !j.PeerID && canRun(I.role[j.RoleID]) ? btn(T('اجرای دستور', 'Run a command'), 'cmd|' + id) : ''), 'pjob'); },
   run:() => head(T('اجرای دستور', 'Run a command')) + pane(cmdPage(MAG)) + foot(cmdFoot()),
+  late:id => {
+    const r = D.Late.find(r => r.ID === id);
+    return head(T('سشن باز نشد', 'The session did not open')) + pane(`<p class="pm">${dots(bdi(roleName(r.RoleID)), bdi(projOf(r.RoleID)?.Name), I.job[r.JobID] && txt(I.job[r.JobID].Title))}</p><h2>${T('Claude روی مک منتظر جواب توست', 'Claude waits for your answer on the Mac')}</h2>
+      <p>${T('پنجرهٔ Terminal باز شد، ولی سشن تا یک دقیقه شروع نشد. معمولاً Claude Code اول یک سؤال می‌پرسد، مثل اعتماد به پوشه.', 'The Terminal window opened, but the session did not start within a minute. Mostly Claude Code asks something first, such as whether you trust the folder.')}</p>
+      <p>${r.Command ? T('روی مک جواب بده؛ بعدش دستورت همان‌جا اجرا می‌شود و این خبر خودش می‌رود.', 'Answer on the Mac. Then your command runs there, and this goes away by itself.') : T('روی مک جواب بده؛ بعدش سشن شروع می‌شود و این خبر خودش می‌رود.', 'Answer on the Mac. Then the session starts, and this goes away by itself.')}</p>
+      ${r.Command ? `<p class="flab">${T('دستور تو', 'Your command')}</p>${code(r.Command)}` : ''}`) + foot(btn(T('کنار بگذار', 'Put it aside'), 'told|' + id));
+  },
   sure:() => head(runTitle()) + pane(`<div class="runbox">${runBody()}</div>`) + foot(runFoot('back')),
   photo:id => head(T('عکس', 'Picture')) + pane(`<img class="pshot" src="${C.img[id].src}" alt="">`),
   chats:() => top(t('chats')) + pane(whom(unread()) + (onRoles() ? roles() : rooms().map(r => `<button class="pcard proom" data-key="r ${r.PeerID}" data-a="go|chat|${r.PeerID}">${person(I.peer[r.PeerID], true)}<b><bdi>${esc(roomName(r.PeerID))}</bdi></b><span class="pm rwhen">${r.Last ? when(r.Last.CreatedAt) : ''}</span>
@@ -111,5 +119,5 @@ const isTab = page => TABS.some(([k]) => k === page);
 const tabs = () => { const n = {home:waiting().length, chats:unread() + unheard()}; return `<nav class="ptabs">${TABS.map(([k, pic, l]) => `<button data-a="tab|${k}" ${at.page === k ? 'aria-current="page"' : ''}>${pic}<span>${l()}${n[k] ? ' ' + fa(n[k]) : ''}</span></button>`).join('')}</nav>`; };
 
 // over says that the page has lost what it is about: it was answered, here or on the Mac, or is gone.
-export const over = () => { const j = I.job[at.id]; return {ask:() => !j || !asking(j), check:() => !j || !isCheck(j), job:() => !j, msg:() => !I.msg[at.id] || !needsMe(I.msg[at.id]), shot:() => !picSrc(at.id), photo:() => !C.img[at.id], chat:() => !I.room[at.id], mate:() => !mate(at.id), run:() => !S.cmd || !canRun(I.role[S.cmd.role]), sure:() => !S.run}[at.page]?.() || false; };
+export const over = () => { const j = I.job[at.id]; return {ask:() => !j || !asking(j), check:() => !j || !isCheck(j), job:() => !j, msg:() => !I.msg[at.id] || !needsMe(I.msg[at.id]), shot:() => !picSrc(at.id), photo:() => !C.img[at.id], chat:() => !I.room[at.id], mate:() => !mate(at.id), run:() => !S.cmd || !canRun(I.role[S.cmd.role]), sure:() => !S.run, late:() => !D.Late.some(r => r.ID === at.id)}[at.page]?.() || false; };
 export const page = () => over() || !VIEW[at.page] ? '' : VIEW[at.page](at.id) + (isTab(at.page) ? tabs() : '');

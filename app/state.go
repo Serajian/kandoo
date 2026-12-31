@@ -10,6 +10,7 @@ import (
 
 	"github.com/Serajian/kandoo/app/changes"
 	"github.com/Serajian/kandoo/core"
+	"github.com/Serajian/kandoo/core/agent"
 	"github.com/Serajian/kandoo/core/discover"
 	"github.com/Serajian/kandoo/core/repo"
 	"github.com/Serajian/kandoo/core/speech"
@@ -51,6 +52,7 @@ type State struct {
 	Jobs       []core.Job     // the board, without what ended long ago, and what sessions without a task ask
 	Archived   map[string]int // how many tasks of each project are in the archive
 	Sessions   []core.Session
+	Late       []agent.Run // sessions opened from the phone that do not start
 	Events     []EventView
 	Devices    []DeviceView // the user's own others
 	Peers      []core.Peer
@@ -156,7 +158,7 @@ func (a *App) State(ctx context.Context) (State, error) {
 	s := State{Version: a.Version, Changes: changes.Of(a.Version), HearsMac: a.HearsMac, Test: a.test, Lang: a.lang(settings), DeviceID: c.DeviceID(), DeviceName: c.DeviceName(ctx),
 		Me: load(&l, c.Profile), Workspaces: load(&l, c.Workspaces), Projects: load(&l, c.Projects), Links: load(&l, c.ProjectLinks), Messages: load(&l, c.Messages),
 		Sessions: load(&l, c.Sessions), Peers: load(&l, c.Peers), Invites: load(&l, c.Invites), Stores: load(&l, c.Stores), Kept: load(&l, c.Kept),
-		Snoozes: load(&l, c.Snoozes), Commands: load(&l, c.Commands), Chats: load(&l, c.ChatRooms), Settings: map[string]string{}, Git: map[string]bool{}, Archived: map[string]int{}}
+		Snoozes: load(&l, c.Snoozes), Commands: load(&l, c.Commands), Chats: load(&l, c.ChatRooms), Settings: map[string]string{}, Git: map[string]bool{}, Archived: map[string]int{}, Late: a.server.Late()}
 	jobs, asks := load(&l, c.Jobs), load(&l, c.Asks)
 	for _, j := range jobs {
 		if j.Archived(time.Now()) {

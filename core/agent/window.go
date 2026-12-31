@@ -40,6 +40,9 @@ func (s *Server) ask(ctx context.Context, role core.Role, r Request) (string, er
 	}
 	ctx, over := context.WithCancel(ctx)
 	defer over()
+	if r.Tool == core.PlanTool { // a session shows one plan at a time
+		s.asksOver(r.Session, r.Tool, nil)
+	}
 	me := &pending{session: r.Session, tool: r.Tool, input: plain(r.Input), over: over}
 	s.mu.Lock()
 	s.asks = append(s.asks, me)
@@ -141,7 +144,7 @@ func (s *Server) asksOver(session, tool string, input json.RawMessage) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, p := range s.asks {
-		if p.session == session && (tool == "" || p.tool == tool && (tool == askTool || p.input == plain(input))) {
+		if p.session == session && (tool == "" || p.tool == tool && (tool == askTool || tool == core.PlanTool || p.input == plain(input))) {
 			p.over()
 		}
 	}
@@ -157,10 +160,9 @@ func plain(raw json.RawMessage) string {
 	return string(b)
 }
 
-// readAsk turns what Claude Code tells the hook into what the user sees. A plan
-// is read and allowed in the terminal, which also asks how to go on with it.
+// readAsk turns what Claude Code tells the hook into what the user sees.
 func readAsk(r Request) (a core.JobAsk, ok bool) {
-	if r.Session == "" || r.Tool == "" || r.Tool == "ExitPlanMode" || len(r.Input) == 0 || len(r.Input) > maxAsk {
+	if r.Session == "" || r.Tool == "" || len(r.Input) == 0 || len(r.Input) > maxAsk {
 		return a, false
 	}
 	a = core.JobAsk{Session: r.Session}
@@ -185,6 +187,14 @@ func readAsk(r Request) (a core.JobAsk, ok bool) {
 		return a, len(a.Questions) > 0
 	}
 	a.Tool = r.Tool
+	if r.Tool == core.PlanTool {
+		var in struct{ Plan string }
+		if json.Unmarshal(r.Input, &in) != nil {
+			return a, false
+		}
+		a.Text = strings.TrimSpace(in.Plan)
+		return a, a.Text != ""
+	}
 	var shell struct{ Command string }
 	if r.Tool == "Bash" && json.Unmarshal(r.Input, &shell) == nil && shell.Command != "" {
 		a.Text = shell.Command
@@ -222,6 +232,19 @@ func decision(r Request, a core.JobAsk) (string, error) {
 		}
 		in["answers"] = answers
 		d["updatedInput"] = in
+	case a.Tool == core.PlanTool && a.Answer.OK:
+		mode := "default" // it asks before each edit
+		if a.Answer.Edits {
+			mode = "acceptEdits"
+		}
+		// Without its input Claude Code goes on asking in the terminal.
+		d["updatedInput"] = r.Input
+		d["updatedPermissions"] = []any{map[string]string{"type": "setMode", "mode": mode, "destination": "session"}}
+	case a.Tool == core.PlanTool:
+		d["behavior"], d["message"] = "deny", "Your user read this plan in Kandoo and did not approve it."
+		if a.Answer.Note != "" {
+			d["message"] = "Your user read this plan in Kandoo and wants it changed: " + a.Answer.Note + "\nChange the plan and ask again."
+		}
 	case !a.Answer.OK:
 		d["behavior"], d["message"] = "deny", "Your user said no to this in Kandoo."
 		if a.Answer.Note != "" {

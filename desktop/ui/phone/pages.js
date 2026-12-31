@@ -5,6 +5,7 @@ import {asks, btn, conditions, decide, face as person, fileList, whyNot} from '.
 import {acts, asking, calls, COLS, doer, doingWhat, flagged, flags, inColumn, inside, lined, needs, onBoard, PAGE, question, stateName, theirs, who} from '../tasks.js';
 import {doing, owner, wants} from '../far.js';
 import {canRun, cmdFoot, cmdPage, runBody, runFoot, runTitle} from '../run.js';
+import {isPlan, planWays} from '../plan.js';
 import {picSrc} from '../pics.js';
 import {callButtons} from '../call.js';
 import {C, composer, line, roomName, rooms, snippet, talk} from '../chat.js';
@@ -53,8 +54,8 @@ const VIEW = {
   },
   ask:id => {
     const j = I.job[id], a = asking(j);
-    return head(a.Questions?.length ? T('سؤال ایجنت', 'Your agent asks') : T('اجازه می‌خواهد', 'Wants permission')) + pane(`<p class="pm">${dots(bdi(roleName(j.RoleID)), bdi(I.proj[j.ProjectID]?.Name), txt(j.Title))}</p>
-      <div class="jask" data-key="${a.ID}">${question(j, a)}</div>${j.Loose ? '' : `<span class="push"></span>${btn(T('دیدن کار', 'Look at the task'), 'go|job|' + id)}`}`);
+    return head(a.Questions?.length ? T('سؤال ایجنت', 'Your agent asks') : isPlan(a) ? T('طرح ایجنت', 'Plan of the agent') : T('اجازه می‌خواهد', 'Wants permission')) + pane(`<p class="pm">${dots(bdi(roleName(j.RoleID)), bdi(I.proj[j.ProjectID]?.Name), txt(j.Title))}</p>
+      <div class="${isPlan(a) ? '' : 'jask'}" data-key="${a.ID}">${question(j, a)}</div>${j.Loose ? '' : `<span class="push"></span>${btn(T('دیدن کار', 'Look at the task'), 'go|job|' + id)}`}`) + foot(isPlan(a) ? planWays(j, a) : '');
   },
   check:id => {
     const j = I.job[id], said = (j.Log || []).findLast(e => e.Text && ['report', 'result'].includes(e.Kind));

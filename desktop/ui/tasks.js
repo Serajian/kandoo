@@ -8,6 +8,7 @@ import {byPlace, lead, movable, sorting} from './sort.js';
 import {filterLine, lately, picked} from './pick.js';
 import {isOpen} from './desk.js';
 import {bare, commandOf} from './run.js';
+import {isPlan, planText, planWays} from './plan.js';
 import {agentAt, agentBtn, agentHint, agentWord, waking, wakeStrip} from './wake.js';
 import {above, about, checks as canCheck, doing, off, onWay, owner, people, picture, seenBy, wants, watchers, wishBox} from './far.js';
 
@@ -80,12 +81,12 @@ function whose(w){
   return o ? names(o.role, o.who) : T('نقش دیگر', 'another role');
 }
 const waitsFor = w => w.Job ? (I.job[w.Job] ? num(I.job[w.Job]) : esc(w.Name) || T('یک کار دیگر', 'another task')) : T('جواب ', 'the reply of ') + whose(w);
-export const doingWhat = a => a.Tool === 'Bash' ? T('اجرای یک دستور', 'Run a command') : T('استفاده از ', 'Use ') + `<bdi>${esc(a.Tool)}</bdi>`;
+export const doingWhat = a => isPlan(a) ? T('طرح ایجنت', 'Plan of the agent') : a.Tool === 'Bash' ? T('اجرای یک دستور', 'Run a command') : T('استفاده از ', 'Use ') + `<bdi>${esc(a.Tool)}</bdi>`;
 
 // flags is what a card says at a glance: a word, and the line that explains it.
 export function flags(j){
   const a = asking(j), w = open(j), lines = list => list.map(waitsFor).join(T(' و ', ' and '));
-  if(a) return a.Questions?.length ? [HELP, T('از تو می‌پرسد', 'Asks you'), txt(a.Questions[0].Text)] : [SHELL, T('اجازه می‌خواهد', 'Wants permission'), doingWhat(a)];
+  if(a) return a.Questions?.length ? [HELP, T('از تو می‌پرسد', 'Asks you'), txt(a.Questions[0].Text)] : isPlan(a) ? [HELP, T('طرحش آماده است', 'Its plan is ready'), T('بخوان و تأیید کن', 'Read it and approve it')] : [SHELL, T('اجازه می‌خواهد', 'Wants permission'), doingWhat(a)];
   if(left(j)) return [CLOCK, T('رها شده', 'Left unfinished'), ''];
   const days = j.State === 'review' ? Math.floor(since(j) / 864e5) : 0, late = days ? T(`${days > 1 ? fa(days) : 'یک'} روز است بررسی نشده`, `Not checked for ${days > 1 ? days + ' days' : 'a day'}`) : '';
   if(j.State === 'review' && j.ForUser) return [EYE, j.PeerID ? T('منتظر تأیید ', 'To be checked by ') + owner(j) : T('منتظر تأیید تو', 'Waits for your check'), late];
@@ -241,7 +242,9 @@ const WORD = {
 };
 // question is what the session on a task asks, with everything that is needed to answer.
 export function question(j, a){
-  const terminal = j.Loose ? (a.Tool ? T('در پنجرهٔ سشن هم همین را می‌پرسد.', 'The window of the session asks the same.') : T('همین سؤال در پنجرهٔ سشن هم باز است.', 'The same question is open in the window of the session.')) + T(' هر جا جواب بدهی، از اینجا می‌رود.', ' Wherever you answer, it leaves the board.') : T('در ترمینال هم می‌توانی جواب بدهی؛ هر کدام زودتر باشد.', 'You can answer in the terminal as well, whichever comes first.');
+  const terminal = j.Loose ? (isPlan(a) ? T('همین طرح در پنجرهٔ سشن هم باز است.', 'The same plan is open in the window of the session.') : a.Tool ? T('در پنجرهٔ سشن هم همین را می‌پرسد.', 'The window of the session asks the same.') : T('همین سؤال در پنجرهٔ سشن هم باز است.', 'The same question is open in the window of the session.')) + T(' هر جا جواب بدهی، از اینجا می‌رود.', ' Wherever you answer, it leaves the board.') : T('در ترمینال هم می‌توانی جواب بدهی؛ هر کدام زودتر باشد.', 'You can answer in the terminal as well, whichever comes first.');
+  // A phone has the answers at the foot of the page, a plan can be long.
+  if(isPlan(a)) return planText(a) + (S.phone ? '' : planWays(j, a)) + `<span class="hint">${terminal}</span>`;
   if(!a.Questions?.length) return `<p>${a.Tool === 'Bash' ? T('می‌خواهد این دستور را اجرا کند:', 'It wants to run this command:') : T('می‌خواهد از این ابزار استفاده کند: ', 'It wants to use this tool: ') + `<bdi>${esc(a.Tool)}</bdi>`}</p>
     <pre class="jcode" dir="ltr" tabindex="0" aria-label="${T('همهٔ آنچه اجرا می‌شود', 'All that will run')}">${esc(bare(a.Text))}</pre>
     <span class="hint">${T('پوشه: ', 'Folder: ')}<bdi>${esc(I.proj[j.ProjectID]?.Name)}</bdi> / <bdi>${esc(roleName(j.RoleID))}</bdi>${a.Folder ? `<span class="path">${esc(a.Folder)}</span>` : ''}</span>
@@ -327,7 +330,7 @@ export function news(j){
 }
 
 const SAID = {__proto__:null, made:['ساخت', 'made it'], edit:['متن را عوض کرد', 'changed the text'], ask:['گفت شروع شود', 'said to start'], note:['یادداشت گذاشت', 'left a note'], report:['گزارش داد', 'reported'],
-  result:['نتیجه داد', 'gave the result'], back:['برگرداند', 'sent it back'], ok:['تأیید کرد', 'approved it'], cancel:['لغو کرد', 'cancelled it'], question:['پرسید', 'asked'], run:['این دستور را اجرا کرد', 'ran this command'], command:['اجازه خواست', 'asked for permission'], answer:['جواب داد', 'answered'], allow:['اجازه داد', 'allowed it'],
+  result:['نتیجه داد', 'gave the result'], back:['برگرداند', 'sent it back'], ok:['تأیید کرد', 'approved it'], cancel:['لغو کرد', 'cancelled it'], question:['پرسید', 'asked'], run:['این دستور را اجرا کرد', 'ran this command'], plan:['طرحش را نشان داد', 'showed its plan'], command:['اجازه خواست', 'asked for permission'], answer:['جواب داد', 'answered'], allow:['اجازه داد', 'allowed it'],
   deny:['اجازه نداد', 'said no'], free:['گره را باز کرد', 'saw that nothing holds it up'], lost:['خبر داد که این نمی‌آید', 'said that this will not come'], left:['دید که سشن بسته شد', 'saw its session close']};
 const step = e => e.Kind === 'move' ? T('برد به «' + stateName(e.State) + '»', 'moved it to “' + stateName(e.State) + '”') : T(...(SAID[e.Kind] || [esc(e.Kind), esc(e.Kind)]));
 // What Kandoo writes when another task ended is a number and a state.
@@ -339,7 +342,7 @@ const over = j => ['done', 'dropped'].includes(j.State);
 const linked = r => { const l = `<bdi dir="ltr">#${fa(r.Num)}</bdi> · <bdi>${txt(r.Title)}</bdi>`; return `<p class="quiet">${S.phone && !I.job[r.ID] ? l : `<button class="wordbtn" data-a="gojob|${r.ID}">${l}</button>`}</p>`; };
 // inside is everything about a task under its title. A phone shows it as a page.
 export function inside(j){
-  if(j.Loose) return `<div class="dmeta"><span class="tagm">${j.Ask.Tool ? T('اجازه برای سشن', 'Permission for a session') : T('سؤال سشن', 'Question of a session')}</span><span><bdi>${esc(I.proj[j.ProjectID]?.Name)}</bdi> · ${time(j)}</span></div>
+  if(j.Loose) return `<div class="dmeta"><span class="tagm">${isPlan(j.Ask) ? T('طرح سشن', 'Plan of a session') : j.Ask.Tool ? T('اجازه برای سشن', 'Permission for a session') : T('سؤال سشن', 'Question of a session')}</span><span><bdi>${esc(I.proj[j.ProjectID]?.Name)}</bdi> · ${time(j)}</span></div>
     <p class="hint">${T(`از سشن باز ${iso(esc(roleName(j.RoleID)))} · روی هیچ کاری نیست`, `From an open session of ${iso(esc(roleName(j.RoleID)))} · it is on no task`)}</p>
     ${asking(j) ? `<div class="jask" data-key="${j.ID}">${question(j, j.Ask)}</div>` : ''}`;
   const log = j.Log || [], talk = log.filter(e => e.Text && e.Kind !== 'edit'), q = asks(j), row = acts(j), n = due(j) ? '' : news(j), a = asking(j), wait = j.State === 'waiting' && j.Waits?.length ? waits(j) : '', far = j.PeerID ? !j.Direct || !!j.AskedBy || !j.Num || j.State === 'review' : I.proj[j.ProjectID]?.DeviceID, bar = steps(j);
@@ -528,6 +531,13 @@ export function tasking({call, render, toast, open:dialog, close, show, setRole,
       return command ? run(j.RoleID, j.ID, command) : answer(j, {Texts:texts});
     },
     joballow:(id, yes) => answer(I.job[id], {OK:!!yes}),
+    planok:(id, edits) => answer(I.job[id], {OK:true, Edits:!!edits}),
+    replan:ask => { S.replan = ask; if(ask) S.focus = 'replan-' + ask; render(); },
+    plansay:id => {
+      const j = I.job[id], field = 'replan-' + asking(j).ID, note = val(field);
+      if(note) return answer(j, {OK:false, Note:note});
+      toast(T('بنویس چه چیزی عوض شود', 'Write what should be different')); document.getElementById(field)?.focus();
+    },
     jobok:async id => { const j = I.job[id]; if((await call('job.review', {ID:id, OK:true})).ok) sent(j); },
     wish:(id, yes) => call('wish.answer', {ID:id, OK:!!yes}),
     jobsee:async id => { if((await call('job.see', {ID:id})).ok && S.job === id) shut(); },

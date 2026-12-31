@@ -181,3 +181,10 @@ button.pcard{flex:none;transition:background .15s var(--ease)}
 .pfoot>.cmdall{flex:1 1 100%}
 .cmdall .jcode{max-height:120px;margin-top:6px}
 .cmdall .hint{margin-top:10px}
+
+/* the plan of an agent */
+#app .plan{font-size:var(--t3)}
+#app .plan h2{font-size:var(--t4)}
+#app .plan h3{font-size:var(--t3)}
+#app .plan p{color:var(--ink)}
+.pfoot>.ways{flex:1 1 100%;margin:0}

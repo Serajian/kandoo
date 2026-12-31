@@ -263,6 +263,7 @@ Open the card. At the top it says what it waits for.
 - Asks you: choose one of the answers and press “Answer”. To write your own, press “I have another answer” first. When the question has pictures they are right there; press one to see it large. A picture that a Claude agent showed you in its own window in the same turn comes with the question too, also on the phone.
 - “No task” in place of a number: a session that is on no task asks you. Answer it the same way. Nothing of it stays on the board after that, and colleagues do not see the card.
 - Wants permission: the agent wants to run a command. Read all of it, then press “Allow it this once” or “Say no”.
+- Its plan is ready: the agent wrote its plan in Plan Mode and does nothing before you answer.
 - Waits for another task or reply: it goes on by itself when all of them are over. “Stop waiting” starts it earlier.
 - Left unfinished: its session was closed. “Go on from there” hands it to the agent again.
 - You do not need it any more: press “Cancel it”.
@@ -272,6 +273,7 @@ When Claude Code wants permission to run something, the card of its task comes t
 - “Allow it this once” really runs that command on your Mac. Kandoo has no permission that lasts.
 - The window in the terminal stays open too. Whichever you answer first counts.
 - A colleague can never give your agent permission.
+- The plan of an agent (Plan Mode) comes here too, in full. “Approve; do not ask before edits” lets it edit files without asking until that session ends; it still asks before commands. With “Change something…” you write what should be different, and it comes back with a new plan.
 Permissions of Codex are only in the terminal.
 
 ## Chat and calls
@@ -391,7 +393,7 @@ Some commands of Claude Code are locked: an agent may not start them itself. Wit
 - A command that you run from a task takes the task to the new session; the reports and questions that follow come on the same card.
 - The column “Second yes” says which commands ask once more. For merging, tagging and releasing it cannot be switched off.
 - When another session is busy in the same folder, nothing opens and the phone tells you.
-If Claude Code was never opened in that folder, it asks on the Mac itself the first time whether you trust the folder. This is for Claude Code only, and commands that are in the folder of one project only are not on the list.
+If Claude Code was never opened in that folder, it asks on the Mac itself the first time whether you trust the folder. What it asks once after an update of its own can only be answered on the Mac as well. This is for Claude Code only, and commands that are in the folder of one project only are not on the list.
 ### backup | prefs | How do I make a backup?
 > prefs|adv | Advanced
 1. In Settings, “Advanced” tab, press “Create” beside “Encrypted backup”.

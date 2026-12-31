@@ -41,6 +41,20 @@ safe('edit of a colleague', less);
 for(const gone of ['The description is taken away', 'These conditions are taken away', 'It is not urgent any more']) want(less.includes(gone), 'edit: does not say: ' + gone);
 want(!/taken away|not urgent/.test(show({...own, Wishes:[{...wish, Title:'t', Body:'new', Checks:own.Checks.map(c => c.Text).concat('three'), Urgent:true}]})), 'edit: says that something is taken away when nothing is');
 
+// The plan of an agent is drawn, and nothing in it becomes a part of the page.
+const {drawn} = await import(new URL('plan.js', ui)), ask = {ID:'0q', Tool:'ExitPlanMode', Text:`# ${X}\n${X}\n- \`${X}\`\n\n| ${X} |\n\n\`\`\`\n${X}\n\`\`\``};
+const plan = show({...own, State:'waiting', ForUser:true, Ask:ask, Log:[]});
+safe('plan', plan);
+for(const way of ['planok|0c|1', 'planok|0c|', 'replan|0q']) want(plan.includes(`data-a="${way}"`), 'plan: no button ' + way);
+want((plan.match(/&lt;button/g) || []).length >= 5, 'plan: a part of it is missing');
+for(const [text, html] of [
+  ['# A\n\n## B', '<h2>A</h2><h3>B</h3>'],
+  ['one\ntwo\n\n**three**', '<p>one\ntwo</p><p><strong>three</strong></p>'],
+  ['1. a\n   more\n\n2. b\n   - [x] c', '<ul role="list"><li style="--in:0"><span>1.</span><span>a\nmore</span></li><li style="--in:0"><span>2.</span><span>b</span></li><li style="--in:1"><span>☑</span><span>c</span></li></ul>'],
+  ['a\n---\n```sh\n# x', '<p>a</p><pre class="jcode" dir="ltr" tabindex="0"># x</pre>'],
+  ['a\u202eb', '<p>a\\u202eb</p>'],
+]) want(drawn(text) === html, `plan: ${JSON.stringify(text)} gives ${drawn(text)}`);
+
 // Of very many projects and people the board offers a few, and holds what is chosen in one line.
 const lots = {Projects:Array.from({length:1000}, (_, i) => ({ID:'0' + i, Name:'proj ' + i})), Peers:Array.from({length:100}, (_, i) => ({ID:'p' + i, Name:X + i})),
   Jobs:[...Array.from({length:120}, (_, i) => ({...own, ID:'j' + i, ProjectID:'0' + i % 4, Log:[]})), ...Array.from({length:100}, (_, i) => ({...far, ID:'f' + i, PeerID:'p' + i, ProjectID:'07', Log:[]}))]};

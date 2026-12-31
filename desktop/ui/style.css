@@ -919,3 +919,21 @@ button.where:hover{background:var(--sel2);color:var(--ink)}
 .runbox p{line-height:1.8;overflow-wrap:anywhere}
 .runwho{padding:10px 12px;border-radius:10px;background:var(--sel)}
 .runwho b{display:block;font-weight:600;overflow-wrap:anywhere}
+
+/* the plan of an agent */
+.plan{display:flex;flex-direction:column;gap:8px;line-height:1.85;font-size:var(--t2);user-select:text;overflow-wrap:anywhere}
+.jask .plan p{font-weight:400;margin:0;line-height:inherit}
+.plan h2{font-size:var(--t3);font-weight:600;margin-top:4px}
+.plan h3{font-size:var(--t2);font-weight:600;margin-top:4px}
+.plan ul{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.plan li{display:flex;gap:8px;margin-inline-start:calc(var(--in,0)*18px)}
+.plan li>span:first-child{flex:none;min-width:16px;font-variant-numeric:tabular-nums}
+.plan li>span:last-child{min-width:0}
+.plan :is(p,li>span){white-space:pre-line}
+.plan code{padding:1px 5px;border-radius:5px;background:var(--sel);font:.92em ui-monospace,Menlo,monospace;unicode-bidi:isolate}
+.plan .jcode{flex:none}
+.plan+.hint{display:block;margin-top:14px}
+.ways{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.ways .btn{justify-content:center}
+.ways .flab{margin:0}
+.ways .row2>.btn{flex:1}

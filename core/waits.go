@@ -46,8 +46,11 @@ type AskQuestion struct {
 	Pictures []File `json:",omitempty"`
 }
 
-// JobAsk is what the session on a job wants from the user: an answer, or the
-// permission to use a tool.
+// PlanTool is the tool with which a session asks its user to approve its plan.
+const PlanTool = "ExitPlanMode"
+
+// JobAsk is what the session on a job wants from the user: an answer, the
+// permission to use a tool, or with PlanTool a yes to the plan in Text.
 type JobAsk struct {
 	ID        string
 	Session   string
@@ -83,6 +86,7 @@ type AskAnswer struct {
 	Texts []string
 	OK    bool
 	Note  string // why not
+	Edits bool   // yes to a plan, and to the edits of files that follow from it
 }
 
 // Hold is an agent that cannot go on. With After or Replies the text only
@@ -525,6 +529,9 @@ func (c *Core) PutAsk(ctx context.Context, a JobAsk, shown ...Picture) (jobID, a
 		jobID, j.Ask, j.ForUser = j.ID, &a, true
 		// The command stays out of the history, it can hold a secret.
 		kind, text := "command", ""
+		if a.Tool == PlanTool {
+			kind = "plan"
+		}
 		if len(a.Questions) > 0 {
 			kind = "question"
 			for _, q := range a.Questions {

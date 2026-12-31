@@ -187,7 +187,7 @@ function render(){
 // The history of the browser holds the way, so that the back button of the phone works. n is how far it is from the first page.
 function stand({page = 'home', id = '', n = 0}){
   Object.assign(at, {page, id, n});
-  Object.assign(S, {job:id, jobWord:'', jobPast:false, no:'', view:page === 'chat' ? 'chats' : ''});
+  Object.assign(S, {job:id, jobWord:'', jobPast:false, no:'', replan:'', view:page === 'chat' ? 'chats' : ''});
   leaving = false;
 }
 const open = ({y = 0, ...to}) => {
@@ -252,6 +252,8 @@ const DO = {
   },
   nono:() => { S.no = ''; render(); },
   jobanswer:async () => { if((await tasks.DO.jobanswer())?.ok) decided(); },
+  planok:async (id, edits) => { if((await tasks.DO.planok(id, edits)).ok) decided(); },
+  plansay:async id => { if((await tasks.DO.plansay(id))?.ok) decided(); },
   joballow:async (id, yes) => { if((await tasks.DO.joballow(id, yes)).ok) decided(); },
   column:c => { look.column = c; render(); },
   proj:id => { look.proj = id; look.q = ''; DO.back(); },

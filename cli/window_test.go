@@ -19,6 +19,8 @@ import (
 
 const askInput = `{"questions":[{"question":"Which gateway?","header":"Gateway","multiSelect":false,"options":[{"label":"One","description":"the old one"},{"label":"Two","description":""}]}]}`
 
+const planInput = `{"plan":"# Pay\n1. One\n2. Two","planFilePath":"/plans/pay.md"}`
+
 // tool runs a hook that is about a tool.
 func (w world) tool(t *testing.T, session, event, tool, input string) string {
 	t.Helper()
@@ -92,6 +94,13 @@ func TestWindow_GetsTheAnswerTheUserGivesInKandoo(t *testing.T) {
 			`{"behavior":"allow","updatedInput":{"answers":{"Which gateway?":"Two"},"questions":[{"header":"Gateway","multiSelect":false,"options":[{"description":"the old one","label":"One"},{"description":"","label":"Two"}],"question":"Which gateway?"}]}}`},
 		"yes": {"Bash", `{"command":"make","description":"Build it"}`, core.AskAnswer{OK: true}, `{"behavior":"allow"}`},
 		"no":  {"Bash", `{"command":"make"}`, core.AskAnswer{Note: "Later."}, `{"behavior":"deny","message":"Your user said no to this in Kandoo: Later."}`},
+		"yes to a plan": {"ExitPlanMode", planInput, core.AskAnswer{OK: true},
+			`{"behavior":"allow","updatedInput":` + planInput + `,"updatedPermissions":[{"destination":"session","mode":"default","type":"setMode"}]}`},
+		"yes to a plan and its edits": {"ExitPlanMode", planInput, core.AskAnswer{OK: true, Edits: true},
+			`{"behavior":"allow","updatedInput":` + planInput + `,"updatedPermissions":[{"destination":"session","mode":"acceptEdits","type":"setMode"}]}`},
+		"another plan": {"ExitPlanMode", planInput, core.AskAnswer{Note: "No step 2."},
+			`{"behavior":"deny","message":"Your user read this plan in Kandoo and wants it changed: No step 2.\nChange the plan and ask again."}`},
+		"a yes to edits that is no yes to a plan": {"Bash", `{"command":"make"}`, core.AskAnswer{OK: true, Edits: true}, `{"behavior":"allow"}`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -155,6 +164,30 @@ func TestWindow_LeavesTheBoardOnceItIsAnsweredInTheTerminal(t *testing.T) {
 			}
 			w.until(t, j.ID, working)
 		})
+	}
+}
+
+func TestWindow_ShowsOnlyTheLastPlanAndLeavesOnceItIsApprovedInTheTerminal(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	j := w.working(t, "s")
+	old := w.window(t, "s", "ExitPlanMode", planInput)
+	if j := w.until(t, j.ID, asks); j.Ask.Text != "# Pay\n1. One\n2. Two" {
+		t.Errorf("want the plan alone, got %q", j.Ask.Text)
+	}
+	last := w.window(t, "s", "ExitPlanMode", `{"plan":"Another"}`) // the first was turned down in the terminal
+	if got := read(t, old); got != "" {
+		t.Errorf("want no answer to a plan that is gone, got %q", got)
+	}
+	w.until(t, j.ID, func(j core.Job) bool { return asks(j) && j.Ask.Text == "Another" })
+	w.tool(t, "s", "PostToolUse", "ExitPlanMode", `{}`)
+	if got := read(t, last); got != "" {
+		t.Errorf("want no answer to a window that is gone, got %q", got)
+	}
+	for _, l := range w.until(t, j.ID, working).Log {
+		if strings.Contains(l.Text, "Pay") || strings.Contains(l.Text, "Another") {
+			t.Errorf("want no plan in the history, got %+v", l)
+		}
 	}
 }
 

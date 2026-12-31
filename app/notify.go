@@ -218,6 +218,9 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 			if j.Ask.Tool != "" {
 				title = words.say("یک ایجنت اجازه می‌خواهد", "An agent wants permission")
 			}
+			if j.Ask.Tool == core.PlanTool {
+				title = words.say("طرح یک ایجنت آماده است", "The plan of an agent is ready")
+			}
 		}
 		if ended {
 			title = words.say("کار %d انجام شد", "Task %d is done", j.Num)
@@ -238,9 +241,12 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 			subtitle, body = j.Title, j.Reason
 		}
 		if stuck && j.Ask != nil {
-			if len(j.Ask.Questions) > 0 {
+			switch {
+			case len(j.Ask.Questions) > 0:
 				body = j.Ask.Questions[0].Text
-			} else {
+			case j.Ask.Tool == core.PlanTool:
+				body = words.say("طرحش آماده است. در کندو بخوان و تأیید کن.", "Its plan is ready. Read it in Kandoo and approve it.")
+			default:
 				body = words.say("می‌خواهد %s را اجرا کند. در کندو ببین و جواب بده.", "It wants to run %s. See it in Kandoo and answer.", j.Ask.Tool)
 			}
 		}

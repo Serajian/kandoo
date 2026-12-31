@@ -720,7 +720,10 @@ func TestLook_TellsWhatASessionWithoutATaskAsksAndTakesItBack(t *testing.T) {
 	if len(notes) != 2 || waiting != 2 || notes[0].Title != "An agent asks you" || notes[0].Body != "Which one?" || notes[0].Subtitle == "" || !notes[0].Phone || notes[1].Title != "An agent wants permission" || strings.Contains(notes[1].Body, "secret") {
 		t.Errorf("notes = %+v, %d waiting", notes, waiting)
 	}
-	if notes, gone, _, _ := n.look(in(command)); len(notes) != 0 || !slices.Equal(gone, []string{"job:q"}) {
+	if notes, _, _, _ := n.look(in(question, command, loose("p", core.JobAsk{Tool: core.PlanTool, Text: "sell the shop"}))); len(notes) != 1 || notes[0].Title != "The plan of an agent is ready" || strings.Contains(notes[0].Body, "shop") {
+		t.Errorf("want one note about the plan, without it, got %+v", notes)
+	}
+	if notes, gone, _, _ := n.look(in(command)); len(notes) != 0 || !slices.Equal(slices.Sorted(slices.Values(gone)), []string{"job:p", "job:q"}) {
 		t.Errorf("once it is answered: want its note taken back, got %+v, %v", notes, gone)
 	}
 }

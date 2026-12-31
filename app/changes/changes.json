@@ -4,12 +4,14 @@
     "Fa": [
       "تماس همکارت روی گوشی هم زنگ می‌خورد، هم‌زمان با مک: روی هر کدام جواب بدهی، دیگری ساکت می‌شود. بعد از آپدیت، کندو را یک بار روی گوشی باز کن.",
       "دستورهای قفل‌دار Claude Code را از گوشی اجرا کن: در تنظیمات، تب «کارها»، روشنشان کن؛ بعد در صفحهٔ نقش یا کار «اجرای دستور» را بزن. در یک سشن تازه روی مک باز می‌شود و کار هم به همان سشن می‌رود.",
-      "ایجنت می‌تواند چنین دستوری را کنار جواب‌های سؤالش بگذارد تا با یک دکمه اجرا شود. ادغام، تگ و انتشار همیشه یک بار دیگر می‌پرسند."
+      "ایجنت می‌تواند چنین دستوری را کنار جواب‌های سؤالش بگذارد تا با یک دکمه اجرا شود. ادغام، تگ و انتشار همیشه یک بار دیگر می‌پرسند.",
+      "طرح ایجنت (Plan Mode) را در کندو، روی مک یا گوشی، بخوان و تأیید کن یا بگو چه چیزی عوض شود."
     ],
     "En": [
       "Calls of your colleague ring on your phone too, together with the Mac: once you answer on one, the other stops. After the update, open Kandoo on the phone once.",
       "Run locked commands of Claude Code from the phone: switch them on in Settings, “Tasks” tab, then press “Run a command” on the page of a role or a task. It opens in a new session on the Mac, and the task goes to that session.",
-      "An agent can offer such a command with the answers to its question, so one button runs it. Merging, tagging and releasing always ask once more."
+      "An agent can offer such a command with the answers to its question, so one button runs it. Merging, tagging and releasing always ask once more.",
+      "Read the plan of an agent (Plan Mode) in Kandoo, on the Mac or the phone, and approve it or say what should be different."
     ]
   },
   {

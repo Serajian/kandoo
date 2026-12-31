@@ -24,6 +24,7 @@ type State struct {
 	Version   string
 	Test      bool
 	Lang      string          // the language to show, fa or en
+	Syncing   bool            // what came while Kandoo was closed is still being fetched
 	Problem   string          // why agents cannot reach this Kandoo
 	SignedOut map[login]bool  // agents the user has to sign in to
 	Homes     []discover.Home // config folders of the agents next to the usual ones
@@ -174,7 +175,7 @@ func (a *App) State(ctx context.Context) (State, error) {
 		return State{}, l.err
 	}
 	a.mu.Lock()
-	s.Problem, s.SignedOut, s.Homes = a.problem, maps.Clone(a.signedOut), slices.Clone(a.homes)
+	s.Syncing, s.Problem, s.SignedOut, s.Homes = a.syncing, a.problem, maps.Clone(a.signedOut), slices.Clone(a.homes)
 	cards, cardErrors := slices.Clone(a.cards), maps.Clone(a.cardErrors)
 	s.Call, s.CallOver = a.calling.view(), a.callOver
 	a.mu.Unlock()

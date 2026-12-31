@@ -1,6 +1,7 @@
-// The comb that lights its own edge, shoots light to its middle and fills with honey when the window opens.
+// The comb that lights its own edge, shoots light to its middle and fills with honey when the window opens, on the phone too.
 // The picture is design/splash.html: everything inside build() is taken from there, number for number.
 const DUR = 5, REST = 1.1; // seconds: the film, then its name glows and the last picture stays a moment
+const MORE = 4; // seconds the last picture stays at most while Kandoo still fetches what is new
 
 /* the whole scene; show(p) draws one frame, p from 0 to 1 */
 function build(THREE, cv, stage){
@@ -291,6 +292,8 @@ function build(THREE, cv, stage){
     const z = (Z0 + (Z1 - Z0) * d) * fit;
     cam.position.set(Math.sin(p * 0.6) * 0.9 * d, MY + 0.05 + 0.75 * d, z);
     cam.lookAt(0, MY, 0);
+    const back = z - z / fit;                          /* a tall window has its camera further away */
+    scene.fog.near = 15 + back; scene.fog.far = 27 + back;
     mark.rotation.y = (1 - d) * 0.06 + (0.3 - Math.sin(p * 1.2) * 0.06) * d;
     mark.rotation.x = -0.09 * d;
 
@@ -351,22 +354,29 @@ function build(THREE, cv, stage){
   };
 }
 
-export async function splash(){
+// busy says whether there is something to wait for, urgent whether the user has to see the page now, word what the
+// waiting is called.
+export async function splash({busy, urgent, word}){
   if(matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden) return;
   const el = document.createElement('div');
   el.className = 'splash'; el.setAttribute('aria-hidden', 'true');
   el.style.setProperty('--dur', DUR + 's');
-  el.innerHTML = `<svg viewBox="0 0 34 39"><path d="M17 1 32.6 10v18L17 37 1.4 28V10Z"/></svg><canvas></canvas><div><b>کندو</b><i>KANDOO</i></div>`;
+  el.innerHTML = `<svg viewBox="0 0 34 39"><path d="M17 1 32.6 10v18L17 37 1.4 28V10Z"/></svg><canvas></canvas><div><b>کندو</b><i>KANDOO</i></div><p></p>`;
   document.body.append(el);
-  let over = false, film;
+  const bars = [...document.querySelectorAll('meta[name=theme-color]')].map(m => [m, m.content]); // the edge of a phone
+  bars.forEach(([m]) => m.content = '#36343A');
+  let over = false, film, played = false;
   const end = () => {
     if(over) return;
-    over = true; removeEventListener('keydown', end); el.classList.add('off');
+    over = true; clearInterval(watch); removeEventListener('keydown', end); el.classList.add('off');
+    bars.forEach(([m, was]) => m.content = was);
     setTimeout(() => { el.remove(); film?.drop(); }, 400);
   };
+  const watch = setInterval(() => (urgent() || played && !busy()) && end(), 200);
   el.addEventListener('click', end);
   addEventListener('keydown', end);
   setTimeout(end, 20000); // whatever happens, nobody waits behind it
+  setTimeout(() => film || end(), 4000); // a phone on a slow line gets the film the next time
   try {
     const THREE = await import('./vendor/three.js');
     await new Promise(r => setTimeout(r, 60)); // the sign of waiting gets on the screen before the work starts
@@ -383,5 +393,10 @@ export async function splash(){
     film.show(p);
     if(p < 1) requestAnimationFrame(frame);
   });
-  setTimeout(end, (DUR + REST) * 1000); // by the clock: a covered window draws no frames
+  setTimeout(() => { // by the clock: a covered window draws no frames
+    if(!busy()) return end();
+    played = true;
+    el.querySelector('p').textContent = word(); el.classList.add('late');
+    setTimeout(end, MORE * 1000);
+  }, (DUR + REST) * 1000);
 }

@@ -1,5 +1,16 @@
 [
   {
+    "Version": "1.0.21",
+    "Fa": [
+      "وقتی کندو باز می‌شود، همراه انیمیشن لوگو پیام‌ها و کارهای تازه را هم می‌گیرد. اگر تا آخر انیمیشن تمام نشود، حداکثر چهار ثانیهٔ دیگر صبر می‌کند.",
+      "انیمیشن لوگو روی گوشی هم هست. با لمس رد می‌شود و تماس را عقب نمی‌اندازد."
+    ],
+    "En": [
+      "While the logo plays at the start, Kandoo fetches new messages and tasks. When that takes longer than the animation, it waits four more seconds at most.",
+      "The logo plays on the phone too. A tap skips it, and it never holds back a call."
+    ]
+  },
+  {
     "Version": "1.0.20",
     "Fa": [
       "سشنی که از گوشی باز می‌کنی دیگر پشت سؤال Chrome گیر نمی‌کند. این سشن‌ها به مرورگر دسترسی ندارند.",

@@ -25,6 +25,7 @@ const (
 	pingEvery = 15 * time.Second
 	silence   = 45 * time.Second // after this long without a byte the other end is gone
 	maxFrame  = 8 << 20
+	quiet     = 500 * time.Millisecond // who has more to say says it sooner
 )
 
 // frame is one line of the talk between two Kandoos. The bytes of a file follow
@@ -56,6 +57,8 @@ type conn struct {
 	calls map[string]chan frame // questions that wait for an answer, by id
 	want  []string              // files that the other end asked for and has not got, see files.go
 	stop  context.CancelCauseFunc
+
+	heard time.Time // when the last news came, the mutex of the hub guards it
 }
 
 func (c *conn) send(f frame, file io.Reader) error {

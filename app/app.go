@@ -123,6 +123,7 @@ type App struct {
 	tokens     map[string]string // the keychain is slow to ask
 	repos      map[string]*watched
 	problem    string            // why agents cannot reach this Kandoo
+	syncing    bool              // the first round after the start is on its way
 	pictured   bool              // the picture of the profile was asked for
 	signedOut  map[login]bool    // what each agent in use said last
 	homes      []discover.Home   // config folders of the agents next to the usual ones
@@ -139,7 +140,7 @@ func open(ctx context.Context, cfg Config, dir string, test bool) (*App, error) 
 		return nil, err
 	}
 	a := &App{Config: cfg, core: c, test: test, poke: make(chan struct{}, 1), moreCards: make(chan struct{}, 1),
-		tokens: map[string]string{}, repos: map[string]*watched{}, cardErrors: map[string]string{}}
+		tokens: map[string]string{}, repos: map[string]*watched{}, cardErrors: map[string]string{}, syncing: true}
 	a.phones = phones{app: a, http: pushClient, away: phoneAway, beat: ringBeat, streams: map[chan struct{}]string{}}
 	command, err := copyCommand(cfg.Command, dir)
 	if err != nil {
@@ -177,6 +178,7 @@ func open(ctx context.Context, cfg Config, dir string, test bool) (*App, error) 
 	a.wg.Go(func() { a.installAll(ctx) })
 	a.wg.Go(func() { a.watchSignIns(ctx) })
 	a.wg.Go(func() { a.writeCards(ctx) })
+	a.wg.Go(func() { a.firstRound(ctx) })
 	return a, nil
 }
 
@@ -191,6 +193,52 @@ func (a *App) changed() {
 	select {
 	case a.poke <- struct{}{}:
 	default:
+	}
+}
+
+const (
+	roundFor = 15 * time.Second // no start waits longer
+	reachFor = 3 * time.Second  // a device that is on answers sooner
+)
+
+// firstRound tells the window when the news that came while Kandoo was closed are
+// in: from the own spaces and from the devices that are on.
+func (a *App) firstRound(ctx context.Context) {
+	defer func() {
+		a.mu.Lock()
+		a.syncing = false
+		a.mu.Unlock()
+		a.changed()
+	}()
+	ctx, cancel := context.WithTimeout(ctx, roundFor)
+	defer cancel()
+	select {
+	case <-ctx.Done():
+		return
+	case <-a.stores.Looked():
+	}
+	tick := time.NewTicker(200 * time.Millisecond)
+	defer tick.Stop()
+	var up time.Time
+	for {
+		n := a.net.State()
+		if n.Running && up.IsZero() {
+			up = time.Now()
+		}
+		// Without a network there is nobody to wait for.
+		gone := n.LoginURL != "" || n.Approval || n.Error != "" || !up.IsZero() && time.Since(up) > reachFor
+		done, err := a.hub.Settled(ctx, gone)
+		if err != nil && ctx.Err() == nil {
+			a.Log.WarnContext(ctx, "first round", "error", err)
+		}
+		if done || err != nil {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
 	}
 }
 

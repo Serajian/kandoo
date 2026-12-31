@@ -10,6 +10,7 @@ import {C, chatting} from '../chat.js';
 import {calls, inCall, phoneCall, ringing, ringPage} from '../call.js';
 import {sentence} from '../says.js';
 import {dictation} from '../mic.js';
+import {splash} from '../splash.js';
 import {at, head, look, over, page, pane} from './pages.js';
 import {bringing, mark, sized} from './voice.js';
 import {hear, mating, took} from './roles.js';
@@ -313,5 +314,8 @@ worker?.register('/sw.js');
 worker?.addEventListener('message', () => { if(at.n) history.go(-at.n); }); // a notification leads to the first page
 sweep();
 if(worker && !worker.controller) worker.ready.then(async () => (await caches.open('kandoo')).addAll(performance.getEntriesByType('resource').map(r => new URL(r.name).pathname).filter(p => /\.(js|css|woff2|png)$/.test(p) && p !== '/sw.js'))).catch(() => {});
-if(isApp()) load(); else stage = 'install';
+if(isApp()){
+  splash({busy:() => stage === 'start' || D.Syncing, urgent:() => inCall() || ringing(), word:() => T('در حال همگام‌سازی…', 'Syncing…')});
+  load();
+} else stage = 'install';
 render();

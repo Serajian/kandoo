@@ -146,6 +146,36 @@ func (k *kandoo) send(t *testing.T, ch string, title string, files ...string) co
 	return m
 }
 
+func TestSettled_IsTrueOnceTheNewsOfTheOthersAreIn(t *testing.T) {
+	t.Parallel()
+	ali, sara := newKandoo(t, "Ali"), newKandoo(t, "Sara")
+	ch := join(t, ali, sara)
+	settled := func(gone bool) bool {
+		ok, err := sara.hub.Settled(t.Context(), gone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	sara.stop()
+	m := ali.send(t, ch.ID, "while you were away")
+
+	sara.start(t)
+	if settled(false) {
+		t.Error("settled before ali was reached")
+	}
+	eventually(t, "settled", func() bool { return settled(false) })
+	if sara.status(m.ID) == "" {
+		t.Error("settled without the message that waited")
+	}
+
+	ali.stop()
+	eventually(t, "ali is off", func() bool { return !sara.hub.Online(ali.core.DeviceID()) })
+	if settled(false) || !settled(true) {
+		t.Errorf("ali is off: settled = %v, and %v without those who are gone, want false and true", settled(false), settled(true))
+	}
+}
+
 func TestInvite_OpensAChannelThatCarriesMessagesBothWays(t *testing.T) {
 	t.Parallel()
 	ali, sara := newKandoo(t, "Ali"), newKandoo(t, "Sara")

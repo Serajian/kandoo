@@ -37,17 +37,23 @@ type Manager struct {
 	mu   sync.Mutex // one pull or change at a time
 	seen map[string]time.Time
 	last map[string]time.Time
+
+	looked chan struct{} // closed after the first look into the own spaces
 }
 
 func NewManager(c *core.Core, online func(string) bool, log *slog.Logger) *Manager {
-	return &Manager{core: c, online: online, log: log, provider: providerOf, seen: map[string]time.Time{}, last: map[string]time.Time{}}
+	return &Manager{core: c, online: online, log: log, provider: providerOf, seen: map[string]time.Time{}, last: map[string]time.Time{}, looked: make(chan struct{})}
 }
+
+// Looked is closed once Run has looked into all own spaces.
+func (m *Manager) Looked() <-chan struct{} { return m.looked }
 
 // Run works until ctx ends. The first thing it does is to look into the own
 // spaces.
 func (m *Manager) Run(ctx context.Context) {
 	started := time.Now()
 	var pulled time.Time
+	first := sync.OnceFunc(func() { close(m.looked) })
 	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
 	for {
@@ -55,6 +61,7 @@ func (m *Manager) Run(ctx context.Context) {
 		if back || time.Since(pulled) > pullEvery {
 			m.PullAll(ctx)
 			pulled = time.Now()
+			first()
 		}
 		if err := m.Push(ctx); err != nil && ctx.Err() == nil {
 			m.log.WarnContext(ctx, "send over a space", "error", err)

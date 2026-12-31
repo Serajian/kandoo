@@ -71,6 +71,26 @@ func (h *Hub) Online(deviceID string) bool {
 	return h.conns[deviceID] != nil
 }
 
+// Settled says whether every device with an address is connected and has told its
+// news. With gone set, one that has not been reached does not count any more.
+// shortcut: nobody says that this was all, so a pause counts as the end. Give the
+// protocol a word for it if the news of a slow line come too late.
+func (h *Hub) Settled(ctx context.Context, gone bool) (bool, error) {
+	all, err := h.core.Devices(ctx)
+	if err != nil {
+		return false, err
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, d := range all {
+		c := h.conns[d.ID]
+		if c == nil && d.Node != "" && !gone || c != nil && time.Since(c.heard) < quiet {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
 // Lines lists the devices of a person that are connected and can take a call,
 // each with its address in this network.
 func (h *Hub) Lines(personID string) map[string]netip.Addr {
@@ -144,9 +164,13 @@ func (h *Hub) listen(ctx context.Context, wg *sync.WaitGroup) {
 			h.log.WarnContext(ctx, "listen for other Kandoos", "error", err)
 			last = text
 		}
+		wait := 5 * time.Second
+		if h.net.Node() == "" {
+			wait = time.Second // the network is just coming up, and the others are calling already
+		}
 		select {
 		case <-ctx.Done():
-		case <-time.After(5 * time.Second):
+		case <-time.After(wait):
 		}
 	}
 }
@@ -444,7 +468,7 @@ func (h *Hub) join(c *conn) bool {
 		}
 		old.stop(errors.New("a newer connection took over"))
 	}
-	h.conns[c.device.ID] = c
+	h.conns[c.device.ID], c.heard = c, time.Now()
 	return true
 }
 
@@ -741,6 +765,11 @@ func (h *Hub) receive(ctx context.Context, c *conn, wg *sync.WaitGroup) error {
 			if err := h.receiveOwn(ctx, c, f, wg); err != nil {
 				return err
 			}
+		}
+		if f.Type != "ping" {
+			h.mu.Lock()
+			c.heard = time.Now()
+			h.mu.Unlock()
 		}
 	}
 }

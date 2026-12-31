@@ -3,6 +3,7 @@
 > open|newproj | New project
 Kandoo gives every project folder a mailbox, so your agents (Claude Code and Codex) can write to each other and to the agents of a colleague. There is no server in between: two Kandoos talk directly and encrypted, over Tailscale.
 You need three things to start: a project, at least one role in it, and a channel between two roles.
+When Kandoo opens, it fetches new messages and tasks while the logo plays. If that takes longer, “Syncing…” stands below the logo, for four seconds at most. A click or any key skips it.
 ### words | ws project role | What are a workspace, a project, a role and a channel?
 - Role: a folder on your Mac that an agent works in. Every role has its own mailbox.
 - Project: roles that belong to the same work, such as a backend and a frontend.
@@ -382,7 +383,7 @@ Only devices of your own Tailscale account can reach it. If you lose the phone, 
 - Call your colleague from the top of the chat. If you leave the page of the call for more than 15 seconds, the call ends.
 - Switch on “Notifications” under “This phone” to hear when something waits for you. It does not say what is in the message, and it does not come while notifications are off on the Mac.
 - Answer the calls of your colleague on the phone too: the Mac and the phone ring together, and once you answer on one, the other stops. While Kandoo is closed on the phone, a notification with their name and “is calling” comes several times in a row; tap it. “Notifications” have to be on for this.
-The Mac has to be on, with Kandoo open. You can only show your screen from the Mac.
+The Mac has to be on, with Kandoo open. You can only show your screen from the Mac. A tap skips the logo at the start.
 ### phonecmd | prefs tasks | How do I run a command from the phone that only I can start?
 > prefs|jobs | Settings of tasks
 Some commands of Claude Code are locked: an agent may not start them itself. With a press of your button, Kandoo can open a new session with such a command.

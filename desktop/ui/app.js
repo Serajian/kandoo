@@ -5,7 +5,7 @@ import {sentence} from './says.js';
 import {sidebar, FEW, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn, wsMap, projMap} from './views.js';
 import {vChats, chatting} from './chat.js';
 import {loadPics} from './pics.js';
-import {calls, callBar, ringCard, stage} from './call.js';
+import {calls, callBar, ringCard, ringing, stage} from './call.js';
 import {dictation} from './mic.js';
 import {speaking, speechBar} from './speech.js';
 import {vTasks, tasking, jobOf} from './tasks.js';
@@ -787,4 +787,4 @@ setInterval(() => document.hidden || render(), 60000); // “yesterday” and a 
 document.addEventListener('visibilitychange', () => document.hidden || load());
 if(!SIDE) window.addEventListener('focus', () => D && S.view === 'prefs' && access());
 load();
-if(!SIDE) import('./splash.js').then(s => s.splash());
+if(!SIDE) import('./splash.js').then(s => s.splash({busy:() => !D || D.Syncing, urgent:() => D && ringing(), word:() => T('در حال همگام‌سازی…', 'Syncing…')}));

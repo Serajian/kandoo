@@ -511,7 +511,7 @@ input.num{width:84px;text-align:center}
 /* The splash is dark in both themes. Its times are parts of --dur, like in design/splash.html. */
 .splash{position:fixed;inset:0;z-index:80;background:#0A0A0C;direction:rtl;animation:splashin .2s ease-out;transition:opacity .4s var(--ease)}
 .splash.off{opacity:0;pointer-events:none}
-body:has(>.splash:not(.off)) .shell{opacity:0} /* the page does not show through while the splash comes */
+body:has(>.splash:not(.off)) :is(.shell,#app){opacity:0} /* the page does not show through while the splash comes */
 .splash canvas{display:block;position:relative;width:100%;height:100%;opacity:0;transition:opacity .3s ease-out}
 .splash.go canvas{opacity:1}
 .splash svg{position:absolute;inset:0;margin:auto;width:44px;height:50px;overflow:visible;animation:waiting 1s ease-in-out .5s infinite alternate both}
@@ -523,6 +523,8 @@ body:has(>.splash:not(.off)) .shell{opacity:0} /* the page does not show through
 .splash.go b{animation:openup 1.1s cubic-bezier(.22,.72,.2,1) calc(var(--dur)*.8) both}
 .splash.go i{animation:openup 1.1s cubic-bezier(.22,.72,.2,1) calc(var(--dur)*.86) both}
 .splash.go div{animation:peak .95s cubic-bezier(.3,.6,.3,1) calc(var(--dur)*.95) both}
+.splash p{position:absolute;inset:auto 0 calc(7vh - 34px);margin:0;text-align:center;font-size:var(--t2);color:#A98F66;opacity:0;transition:opacity .4s}
+.splash.late p{opacity:1}
 @keyframes splashin{from{opacity:0}}
 @keyframes waiting{from{opacity:0}to{opacity:.9}} /* opacity alone, it goes on while the page stands still */
 @keyframes openup{from{opacity:0;clip-path:var(--from);filter:blur(8px)}30%{opacity:1}to{opacity:1;clip-path:inset(0 -8%);filter:blur(0)}}

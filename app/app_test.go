@@ -50,6 +50,7 @@ type loopback struct {
 	web    string // where phones come, "" while HTTPS is off
 	off    bool
 	caller string // the own device that comes, "" for a stranger
+	login  string // the user has to sign in there first
 }
 
 func (l *loopback) Node() string { return l.addr }
@@ -75,7 +76,7 @@ func (l *loopback) Run(ctx context.Context) { <-ctx.Done() }
 func (l *loopback) State() tailnet.State {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return tailnet.State{Running: true, Name: "Ali", Login: "ali@example.org", WebName: l.web}
+	return tailnet.State{Running: l.login == "", LoginURL: l.login, Name: "Ali", Login: "ali@example.org", WebName: l.web}
 }
 func (l *loopback) Logout(context.Context) error { return nil }
 func (l *loopback) ListenWeb(ctx context.Context) (net.Listener, error) {
@@ -300,6 +301,44 @@ func TestState_KeepsTokensOut(t *testing.T) {
 	}
 	if strings.Contains(string(raw), token) || !s.Net.Token {
 		t.Errorf("state shows a token or does not know of it: %s", raw)
+	}
+}
+
+func TestState_SyncsUntilTheOtherDeviceHasAnsweredOrNobodyCan(t *testing.T) {
+	mac, laptop := newDesk(t), newDesk(t)
+	eventually(t, "a new Kandoo has nobody to wait for", func() bool { return !mac.state().Syncing && !laptop.state().Syncing })
+	eventually(t, "the names come from Tailscale", func() bool { return mac.state().Me.Name == "Ali" && laptop.state().Me.Name == "Ali" })
+	must[any](laptop, "device.join", obj{"Link": must[struct{ Link string }](mac, "device.link", obj{}).Link})
+	again := func() {
+		a := laptop.app
+		a.mu.Lock()
+		a.syncing = true
+		a.mu.Unlock()
+		a.wg.Go(func() { a.firstRound(t.Context()) })
+	}
+
+	again()
+	eventually(t, "the mac has told everything", func() bool { return !laptop.state().Syncing })
+	if !laptop.state().Devices[0].Online {
+		t.Error("the round was over before the mac was there")
+	}
+
+	if err := mac.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the mac is off", func() bool { return !laptop.state().Devices[0].Online })
+	again()
+	time.Sleep(50 * time.Millisecond)
+	if !laptop.state().Syncing {
+		t.Error("the laptop did not wait for the mac at all")
+	}
+	began := time.Now()
+	laptop.net.mu.Lock()
+	laptop.net.login = "https://login.example.org"
+	laptop.net.mu.Unlock()
+	eventually(t, "without a network nobody is waited for", func() bool { return !laptop.state().Syncing })
+	if took := time.Since(began); took > reachFor/2 {
+		t.Errorf("that took %v", took)
 	}
 }
 

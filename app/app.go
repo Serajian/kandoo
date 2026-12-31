@@ -85,6 +85,8 @@ type Config struct {
 	Changed  func() // the state is not what it was
 	// SignedOut asks an agent whether the user has to sign in to it.
 	SignedOut func(ctx context.Context, a core.Agent, home string) bool
+	// OpenCommand opens a session of Claude Code that begins with a command.
+	OpenCommand func(ctx context.Context, dir string, r core.Role, run agent.Run) error
 	// WriteCard lets Claude suggest the card of a role.
 	WriteCard func(ctx context.Context, r core.Role, project string) (string, error)
 	// AskGuide lets Claude answer a question about Kandoo itself.
@@ -110,6 +112,7 @@ type App struct {
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 	callMu sync.Mutex // the shell hears of a call in the right order
+	runMu  sync.Mutex // one command after the other
 	poke   chan struct{}
 
 	moreCards chan struct{}

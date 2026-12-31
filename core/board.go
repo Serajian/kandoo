@@ -92,7 +92,7 @@ type wireEntry struct {
 
 // atHome are the lines of a history that others see without their text: what
 // the agent and its user say to each other, and names of messages.
-var atHome = []string{"question", "answer", "command", "allow", "deny", "free", "lost"}
+var atHome = []string{"question", "answer", "command", "allow", "deny", "free", "lost", "run"}
 
 // SetBoard decides whether the peer of a share sees the tasks in it.
 func (c *Core) SetBoard(ctx context.Context, shareID string, on bool) error {

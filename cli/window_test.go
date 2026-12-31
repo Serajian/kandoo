@@ -364,6 +364,23 @@ func (w world) shows(t *testing.T, session string, files ...string) {
 	w.tool(t, session, "PostToolUse", "SendUserFile", string(in))
 }
 
+func TestTaskWait_PutsACommandWithTheAnswerBeforeIt(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	id := w.working(t, "s").ID
+	status, out, errOut := w.run(t, w.api, "", "task", "wait", "1", "-for-user", "-reason", "Merge?", "-option", "Yes", "-command", "/flow:merge now", "-option", "No")
+	if status != 0 || !strings.Contains(out, "new session") {
+		t.Fatalf("want the agent told what the command does, got %d, %q, %q", status, out, errOut)
+	}
+	j := w.until(t, id, asks)
+	if o := j.Ask.Questions[0].Options; o[0].Command != "/flow:merge now" || o[1].Command != "" {
+		t.Errorf("want the command with its answer, got %+v", o)
+	}
+	if status, _, _ := w.run(t, w.api, "", "task", "wait", "1", "-for-user", "-reason", "Merge?", "-command", "/flow:merge"); status == 0 {
+		t.Error("want a command without an answer refused")
+	}
+}
+
 func TestQuestion_HasThePicturesTheAgentShowedInTheSameTurn(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)

@@ -34,6 +34,7 @@ type Server struct {
 	logos   map[string]time.Time // when an agent was asked for the logo of a role or project
 	asks    []*pending
 	shown   map[string][]core.Picture // by session, what its user saw in this turn
+	runs    map[string]*Run
 }
 
 type waiter struct{ stop context.CancelFunc }
@@ -43,7 +44,7 @@ func NewServer(c *core.Core) *Server {
 		_, err := c.SetAvatar(ctx, id, avatar, "")
 		return err
 	}
-	return &Server{core: c, waiting: map[string]*waiter{}, born: time.Now(), logos: map[string]time.Time{}, shown: map[string][]core.Picture{}, AskDelay: 5 * time.Second, SetAvatar: set,
+	return &Server{core: c, waiting: map[string]*waiter{}, born: time.Now(), logos: map[string]time.Time{}, shown: map[string][]core.Picture{}, runs: map[string]*Run{}, AskDelay: 5 * time.Second, SetAvatar: set,
 		SetPhoto: func(ctx context.Context, id, small, _ string) error { return set(ctx, id, small) }}
 }
 
@@ -139,6 +140,10 @@ func (s *Server) hook(ctx context.Context, role core.Role, r Request) (string, e
 				return "", err
 			}
 		}
+		run, err := s.arrive(ctx, role, r)
+		if err != nil {
+			return "", err
+		}
 		board, err := s.readyTasks(ctx, role)
 		if err != nil {
 			return "", err
@@ -151,7 +156,7 @@ func (s *Server) hook(ctx context.Context, role core.Role, r Request) (string, e
 		if err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("This folder has a Kandoo mailbox as the role %q. Your Kandoo session id is %q: give it as session in every Kandoo tool. The kandoo skill says how to work with messages and tasks.%s%s%s", role.Name, r.Session, board, compare, logo), nil
+		return fmt.Sprintf("This folder has a Kandoo mailbox as the role %q. Your Kandoo session id is %q: give it as session in every Kandoo tool. The kandoo skill says how to work with messages and tasks.%s%s%s%s", role.Name, r.Session, board, compare, logo, run), nil
 	case "UserPromptSubmit":
 		if err := start(); err != nil { // Kandoo may have been started after the session
 			return "", err

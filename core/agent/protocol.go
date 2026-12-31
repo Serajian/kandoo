@@ -32,6 +32,7 @@ type Request struct {
 	Tool    string          `json:"tool,omitempty"` // of a hook, with what it is given
 	Input   json.RawMessage `json:"input,omitempty"`
 	Cwd     string          `json:"cwd,omitempty"` // where the agent stands, when that matters
+	Run     string          `json:"run,omitempty"` // of a session that Kandoo opened with a command
 	PID     int             `json:"pid,omitempty"`
 	Channel string          `json:"channel,omitempty"`
 	Message string          `json:"message,omitempty"`

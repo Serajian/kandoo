@@ -144,7 +144,7 @@ func run(dir string, log *slog.Logger, logs *app.Logs) error {
 			return &tailnet.Net{Dir: filepath.Join(dir, "tailscale"), Hostname: hostname, Log: log, Changed: changed}
 		},
 		Changed:   func() { s.wails.Event.Emit("changed") },
-		SignedOut: agent.SignedOut,
+		SignedOut: agent.SignedOut, OpenCommand: agent.OpenCommand,
 		WriteCard: agent.WriteCard,
 		AskGuide:  agent.AskGuide,
 		Pages:     pages,

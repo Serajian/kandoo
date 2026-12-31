@@ -5,6 +5,7 @@ import {btn, face, seg} from '../views.js';
 import {attached} from '../pics.js';
 import {mark} from '../marks.js';
 import {theirs} from '../tasks.js';
+import {canRun} from '../run.js';
 import {C} from '../chat.js';
 import {agentAt, agentBtn, agentHint} from '../wake.js';
 
@@ -96,7 +97,7 @@ const fits = m => !I.proj[m.proj].DeviceID && (m.own ? !m.own.DeviceID : theirs(
 export function mateTitle(id){ const m = mate(id); return `<span class="pwith">${picture(m)}<span><bdi>${esc(m.name)}</bdi><span class="pm">${where(m)}</span></span></span>`; }
 export function matePage(id){
   const m = mate(id), all = said(id), files = C.files[id] || [];
-  return `<div class="phow">${how(m)}${fits(m) ? btn(T('به‌جایش کار جدید برای این نقش', 'A new task for this role instead'), 'matetask') : ''}</div>
+  return `<div class="phow">${how(m)}${fits(m) ? btn(T('به‌جایش کار جدید برای این نقش', 'A new task for this role instead'), 'matetask') : ''}${canRun(m.own) ? btn(T('اجرای دستور', 'Run a command'), 'cmd|' + id) : ''}</div>
     <div class="talk" tabindex="0" role="log" aria-label="${T('پیام‌ها', 'Messages')}">${all.map(bubble(m.own)).join('') || `<p class="quiet" style="margin:auto">${T('هنوز پیامی نیست. اولی را تو بنویس.', 'No messages yet. Write the first one.')}</p>`}</div>
     ${files.map((f, i) => `<div class="cbar" data-key="${esc(f.name)}"><span class="mt">${CLIP}</span><span class="cut"><bdi>${esc(f.name)}</bdi></span><button class="ico" data-a="mateunfile|${i}" aria-label="${T('برداشتن فایل', 'Take the file off')}">✕</button></div>`).join('')}
     <div class="cbar" data-key="write"><button class="ico" data-a="matefiles" aria-label="${T('پیوست عکس یا فایل', 'Attach pictures or files')}">${CLIP}</button>

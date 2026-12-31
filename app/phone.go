@@ -627,6 +627,7 @@ var phoneMethods = []string{
 	"chat.list", "chat.media", "chat.heard",
 	"call.start", "call.answer", "call.say", "call.end", "call.report",
 	"role.open", // work that is started needs its agent
+	"command.run",
 }
 
 func phoneMay(method string, args json.RawMessage) error {
@@ -651,6 +652,11 @@ func phoneMay(method string, args json.RawMessage) error {
 		}
 		return nil
 	case "chat.look":
+		return nil
+	case "command.list": // only what it can run
+		if in, err := decode[struct{ RoleID string }](args); err != nil || in.RoleID == "" {
+			return core.ErrNotAllowed
+		}
 		return nil
 	case "file.look": // a picture of a card or a message, by its id
 		if in, err := decode[struct{ Key string }](args); err != nil || filepath.IsAbs(in.Key) {

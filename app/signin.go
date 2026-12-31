@@ -151,20 +151,11 @@ func (a *App) openRole(ctx context.Context, in struct {
 	ID    string
 	Front bool // the user wants to go there
 }) (any, error) {
-	roles, err := a.core.Roles(ctx)
+	r, err := a.hereRole(ctx, in.ID)
 	if err != nil {
 		return nil, err
 	}
-	for _, r := range roles {
-		if r.ID != in.ID || r.Removed {
-			continue
-		}
-		if r.DeviceID != "" {
-			return nil, core.ErrElsewhere
-		}
-		return a.openAgent(ctx, r, in.Front)
-	}
-	return nil, core.ErrNotFound
+	return a.openAgent(ctx, r, in.Front)
 }
 
 const (

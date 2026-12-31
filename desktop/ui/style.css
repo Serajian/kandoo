@@ -907,3 +907,15 @@ button.where:hover{background:var(--sel2);color:var(--ink)}
 .ring .row2{margin-top:10px;justify-content:center}
 .ring .del{border-color:transparent}
 .shell:has(.stage)~.toast{inset-block-end:86px} /* above the buttons of the call */
+
+/* commands that only the user starts */
+.cmdname,.cmdtext{font:var(--t2)/1.6 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.cmdtext{display:block;margin-top:5px;text-align:left;color:var(--sub)}
+.cmdnote{display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.cmdcol{flex:none;width:92px;display:grid;place-items:center;text-align:center}
+.cmdhead{padding-top:16px}
+.runbox{display:flex;flex-direction:column;gap:8px}
+.runbox h3{margin-top:4px;font-size:var(--t3);font-weight:600;line-height:1.6}
+.runbox p{line-height:1.8;overflow-wrap:anywhere}
+.runwho{padding:10px 12px;border-radius:10px;background:var(--sel)}
+.runwho b{display:block;font-weight:600;overflow-wrap:anywhere}

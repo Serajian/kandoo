@@ -35,7 +35,8 @@ type Wait struct {
 type Option struct {
 	Label   string
 	Note    string
-	Picture *File `json:",omitempty"` // what it would look like
+	Command string `json:",omitempty"` // for Claude Code, starts a new session when the user chooses it
+	Picture *File  `json:",omitempty"` // what it would look like
 }
 
 type AskQuestion struct {
@@ -112,7 +113,13 @@ const (
 func (c *Core) takePictures(h Hold) (q AskQuestion, taken []File, err error) {
 	q = AskQuestion{Text: h.Text, Options: slices.Clone(h.Options)}
 	for i := range q.Options {
-		q.Options[i].Picture = nil
+		o := &q.Options[i]
+		if o.Picture, o.Command = nil, strings.TrimSpace(o.Command); o.Command == "" {
+			continue
+		}
+		if _, err := CommandNames(o.Command); err != nil {
+			return q, nil, fmt.Errorf("command of %q: %w", o.Label, err)
+		}
 	}
 	if len(h.Pictures) > 0 && !h.ForUser {
 		return q, nil, fmt.Errorf("pictures go with a question to the user: %w", ErrInvalid)

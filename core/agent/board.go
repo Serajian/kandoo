@@ -561,6 +561,9 @@ func (s *Server) moveTask(ctx context.Context, role core.Role, r Request) (strin
 			if len(t.Pictures) == 0 && len(h.Pictures) > 0 {
 				text += " The pictures you showed them in this turn are with the question."
 			}
+			if slices.ContainsFunc(t.Options, func(o core.Option) bool { return o.Command != "" }) {
+				text += " An answer with a command starts a new session that takes this task over; without a yes in the settings of your user it comes back to you as a plain answer, and then they have to type the command here."
+			}
 			return text + " They can answer in Kandoo, and the answer comes to this session. If they answer you here instead, take the task again with move_task to start.", nil
 		}
 		if len(j.Waits) > 0 {

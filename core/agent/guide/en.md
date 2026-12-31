@@ -381,6 +381,17 @@ Only devices of your own Tailscale account can reach it. If you lose the phone, 
 - Switch on “Notifications” under “This phone” to hear when something waits for you. It does not say what is in the message, and it does not come while notifications are off on the Mac.
 - Answer the calls of your colleague on the phone too: the Mac and the phone ring together, and once you answer on one, the other stops. While Kandoo is closed on the phone, a notification with their name and “is calling” comes several times in a row; tap it. “Notifications” have to be on for this.
 The Mac has to be on, with Kandoo open. You can only show your screen from the Mac.
+### phonecmd | prefs tasks | How do I run a command from the phone that only I can start?
+> prefs|jobs | Settings of tasks
+Some commands of Claude Code are locked: an agent may not start them itself. With a press of your button, Kandoo can open a new session with such a command.
+1. On the Mac, in Settings, “Tasks” tab, under “Commands that run from the phone”, switch on the commands you want. The list is the same for all projects and cannot be changed from the phone.
+2. On the phone, on the page of a role or of a task in “Ready”, press “Run a command”, choose the command and write the rest of it.
+3. Read the full text of what will run and press “Run it”.
+- An agent can also put a command with one of the answers to its question. You see its text under that answer; choose it and press “Run it…”. When the command is not on your list, that answer is a plain answer.
+- A command that you run from a task takes the task to the new session; the reports and questions that follow come on the same card.
+- The column “Second yes” says which commands ask once more. For merging, tagging and releasing it cannot be switched off.
+- When another session is busy in the same folder, nothing opens and the phone tells you.
+If Claude Code was never opened in that folder, it asks on the Mac itself the first time whether you trust the folder. This is for Claude Code only, and commands that are in the folder of one project only are not on the list.
 ### backup | prefs | How do I make a backup?
 > prefs|adv | Advanced
 1. In Settings, “Advanced” tab, press “Create” beside “Encrypted backup”.

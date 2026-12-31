@@ -9,6 +9,7 @@ import {speechAsk, speechTitle} from './speech.js';
 import {taskForm, onBoard, stopping} from './tasks.js';
 import {filesOf, picSrc} from './pics.js';
 import {farWay} from './way.js';
+import {runBody, runFoot, runTitle} from './run.js';
 import {boardAsk, boardSwitch, boardTitle, offeredName, sees, third} from './far.js';
 import {picked, hits, token, offers, field, lately} from './pick.js';
 
@@ -467,6 +468,7 @@ const DIALOGS = {
   rmproj:() => ask(t('remove'), gone(S.project) + T('پروژهٔ «' + esc(I.proj[S.project]?.Name) + '» با ' + count(projRoles(S.project).length, 'نقش', '') + 'ش حذف می‌شود. کانال‌هایشان بسته می‌شوند و پیام‌هایی که هنوز تحویل نشده‌اند پاک می‌شوند.', 'The project “' + esc(I.proj[S.project]?.Name) + '” goes with its ' + projRoles(S.project).length + ' roles. Their channels close and messages not yet delivered are deleted.'), t('rmDo'), 'rmproj', {bad:true}),
   rmrole:m => ask(T('حذف صندوق ', 'Remove the mailbox of ') + esc(roleName(S.role)), m.left.Channels || m.left.Messages ? T(fa(m.left.Channels) + ' کانال باز بسته می‌شود و ' + fa(m.left.Messages) + ' پیام که هنوز تحویل نشده پاک می‌شود. به طرف‌های مقابل خبر داده می‌شود.', m.left.Channels + ' open channels close and ' + m.left.Messages + ' messages not yet delivered are deleted. The other sides are told.') : T('MCP و hook و اسکیل کندو از پوشه پاک می‌شوند.', 'Kandoo MCP, hook and skill leave the folder.'), t('rmDo'), 'rmrolego', {bad:true}),
   skill:m => box(T('نسخهٔ تازهٔ اسکیل', 'A newer skill'), `<p class="quiet" style="margin-top:8px">${T('ایجنت در سشن بعدی‌اش نسخهٔ تازه را می‌خواند.', 'The agent reads the new version in its next session.')}</p>${m.diffs.map(d => (m.diffs.length > 1 ? `<div class="sect">${d.roles.map(n => iso(esc(n))).join(T('، ', ', '))}</div>` : '') + diff(d.Old, d.New)).join('')}${row2(btn(m.ids.length > 1 ? T('نصب همه', 'Install all') : T('نصب کن', 'Install'), 'skillinstall', 'pri') + cancel())}`, {cls:'wide'}),
+  run:() => S.run ? box(runTitle(), `<div class="runbox">${runBody()}</div>${row2(runFoot('close'))}`, {w:520}) : '',
   treset:() => ask(t('testReset'), t('testResetNote'), t('testResetDo'), 'testreset', {bad:true}),
   logout:() => box(t('logoutTitle'), `<div class="rows" style="margin-top:14px"><button class="lrow" data-a="logout|"><span class="l"><b>${t('logoutOnly')}</b><span class="path" style="direction:inherit">${t('logoutOnlyNote')}</span></span></button>
     <button class="lrow" data-a="open|wipeall"><span class="l" style="color:var(--bad)"><b>${t('logoutWipe')}</b><span class="path" style="direction:inherit;color:var(--bad)">${t('logoutWipeNote')}</span></span></button></div>${row2(cancel(), 18)}`, {w:500}),

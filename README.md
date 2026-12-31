@@ -57,9 +57,9 @@ Text, files, voice messages, video calls and screen sharing, for two people. Han
 Invite a colleague with a link, or share a whole project or workspace. They see the names and cards of your roles and the tasks, never your folders or your other messages.
 
 ### On your phone
-<!-- guide: phone onphone -->
+<!-- guide: phone onphone phonecmd -->
 
-Open Kandoo on your iPhone or Android phone, through your own Mac: answer your agents, follow the board, chat and call. There is nothing to get from a store. Your Mac has to be on, and the phone needs Tailscale with the same account.
+Open Kandoo on your iPhone or Android phone, through your own Mac: answer your agents, follow the board, chat, call, and start the Claude Code commands you allowed. There is nothing to get from a store. Your Mac has to be on, and the phone needs Tailscale with the same account.
 
 ## Privacy
 <!-- guide: where storage addstorage device backup logs logout -->

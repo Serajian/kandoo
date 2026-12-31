@@ -9,6 +9,7 @@ import {calls, callBar, ringCard, stage} from './call.js';
 import {dictation} from './mic.js';
 import {speaking, speechBar} from './speech.js';
 import {vTasks, tasking, jobOf} from './tasks.js';
+import {choosing, followCommands, running as starting} from './run.js';
 import {picking, keptBoard} from './pick.js';
 import {helpDrawer, helping} from './help.js';
 import {desk, desking, kindOf, onDesk, partName, put, there, windows} from './desk.js';
@@ -141,6 +142,7 @@ function draw(moving){
   const opened = dialog && last.modal?.sig.split('|')[0] !== String(S.serial);
   paint('modal', $('modal'), dialog, S.modal ? S.serial + '|' + (S.m.step || '') + '|' + !!S.m.info + '|' + LANG : '');
   loadPics(call, render); tasks.follow();
+  followCommands(call, render, S.view === 'prefs' && S.prefTab === 'jobs');
   if(running.size) showBusy();
   $('shell').inert = !!S.modal;
   if(opened && !S.focus) ($('modal').querySelector('input:not([type=password]),textarea') || $('modal').querySelector('.modal>.row2:last-child .btn:not(:disabled)') || $('modal').querySelector('.modal button'))?.focus({preventScroll:true});
@@ -569,13 +571,14 @@ const DO = {
 };
 const speech = speaking({call, go, open, render, load, toast});
 const chat = chatting({call, render, toast, open, close, install:speech.ask, pop:SIDE, make:text => DO.newtask('', '', text)});
-const tasks = tasking({call, render, toast, open, close, show, setRole});
+const starter = starting({call, toast, show:() => S.modal === 'run' ? render() : open('run'), leave:() => { if(S.modal === 'run') close(); }});
+const tasks = tasking({call, render, toast, open, close, show, setRole, run:starter.run});
 const pick = picking({call, render});
 const phone = calls({call, go, render, toast, show, quiet:chat.quiet, clicked});
 const help = helping({call, render});
 const desks = desking({render, go, toast, show:(view, id) => DO[view]?.(id)});
 widths({call, render});
-Object.assign(DO, chat.DO, phone.DO, speech.DO, tasks.DO, pick.DO, help.DO, desks.DO);
+Object.assign(DO, starter, choosing(call), chat.DO, phone.DO, speech.DO, tasks.DO, pick.DO, help.DO, desks.DO);
 dictation({call, toast, install:speech.ask});
 // leftover offers to take the Tailscale access away once nothing with a person is open.
 async function leftover(id){
@@ -665,6 +668,7 @@ document.addEventListener('input', e => {
   if(live === 'rq'){ S.rq = e.target.value; render(); }
   if(live === 'wakeq'){ S.wakeq = e.target.value; S.wakeMax = 0; render(); }
   if(live === 'sideq'){ S.sideq = e.target.value; render(); }
+  if(live === 'cmdq'){ S.cmdq = e.target.value; S.cmdMax = 0; render(); }
   if(live === 'asideq'){ S.asideq = e.target.value; S.asideMax = 0; render(); }
   if(live === 'spq'){ S.spq = e.target.value; render(); }
   if(live === 'mq'){ const m = area(); m.q = e.target.value; m.at = 0; render(); }

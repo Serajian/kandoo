@@ -81,6 +81,7 @@ type optionArgs struct {
 	Label   string `json:"label" jsonschema:"the answer in a few words"`
 	Note    string `json:"note,omitempty" jsonschema:"what it means, in half a sentence"`
 	Picture string `json:"picture,omitempty" jsonschema:"path of a picture of this answer"`
+	Command string `json:"command,omitempty" jsonschema:"when this answer means a command of Claude Code that only your user can start, its full text, like /plugin:step words. Choosing the answer in Kandoo then opens a new session with it, which takes the task over"`
 }
 
 type moveTaskArgs struct {
@@ -192,7 +193,7 @@ func serveMCP(ctx context.Context, client *agent.Client, folder string, t mcp.Tr
 				}
 			}
 			for i, o := range a.Options {
-				t.Options = append(t.Options, core.Option{Label: o.Label, Note: o.Note})
+				t.Options = append(t.Options, core.Option{Label: o.Label, Note: o.Note, Command: o.Command})
 				if o.Picture == "" {
 					continue
 				}

@@ -173,3 +173,11 @@ button.pcard{flex:none;transition:background .15s var(--ease)}
 #sheet .badtxt{color:var(--bad)}
 @keyframes rise{from{transform:translateY(40%);opacity:0}}
 @media (prefers-reduced-motion:reduce){#sheet[open]{animation:none}}
+
+/* a command for the Mac */
+#app .cmdname{display:block;font-size:var(--t3);text-align:left}
+#app .jopt .cmdnote{margin-top:2px}
+#app .runbox h3{font-size:var(--t4)}
+.pfoot>.cmdall{flex:1 1 100%}
+.cmdall .jcode{max-height:120px;margin-top:6px}
+.cmdall .hint{margin-top:10px}

@@ -59,7 +59,7 @@ type JobEntry struct {
 	ID    string
 	At    time.Time
 	Who   string   // a role, ByKandoo, a colleague, or "" for the user
-	Kind  string   // made, move, edit, ask, note, report, result, back, ok, cancel, question, command, answer, allow, deny, free, lost or left
+	Kind  string   // made, move, edit, ask, note, report, result, back, ok, cancel, question, command, answer, allow, deny, free, lost, left or run
 	State JobState // where the job stood after it
 	Text  string   // for an edit the text before it
 }
@@ -855,45 +855,74 @@ func (c *Core) StopLine(ctx context.Context, ids []string) error {
 // StartJob is an agent that takes a job. A job without a role becomes its own.
 func (c *Core) StartJob(ctx context.Context, id, roleID, session string) (Job, error) {
 	return c.change(ctx, id, func(tx *sql.Tx, j *Job) error {
-		if j.RoleID == "" {
-			r, err := role(ctx, tx, roleID)
-			if err != nil {
-				return err
-			}
-			if r.ProjectID == j.ProjectID {
-				j.RoleID = roleID
-			}
+		if j.State == JobDoing && j.Session == session && j.RoleID == roleID {
+			return nil
 		}
-		if j.RoleID != roleID {
-			return fmt.Errorf("another role does this task: %w", ErrNotAllowed)
-		}
-		switch j.State {
-		case JobReady, JobWaiting:
-			if i := slices.IndexFunc(j.Waits, func(w Wait) bool { return w.Over == "" }); i >= 0 {
-				return fmt.Errorf("it waits for %q: %w", j.Waits[i].Name, ErrNotAllowed)
-			}
-		case JobDoing:
-			if j.Session == session {
-				return nil
-			}
-			if open, err := sessionOpen(ctx, tx, j.Session); err != nil {
-				return err
-			} else if open {
-				return fmt.Errorf("another session works on it: %w", ErrNotAllowed)
-			}
-		case JobInbox:
-			return fmt.Errorf("the user has not allowed it yet: %w", ErrNotAllowed)
-		default:
-			return ErrWrongStatus
-		}
-		if other, err := workOf(ctx, tx, session, j.ID); err != nil {
-			return err
-		} else if other != nil {
-			return fmt.Errorf("this session works on task %d, %q; finish it or let it wait first: %w", other.Num, other.Title, ErrNotAllowed)
-		}
-		j.Session = session
-		return c.turnBoth(ctx, tx, j, JobDoing, roleID, "move", "")
+		return c.start(ctx, tx, j, roleID, session)
 	})
+}
+
+// RunJob is StartJob for the session that the user opened for the job with a
+// command. When the job had a question, that was the answer.
+func (c *Core) RunJob(ctx context.Context, id, roleID, session, command string) (Job, error) {
+	return c.change(ctx, id, func(tx *sql.Tx, j *Job) error {
+		if err := c.logJob(ctx, tx, *j, "", "run", command, false); err != nil {
+			return err
+		}
+		return c.start(ctx, tx, j, roleID, session)
+	})
+}
+
+// CanRun says why RunJob would refuse a job.
+func (c *Core) CanRun(ctx context.Context, id, roleID string) error {
+	_, err := c.change(ctx, id, func(tx *sql.Tx, j *Job) error { return startable(ctx, tx, j, roleID) })
+	return err
+}
+
+func (c *Core) start(ctx context.Context, tx *sql.Tx, j *Job, roleID, session string) error {
+	if err := startable(ctx, tx, j, roleID); err != nil {
+		return err
+	}
+	if other, err := workOf(ctx, tx, session, j.ID); err != nil {
+		return err
+	} else if other != nil {
+		return fmt.Errorf("this session works on task %d, %q; finish it or let it wait first: %w", other.Num, other.Title, ErrNotAllowed)
+	}
+	j.Session = session
+	return c.turnBoth(ctx, tx, j, JobDoing, roleID, "move", "")
+}
+
+// startable says why a role cannot take a job. One without a role becomes its own.
+func startable(ctx context.Context, q querier, j *Job, roleID string) error {
+	if j.RoleID == "" {
+		r, err := role(ctx, q, roleID)
+		if err != nil {
+			return err
+		}
+		if r.ProjectID == j.ProjectID {
+			j.RoleID = roleID
+		}
+	}
+	if j.RoleID != roleID {
+		return fmt.Errorf("another role does this task: %w", ErrNotAllowed)
+	}
+	switch j.State {
+	case JobReady, JobWaiting:
+		if i := slices.IndexFunc(j.Waits, func(w Wait) bool { return w.Over == "" }); i >= 0 {
+			return fmt.Errorf("it waits for %q: %w", j.Waits[i].Name, ErrNotAllowed)
+		}
+	case JobDoing:
+		if open, err := sessionOpen(ctx, q, j.Session); err != nil {
+			return err
+		} else if open {
+			return fmt.Errorf("another session works on it: %w", ErrNotAllowed)
+		}
+	case JobInbox:
+		return fmt.Errorf("the user has not allowed it yet: %w", ErrNotAllowed)
+	default:
+		return ErrWrongStatus
+	}
+	return nil
 }
 
 // workOf is the job a session has in work, other than the one named.

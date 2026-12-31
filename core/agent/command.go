@@ -1,0 +1,229 @@
+package agent
+
+import (
+	"bufio"
+	"bytes"
+	"cmp"
+	"context"
+	"encoding/json"
+	"io/fs"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/Serajian/kandoo/core"
+)
+
+// Some commands of Claude Code are locked: only a person can start them, by
+// typing them as a message. Kandoo lets the user do that from elsewhere, with a
+// new session that has the command as its first message.
+
+// Command is a locked command of the user.
+type Command struct {
+	Name    string // as it is typed, with its slash
+	Note    string // what it says about itself
+	From    string // the plugin it belongs to
+	Serious bool   // what it does can leave this computer, so it always asks twice
+}
+
+// Serious says whether a command by its name ends in a merge, a tag or a release.
+func Serious(name string) bool {
+	switch strings.ToLower(name[strings.LastIndexAny(name, "/:")+1:]) {
+	case "merge", "cpm", "cpmt", "tag", "deploy", "auto":
+		return true
+	}
+	return false
+}
+
+// Commands lists the locked commands in a config folder of Claude Code, those
+// of its plugins included. The folder of a plugin may be anywhere.
+// shortcut: commands that one project alone has are left out, the list of the
+// user is one for all; read .claude of the role when somebody misses them.
+func Commands(claude fs.FS, plugin func(dir string) fs.FS) []Command {
+	out := locked(claude, "")
+	manifests, _ := fs.Glob(claude, "skills/*/.claude-plugin/plugin.json") // it only complains about the pattern
+	for _, m := range manifests {
+		var about struct{ Name string }
+		dir := path.Dir(path.Dir(m))
+		readJSON(claude, m, &about)
+		if sub, err := fs.Sub(claude, dir); err == nil {
+			out = append(out, locked(sub, cmp.Or(about.Name, path.Base(dir)))...)
+		}
+	}
+	var installed struct {
+		Plugins map[string][]struct{ Scope, InstallPath string }
+	}
+	var settings struct{ EnabledPlugins map[string]bool }
+	readJSON(claude, "plugins/installed_plugins.json", &installed)
+	readJSON(claude, "settings.json", &settings)
+	for id, all := range installed.Plugins {
+		name, _, _ := strings.Cut(id, "@")
+		for _, p := range all {
+			if p.Scope == "user" && settings.EnabledPlugins[id] {
+				out = append(out, locked(plugin(p.InstallPath), name)...)
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b Command) int { return cmp.Or(cmp.Compare(a.From, b.From), cmp.Compare(a.Name, b.Name)) })
+	return slices.CompactFunc(out, func(a, b Command) bool { return a.Name == b.Name })
+}
+
+// readJSON leaves v as it is when there is no such file or it is broken.
+func readJSON(fsys fs.FS, name string, v any) {
+	if data, err := fs.ReadFile(fsys, name); err == nil {
+		_ = json.Unmarshal(data, v)
+	}
+}
+
+func locked(fsys fs.FS, plugin string) (out []Command) {
+	skills, _ := fs.Glob(fsys, "skills/*/SKILL.md")
+	files, _ := fs.Glob(fsys, "commands/*.md")
+	for _, file := range slices.Concat(skills, files) {
+		data, err := fs.ReadFile(fsys, file)
+		if err != nil {
+			continue
+		}
+		about := frontMatter(data)
+		if about["disable-model-invocation"] != "true" || about["user-invocable"] == "false" {
+			continue
+		}
+		name := strings.TrimSuffix(path.Base(file), ".md")
+		if name == "SKILL" {
+			name = path.Base(path.Dir(file))
+		}
+		if plugin != "" {
+			name = plugin + ":" + name
+		}
+		// A name with a space in it could not be told from the words after it.
+		if _, err := core.CommandNames("/" + name); err != nil || strings.ContainsAny(name, " \t") {
+			continue
+		}
+		out = append(out, Command{Name: "/" + name, Note: about["description"], From: plugin, Serious: Serious("/" + name)})
+	}
+	return out
+}
+
+// frontMatter reads the simple values at the head of a Markdown file. It is no
+// YAML reader on purpose: descriptions with a colon in them are common there,
+// and Claude Code takes them.
+func frontMatter(data []byte) map[string]string {
+	out := map[string]string{}
+	lines := bufio.NewScanner(bytes.NewReader(data))
+	lines.Buffer(nil, 1<<20)
+	if !lines.Scan() || strings.TrimSpace(lines.Text()) != "---" {
+		return out
+	}
+	last := ""
+	for lines.Scan() {
+		line := lines.Text()
+		if strings.TrimSpace(line) == "---" {
+			return out
+		}
+		if strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") { // a long value goes on
+			out[last] = strings.TrimSpace(out[last] + " " + strings.TrimSpace(line))
+			continue
+		}
+		key, value, _ := strings.Cut(line, ":")
+		value = strings.TrimSpace(value)
+		switch {
+		case strings.HasPrefix(value, "|") || strings.HasPrefix(value, ">"):
+			value = ""
+		case len(value) > 1 && (value[0] == '"' || value[0] == '\'') && value[len(value)-1] == value[0]:
+			value = value[1 : len(value)-1]
+		}
+		last = strings.TrimSpace(key)
+		out[last] = value
+	}
+	return map[string]string{} // it never ended
+}
+
+// RunVar tells the hooks of a session which command it was opened for.
+const RunVar = "KANDOO_RUN"
+
+// Run is a session that the user starts with a command.
+type Run struct {
+	ID      string // of the press of the button
+	RoleID  string
+	JobID   string // the task that goes to the session, or ""
+	Command string
+	at      time.Time
+	arrived bool
+}
+
+// OpenCommand starts a new session of Claude Code in a window of the Terminal
+// app, with the command as its first message.
+func OpenCommand(ctx context.Context, dir string, r core.Role, run Run) error {
+	return inTerminal(ctx, filepath.Join(dir, "run-"+r.ID+".command"), commandLine(r, run))
+}
+
+func commandLine(r core.Role, run Run) string {
+	return "export " + RunVar + "=" + quote(run.ID) + " && " + setHome(core.Claude, r.Home) + "cd " + quote(r.Folder) + " && exec claude " + quote(run.Command)
+}
+
+// opening is how long a session may take until its first hook. After that the
+// user may try again: Claude Code can stand at a question of its own on the Mac.
+const opening = time.Minute
+
+// Expect notes a run before its session opens.
+func (s *Server) Expect(r Run) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, x := range s.runs {
+		if time.Since(x.at) > 24*time.Hour {
+			delete(s.runs, id)
+		}
+	}
+	r.at = time.Now()
+	s.runs[r.ID] = &r
+}
+
+// Expected says whether Expect has seen the run, so that one press opens one session.
+func (s *Server) Expected(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.runs[id] != nil
+}
+
+// Forget takes back a run that could not be opened.
+func (s *Server) Forget(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.runs, id)
+}
+
+// Opening says that a run of the role was begun and its session is not there yet.
+func (s *Server) Opening(roleID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range s.runs {
+		if r.RoleID == roleID && !r.arrived && time.Since(r.at) < opening {
+			return true
+		}
+	}
+	return false
+}
+
+// arrive gives the session of a run its task. Only the first session gets it:
+// what that one starts has the variable too.
+func (s *Server) arrive(ctx context.Context, role core.Role, r Request) (string, error) {
+	s.mu.Lock()
+	run := s.runs[r.Run]
+	if run == nil || run.arrived || run.RoleID != role.ID {
+		s.mu.Unlock()
+		return "", nil
+	}
+	run.arrived = true
+	s.mu.Unlock()
+	word := "\n\nKandoo: your user started this session with a command from Kandoo, perhaps on their phone, and may not be at this computer. Put every question to them on the task, with move_task to waiting and for_user, or into a window with choices: both reach them in Kandoo. If the next step is a command that only they can start, offer it as an answer with command. "
+	if run.JobID == "" {
+		return word, nil
+	}
+	j, err := s.core.RunJob(ctx, run.JobID, role.ID, r.Session, run.Command)
+	if err != nil {
+		return word + "The command was for a task that this session could not get: " + err.Error() + ". Tell your user so in one line, and carry out the command.", nil
+	}
+	n, err := readNames(ctx, s.core)
+	return word + "The command is for the task below. It is in work and yours already: do not start it again and make no second one. Reports and questions about this work go on it.\n\n" + n.task(s.core, j), err
+}

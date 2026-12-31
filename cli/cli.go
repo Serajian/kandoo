@@ -38,7 +38,7 @@ var usage = `kandoo lets the agent of this folder talk to other projects.
   kandoo task start N             take a task, when your user says so
   kandoo task wait N -reason "…"                       something outside Kandoo holds it up
   kandoo task wait N -after N… -for-reply MESSAGE…      goes on when those tasks are done and the replies there
-  kandoo task wait N -for-user -reason "question" [-picture PATH]… -option "answer | what it means" [-picture PATH]…
+  kandoo task wait N -for-user -reason "question" [-picture PATH]… -option "answer | what it means" [-picture PATH]… [-command "/command words"]
   kandoo task wait N -for-user -reason "question" -own-words   when there is nothing to choose from
   kandoo task ready N [-reason "…"]
   kandoo task drop N [-reason "…"]
@@ -53,6 +53,7 @@ A task needs at least one -if "condition": what must be true when it is done.
 States: inbox, ready, doing, waiting, review, done, dropped.
 Avatars: ` + strings.Join(core.Marks, ", ") + `, or auto.
 A picture is a PNG, JPEG, GIF, WebP or SVG file. After an -option it shows that answer, before them the question.
+A -command after an -option is one that only your user can start: choosing that answer opens a new session with it, which takes the task over.
 A photo is a PNG or JPEG file inside this folder. Kandoo cuts a square out of its middle.
 With "-body -" the text is read from standard input. The Kandoo app must be open.
 `
@@ -239,6 +240,13 @@ func parseTask(folder string, args []string) (op string, r agent.Request, err er
 		t.Options = append(t.Options, core.Option{Label: strings.TrimSpace(label), Note: strings.TrimSpace(note)})
 		return nil
 	})
+	fs.Func("command", "", func(s string) error {
+		if len(t.Options) == 0 {
+			return errors.New("it belongs to the -option before it")
+		}
+		t.Options[len(t.Options)-1].Command = s
+		return nil
+	})
 	fs.Func("picture", "", func(p string) error { return addPicture(t, folder, p, len(t.Options)) }) // after an option it belongs to that
 	fs.Func("if", "", func(s string) error {
 		if t.Checks == nil {
@@ -358,7 +366,7 @@ func hook(ctx context.Context, client *agent.Client, e Env, args []string) int {
 		return ask(ctx, client, e, r)
 	}
 	if in.Event == "SessionStart" {
-		r.PID = agentPID(args[0])
+		r.PID, r.Run = agentPID(args[0]), os.Getenv(agent.RunVar)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()

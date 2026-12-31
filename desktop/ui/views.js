@@ -13,6 +13,7 @@ import {speechPart} from './speech.js';
 import {checks, mine, needs, jobOf, projTasks, who} from './tasks.js';
 import {undecided, wants, offeredName} from './far.js';
 import {way} from './way.js';
+import {commandPart} from './run.js';
 import {agentAt, agentBtn, agentHint, agentWord} from './wake.js';
 import {phonePart} from './phones.js';
 import {APART, CAM, MIC, SPEAKER, svg} from './call.js';
@@ -836,7 +837,7 @@ export function vPrefs(){
   else if(S.prefTab === 'conn') inner = `<div class="tabs" style="margin-top:12px">${[['ts', 'connTs'], ['git', 'gitAccounts'], ['store', 'storeSpaces']].map(([k, x]) => `<button class="${S.connTab === k ? 'on' : ''}" aria-pressed="${S.connTab === k}" data-a="set|connTab|${k}">${t(x)}</button>`).join('')}</div>`
     + (S.connTab === 'ts' ? netPart() : S.connTab === 'git' ? gitPart() : storePart());
   else if(S.prefTab === 'chat') inner = chatPart();
-  else if(S.prefTab === 'jobs') inner = jobPart() + followPart();
+  else if(S.prefTab === 'jobs') inner = jobPart() + commandPart() + followPart();
   else if(S.prefTab === 'speech') inner = speechPart();
   else if(S.prefTab === 'notif') inner = `<div class="sect">${t('notifs')}</div>
     <div class="rows">${setTog(t('mbBadge'), 'badge')}${setTog(t('osNotif'), 'notify_mac')}</div>

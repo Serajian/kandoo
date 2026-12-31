@@ -4,6 +4,7 @@ import {D, I, S, T, t, fa, esc, txt, when, names, kind, route, whoWrote, isOut, 
 import {asks, btn, conditions, decide, face as person, fileList, whyNot} from '../views.js';
 import {acts, asking, calls, COLS, doer, doingWhat, flagged, flags, inColumn, inside, lined, needs, onBoard, PAGE, question, stateName, theirs, who} from '../tasks.js';
 import {doing, owner, wants} from '../far.js';
+import {canRun, cmdFoot, cmdPage, runBody, runFoot, runTitle} from '../run.js';
 import {picSrc} from '../pics.js';
 import {callButtons} from '../call.js';
 import {C, composer, line, roomName, rooms, snippet, talk} from '../chat.js';
@@ -65,7 +66,9 @@ const VIEW = {
     return head(isOut(m) ? T('پیام ایجنت تو', 'A message of your agent') : T('پیام همکار', 'A message for you')) + pane(`<p class="pm">${dots(kind(m.Kind), route(m), when(m.CreatedAt))}${m.Urgent ? ` <span class="flag">${t('urgent')}</span>` : ''}</p><h2 dir="auto">${txt(m.Title)}</h2>
       <p class="ptext" dir="auto">${esc(m.Body)}</p>${conditions(m)}${fileList(m)}`) + foot(S.no === m.ID ? whyNot(m) : decide(m, true));
   },
-  job:id => { const j = I.job[id]; return head(txt(j.Title)) + pane(inside(j), 'pjob'); },
+  job:id => { const j = I.job[id]; return head(txt(j.Title)) + pane(inside(j) + (j.State === 'ready' && !j.PeerID && canRun(I.role[j.RoleID]) ? btn(T('اجرای دستور', 'Run a command'), 'cmd|' + id) : ''), 'pjob'); },
+  run:() => head(T('اجرای دستور', 'Run a command')) + pane(cmdPage(MAG)) + foot(cmdFoot()),
+  sure:() => head(runTitle()) + pane(`<div class="runbox">${runBody()}</div>`) + foot(runFoot('back')),
   photo:id => head(T('عکس', 'Picture')) + pane(`<img class="pshot" src="${C.img[id].src}" alt="">`),
   chats:() => top(t('chats')) + pane(whom(unread()) + (onRoles() ? roles() : rooms().map(r => `<button class="pcard proom" data-key="r ${r.PeerID}" data-a="go|chat|${r.PeerID}">${person(I.peer[r.PeerID], true)}<b><bdi>${esc(roomName(r.PeerID))}</bdi></b><span class="pm rwhen">${r.Last ? when(r.Last.CreatedAt) : ''}</span>
       <span class="pm cut" dir="auto">${r.Last ? esc((r.Last.Mine ? T('تو: ', 'You: ') : '') + snippet(r.Last)) : T('هنوز پیامی نیست', 'No messages yet')}</span>${r.Unread ? `<span class="new">${fa(r.Unread)}</span>` : ''}</button>`).join('') || `<p class="none">${T('با هر کسی که کانال باز داشته باشی، اینجا می‌توانی گفتگو کنی.', 'You can chat here with everybody you have an open channel with.')}</p>`)),
@@ -107,5 +110,5 @@ const isTab = page => TABS.some(([k]) => k === page);
 const tabs = () => { const n = {home:waiting().length, chats:unread() + unheard()}; return `<nav class="ptabs">${TABS.map(([k, pic, l]) => `<button data-a="tab|${k}" ${at.page === k ? 'aria-current="page"' : ''}>${pic}<span>${l()}${n[k] ? ' ' + fa(n[k]) : ''}</span></button>`).join('')}</nav>`; };
 
 // over says that the page has lost what it is about: it was answered, here or on the Mac, or is gone.
-export const over = () => { const j = I.job[at.id]; return {ask:() => !j || !asking(j), check:() => !j || !isCheck(j), job:() => !j, msg:() => !I.msg[at.id] || !needsMe(I.msg[at.id]), shot:() => !picSrc(at.id), photo:() => !C.img[at.id], chat:() => !I.room[at.id], mate:() => !mate(at.id)}[at.page]?.() || false; };
+export const over = () => { const j = I.job[at.id]; return {ask:() => !j || !asking(j), check:() => !j || !isCheck(j), job:() => !j, msg:() => !I.msg[at.id] || !needsMe(I.msg[at.id]), shot:() => !picSrc(at.id), photo:() => !C.img[at.id], chat:() => !I.room[at.id], mate:() => !mate(at.id), run:() => !S.cmd || !canRun(I.role[S.cmd.role]), sure:() => !S.run}[at.page]?.() || false; };
 export const page = () => over() || !VIEW[at.page] ? '' : VIEW[at.page](at.id) + (isTab(at.page) ? tabs() : '');

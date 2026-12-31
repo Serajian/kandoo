@@ -7,6 +7,7 @@ import {unseen, steps, PAUSE} from './way.js';
 import {byPlace, lead, movable, sorting} from './sort.js';
 import {filterLine, lately, picked} from './pick.js';
 import {isOpen} from './desk.js';
+import {bare, commandOf} from './run.js';
 import {agentAt, agentBtn, agentHint, agentWord, waking, wakeStrip} from './wake.js';
 import {above, about, checks as canCheck, doing, off, onWay, owner, people, picture, seenBy, wants, watchers, wishBox} from './far.js';
 
@@ -238,9 +239,6 @@ const WORD = {
   back:[['برگردان', 'Send back'], ['چه چیزی درست نیست؟', 'What is not right?']],
   again:[['دوباره باز کن', 'Open again'], ['چرا دوباره باز می‌شود؟', 'Why is it open again?']],
 };
-// bare shows the characters nobody sees, some of which turn the order of a text around: what is allowed has to be what is read.
-const bare = s => s.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
-
 // question is what the session on a task asks, with everything that is needed to answer.
 export function question(j, a){
   const terminal = j.Loose ? (a.Tool ? T('در پنجرهٔ سشن هم همین را می‌پرسد.', 'The window of the session asks the same.') : T('همین سؤال در پنجرهٔ سشن هم باز است.', 'The same question is open in the window of the session.')) + T(' هر جا جواب بدهی، از اینجا می‌رود.', ' Wherever you answer, it leaves the board.') : T('در ترمینال هم می‌توانی جواب بدهی؛ هر کدام زودتر باشد.', 'You can answer in the terminal as well, whichever comes first.');
@@ -253,12 +251,14 @@ export function question(j, a){
   const other = i => a.Questions[i].Options?.length ? `<button class="wordbtn" data-a="jobown|${i}" aria-expanded="${!!own[i]}">${own[i] ? T('بستن', 'Close') : T('جواب دیگری دارم', 'I have another answer')}</button>` : '';
   return a.Questions.map((q, i) => `<div data-key="q${i}" role="group" aria-label="${esc(q.Text)}"><p>${txt(q.Text)}</p>${q.Pictures?.length ? attached(q.Pictures, absent(j)) : ''}
       ${(q.Options || []).map((o, k) => {
-        const b = `<button class="jopt" aria-pressed="${at[i].includes(k)}" data-a="jobpick|${i}|${k}"><b>${txt(o.Label)}</b>${o.Note ? ` · ${txt(o.Note)}` : ''}</button>`;
+        const b = `<button class="jopt" aria-pressed="${at[i].includes(k)}" data-a="jobpick|${i}|${k}"><b>${txt(o.Label)}</b>${o.Note ? ` · ${txt(o.Note)}` : ''}${commandOf(j, o) ? `<code class="cmdtext" dir="ltr">${esc(bare(o.Command))}</code>` : ''}</button>`;
         return o.Picture ? `<div class="joptp">${b}${attached([o.Picture], absent(j))}</div>` : b;
       }).join('')}
       ${q.Options?.length && !own[i] ? '' : `<label class="flab" for="jans-${a.ID}-${i}">${q.Options?.length ? T('جواب خودت', 'Your own answer') : T('جواب تو', 'Your answer')}</label>${inp(`jans-${a.ID}-${i}`, '', {w:'none', label:T('جواب خودت', 'Your own answer'), ph:T('بنویس یا بگو', 'Write or say it'), enter:'jobanswer'})}`}${one || !q.Options?.length ? '' : `<div class="row2" style="margin-top:8px">${other(i)}</div>`}</div>`).join('')
-    + `<div class="row2" style="margin-top:10px">${btn(T('جواب بده', 'Answer'), 'jobanswer', 'pri')}${one ? other(0) : ''}</div><span class="hint">${a.Hook ? terminal : working(j) ? T('سشن باز است و همان‌جا ادامه می‌دهد.', 'The session is open and goes on right there.') : T('سشنش بسته است. جواب روی کارت می‌ماند و سشن بعدی آن را می‌خواند.', 'Its session is closed. The answer stays on the card for the next one.')}</span>`;
+    + `<div class="row2" style="margin-top:10px">${btn(launches(j, a) ? T('اجرا کن…', 'Run it…') : T('جواب بده', 'Answer'), 'jobanswer', 'pri')}${one ? other(0) : ''}</div><span class="hint">${a.Questions.some(q => q.Options?.some(o => commandOf(j, o))) ? T('گزینه‌ای که دستور دارد، در یک سشن تازه روی مک اجرا می‌شود و این کار هم به همان سشن می‌رود.', 'An answer with a command runs in a new session on the Mac, and this task goes to that session.') : a.Hook ? terminal : working(j) ? T('سشن باز است و همان‌جا ادامه می‌دهد.', 'The session is open and goes on right there.') : T('سشنش بسته است. جواب روی کارت می‌ماند و سشن بعدی آن را می‌خواند.', 'Its session is closed. The answer stays on the card for the next one.')}</span>`;
 }
+// launches is the command of the answer that is pressed.
+const launches = (j, a) => a.Questions.length === 1 && !S.jobPick.own[0] && picks(a)[0].length === 1 ? commandOf(j, a.Questions[0].Options[picks(a)[0][0]]) : '';
 // picks is what the user has pressed so far, one list for each question.
 function picks(a){
   if(S.jobPick?.id !== a.ID) S.jobPick = {id:a.ID, at:a.Questions.map(() => []), own:[]};
@@ -327,7 +327,7 @@ export function news(j){
 }
 
 const SAID = {__proto__:null, made:['ساخت', 'made it'], edit:['متن را عوض کرد', 'changed the text'], ask:['گفت شروع شود', 'said to start'], note:['یادداشت گذاشت', 'left a note'], report:['گزارش داد', 'reported'],
-  result:['نتیجه داد', 'gave the result'], back:['برگرداند', 'sent it back'], ok:['تأیید کرد', 'approved it'], cancel:['لغو کرد', 'cancelled it'], question:['پرسید', 'asked'], command:['اجازه خواست', 'asked for permission'], answer:['جواب داد', 'answered'], allow:['اجازه داد', 'allowed it'],
+  result:['نتیجه داد', 'gave the result'], back:['برگرداند', 'sent it back'], ok:['تأیید کرد', 'approved it'], cancel:['لغو کرد', 'cancelled it'], question:['پرسید', 'asked'], run:['این دستور را اجرا کرد', 'ran this command'], command:['اجازه خواست', 'asked for permission'], answer:['جواب داد', 'answered'], allow:['اجازه داد', 'allowed it'],
   deny:['اجازه نداد', 'said no'], free:['گره را باز کرد', 'saw that nothing holds it up'], lost:['خبر داد که این نمی‌آید', 'said that this will not come'], left:['دید که سشن بسته شد', 'saw its session close']};
 const step = e => e.Kind === 'move' ? T('برد به «' + stateName(e.State) + '»', 'moved it to “' + stateName(e.State) + '”') : T(...(SAID[e.Kind] || [esc(e.Kind), esc(e.Kind)]));
 // What Kandoo writes when another task ended is a number and a state.
@@ -417,7 +417,7 @@ export function taskForm(m, box, cancel){
 }
 
 /* ---------- what clicks do ---------- */
-export function tasking({call, render, toast, open:dialog, close, show, setRole}){
+export function tasking({call, render, toast, open:dialog, close, show, setRole, run}){
   const val = id => document.getElementById(id)?.value.trim() ?? '';
   const byKey = id => document.querySelector(`[data-key="${CSS.escape(id)}"][data-job]:not([data-gone])`);
   const awake = waking({call, render});
@@ -524,7 +524,8 @@ export function tasking({call, render, toast, open:dialog, close, show, setRole}
       });
       const miss = texts.findIndex(x => !x);
       if(miss >= 0){ toast(T('یکی را انتخاب کن یا جواب خودت را بنویس', 'Choose one or write your own answer')); document.getElementById(`jans-${a.ID}-${miss}`)?.focus(); return; }
-      return answer(j, {Texts:texts});
+      const command = launches(j, a);
+      return command ? run(j.RoleID, j.ID, command) : answer(j, {Texts:texts});
     },
     joballow:(id, yes) => answer(I.job[id], {OK:!!yes}),
     jobok:async id => { const j = I.job[id]; if((await call('job.review', {ID:id, OK:true})).ok) sent(j); },

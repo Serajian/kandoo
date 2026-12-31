@@ -100,6 +100,8 @@ func init() {
 		"role.skill":        {about: "ID", run: do((*App).skillChange)},
 		"role.skillInstall": {about: "ID", run: act((*App).installSkill)},
 		"role.open":         {run: do((*App).openRole)}, // only from this device: it opens a window
+		"command.list":      {run: do((*App).commands)},
+		"command.run":       {run: do((*App).runCommand)}, // like role.open, and never for another device
 		"role.cardWrite":    {run: act((*App).askCard)},
 		"agent.signIn":      {run: act((*App).signIn)},
 		"role.undelivered":  {about: "ID", run: do((*App).undelivered)},

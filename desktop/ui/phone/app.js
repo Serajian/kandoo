@@ -4,6 +4,7 @@ import {take, T, t, esc, D, I, S, LANG, LAPTOP, isAside} from '../data.js';
 import {swap, play} from '../motion.js';
 import {btn, sw} from '../views.js';
 import {tasking, jobOf} from '../tasks.js';
+import {cmdText, running, startCmd} from '../run.js';
 import {loadPics} from '../pics.js';
 import {C, chatting} from '../chat.js';
 import {calls, inCall, phoneCall, ringing, ringPage} from '../call.js';
@@ -97,7 +98,7 @@ async function subscribe(){
 const sweep = () => canPush && worker.ready.then(r => r.getNotifications()).then(all => all.forEach(n => n.close())).catch(() => {});
 
 /* ---------- calls ---------- */
-const READS = ['file.look', 'chat.list', 'chat.look', 'chat.media']; // these change nothing that the page shows
+const READS = ['command.list', 'file.look', 'chat.list', 'chat.look', 'chat.media']; // these change nothing that the page shows
 // Files and recordings go as they are.
 function upload(what, about, files){
   const form = new FormData();
@@ -213,7 +214,8 @@ if(at.page === 'chat') S.peer = at.id;
 history.replaceState({...at}, '');
 
 /* ---------- what a tap does ---------- */
-const tasks = tasking({call, render, toast, close:() => DO.back(), open:() => {}, show:() => {}, setRole:() => {}});
+const starter = running({call, toast, show:() => at.page === 'sure' ? render() : go('sure', at.id), leave:() => { S.cmd = null; if(at.page === 'sure') DO.back(); else render(); }});
+const tasks = tasking({call, render, toast, close:() => DO.back(), open:() => {}, show:() => {}, setRole:() => {}, run:starter.run});
 const voice = bringing({render, toast});
 const chats = chatting({call, render, toast, open:(what, id) => DO.open(what, id), close:() => {}, install:voice.ask, make:() => {}});
 const phone = calls({call, render, toast, go:() => {}, show:() => {}, quiet:chats.quiet, clicked:() => {}});
@@ -221,13 +223,22 @@ const files = Object.assign(document.createElement('input'), {type:'file', multi
 const mates = mating({at, call, go, render, chats});
 const decided = () => toast(T('ثبت شد', 'Done'));
 const DO = {
-  ...tasks.DO, ...chats.DO, ...phone.DO, ...voice.DO, ...mates.DO,
+  ...tasks.DO, ...chats.DO, ...phone.DO, ...voice.DO, ...mates.DO, ...starter,
   go, back:() => { if(!at.n) return open({page:'home'}); if(!turning){ turning = true; history.back(); } },
   // The first page is always under the others.
   tab:page => { if(page === at.page) return; if(!at.n) return go(page); if(page === 'home') return DO.back(); open({page, n:at.n}); history.replaceState({...at}, ''); },
   open:(what, id) => { if(what === 'shot') go('shot', id); if(what === 'pic') go('photo', id); },
   cfiles:() => files.click(),
   gojob:id => go('job', id),
+  cmd:async id => {
+    const m = startCmd(id);
+    go('run', id);
+    const r = await call('command.list', {RoleID:m.role});
+    m.list = r.ok ? r.value : [];
+    render();
+  },
+  cmdpick:name => { S.cmd.pick = name; render(); }, cmdall:() => { S.cmd.all = true; render(); },
+  cmdgo:() => starter.run(S.cmd.role, S.cmd.job, cmdText()),
   ok:async id => {
     const job = jobOf(I.msg[id]);
     if(!(await call('message.approve', {ID:id})).ok) return;
@@ -283,7 +294,7 @@ document.addEventListener('click', async e => {
   el.disabled = true;
   try { await DO[name](...args); } finally { el.disabled = false; }
 });
-const INPUT = {findproj:v => { look.q = v; render(); }, ...mates.INPUT};
+const INPUT = {findproj:v => { look.q = v; render(); }, cmdq:v => { S.cmd.q = v; render(); }, cmdwords:v => { S.cmd.words = v; render(); }, ...mates.INPUT};
 document.addEventListener('input', e => INPUT[e.target.dataset.input]?.(e.target.value));
 document.addEventListener('keydown', e => { if(e.key === 'Enter' && !e.isComposing && e.target.dataset.enter){ e.preventDefault(); const [name, ...args] = e.target.dataset.enter.split('|'); DO[name](...args); } });
 document.addEventListener('change', e => CHANGE[e.target.dataset.change]?.(e.target.value, e.target.dataset.folder));

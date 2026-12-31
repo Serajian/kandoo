@@ -2,10 +2,16 @@
   {
     "Version": "1.0.22",
     "Fa": [
-      "کندو روی گوشی از همان لحظهٔ اول با انیمیشن اصلی لوگو باز می‌شود، بدون لوگوی ساده و شش‌ضلعی پیش از آن. بقیهٔ کارها پشت همین انیمیشن انجام می‌شوند."
+      "کندو روی گوشی از همان لحظهٔ اول با انیمیشن اصلی لوگو باز می‌شود، بدون لوگوی ساده و شش‌ضلعی پیش از آن. بقیهٔ کارها پشت همین انیمیشن انجام می‌شوند.",
+      "وقتی سشنی در ترمینال منتظر جواب توست، از خود کندو جوابش را بده، روی مک یا گوشی: همان صفحه را می‌بینی و با فلش‌ها و «تأیید» انتخاب می‌کنی. این برای سشن‌های Claude Code است که کندو باز می‌کند.",
+      "هیچ سشنی که کندو باز می‌کند دیگر پشت سؤال Chrome نمی‌ماند. این سشن‌ها به مرورگر دسترسی ندارند.",
+      "درخواست کانال، دعوت، دیدن تخته، کارت نقش، سقف حجم فایل و فضای ذخیره‌سازی را روی گوشی هم قبول یا رد کن."
     ],
     "En": [
-      "On the phone Kandoo opens with the real logo animation from the first moment, without the plain logo and the hexagon before it. Everything else loads behind it."
+      "On the phone Kandoo opens with the real logo animation from the first moment, without the plain logo and the hexagon before it. Everything else loads behind it.",
+      "When a session waits for you in the terminal, answer it from Kandoo, on the Mac or the phone: you see the same screen and choose with the arrows and “Confirm”. This is for sessions of Claude Code that Kandoo opens.",
+      "No session that Kandoo opens is held up by the question about Chrome any more. These sessions have no access to the browser.",
+      "Accept or decline a request for a channel, an invite, seeing the board, a role card, a file size limit and a change of storage on the phone too."
     ]
   },
   {

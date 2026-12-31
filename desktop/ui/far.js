@@ -1,5 +1,5 @@
 // The board that is shared with a colleague: whose a card is, what is on its way between the two, and who may see it.
-import {D, I, S, T, t, fa, esc, txt, when, iso, zero, sharesOf} from './data.js';
+import {D, I, S, T, t, fa, esc, txt, when, iso, zero, few, sharesOf, STORES} from './data.js';
 import {btn, face, theirFace, tog} from './views.js';
 import {mark} from './marks.js';
 import {attached} from './pics.js';
@@ -32,12 +32,23 @@ export const sees = () => T('متن کارها، گزارش‌ها، یاددا�
 // third says that a board has more readers than the two who share it.
 export const third = ws => ws ? T('اگر این فضای کاری با همکار دیگری هم مشترک باشد، او هم کارهای شما را می‌بیند. فقط برای دیدن.', 'If this workspace is shared with another colleague too, they see your tasks as well, only to look at.')
   : T('اگر این پروژه با همکار دیگری هم مشترک باشد، او هم کارهای شما را می‌بیند. فقط برای دیدن.', 'If this project is shared with another colleague too, they see your tasks as well, only to look at.');
-export function boardAsk(s){
+export const boardAsk = s => boardWords(s) + `
+    <div class="row2" style="margin-top:14px">${btn(T('ببیند', 'Yes'), `shareboard|${s.ID}|1`, 'pri')}${btn(T('فعلاً نه', 'Not now'), `shareboard|${s.ID}|`)}</div>`;
+export function boardWords(s){
   const who = name(I.peer[s.PeerID]), ws = !!s.WorkspaceID;
   return `<p class="quiet" style="margin-top:8px">${ws ? T(`این فضای کاری را قبلاً با ${who} شریک شده‌ای.`, `You share this workspace with ${who} already.`) : T(`این پروژه را قبلاً با ${who} شریک شده‌ای.`, `You share this project with ${who} already.`)} ${T('از این نسخه، هر دو می‌توانید کارهای هم را روی یک تخته ببینید.', 'From this version on, the two of you can see each other’s tasks on one board.')}</p>
-    <p class="hint" style="margin-top:8px">${T(`${who} می‌بیند: متن کارها، گزارش‌ها، یادداشت‌ها و پیوست‌ها، کارهای قبلی هم.`, `${who} sees: the text of tasks, reports, notes and attachments, also of earlier tasks.`)}<br>${T(`${who} نمی‌بیند: پوشهٔ پروژه، پیام‌ها، سؤال‌ها و دستورهای ایجنت.`, `${who} does not see: the folder of the project, messages, and what an agent asks or runs.`)}<br>${third(ws)}</p>
-    <div class="row2" style="margin-top:14px">${btn(T('ببیند', 'Yes'), `shareboard|${s.ID}|1`, 'pri')}${btn(T('فعلاً نه', 'Not now'), `shareboard|${s.ID}|`)}</div>`;
+    <p class="hint" style="margin-top:8px">${T(`${who} می‌بیند: متن کارها، گزارش‌ها، یادداشت‌ها و پیوست‌ها، کارهای قبلی هم.`, `${who} sees: the text of tasks, reports, notes and attachments, also of earlier tasks.`)}<br>${T(`${who} نمی‌بیند: پوشهٔ پروژه، پیام‌ها، سؤال‌ها و دستورهای ایجنت.`, `${who} does not see: the folder of the project, messages, and what an agent asks or runs.`)}<br>${third(ws)}</p>`;
 }
+// shareWords is what an invite of a colleague means.
+export function shareWords(v){
+  const who = name(I.peer[v.PeerID]), it = iso(esc(offeredName(v))), ws = !!v.WorkspaceID, inside = v.Part.projects.map(x => x.name);
+  return `<p class="quiet" style="margin-top:12px">${ws ? T(`${who} می‌خواهد فضای کاری «${it}» را با تو مشترک کند.`, `${who} wants to share the workspace “${it}” with you.`) : T(`${who} می‌خواهد پروژهٔ «${it}» را با تو مشترک کند.`, `${who} wants to share the project “${it}” with you.`)}
+    ${ws ? inside.length ? T('پروژه‌هایش: ', 'Its projects: ') + few(inside) + '.' : T('هنوز پروژه‌ای در آن نیست.', 'There is no project in it yet.') : ''}</p>
+    <p class="hint" style="margin-top:8px">${T('اگر قبول کنی، بدون نقش به کندوی تو می‌آید. هر دو نام و کارت نقش‌های هم و کارهای هم را روی یک تخته می‌بینید: ', 'If you accept, it comes to your Kandoo without a role. You see the names and cards of each other’s roles, and each other’s tasks on one board: ')}${sees()} ${third(ws)}</p>`;
+}
+export const askWords = a => { const r = I.remote[a.RemoteID], mine = iso(esc(I.role[a.RoleID]?.Name || '?')); return T(`نقش ${iso(esc(r.Role))} می‌خواهد با نقش ${mine} تو کانال داشته باشد.`, `${iso(esc(r.Role))} asks for a channel with your role ${mine}.`); };
+export const accessWords = c => T('طرف مقابل فضای ذخیره‌سازی‌اش را به ' + STORES[c.AccessNew] + ' روی سرور دیگری عوض کرده. تا قبول نکنی پیام‌ها فقط مستقیم می‌روند.', 'They moved their storage to ' + STORES[c.AccessNew] + ' on another server. Until you accept, messages only go directly.');
+export const capWords = c => T('طرف مقابل سقف فایل ' + fa(c.CapAskedMB) + ' مگابایت می‌خواهد.', 'They ask for a file cap of ' + c.CapAskedMB + ' MB.');
 export function above(p){
   const said = inScope(p).map(s => {
     const who = name(I.peer[s.PeerID]);

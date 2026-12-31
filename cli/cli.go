@@ -112,6 +112,8 @@ func Run(ctx context.Context, e Env) int {
 		return 0
 	case "hook":
 		return hook(ctx, client, e, args)
+	case "screen":
+		return screen(ctx, client, e, args)
 	}
 	op, req, err := parse(name, args, e)
 	if err == nil {

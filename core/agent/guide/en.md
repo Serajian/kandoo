@@ -149,6 +149,16 @@ Because that channel is set to “Ask me”: a message does not reach your agent
 1. Open “Needs you” at the top of the menu.
 2. Read the message and press “Approve” or “Reject”. For a task you see “Do it now” or “For later”, and for a message that leaves you “Let it go”. The conditions of a task are listed under its text. “Reject” opens a place for the reason. It is optional, and “Reject it” finishes.
 You can also approve or reject from the Kandoo icon in the menu bar of the Mac. What you approved or rejected before is under “History”, at the bottom of that page.
+### terminal | pending role | A session waits for me in the terminal. How do I answer from Kandoo?
+> go|pending | Needs you
+Before it starts or in the middle of its work, Claude Code sometimes asks something that only shows in the Terminal window, such as whether you trust the folder, or news after an update. Kandoo shows you that same screen, on the Mac and on the phone.
+1. Under “Needs you”, press the row “A session waits for your answer in the terminal”. On the phone it is under “Needs you” too.
+2. Read the text. The chosen answer is coloured, and ↑ and ↓ change it.
+3. Press “Confirm”. When another question follows, it comes in the same place.
+- Only these four keys are sent: confirm, up, down and Esc. Writing text, such as a login code, is not possible from here.
+- “Put it aside” takes the news away until the screen changes. The session goes on waiting.
+- This is for sessions of Claude Code that Kandoo itself opened in Terminal. A session you open in the terminal yourself, and those of Codex, can only be answered there.
+- Sessions that Kandoo opens in Terminal have no access to the browser Chrome, so that its question does not hold them up. If you need the browser, open the session yourself.
 ### skill | pending role | What does it mean that the Kandoo skill is old?
 > go|pending | Needs you
 The Kandoo skill is the text that teaches an agent how to work with Kandoo. A new version of Kandoo sometimes changes it.
@@ -376,6 +386,8 @@ Only devices of your own Tailscale account can reach it. If you lose the phone, 
 ### onphone | prefs chats tasks | What can I do on the phone?
 > prefs|phone | Phone
 - Answer the questions of agents and messages, and check finished tasks.
+- Answer a session that waits for you in the terminal, with the same keys.
+- “Accept” or “Decline” a request for a channel, an invite to a project, seeing the board, a role card, a file size limit and a change of storage. The finer settings of a channel are on the Mac.
 - See the board of every project and give new tasks.
 - Chat with your colleague: text, pictures, files and voice messages.
 - Write to any role: in “Chats”, press “Roles”. Roles of projects you set aside are there too. A role of your own gets the message without approval, one of a colleague after they allow it. The answer of the agent comes in the same place.
@@ -394,8 +406,8 @@ Some commands of Claude Code are locked: an agent may not start them itself. Wit
 - A command that you run from a task takes the task to the new session; the reports and questions that follow come on the same card.
 - The column “Second yes” says which commands ask once more. For merging, tagging and releasing it cannot be switched off.
 - When another session is busy in the same folder, nothing opens and the phone tells you.
-- When the session does not start within a minute, “Claude waits for your answer on the Mac” comes on the phone. Answer in the Terminal window on the Mac and the session starts; the news goes away by itself.
-A session that is opened from the phone has no access to the browser Chrome. If Claude Code was never opened in that folder, it asks on the Mac itself the first time whether you trust the folder. What it asks once after an update of its own can only be answered on the Mac as well. Running commands is for Claude Code only, and commands that are in the folder of one project only are not on the list.
+- When Claude Code asks something before it starts, “A session on the Mac waits for your answer” comes on the phone, and you answer it there. Then your command runs.
+A session that Kandoo opens in Terminal has no access to the browser Chrome. Running commands is for Claude Code only, and commands that are in the folder of one project only are not on the list.
 ### backup | prefs | How do I make a backup?
 > prefs|adv | Advanced
 1. In Settings, “Advanced” tab, press “Create” beside “Encrypted backup”.

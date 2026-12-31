@@ -38,9 +38,10 @@ button.pcard{flex:none;transition:background .15s var(--ease)}
 #app .pm{display:block;font-size:var(--t1);line-height:1.7;color:var(--sub);overflow-wrap:anywhere}
 #app .flag{display:inline-block;font-size:var(--t1)}
 #app .none{margin:auto;color:var(--sub)}
-.pmore{display:flex;gap:10px;margin-top:auto;padding-top:14px;font-size:var(--t2)}
-.pmore svg{flex:none;width:20px;height:20px;margin-top:3px}
-.pmore b{font-weight:600}
+#app .term{flex:1 1 auto;margin:0;max-height:none;border-radius:14px;font-size:13px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.tkeys{display:grid;grid-template-columns:1fr 1fr 1fr 2fr;gap:8px;margin:0}
+.tkeys .btn{justify-content:center;padding-inline:4px}
+#app .diff{grid-template-columns:1fr}
 .pane h2{font-size:var(--t4);font-weight:600;line-height:1.6;overflow-wrap:anywhere}
 .ptext{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
 #app .pane .ptext{color:var(--ink)}

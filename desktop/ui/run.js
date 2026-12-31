@@ -26,7 +26,7 @@ export const runBody = () => {
   const {state, session:s, command, role} = S.run, r = I.role[role];
   if(state === 'busy') return `<p class="hint">${about()}</p><h3>${s ? T('سشن دیگری در این پوشه مشغول است', 'Another session is busy in this folder') : T('یک سشن تازه همین الان دارد باز می‌شود', 'A new session is opening right now')}</h3>
     ${s ? `<div class="runwho"><span class="hint">${AGENTS[s.Agent] || esc(s.Agent)} · ${T('آخرین فعالیت: ', 'last active: ')}${when(s.LastActive)}</span><b dir="auto">${esc(sessName(s))}</b></div>` : ''}
-    <p>${s ? T('دو سشن هم‌زمان در یک پوشه کار هم را خراب می‌کنند. وقتی تمام شد، دوباره بزن.', 'Two sessions at once in one folder spoil each other’s work. Press again when it is done.') : T('یک دقیقه صبر کن. اگر باز نشد، شاید Claude Code روی مک دربارهٔ این پوشه سؤالی دارد.', 'Give it a minute. If it does not open, Claude Code may be asking something about this folder on the Mac.')}</p>
+    <p>${s ? T('دو سشن هم‌زمان در یک پوشه کار هم را خراب می‌کنند. وقتی تمام شد، دوباره بزن.', 'Two sessions at once in one folder spoil each other’s work. Press again when it is done.') : T('یک دقیقه صبر کن. اگر Claude Code اول سؤالی داشته باشد، همین‌جا در کندو می‌آید.', 'Give it a minute. If Claude Code asks something first, it comes here in Kandoo.')}</p>
     <p class="flab">${T('دستور تو', 'Your command')}</p>${code(command)}`;
   return `<p class="hint">${about()}</p><h3>${T('این دستور تأیید دوم می‌خواهد', 'This command wants a second yes')}</h3>
     <p>${T('نتیجه‌اش ممکن است از مک تو بیرون برود، مثل ادغام، تگ یا انتشار.', 'What it does may leave your Mac, like a merge, a tag or a release.')}</p>

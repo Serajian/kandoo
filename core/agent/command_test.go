@@ -61,28 +61,18 @@ func TestCommandLine_GivesTheShellNothingToRun(t *testing.T) {
 	if err := os.Mkdir(folder, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "claude"), []byte("#!/bin/sh\nprintf '%s\\n' \"$#\" \"$1\" \"$KANDOO_RUN\"\n"), 0o700); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "claude"), []byte("#!/bin/sh\nprintf '%s\\n' \"$#\" \"$1\" \"$2\" \"$KANDOO_RUN\"\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for _, words := range []string{
 		"; touch hacked", "$(touch hacked)", "`touch hacked`", "' ; touch hacked ; '", "'\\'' && touch hacked", "\" | touch hacked", "\\' & touch hacked #", "!! !touch * ~ > hacked", "=ls {a,b} می‌شود",
 	} {
 		text := "/flow:task " + words
-		cmd := exec.Command("/bin/zsh", "-fc", commandLine(core.Role{Folder: folder}, Run{ID: "r'1; touch hacked", Command: text}))
+		cmd := exec.Command("/bin/zsh", "-fc", commandLine(dir, core.Role{Folder: folder}, Run{ID: "r'1; touch hacked", Command: text}))
 		cmd.Env, cmd.Dir = []string{"PATH=" + dir + ":/usr/bin:/bin"}, dir
 		out, err := cmd.CombinedOutput()
-		if want := "1\n" + text + "\nr'1; touch hacked\n"; err != nil || string(out) != want {
+		if want := "2\n--no-chrome\n" + text + "\nr'1; touch hacked\n"; err != nil || string(out) != want {
 			t.Errorf("want %q, got %q, %v", want, out, err)
-		}
-	}
-	for _, c := range []struct {
-		run  Run
-		want string
-	}{{Run{Phone: true, Command: "/flow:task"}, "2\n--no-chrome\n\n"}, {Run{Phone: true}, "1\n--no-chrome\n\n"}, {Run{}, "0\n\n\n"}} {
-		cmd := exec.Command("/bin/zsh", "-fc", commandLine(core.Role{Folder: folder}, c.run))
-		cmd.Env = []string{"PATH=" + dir + ":/usr/bin:/bin"}
-		if out, err := cmd.CombinedOutput(); err != nil || string(out) != c.want {
-			t.Errorf("%+v: want %q, got %q, %v", c.run, c.want, out, err)
 		}
 	}
 	for _, d := range []string{dir, folder} {

@@ -10,7 +10,8 @@ import {taskForm, onBoard, stopping} from './tasks.js';
 import {filesOf, picSrc} from './pics.js';
 import {farWay} from './way.js';
 import {runBody, runFoot, runTitle} from './run.js';
-import {boardAsk, boardSwitch, boardTitle, offeredName, sees, third} from './far.js';
+import {accessWords, askWords, boardAsk, boardSwitch, boardTitle, capWords, sees, shareWords, third} from './far.js';
+import {screenAside, screenKeys, screenOf, screenText, screenWhose} from './screen.js';
 import {picked, hits, token, offers, field, lately} from './pick.js';
 
 // Every dialog closes with the cross at its top, Esc or a click beside it. One that does something has “Cancel” next to its button too.
@@ -138,11 +139,9 @@ function shareWho(m, all, sent, ws){
 function sharein(m){
   const v = D.Invites.find(v => v.ID === m.id && !v.Here && v.Status === 'asked'), p = v && I.peer[v.PeerID];
   if(!v) return '';
-  const who = iso(esc(p?.Name || '?')), name = iso(esc(offeredName(v))), ws = !!v.WorkspaceID, inside = v.Part.projects.map(x => x.name);
+  const who = iso(esc(p?.Name || '?'));
   return box(T('دعوت به اشتراک', 'Invite to share'), `<div class="row2" style="gap:11px;margin-top:12px">${face(p, true)}<div style="font-weight:600">${who}</div></div>
-    <p class="quiet" style="margin-top:12px">${ws ? T(`${who} می‌خواهد فضای کاری «${name}» را با تو مشترک کند.`, `${who} wants to share the workspace “${name}” with you.`) : T(`${who} می‌خواهد پروژهٔ «${name}» را با تو مشترک کند.`, `${who} wants to share the project “${name}” with you.`)}
-    ${ws ? inside.length ? T('پروژه‌هایش: ', 'Its projects: ') + few(inside) + '.' : T('هنوز پروژه‌ای در آن نیست.', 'There is no project in it yet.') : ''}</p>
-    <p class="hint" style="margin-top:8px">${T('اگر قبول کنی، بدون نقش به کندوی تو می‌آید. هر دو نام و کارت نقش‌های هم و کارهای هم را روی یک تخته می‌بینید: ', 'If you accept, it comes to your Kandoo without a role. You see the names and cards of each other’s roles, and each other’s tasks on one board: ')}${sees()} ${third(ws)}</p>
+    ${shareWords(v)}
     ${row2(btn(T('قبول', 'Accept'), 'answershare|1', 'pri') + btn(t('reject'), 'answershare|'), 22)}`);
 }
 
@@ -168,7 +167,7 @@ function askin(m){
   if(!a) return '';
   const who = esc(I.peer[r.peer]?.Name || '?');
   return box(t('askChan'), `<div class="row2" style="gap:11px;margin-top:12px">${face(I.peer[r.peer], true)}<div><div style="font-weight:600">${who}</div><div class="hint">${T('در پروژهٔ ', 'In ')}${iso(esc(I.proj[r.project]?.Name || r.Project))}${r.shares.length ? '' : ' · ' + T('با تو مشترک نیست', 'not shared with you')}</div></div></div>
-    <p class="quiet" style="margin-top:12px">${T(`نقش ${iso(esc(r.Role))} می‌خواهد با نقش ${iso(esc(roleName(a.RoleID)))} تو کانال داشته باشد.`, `${iso(esc(r.Role))} asks for a channel with your role ${iso(esc(roleName(a.RoleID)))}.`)}</p>
+    <p class="quiet" style="margin-top:12px">${askWords(a)}</p>
     <div class="sect">${t('theirCard')}</div><p class="quiet body" dir="auto">${esc(r.Card) || T('هنوز ننوشته', 'Not written yet')}</p>
     ${m.side ? sideForm(m.side) : ''}${row2(btn(t('accept'), 'askyes', 'pri', m.side ? '' : 'disabled') + btn(t('reject'), 'askno'), 22)}`);
 }
@@ -251,8 +250,8 @@ function chanPrefs(m){
   const num = (k, l, n) => lrow(l, n, inp('ch-' + k, fa(s[k]), {save:'side|' + k, cls:'num', label:l}));
   return box(chTitle(c, projOf(s.RoleID)?.ID), `
     <p class="${chBad(c) ? 'errbox' : 'hint'}" style="margin-top:10px">${txt(chState(c))}</p>
-    ${c.AccessNew ? `<div class="note">${T('طرف مقابل فضای ذخیره‌سازی‌اش را به ' + STORES[c.AccessNew] + ' روی سرور دیگری عوض کرده. تا قبول نکنی پیام‌ها فقط مستقیم می‌روند.', 'They moved their storage to ' + STORES[c.AccessNew] + ' on another server. Until you accept, messages only go directly.')}${row2(btn(t('approveShort'), 'access|1', 'pri') + btn(t('reject'), 'access|', 'quiet'), 8)}</div>` : ''}
-    ${c.CapAskedMB && !c.CapAskedHere ? `<div class="note">${T('طرف مقابل سقف فایل ' + fa(c.CapAskedMB) + ' مگابایت می‌خواهد.', 'They ask for a file cap of ' + c.CapAskedMB + ' MB.')}${row2(btn(t('approveShort'), 'capanswer|1', 'pri') + btn(t('reject'), 'capanswer|', 'quiet'), 8)}</div>` : ''}
+    ${c.AccessNew ? `<div class="note">${accessWords(c)}${row2(btn(t('approveShort'), 'access|1', 'pri') + btn(t('reject'), 'access|', 'quiet'), 8)}</div>` : ''}
+    ${c.CapAskedMB && !c.CapAskedHere ? `<div class="note">${capWords(c)}${row2(btn(t('approveShort'), 'capanswer|1', 'pri') + btn(t('reject'), 'capanswer|', 'quiet'), 8)}</div>` : ''}
     ${c.Sides.length > 1 ? `<div class="sect">${T('تنظیم کدام سر؟', 'Which end?')}</div>${seg(c.Sides.map(x => [x.RoleID, esc(roleName(x.RoleID))]), s.RoleID, 'm|role')}` : ''}
     ${c.PeerID && c.Remote.Card ? `<div class="sect">${t('theirCard')}</div><p class="quiet body" dir="auto">${esc(c.Remote.Card)}</p>` : ''}
     <div class="sect">${t('incoming')}</div><div class="rows">${lrow(T('همهٔ پیام‌های این کانال', 'Everything from this channel'), '', seg([[true, t('withOk')], [false, t('direct')]], s.AskIn, 'chside|AskIn'))}
@@ -468,6 +467,9 @@ const DIALOGS = {
   rmproj:() => ask(t('remove'), gone(S.project) + T('پروژهٔ «' + esc(I.proj[S.project]?.Name) + '» با ' + count(projRoles(S.project).length, 'نقش', '') + 'ش حذف می‌شود. کانال‌هایشان بسته می‌شوند و پیام‌هایی که هنوز تحویل نشده‌اند پاک می‌شوند.', 'The project “' + esc(I.proj[S.project]?.Name) + '” goes with its ' + projRoles(S.project).length + ' roles. Their channels close and messages not yet delivered are deleted.'), t('rmDo'), 'rmproj', {bad:true}),
   rmrole:m => ask(T('حذف صندوق ', 'Remove the mailbox of ') + esc(roleName(S.role)), m.left.Channels || m.left.Messages ? T(fa(m.left.Channels) + ' کانال باز بسته می‌شود و ' + fa(m.left.Messages) + ' پیام که هنوز تحویل نشده پاک می‌شود. به طرف‌های مقابل خبر داده می‌شود.', m.left.Channels + ' open channels close and ' + m.left.Messages + ' messages not yet delivered are deleted. The other sides are told.') : T('MCP و hook و اسکیل کندو از پوشه پاک می‌شوند.', 'Kandoo MCP, hook and skill leave the folder.'), t('rmDo'), 'rmrolego', {bad:true}),
   skill:m => box(T('نسخهٔ تازهٔ اسکیل', 'A newer skill'), `<p class="quiet" style="margin-top:8px">${T('ایجنت در سشن بعدی‌اش نسخهٔ تازه را می‌خواند.', 'The agent reads the new version in its next session.')}</p>${m.diffs.map(d => (m.diffs.length > 1 ? `<div class="sect">${d.roles.map(n => iso(esc(n))).join(T('، ', ', '))}</div>` : '') + diff(d.Old, d.New)).join('')}${row2(btn(m.ids.length > 1 ? T('نصب همه', 'Install all') : T('نصب کن', 'Install'), 'skillinstall', 'pri') + cancel())}`, {cls:'wide'}),
+  screen:m => { const x = screenOf(m.id); return x ? box(T('سشن منتظر جواب توست', 'The session waits for your answer'), `<p class="hint" style="margin-top:8px">${esc(screenWhose(x))}</p>
+    <p class="quiet" style="margin-top:8px">${T('این صفحهٔ همان پنجرهٔ Terminal است. با فلش‌ها گزینه را عوض کن و «تأیید» را بزن.', 'This is what stands in the Terminal window. Change the choice with the arrows, then press “Confirm”.')}</p>
+    ${screenText(x)}<div class="row2 tkeys">${screenKeys(x)}${screenAside(x)}</div>`, {w:720}) : ''; },
   run:() => S.run ? box(runTitle(), `<div class="runbox">${runBody()}</div>${row2(runFoot('close'))}`, {w:520}) : '',
   treset:() => ask(t('testReset'), t('testResetNote'), t('testResetDo'), 'testreset', {bad:true}),
   logout:() => box(t('logoutTitle'), `<div class="rows" style="margin-top:14px"><button class="lrow" data-a="logout|"><span class="l"><b>${t('logoutOnly')}</b><span class="path" style="direction:inherit">${t('logoutOnlyNote')}</span></span></button>

@@ -349,7 +349,7 @@ export function vPending(){
         <span class="rroute">${m.Status === 'held' ? T('می‌خواهد بفرستد · ', 'Wants to send · ') : ''}${kind(m.Kind)} · ${route(m)}${m.Reminders.length ? SEP() + count(m.Reminders.length, 'یادآوری', 'reminders') : ''}${m.Files.length ? SEP() + count(m.Files.length, 'پیوست', 'files') : ''}</span></button>
       ${S.no === m.ID ? whyNot(m) : `<div class="row2" style="flex-direction:column;align-items:stretch;width:150px;flex:0 0 150px">${decide(m, true)}</div>`}</div>`;
   return `<section class="pane"><div class="head"><h1>${t('pending')}</h1><p class="sub">${t('pendingSub')}</p></div>
-    ${more.length ? `<div class="rows" style="margin-bottom:14px">${more.map(([l, n, a]) => `<button class="lrow" data-a="${a}"><span class="bell"></span><span class="l"><b>${l}</b><span class="path" style="direction:inherit">${txt(n)}</span></span><span class="v">${T('دیدن', 'Look')}</span></button>`).join('')}</div>` : ''}${ms.length ? `<div class="row2" style="margin-bottom:6px">${btn(t('approveAll'), 'open|okall')}</div>${ms.map(card).join('')}`
+    ${more.length ? `<div class="rows" style="margin-bottom:14px">${more.map(([l, n, a]) => `<button class="lrow" data-a="${a}"><span class="bell"></span><span class="l"><b>${l}</b><span class="path" style="direction:inherit">${txt(n)}</span></span><span class="v">${a.startsWith('open|screen|') ? T('جواب بده', 'Answer') : T('دیدن', 'Look')}</span></button>`).join('')}</div>` : ''}${ms.length ? `<div class="row2" style="margin-bottom:6px">${btn(t('approveAll'), 'open|okall')}</div>${ms.map(card).join('')}`
       : waits.length ? '' : empty(t('emptyPending'), btn(t('all'), 'go|all'))}${old ? skillRow(old) : ''}${past()}</section>`;
 }
 // past is what the user has decided before, dim under what waits.
@@ -361,7 +361,8 @@ function past(){
 }
 // What waits for a yes without being a message: what, whose, where. The badge of the Mac counts the same in notify.go.
 export function asks(){
-  const out = incoming().map(a => [T('می‌خواهد کانال بزند', 'Asks for a channel'), remoteName(I.remote[a.RemoteID]) + ' ↔ ' + iso(roleName(a.RoleID)), 'open|askin|' + a.ID]);
+  const out = D.Screens.map(x => [T('سشن در ترمینال منتظر جواب توست', 'A session waits for your answer in the terminal'), names(roleName(x.RoleID), projOf(x.RoleID)?.Name || '?'), 'open|screen|' + x.ID]);
+  incoming().forEach(a => out.push([T('می‌خواهد کانال بزند', 'Asks for a channel'), remoteName(I.remote[a.RemoteID]) + ' ↔ ' + iso(roleName(a.RoleID)), 'open|askin|' + a.ID]));
   D.Invites.filter(v => !v.Here && v.Status === 'asked').forEach(v => out.push([T('می‌خواهد با تو مشترک کند', 'Wants to share with you'), names(I.peer[v.PeerID]?.Name, offeredName(v)), 'open|sharein|' + v.ID]));
   D.Jobs.filter(j => !j.PeerID).forEach(j => {
     if(j.State === 'inbox' && !j.MessageID) out.push([T('یک کار تازه می‌خواهد', 'Wants something done'), names(who(j, j.AskedBy), j.Title), 'gojob|' + j.ID]);

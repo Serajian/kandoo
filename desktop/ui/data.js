@@ -33,7 +33,7 @@ const by = (list, key = 'ID') => Object.fromEntries(list.map(x => [x[key], x]));
 
 export function take(state){
   D = state; LANG = D.Lang === 'en' ? 'en' : 'fa';
-  for(const k of ['Workspaces','Projects','Roles','Channels','Messages','Sessions','Events','Devices','Peers','Stores','Kept','Commands','Shares','Homes','Links','Chats','Jobs','Invites','OldPeers','Speech','Late']) D[k] ||= [];
+  for(const k of ['Workspaces','Projects','Roles','Channels','Messages','Sessions','Events','Devices','Peers','Stores','Kept','Commands','Shares','Homes','Links','Chats','Jobs','Invites','OldPeers','Speech','Late','Screens']) D[k] ||= [];
   D.Snoozes ||= {}; D.Archived ||= {}; D.SignedOut ||= {};
   // Who writes without a role is the end of a channel all the same, under their own name.
   D.Channels.forEach(c => { c.Sides ||= []; c.Sides.forEach(s => s.AutoKinds ||= []); if(c.Remote?.Person) c.Remote.Role = T('بدون نقش', 'no role'); });

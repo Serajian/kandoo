@@ -295,3 +295,61 @@ func TestCommands_ShowsThePhoneOnlyWhatIsAllowed(t *testing.T) {
 		t.Errorf("on the phone: want the one allowed, got %+v", got)
 	}
 }
+
+// stuck is a session that stands at a question of its own in the terminal. It
+// gives the keys that come for it.
+func (x runner) stuck(text string) <-chan string {
+	key := make(chan string, 1)
+	go func() {
+		got, err := agent.NewClient(x.app.core.Dir()).Do(x.t.Context(), "screen", agent.Request{Folder: x.role.Folder, Name: "t1", Run: "a", PID: os.Getpid(), Body: text})
+		if err == nil {
+			key <- got
+		}
+	}()
+	return key
+}
+
+func TestScreen_IsAnsweredFromThePhone(t *testing.T) {
+	x := newRunner(t, `{"/flow:task":false}`)
+	x.app.server.StartDelay, x.app.server.ScreenDelay = time.Millisecond, 0
+	x.press("a", "/flow:task", nil)
+	key := x.stuck("Trust it?")
+	eventually(t, "a notice", func() bool { return x.shell.noted("screen:t1") })
+	s := x.state()
+	if len(s.Screens) != 1 || s.Screens[0].Text != "Trust it?" || s.Screens[0].RoleID != x.role.ID || len(s.Late) != 0 {
+		t.Fatalf("want the question itself instead of news about it, got %+v, late %+v", s.Screens, s.Late)
+	}
+	seen := s.Screens[0].Seen
+	for name, bad := range map[string]obj{
+		"another text": {"ID": "t1", "Seen": "x", "Key": "enter"},
+		"other words":  {"ID": "t1", "Seen": seen, "Key": "rm -rf ~\r"},
+		"another one":  {"ID": "t2", "Seen": seen, "Key": "enter"},
+	} {
+		if got := x.phone.call("screen.press", bad); got.Code != "not_found" && got.Code != "not_allowed" {
+			t.Errorf("%s: want no key pressed, got %+v", name, got)
+		}
+	}
+	if got := x.phone.call("screen.press", obj{"ID": "t1", "Seen": seen, "Key": "down"}); got.Code != "" {
+		t.Errorf("want the key pressed, got %+v", got)
+	}
+	if got := <-key; got != "down" {
+		t.Errorf("want the arrow in the terminal, got %q", got)
+	}
+	eventually(t, "the notice goes", func() bool {
+		x.shell.mu.Lock()
+		defer x.shell.mu.Unlock()
+		return slices.Contains(x.shell.withdrawn, "screen:t1")
+	})
+}
+
+func TestScreen_StaysAsideUntilItChanges(t *testing.T) {
+	x := newRunner(t, `{}`)
+	x.app.server.ScreenDelay = 0
+	x.stuck("Trust it?")
+	eventually(t, "the question", func() bool { return len(x.state().Screens) == 1 })
+	if got := x.phone.call("screen.aside", obj{"ID": "t1", "Seen": x.state().Screens[0].Seen}); got.Code != "" || len(x.state().Screens) != 0 {
+		t.Errorf("want it out of sight, got %+v, %+v", got, x.state().Screens)
+	}
+	x.stuck("And this one?")
+	eventually(t, "the next question", func() bool { return len(x.state().Screens) == 1 })
+}

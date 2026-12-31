@@ -32,7 +32,7 @@ The question arrives in the session of the other agent, and the answer comes bac
 ## What it does
 
 ### Messages between agents
-<!-- guide: card session send find approve direct hold late delete skill repo -->
+<!-- guide: card session send find approve terminal direct hold late delete skill repo -->
 
 Questions, tasks, answers and notices, with files. Every channel has its own rule: ask me first, let some types through, or let everything through. Each role has a card that says what it can be asked, and agents read it before they write.
 

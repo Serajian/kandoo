@@ -103,10 +103,14 @@ func init() {
 		"command.list":      {run: do((*App).commands)},
 		"command.run":       {run: do((*App).runCommand)}, // like role.open, and never for another device
 		"command.told":      {run: act(func(a *A, _ C, in byID) error { a.server.Told(in.ID); return nil })},
-		"role.cardWrite":    {run: act((*App).askCard)},
-		"agent.signIn":      {run: act((*App).signIn)},
-		"role.undelivered":  {about: "ID", run: do((*App).undelivered)},
-		"role.remove":       {about: "ID", run: act((*App).removeRole)},
+		"screen.press": {run: do(func(a *A, ctx C, in struct{ ID, Seen, Key string }) (any, error) {
+			return a.server.Press(ctx, in.ID, in.Seen, in.Key)
+		})},
+		"screen.aside":     {run: act(func(a *A, _ C, in struct{ ID, Seen string }) error { a.server.Aside(in.ID, in.Seen); return nil })},
+		"role.cardWrite":   {run: act((*App).askCard)},
+		"agent.signIn":     {run: act((*App).signIn)},
+		"role.undelivered": {about: "ID", run: do((*App).undelivered)},
+		"role.remove":      {about: "ID", run: act((*App).removeRole)},
 
 		"repo.set":    {about: "RoleID", run: act((*App).changeRepo)},
 		"repo.find":   {about: "RoleID", run: do((*App).findRepo)},

@@ -627,7 +627,8 @@ var phoneMethods = []string{
 	"chat.list", "chat.media", "chat.heard",
 	"call.start", "call.answer", "call.say", "call.end", "call.report",
 	"role.open", // work that is started needs its agent
-	"command.run", "command.told",
+	"command.run", "command.told", "screen.press", "screen.aside",
+	"channel.defaults", "ask.accept", "ask.decline", "share.answer", "share.board", "role.card", "role.cardReject", "channel.capAnswer", "channel.accessAnswer", // all that waits for a yes
 }
 
 func phoneMay(method string, args json.RawMessage) error {
@@ -726,8 +727,56 @@ func (p *phones) call(r *http.Request, method string, args json.RawMessage) (any
 		}
 		in.phone = true
 		return p.app.runCommand(r.Context(), in)
+	case "ask.accept", "role.card", "share.board":
+		return p.yes(r.Context(), method, args)
 	}
 	return p.app.Call(r.Context(), method, args)
+}
+
+// yes answers what waits for one. On the Mac the same methods also change what
+// is settled already; a phone gets no further than the answer.
+func (p *phones) yes(ctx context.Context, method string, args json.RawMessage) (any, error) {
+	in, err := decode[struct {
+		ID, Card string
+		On       bool
+	}](args)
+	if err != nil {
+		return nil, err
+	}
+	c := p.app.core
+	if method == "role.card" {
+		r, err := c.Role(ctx, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		if r.CardNew == "" || in.Card != r.CardNew { // the agent wrote another one meanwhile
+			return nil, core.ErrWrongStatus
+		}
+		return p.app.Call(ctx, method, args)
+	}
+	all, err := c.Shares(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if method == "share.board" {
+		if !slices.ContainsFunc(all, func(s core.Share) bool { return s.ID == in.ID && s.Board == core.BoardUnasked }) {
+			return nil, core.ErrWrongStatus
+		}
+		return p.app.Call(ctx, method, args)
+	}
+	for _, s := range all { // a channel, with what is usual for the role
+		for _, a := range s.Asks {
+			if a.ID != in.ID {
+				continue
+			}
+			side, _, err := c.Defaults(ctx, a.RoleID)
+			if err != nil {
+				return nil, err
+			}
+			return c.AcceptAsk(ctx, in.ID, side)
+		}
+	}
+	return nil, core.ErrNotFound
 }
 
 // slow gives a request the time that a file needs over a mobile network.

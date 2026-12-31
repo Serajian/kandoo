@@ -11,7 +11,8 @@ import {calls, inCall, phoneCall, ringing, ringPage} from '../call.js';
 import {sentence} from '../says.js';
 import {dictation} from '../mic.js';
 import {splash} from '../splash.js';
-import {at, head, look, over, page, pane} from './pages.js';
+import {screens} from '../screen.js';
+import {answer, at, head, look, over, page, pane} from './pages.js';
 import {bringing, mark, sized} from './voice.js';
 import {hear, mating, took} from './roles.js';
 
@@ -99,7 +100,7 @@ async function subscribe(){
 const sweep = () => canPush && worker.ready.then(r => r.getNotifications()).then(all => all.forEach(n => n.close())).catch(() => {});
 
 /* ---------- calls ---------- */
-const READS = ['command.list', 'file.look', 'chat.list', 'chat.look', 'chat.media']; // these change nothing that the page shows
+const READS = ['channel.defaults', 'command.list', 'file.look', 'chat.list', 'chat.look', 'chat.media']; // these change nothing that the page shows
 // Files and recordings go as they are.
 function upload(what, about, files){
   const form = new FormData();
@@ -174,6 +175,7 @@ function render(){
   const calling = inCall(), rings = stage === 'in' && ringing(); // a call goes on without the Mac for a while, so nothing hides it
   if(stage === 'in' && over() && !calling && !rings) return DO.back(); // what the page was about is done
   if(stage === 'in' && at.page === 'mate' && !document.hidden) hear(at.id);
+  if(stage === 'in' && at.page === 'want') usual(answer(at.id)?.role);
   const where = calling ? 'call' : rings ? 'ring' : [stage, stage === 'in' && asksPush(), LANG, at.page, at.id].join('|'), html = calling ? phoneCall() : rings ? ringPage() : VIEW[stage](), same = shown === where;
   swap($('app'), html, {same, first:!shown, focus:!S.focus});
   shown = where;
@@ -182,6 +184,15 @@ function render(){
   phone.settle();
   if(S.focus){ const x = $(S.focus); S.focus = null; x?.focus(); }
   play();
+}
+
+// usual asks what a new channel of a role starts with, before the user says yes to it.
+async function usual(role){
+  if(!role || S.usual?.role === role) return;
+  S.usual = {role};
+  const r = await call('channel.defaults', {ID:role});
+  S.usual = r.ok ? {role, side:r.value.Side} : null;
+  if(r.ok) render();
 }
 
 /* ---------- from page to page ---------- */
@@ -239,7 +250,8 @@ const DO = {
     render();
   },
   cmdpick:name => { S.cmd.pick = name; render(); }, cmdall:() => { S.cmd.all = true; render(); },
-  told:id => call('command.told', {ID:id}),
+  told:id => call('command.told', {ID:id}), ...screens({call, toast, render, gone:() => {}}),
+  want:async (id, yes) => { const x = answer(id); if(x && (await call(...(yes ? x.yes : x.no))).ok) decided(); },
   cmdgo:() => starter.run(S.cmd.role, S.cmd.job, cmdText()),
   ok:async id => {
     const job = jobOf(I.msg[id]);

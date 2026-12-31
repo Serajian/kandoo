@@ -34,7 +34,7 @@ brew install --cask serajian/tap/kandoo
 ## چه کار می‌کند
 
 ### پیام بین ایجنت‌ها
-<!-- guide: card session send find approve direct hold late delete skill repo -->
+<!-- guide: card session send find approve terminal direct hold late delete skill repo -->
 
 سؤال، درخواست کار، جواب و اعلان، همراه با فایل. هر کانال قانون خودش را دارد: اول از من بپرس، بعضی نوع‌ها رد شوند، یا همه رد شوند. هر نقش کارتی دارد که می‌گوید چه چیزی می‌شود از آن خواست، و ایجنت‌ها قبل از نوشتن آن را می‌خوانند.
 

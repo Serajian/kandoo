@@ -58,6 +58,7 @@ type news struct {
 	call     *CallView
 	over     CallOver
 	late     []agent.Run
+	screens  []agent.Screen
 }
 
 func (n *notifier) step(ctx context.Context) error {
@@ -76,6 +77,7 @@ func (n *notifier) step(ctx context.Context) error {
 		in.held[scope] = true
 	}
 	in.jobs, in.late = append(in.jobs, load(&l, c.Asks)...), n.app.server.Late()
+	in.screens = load(&l, n.app.server.Screens)
 	in.chats, in.shares, in.invites = load(&l, c.ChatRooms), load(&l, c.Shares), load(&l, c.Invites)
 	if l.err != nil {
 		return l.err
@@ -322,8 +324,23 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 		}
 		n.shown[id] = true
 	}
+	// A session that Kandoo opened stands at a question of its own in the terminal.
+	for _, x := range in.screens {
+		id := "screen:" + x.ID
+		asked[id] = true
+		notify, held := place("", x.RoleID)
+		if held {
+			continue
+		}
+		waiting++
+		if !first && !n.shown[id] && !x.Next && notify && on(in.settings, "notify_mac") {
+			notes = append(notes, Note{ID: id, Title: words.say("سشن در ترمینال منتظر جواب توست", "A session waits for your answer in the terminal"), Subtitle: words.role(x.RoleID),
+				Body: words.say("در کندو ببین چه می‌پرسد و همان‌جا جواب بده.", "See in Kandoo what it asks, and answer there."), Page: id, Phone: true})
+		}
+		n.shown[id] = true
+	}
 	for id := range n.shown {
-		if (strings.HasPrefix(id, "new:") || strings.HasPrefix(id, "wish:") || strings.HasPrefix(id, "check:") || strings.HasPrefix(id, "late:")) && !asked[id] {
+		if (strings.HasPrefix(id, "new:") || strings.HasPrefix(id, "wish:") || strings.HasPrefix(id, "check:") || strings.HasPrefix(id, "late:") || strings.HasPrefix(id, "screen:")) && !asked[id] {
 			delete(n.shown, id)
 			gone = append(gone, id)
 		}

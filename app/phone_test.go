@@ -398,3 +398,45 @@ func TestPages_AreSentAgainOnlyWhenTheyChanged(t *testing.T) {
 var phoneEngine = fstest.MapFS{"tinyasr.wasm": {Data: []byte("engine")}}
 
 var phonePages = fstest.MapFS{"phone/index.html": {Data: []byte("<p>phone</p>")}, "phone/sw.js": {Data: []byte("1")}}
+
+// On the Mac the same methods are settings too.
+func TestPhone_SaysYesOnlyToWhatWaitsForOne(t *testing.T) {
+	ali, sara := newDesk(t), newDesk(t)
+	h := openDoor(ali)
+	h.letIn()
+	ws := must[core.Workspace](ali, "workspace.add", obj{"Name": "Work"})
+	project := ali.project("Shop", ws.ID)
+	role := func(d *desk, name string) core.Role {
+		return must[[]core.Role](d, "roles.add", obj{"ProjectID": project, "Folders": []obj{{"Path": t.TempDir(), "Agents": []string{"claude"}, "Name": name}}})[0]
+	}
+	backend := role(ali, "backend")
+	must[any](sara, "invite.accept", obj{"Link": must[struct{ Link string }](ali, "share.new", obj{"WorkspaceID": ws.ID, "Here": true}).Link})
+	must[any](sara, "ask.new", obj{"RoleID": role(sara, "frontend").ID, "RemoteID": backend.ID})
+	eventually(t, "the request", func() bool { s := ali.state().Shares; return len(s) == 1 && len(s[0].Asks) == 1 })
+
+	share := ali.state().Shares[0]
+	if got := h.call("ask.accept", obj{"ID": share.Asks[0].ID, "Side": obj{"AskIn": false}}); got.Code != "invalid" {
+		t.Errorf("want no settings from a phone, got %+v", got)
+	}
+	if got := h.call("ask.accept", obj{"ID": share.Asks[0].ID}); got.Code != "" {
+		t.Fatalf("want the channel open, got %+v", got)
+	}
+	if c := ali.state().Channels; len(c) != 1 || !c[0].Sides[0].AskIn {
+		t.Errorf("want what is usual for the role, got %+v", c)
+	}
+	if got := h.call("share.board", obj{"ID": share.ID, "On": share.Board != core.BoardOn}); got.Code != "too_late" {
+		t.Errorf("the board is settled: want no change from a phone, got %+v", got)
+	}
+	if got := h.call("role.card", obj{"ID": backend.ID, "Card": "mine"}); got.Code != "too_late" {
+		t.Errorf("no card waits: want none written from a phone, got %+v", got)
+	}
+	if _, err := ali.app.core.ProposeCard(t.Context(), backend.ID, "the server"); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.call("role.card", obj{"ID": backend.ID, "Card": "mine"}); got.Code != "too_late" {
+		t.Errorf("want only the card that waits, got %+v", got)
+	}
+	if got := h.call("role.card", obj{"ID": backend.ID, "Card": "the server"}); got.Code != "" || ali.role(backend.ID).Card != "the server" {
+		t.Errorf("want the card of the agent, got %+v, %q", got, ali.role(backend.ID).Card)
+	}
+}

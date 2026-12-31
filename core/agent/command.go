@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"io/fs"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -154,17 +155,29 @@ type Run struct {
 	told    bool // the user does not want to hear that it is late
 }
 
+// claude starts without the browser, or it first asks about that in the terminal,
+// where nobody may be. The user can still turn it on there with /chrome.
+const claude = "claude --no-chrome"
+
+// inSight is the start of a command that runs the agent inside Kandoo's own
+// command, which shows the user in Kandoo what the terminal asks. Without that
+// command the agent runs by itself.
+func inSight(dir string) string {
+	command := filepath.Join(dir, "bin", "kandoo")
+	if _, err := os.Stat(command); err != nil {
+		return ""
+	}
+	return quote(command) + " -dir " + quote(dir) + " screen "
+}
+
 // OpenCommand starts a new session of Claude Code in a window of the Terminal
 // app, with the command, if there is one, as its first message.
 func OpenCommand(ctx context.Context, dir string, r core.Role, run Run) error {
-	return inTerminal(ctx, filepath.Join(dir, "run-"+r.ID+".command"), commandLine(r, run))
+	return inTerminal(ctx, filepath.Join(dir, "run-"+r.ID+".command"), commandLine(dir, r, run))
 }
 
-func commandLine(r core.Role, run Run) string {
-	line := "export " + RunVar + "=" + quote(run.ID) + " && " + setHome(core.Claude, r.Home) + "cd " + quote(r.Folder) + " && exec claude"
-	if run.Phone {
-		line += " --no-chrome" // or it first asks on the Mac about the browser
-	}
+func commandLine(dir string, r core.Role, run Run) string {
+	line := "export " + RunVar + "=" + quote(run.ID) + " && " + setHome(core.Claude, r.Home) + "cd " + quote(r.Folder) + " && exec " + inSight(dir) + claude
 	if run.Command != "" {
 		line += " " + quote(run.Command)
 	}
@@ -195,8 +208,12 @@ func (s *Server) Late() []Run {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := []Run{}
+	inSight := map[string]bool{} // these the user can answer
+	for _, x := range s.screens {
+		inSight[x.run] = true
+	}
 	for _, r := range s.runs {
-		if r.Phone && !r.arrived && !r.told && time.Since(r.at) >= s.StartDelay {
+		if r.Phone && !inSight[r.ID] && !r.arrived && !r.told && time.Since(r.at) >= s.StartDelay {
 			out = append(out, *r)
 		}
 	}

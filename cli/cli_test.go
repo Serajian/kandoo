@@ -32,6 +32,7 @@ type world struct {
 	web, api core.Role
 	ch       string
 	restart  func() // closes Kandoo and opens it again
+	server   *agent.Server
 }
 
 func newWorld(t *testing.T) world {
@@ -61,25 +62,26 @@ func newWorld(t *testing.T) world {
 		t.Fatal(err)
 	}
 	w.ch = ch.ID
-	stop := serve(t, c)
+	server, stop := serve(t, c)
+	w.server = server
 	t.Cleanup(func() {
 		stop()
 		c.Close()
 	})
 	w.restart = func() {
 		stop()
-		stop = serve(t, c)
+		_, stop = serve(t, c)
 	}
 	return w
 }
 
 // serve listens for agents until stop is called.
-func serve(t *testing.T, c *core.Core) (stop func()) {
+func serve(t *testing.T, c *core.Core) (server *agent.Server, stop func()) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	server := agent.NewServer(c)
-	server.AskDelay = 0
+	server = agent.NewServer(c)
+	server.AskDelay, server.ScreenDelay = 0, 0
 	go func() { done <- server.Serve(ctx) }()
 	stop = func() {
 		cancel()
@@ -91,13 +93,13 @@ func serve(t *testing.T, c *core.Core) (stop func()) {
 		// The file is there a moment before anybody listens.
 		if conn, err := net.Dial("unix", agent.SocketPath(c.Dir())); err == nil {
 			conn.Close()
-			return stop
+			return server, stop
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
 	stop()
 	t.Fatal("Kandoo does not listen")
-	return nil
+	return nil, nil
 }
 
 func (w world) run(t *testing.T, role core.Role, stdin string, args ...string) (status int, out, errOut string) {

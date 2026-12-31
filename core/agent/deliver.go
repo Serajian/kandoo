@@ -127,7 +127,7 @@ func (d *Deliverer) queue(ctx context.Context, s core.Session) error {
 
 // OpenTerminal starts the agent of a role in a window of the Terminal app.
 func OpenTerminal(ctx context.Context, dir string, r core.Role) error {
-	start := "claude"
+	start := inSight(dir) + claude
 	if r.DefaultAgent == core.Codex {
 		// Codex has no session to queue into before its first turn.
 		start = "codex " + quote("Check the Kandoo mailbox of this folder and handle what is there.")

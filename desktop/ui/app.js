@@ -10,6 +10,7 @@ import {dictation} from './mic.js';
 import {speaking, speechBar} from './speech.js';
 import {vTasks, tasking, jobOf} from './tasks.js';
 import {choosing, followCommands, running as starting} from './run.js';
+import {screens} from './screen.js';
 import {picking, keptBoard} from './pick.js';
 import {helpDrawer, helping} from './help.js';
 import {desk, desking, kindOf, onDesk, partName, put, there, windows} from './desk.js';
@@ -573,12 +574,13 @@ const speech = speaking({call, go, open, render, load, toast});
 const chat = chatting({call, render, toast, open, close, install:speech.ask, pop:SIDE, make:text => DO.newtask('', '', text)});
 const starter = starting({call, toast, show:() => S.modal === 'run' ? render() : open('run'), leave:() => { if(S.modal === 'run') close(); }});
 const tasks = tasking({call, render, toast, open, close, show, setRole, run:starter.run});
+const terminal = screens({call, toast, render, gone:() => { if(S.modal === 'screen') close(); }});
 const pick = picking({call, render});
 const phone = calls({call, go, render, toast, show, quiet:chat.quiet, clicked});
 const help = helping({call, render});
 const desks = desking({render, go, toast, show:(view, id) => DO[view]?.(id)});
 widths({call, render});
-Object.assign(DO, starter, choosing(call), chat.DO, phone.DO, speech.DO, tasks.DO, pick.DO, help.DO, desks.DO);
+Object.assign(DO, starter, terminal, choosing(call), chat.DO, phone.DO, speech.DO, tasks.DO, pick.DO, help.DO, desks.DO);
 dictation({call, toast, install:speech.ask});
 // leftover offers to take the Tailscale access away once nothing with a person is open.
 async function leftover(id){
@@ -791,7 +793,7 @@ if(window._wails) for(const [name, at] of [['handleDragOver', 0], ['handlePlatfo
   const was = _wails[name];
   _wails[name] = (...a) => { for(const i of [at, at + 1]) a[i] = Math.round(a[i] / (S.zoom || 1)); return was?.(...a); };
 }
-Events.On('page', e => { if(!SIDE && D && !S.ob){ const p = [].concat(e.data)[0]; if(p?.startsWith('do:')){ const [name, ...args] = p.slice(3).split('|'); if(AWAY.has(name)) DO[name](...args); } else if(I.msg[p]) DO.gomsg(p); else if(p?.startsWith('no:')){ const m = I.msg[p.slice(3)]; if(m && needsMe(m)){ show('pending', {sel:m.ID, scroll:true}); DO.no(m.ID); } else show('pending'); } else if(p?.startsWith('chat:')){ show('chats'); DO.chat(p.slice(5)); } else if(p?.startsWith('job:')) DO.gojob(p.slice(4)); else if(p?.startsWith('role:')) DO.role(p.slice(5)); else if(p === 'update') DO.prefs('gen'); else if(p === 'speech') DO.prefs('speech'); else if(p) show(p); } });
+Events.On('page', e => { if(!SIDE && D && !S.ob){ const p = [].concat(e.data)[0]; if(p?.startsWith('do:')){ const [name, ...args] = p.slice(3).split('|'); if(AWAY.has(name)) DO[name](...args); } else if(I.msg[p]) DO.gomsg(p); else if(p?.startsWith('no:')){ const m = I.msg[p.slice(3)]; if(m && needsMe(m)){ show('pending', {sel:m.ID, scroll:true}); DO.no(m.ID); } else show('pending'); } else if(p?.startsWith('chat:')){ show('chats'); DO.chat(p.slice(5)); } else if(p?.startsWith('job:')) DO.gojob(p.slice(4)); else if(p?.startsWith('role:')) DO.role(p.slice(5)); else if(p?.startsWith('screen:')){ show('pending'); open('screen', {id:p.slice(7)}); } else if(p === 'update') DO.prefs('gen'); else if(p === 'speech') DO.prefs('speech'); else if(p) show(p); } });
 setInterval(() => document.hidden || render(), 60000); // “yesterday” and a snooze end by themselves
 document.addEventListener('visibilitychange', () => document.hidden || load());
 if(!SIDE) window.addEventListener('focus', () => D && S.view === 'prefs' && access());

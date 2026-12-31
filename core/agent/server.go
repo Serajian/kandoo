@@ -31,7 +31,9 @@ type Server struct {
 	// hook. After that the user may try again: Claude Code can stand at a question
 	// of its own on the Mac.
 	StartDelay time.Duration
-	// Changed is called when Late may give something else.
+	// ScreenDelay is how long a terminal stands still before the user hears of it.
+	ScreenDelay time.Duration
+	// Changed is called when Late or Screens may give something else.
 	Changed func()
 
 	mu      sync.Mutex
@@ -41,6 +43,8 @@ type Server struct {
 	asks    []*pending
 	shown   map[string][]core.Picture // by session, what its user saw in this turn
 	runs    map[string]*Run
+	screens map[string]*still    // by terminal
+	pressed map[string]time.Time // when the user last gave a key to a terminal
 }
 
 type waiter struct{ stop context.CancelFunc }
@@ -50,7 +54,7 @@ func NewServer(c *core.Core) *Server {
 		_, err := c.SetAvatar(ctx, id, avatar, "")
 		return err
 	}
-	return &Server{core: c, waiting: map[string]*waiter{}, born: time.Now(), logos: map[string]time.Time{}, shown: map[string][]core.Picture{}, runs: map[string]*Run{}, AskDelay: 5 * time.Second, StartDelay: time.Minute, Changed: func() {}, SetAvatar: set,
+	return &Server{core: c, waiting: map[string]*waiter{}, born: time.Now(), logos: map[string]time.Time{}, shown: map[string][]core.Picture{}, runs: map[string]*Run{}, screens: map[string]*still{}, pressed: map[string]time.Time{}, AskDelay: 5 * time.Second, StartDelay: time.Minute, ScreenDelay: 15 * time.Second, Changed: func() {}, SetAvatar: set,
 		SetPhoto: func(ctx context.Context, id, small, _ string) error { return set(ctx, id, small) }}
 }
 
@@ -83,7 +87,7 @@ func (s *Server) Serve(ctx context.Context) error {
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ops := map[string]func(context.Context, core.Role, Request) (string, error){
-		"/hook": s.hook, "/wait": s.wait, "/ask": s.ask, "/channels": s.channels, "/send": s.send, "/check": s.check,
+		"/hook": s.hook, "/wait": s.wait, "/ask": s.ask, "/screen": s.screen, "/channels": s.channels, "/send": s.send, "/check": s.check,
 		"/read": s.read, "/remind": s.remind, "/card": s.card, "/role": s.look,
 		"/tasks": s.tasks, "/task": s.task, "/task_new": s.newTask, "/task_edit": s.editTask, "/task_move": s.moveTask,
 		"/task_finish": s.finishTask, "/task_review": s.reviewTask,

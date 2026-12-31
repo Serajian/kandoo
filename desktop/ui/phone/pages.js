@@ -1,9 +1,10 @@
 // The pages of the phone once it is in: what waits for the user, and the board.
 // What stands in them comes from the same functions that draw the window.
-import {D, I, S, T, t, fa, esc, txt, when, names, kind, route, whoWrote, isOut, needsMe, pending, projOf, projRoles, roleName, isAside, lent, iso, LANG, LAPTOP, BOARD, MAG, TALK} from '../data.js';
-import {asks, btn, conditions, decide, face as person, fileList, whyNot} from '../views.js';
+import {D, I, S, T, t, fa, esc, txt, when, chTitle, kind, route, whoWrote, isOut, needsMe, pending, projOf, projRoles, roleName, isAside, lent, iso, incoming, LANG, BOARD, MAG, TALK} from '../data.js';
+import {btn, conditions, decide, diff, face as person, fileList, whyNot} from '../views.js';
 import {acts, asking, calls, COLS, doer, doingWhat, flagged, flags, inColumn, inside, lined, needs, onBoard, PAGE, question, stateName, theirs, who} from '../tasks.js';
-import {doing, owner, wants} from '../far.js';
+import {accessWords, askWords, boardTitle, boardWords, capWords, doing, offeredName, owner, shareWords, undecided, wants} from '../far.js';
+import {screenAside, screenKeys, screenOf, screenText} from '../screen.js';
 import {canRun, cmdFoot, code, cmdPage, runBody, runFoot, runTitle} from '../run.js';
 import {isPlan, planWays} from '../plan.js';
 import {picSrc} from '../pics.js';
@@ -43,16 +44,42 @@ const mail = m => pcard('msg|' + m.ID, dots(m.Urgent && `<span class="flag">${t(
 const jobs = () => D.Jobs.filter(j => (calls(j) || wants(j).length) && !(j.State === 'inbox' && I.msg[j.MessageID] && needsMe(I.msg[j.MessageID])));
 const unopened = r => pcard('late|' + r.ID, dots(T('سشن باز نشد', 'The session did not open'), bdi(roleName(r.RoleID)), bdi(projOf(r.RoleID)?.Name)), T('<bdi>Claude</bdi> روی مک منتظر جواب توست', 'Claude waits for your answer on the Mac'));
 const order = j => asking(j) ? 0 : isCheck(j) ? 2 : 3;
-export const waiting = () => { const js = jobs().sort((a, b) => order(a) - order(b) || (a.Since < b.Since ? -1 : 1)); return [...D.Late.map(unopened), ...js.filter(j => !order(j)).map(about), ...pending().map(mail), ...js.filter(order).map(about)]; };
-// others are what only the Mac has the pages for.
-const others = () => asks().filter(([, , a]) => !a.startsWith('gojob|') && a !== 'skill');
+export const waiting = () => { const js = jobs().sort((a, b) => order(a) - order(b) || (a.Since < b.Since ? -1 : 1)); return [...D.Screens.map(stuck), ...D.Late.map(unopened), ...js.filter(j => !order(j)).map(about), ...pending().map(mail), ...js.filter(order).map(about), ...answers().map(x => pcard('want|' + x.id, dots(x.what, bdi(x.who), bdi(x.where)), txt(x.about)))]; };
+const stuck = x => pcard('screen|' + x.ID, dots(T('سشن', 'Session'), bdi(roleName(x.RoleID)), bdi(projOf(x.RoleID)?.Name)), T('سشن روی مک منتظر جواب توست', 'A session on the Mac waits for your answer'));
+
+/* ---------- what only wants a yes or a no ---------- */
+const card = s => `<p class="flab">${t('theirCard')}</p><p class="ptext" dir="auto">${esc(s) || T('هنوز ننوشته', 'Not written yet')}</p>`;
+// S.usual is what a new channel of a role starts with. The Mac has to be asked for it.
+const usually = id => S.usual?.role !== id || !S.usual.side ? '' : S.usual.side.AskIn ? T('با تنظیم‌های معمول تو باز می‌شود: هر پیام اول از تو تأیید می‌گیرد. تنظیم دقیق‌ترش روی مک است.', 'It opens with your usual settings: every message asks you first. You can change more on the Mac.')
+  : T('با تنظیم‌های معمول تو باز می‌شود: پیام‌ها بدون پرسیدن به ایجنت می‌رسند. تنظیم دقیق‌ترش روی مک است.', 'It opens with your usual settings: messages reach the agent without asking you. You can change more on the Mac.');
+const ends = c => ({who:I.peer[c.PeerID]?.Name, where:projOf(c.Sides[0]?.RoleID)?.Name, about:chTitle(c)});
+export function answers(){
+  return [...incoming().map(a => { const r = I.remote[a.RemoteID]; return {id:'ask:' + a.ID, what:T('می‌خواهد کانال بزند', 'Asks for a channel'), who:I.peer[r.peer]?.Name, where:I.proj[r.project]?.Name || r.Project, about:iso(r.Role) + ' ↔ ' + iso(roleName(a.RoleID)),
+      title:t('askChan'), body:() => `<h2>${askWords(a)}</h2>${card(r.Card)}<p>${usually(a.RoleID)}</p>`, wait:!usually(a.RoleID), role:a.RoleID, yes:['ask.accept', {ID:a.ID}], no:['ask.decline', {ID:a.ID}]}; }),
+    ...D.Invites.filter(v => !v.Here && v.Status === 'asked').map(v => ({id:'share:' + v.ID, what:T('می‌خواهد با تو مشترک کند', 'Wants to share with you'), who:I.peer[v.PeerID]?.Name, about:offeredName(v),
+      title:T('دعوت به اشتراک', 'Invite to share'), body:() => shareWords(v), yes:['share.answer', {ID:v.ID, Yes:true}], no:['share.answer', {ID:v.ID, Yes:false}]})),
+    ...undecided().map(s => ({id:'board:' + s.ID, what:T('تختهٔ تو را ببیند؟', 'May see your board?'), who:I.peer[s.PeerID]?.Name, about:(I.ws[s.WorkspaceID] || I.proj[s.ProjectID])?.Name || '?',
+      title:t('taskBoard'), body:() => `<h2>${txt(boardTitle(s))}</h2>${boardWords(s)}`, yes:['share.board', {ID:s.ID, On:true}], no:['share.board', {ID:s.ID, On:false}]})),
+    ...D.roles.filter(r => r.CardNew).map(r => ({id:'card:' + r.ID, what:r.Card ? T('ایجنت کارت نقش را عوض کرده', 'The agent changed the role card') : T('ایجنت کارت نقش را نوشته', 'The agent wrote the role card'), where:projOf(r.ID)?.Name, about:r.Name,
+      title:t('roleCard'), body:() => r.Card ? diff(r.Card, r.CardNew) : `<p class="ptext" dir="auto">${esc(r.CardNew)}</p>`, yes:['role.card', {ID:r.ID, Card:r.CardNew}], no:['role.cardReject', {ID:r.ID}]})),
+    ...D.chans.filter(c => c.CapAskedMB && !c.CapAskedHere).map(c => ({id:'cap:' + c.ID, what:T('سقف فایل بیشتری می‌خواهد', 'Asks for a larger file cap'), ...ends(c),
+      title:t('fileCap'), body:() => `<h2>${txt(chTitle(c))}</h2><p>${capWords(c)}</p>`, yes:['channel.capAnswer', {ID:c.ID, Yes:true}], no:['channel.capAnswer', {ID:c.ID, Yes:false}]})),
+    ...D.chans.filter(c => c.AccessNew).map(c => ({id:'access:' + c.ID, what:T('فضای ذخیره‌سازی‌اش را عوض کرده', 'Moved to another storage space'), ...ends(c),
+      title:t('storage'), body:() => `<h2>${txt(chTitle(c))}</h2><p>${accessWords(c)}</p>`, yes:['channel.accessAnswer', {ID:c.ID, Yes:true}], no:['channel.accessAnswer', {ID:c.ID, Yes:false}]}))];
+}
+export const answer = id => answers().find(x => x.id === id);
 
 const VIEW = {
   home:() => {
-    const all = waiting(), more = others();
-    return top(T('منتظر تو', 'Needs you')) + pane((all.join('') || `<p class="none">${T('چیزی منتظر تو نیست', 'Nothing waits for you')}</p>`)
-      + (more.length ? `<div class="pmore" data-key="mac">${LAPTOP}<div><b>${T('این‌ها را روی مک جواب بده', 'Answer these on the Mac')}</b>${more.map(([l, n]) => `<p>${l}: ${txt(n)}</p>`).join('')}</div></div>` : ''));
+    return top(T('منتظر تو', 'Needs you')) + pane(waiting().join('') || `<p class="none">${T('چیزی منتظر تو نیست', 'Nothing waits for you')}</p>`);
   },
+  screen:id => {
+    const x = screenOf(id);
+    return head(bdi(roleName(x.RoleID))) + pane(`<p>${T('سشن روی مک این را می‌پرسد. با فلش‌ها گزینه را عوض کن و بعد بزن «تأیید».', 'The session on the Mac asks this. Change the choice with the arrows, then press “Confirm”.')}</p>
+      ${screenText(x, true)}<div class="tkeys">${screenKeys(x, ['esc', 'up', 'down', 'enter'])}</div>
+      <p class="pm">${T('فقط همین چهار کلید فرستاده می‌شود. نوشتن دستور از این‌جا ممکن نیست.', 'Only these four keys are sent. A command cannot be written from here.')}</p>${screenAside(x)}`);
+  },
+  want:id => { const x = answer(id); return head(x.title) + pane(`<p class="pm">${dots(bdi(x.who), bdi(x.where))}</p>${x.body()}`) + foot(btn(T('قبول', 'Accept'), `want|${id}|1`, 'pri', x.wait ? 'disabled' : '') + btn(t('reject'), `want|${id}|`)); },
   ask:id => {
     const j = I.job[id], a = asking(j);
     return head(a.Questions?.length ? T('سؤال ایجنت', 'Your agent asks') : isPlan(a) ? T('طرح ایجنت', 'Plan of the agent') : T('اجازه می‌خواهد', 'Wants permission')) + pane(`<p class="pm">${dots(bdi(roleName(j.RoleID)), bdi(I.proj[j.ProjectID]?.Name), txt(j.Title))}</p>
@@ -119,5 +146,5 @@ const isTab = page => TABS.some(([k]) => k === page);
 const tabs = () => { const n = {home:waiting().length, chats:unread() + unheard()}; return `<nav class="ptabs">${TABS.map(([k, pic, l]) => `<button data-a="tab|${k}" ${at.page === k ? 'aria-current="page"' : ''}>${pic}<span>${l()}${n[k] ? ' ' + fa(n[k]) : ''}</span></button>`).join('')}</nav>`; };
 
 // over says that the page has lost what it is about: it was answered, here or on the Mac, or is gone.
-export const over = () => { const j = I.job[at.id]; return {ask:() => !j || !asking(j), check:() => !j || !isCheck(j), job:() => !j, msg:() => !I.msg[at.id] || !needsMe(I.msg[at.id]), shot:() => !picSrc(at.id), photo:() => !C.img[at.id], chat:() => !I.room[at.id], mate:() => !mate(at.id), run:() => !S.cmd || !canRun(I.role[S.cmd.role]), sure:() => !S.run, late:() => !D.Late.some(r => r.ID === at.id)}[at.page]?.() || false; };
+export const over = () => { const j = I.job[at.id]; return {ask:() => !j || !asking(j), check:() => !j || !isCheck(j), job:() => !j, msg:() => !I.msg[at.id] || !needsMe(I.msg[at.id]), shot:() => !picSrc(at.id), photo:() => !C.img[at.id], chat:() => !I.room[at.id], mate:() => !mate(at.id), run:() => !S.cmd || !canRun(I.role[S.cmd.role]), sure:() => !S.run, late:() => !D.Late.some(r => r.ID === at.id), screen:() => !screenOf(at.id), want:() => !answer(at.id)}[at.page]?.() || false; };
 export const page = () => over() || !VIEW[at.page] ? '' : VIEW[at.page](at.id) + (isTab(at.page) ? tabs() : '');

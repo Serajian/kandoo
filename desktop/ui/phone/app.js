@@ -313,9 +313,8 @@ window.visualViewport?.addEventListener('resize', () => { $('app').style.height 
 worker?.register('/sw.js');
 worker?.addEventListener('message', () => { if(at.n) history.go(-at.n); }); // a notification leads to the first page
 sweep();
-if(worker && !worker.controller) worker.ready.then(async () => (await caches.open('kandoo')).addAll(performance.getEntriesByType('resource').map(r => new URL(r.name).pathname).filter(p => /\.(js|css|woff2|png)$/.test(p) && p !== '/sw.js'))).catch(() => {});
-if(isApp()){
-  splash({busy:() => stage === 'start' || D.Syncing, urgent:() => inCall() || ringing(), word:() => T('در حال همگام‌سازی…', 'Syncing…')});
-  load();
-} else stage = 'install';
+if(worker && !worker.controller) worker.ready.then(async () => (await caches.open('kandoo')).addAll(performance.getEntriesByType('resource').map(r => new URL(r.name).pathname).filter(p => /\.(js|css|woff2|png|mp4)$/.test(p) && p !== '/sw.js'))).catch(() => {});
+if(!isApp()) stage = 'install';
+splash({busy:() => stage === 'start' || D.Syncing, urgent:() => inCall() || ringing(), word:() => T('در حال همگام‌سازی…', 'Syncing…')});
+if(isApp()) load();
 render();

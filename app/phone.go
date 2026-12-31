@@ -264,7 +264,7 @@ func (p *phones) changed() {
 
 // Messages come from other people, so the pages load nothing from outside and
 // run no script but their own. Speech becomes text on the phone, in WebAssembly.
-const phonePolicy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+const phonePolicy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 func (p *phones) handler(host string) http.Handler {
 	mux := http.NewServeMux()

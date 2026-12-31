@@ -1,5 +1,14 @@
 [
   {
+    "Version": "1.0.22",
+    "Fa": [
+      "کندو روی گوشی از همان لحظهٔ اول با انیمیشن اصلی لوگو باز می‌شود، بدون لوگوی ساده و شش‌ضلعی پیش از آن. بقیهٔ کارها پشت همین انیمیشن انجام می‌شوند."
+    ],
+    "En": [
+      "On the phone Kandoo opens with the real logo animation from the first moment, without the plain logo and the hexagon before it. Everything else loads behind it."
+    ]
+  },
+  {
     "Version": "1.0.21",
     "Fa": [
       "وقتی کندو باز می‌شود، همراه انیمیشن لوگو پیام‌ها و کارهای تازه را هم می‌گیرد. اگر تا آخر انیمیشن تمام نشود، حداکثر چهار ثانیهٔ دیگر صبر می‌کند.",

@@ -206,7 +206,7 @@ func TestPhone_GetsTheSpeechModelsOnlyOnceItIsLetIn(t *testing.T) {
 		if b, _ := io.ReadAll(resp.Body); string(b) != want || resp.ContentLength != int64(len(want)) {
 			t.Errorf("%s: want %q and its size, got %d %q of %d", path, want, resp.StatusCode, b, resp.ContentLength)
 		}
-		if p := resp.Header.Get("Content-Security-Policy"); !strings.Contains(p, "script-src 'self' 'wasm-unsafe-eval';") {
+		if p := resp.Header.Get("Content-Security-Policy"); !strings.Contains(p, "script-src 'self' 'wasm-unsafe-eval';") || !strings.Contains(p, "media-src 'self' blob:;") { // the film of the start
 			t.Errorf("%s: the engine may not run under %q", path, p)
 		}
 	}

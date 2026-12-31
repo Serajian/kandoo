@@ -5,16 +5,24 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <title>Kandoo</title>
 <meta name="apple-mobile-web-app-title" content="Kandoo">
-<meta name="theme-color" media="(prefers-color-scheme:light)" content="#FFFFFF">
-<meta name="theme-color" media="(prefers-color-scheme:dark)" content="#1C1C1E">
+<meta name="theme-color" media="(prefers-color-scheme:light)" content="#36343A" data-then="#FFFFFF">
+<meta name="theme-color" media="(prefers-color-scheme:dark)" content="#36343A" data-then="#1C1C1E">
 <link rel="manifest" href="/phone/app.webmanifest">
 <link rel="icon" href="/phone/icon-192.png">
 <link rel="apple-touch-icon" href="/phone/icon-192.png">
-<link rel="stylesheet" href="/style.css">
-<link rel="stylesheet" href="/phone/phone.css">
+<style>
+/* The film is the first thing on the screen of the installed app. All the rest of Kandoo loads behind it, so its look is here. */
+.splash.film{display:none;position:fixed;inset:0;z-index:80;background:#36343A;animation:none}
+@media (display-mode:standalone) and (prefers-reduced-motion:no-preference){.splash.film{display:block}}
+.film video{display:block;width:100%;height:100%;object-fit:cover}
+@media (min-aspect-ratio:3/4){.film video{object-fit:contain}}
+</style>
 <script type="module" src="/phone/app.js"></script>
 </head>
 <body>
+<div class="splash film" aria-hidden="true"><video src="/phone/film.mp4" autoplay muted playsinline disablepictureinpicture></video></div>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/phone/phone.css">
 <div id="app"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>

@@ -1,10 +1,11 @@
 // The comb that lights its own edge, shoots light to its middle and fills with honey when the window opens, on the phone too.
 // The picture is design/splash.html: everything inside build() is taken from there, number for number.
-const DUR = 5, REST = 1.1; // seconds: the film, then its name glows and the last picture stays a moment
+export const DUR = 5;
+const REST = 1.1; // seconds: the film, then its name glows and the last picture stays a moment
 const MORE = 4; // seconds the last picture stays at most while Kandoo still fetches what is new
 
 /* the whole scene; show(p) draws one frame, p from 0 to 1 */
-function build(THREE, cv, stage){
+export function build(THREE, cv, stage){
   const renderer = new THREE.WebGLRenderer({canvas:cv, antialias:true});
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -355,42 +356,55 @@ function build(THREE, cv, stage){
 }
 
 // busy says whether there is something to wait for, urgent whether the user has to see the page now, word what the
-// waiting is called.
+// waiting is called. A phone has the film in its page already, see phone/index.html, and it plays before this is loaded.
 export async function splash({busy, urgent, word}){
-  if(matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden) return;
-  const el = document.createElement('div');
-  el.className = 'splash'; el.setAttribute('aria-hidden', 'true');
+  const bars = [...document.querySelectorAll('meta[name=theme-color]')].map(m => [m, m.dataset.then || m.content]); // the edge of a phone
+  const light = () => bars.forEach(([m, was]) => m.content = was);
+  let el = document.querySelector('.splash.film');
+  const video = el?.querySelector('video');
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden || el && !el.getClientRects().length){ el?.remove(); return light(); }
+  if(!el){
+    el = document.createElement('div');
+    el.className = 'splash'; el.setAttribute('aria-hidden', 'true');
+    el.innerHTML = '<svg viewBox="0 0 34 39"><path d="M17 1 32.6 10v18L17 37 1.4 28V10Z"/></svg><canvas></canvas>';
+    document.body.append(el);
+  }
   el.style.setProperty('--dur', DUR + 's');
-  el.innerHTML = `<svg viewBox="0 0 34 39"><path d="M17 1 32.6 10v18L17 37 1.4 28V10Z"/></svg><canvas></canvas><div><b>کندو</b><i>KANDOO</i></div><p></p>`;
-  document.body.append(el);
-  const bars = [...document.querySelectorAll('meta[name=theme-color]')].map(m => [m, m.content]); // the edge of a phone
+  el.insertAdjacentHTML('beforeend', '<div><b>کندو</b><i>KANDOO</i></div><p></p>');
   bars.forEach(([m]) => m.content = '#36343A');
-  let over = false, film, played = false;
+  let over = false, scene, runs = false, played = false, gone = 0; // gone: the seconds of the film that are over
   const end = () => {
     if(over) return;
     over = true; clearInterval(watch); removeEventListener('keydown', end); el.classList.add('off');
-    bars.forEach(([m, was]) => m.content = was);
-    setTimeout(() => { el.remove(); film?.drop(); }, 400);
+    light();
+    setTimeout(() => { el.remove(); scene?.drop(); }, 400);
   };
   const watch = setInterval(() => (urgent() || played && !busy()) && end(), 200);
   el.addEventListener('click', end);
   addEventListener('keydown', end);
   setTimeout(end, 20000); // whatever happens, nobody waits behind it
-  setTimeout(() => film || end(), 4000); // a phone on a slow line gets the film the next time
+  setTimeout(() => runs || end(), 4000); // a phone on a slow line gets the film the next time
   try {
-    const THREE = await import('./vendor/three.js');
-    await new Promise(r => setTimeout(r, 60)); // the sign of waiting gets on the screen before the work starts
-    if(over) return;
-    film = build(THREE, el.querySelector('canvas'), el);
-    await film.ready();
+    if(video){
+      if(!video.ended) await video.play(); // refused by a phone that saves its battery
+      gone = video.currentTime;
+      el.style.setProperty('--gone', gone + 's');
+    } else {
+      const THREE = await import('./vendor/three.js');
+      await new Promise(r => setTimeout(r, 60)); // the sign of waiting gets on the screen before the work starts
+      if(over) return;
+      scene = build(THREE, el.querySelector('canvas'), el);
+      await scene.ready();
+    }
     if(over) return;
   } catch(e){ console.warn('splash', e); return end(); } // without a picture the window just opens
+  runs = true;
   el.classList.add('go');
   const t0 = performance.now();
-  requestAnimationFrame(function frame(now){
+  if(scene) requestAnimationFrame(function frame(now){
     if(over) return;
     const p = Math.min(1, Math.max(0, (now - t0) / (DUR * 1000)));
-    film.show(p);
+    scene.show(p);
     if(p < 1) requestAnimationFrame(frame);
   });
   setTimeout(() => { // by the clock: a covered window draws no frames
@@ -398,5 +412,5 @@ export async function splash({busy, urgent, word}){
     played = true;
     el.querySelector('p').textContent = word(); el.classList.add('late');
     setTimeout(end, MORE * 1000);
-  }, (DUR + REST) * 1000);
+  }, (DUR + REST - gone) * 1000);
 }

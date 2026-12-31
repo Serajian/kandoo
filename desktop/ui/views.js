@@ -56,6 +56,9 @@ const roleMark = (r, size = '') => mark(r, size, roleState(r));
 /* ---------- sidebar ---------- */
 // The open page is the only one with a ground. What a coloured dot means is said to those who do not see it.
 const nav = (on, more = '') => `class="nav ${more} ${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}`;
+// The pages at the top have a key each, by their place: ⌘1 is the first. The sidebar shows them while ⌘ is held.
+export const MAINS = ['pending', 'all', 'tasks', 'chats'];
+const keys = page => `data-keys="⌘${MAINS.indexOf(page) + 1}" aria-keyshortcuts="Meta+${MAINS.indexOf(page) + 1}"`, keyOf = page => `<kbd dir="ltr" aria-hidden="true">⌘${MAINS.indexOf(page) + 1}</kbd>`;
 const dotSays = state => state ? `<span class="vh">${{err:T('خطا', 'Problem'), live:T('ایجنت باز', 'Agent open'), wait:T('منتظر تو', 'Waits for you')}[state]}</span>` : '';
 const roleState = r => r.InstallError ? 'err' : sessions(r.ID).length ? 'live' : '';
 // Of a group with very many the sidebar shows a few: what waits for the user, then what was worked on last. The open one is always there.
@@ -116,10 +119,10 @@ export function sidebar(){
   const hold = until ? t('snoozeOn', when(until)) : t('snooze');
   const crowd = Math.max(D.Projects.length, D.Workspaces.length) > FEW, near = crowd && S.sideq.trim() && sideHits()[0], hit = near ? near[0] + '|' + near[1].ID : '';
   return `<aside class="side">
-    <button ${nav(S.view === 'pending')} data-a="go|pending"><span class="bell ${np ? '' : 'off'}"></span><span class="l">${t('pending')}</span>${np ? `<span class="cnt">${fa(np)}</span>` : ''}</button>
-    <button ${nav(S.view === 'all')} data-a="go|all"><span class="pdot ${anyErr() ? 'err' : ''}"></span><span class="l">${t('all')}</span>${anyErr() ? dotSays('err') : ''}${nAll ? `<span class="n">${fa(nAll)}</span>` : ''}</button>
-    <button ${nav(S.view === 'tasks')} data-a="go|tasks"><span class="navico">${BOARD}</span><span class="l">${t('taskBoard')}</span>${mine() ? `<span class="cnt">${fa(mine())}</span>` : ''}</button>
-    <button ${nav(S.view === 'chats')} data-a="go|chats"><span class="navico">${TALK}</span><span class="l">${t('chats')}</span>${unread ? `<span class="cnt">${fa(unread)}</span>` : ''}</button>
+    <button ${nav(S.view === 'pending')} ${keys('pending')} data-a="go|pending"><span class="bell ${np ? '' : 'off'}"></span><span class="l">${t('pending')}</span>${np ? `<span class="cnt">${fa(np)}</span>` : ''}${keyOf('pending')}</button>
+    <button ${nav(S.view === 'all')} ${keys('all')} data-a="go|all"><span class="pdot ${anyErr() ? 'err' : ''}"></span><span class="l">${t('all')}</span>${anyErr() ? dotSays('err') : ''}${nAll ? `<span class="n">${fa(nAll)}</span>` : ''}${keyOf('all')}</button>
+    <button ${nav(S.view === 'tasks')} ${keys('tasks')} data-a="go|tasks"><span class="navico">${BOARD}</span><span class="l">${t('taskBoard')}</span>${mine() ? `<span class="cnt">${fa(mine())}</span>` : ''}${keyOf('tasks')}</button>
+    <button ${nav(S.view === 'chats')} ${keys('chats')} data-a="go|chats"><span class="navico">${TALK}</span><span class="l">${t('chats')}</span>${unread ? `<span class="cnt">${fa(unread)}</span>` : ''}${keyOf('chats')}</button>
     ${crowd ? finder(2, S.sideq, 'sideq', T('نام فضا، پروژه یا نقش', 'Workspace, project or role'), hit) : ''}
     ${crowd && S.sideq.trim() ? sideFound() : `<div class="gl top"><span>${t('spaces')}</span>${ico(PLUS, t('newSpace'), 'open|newws')}</div>
     ${short('ws', D.Workspaces, wsBlock, S.view === 'ws' ? S.ws : at?.WorkspaceID, wsWants, j => I.proj[j.ProjectID]?.WorkspaceID, n => T(`${fa(n)} فضای دیگر`, `${n} more ${n === 1 ? 'workspace' : 'workspaces'}`))}

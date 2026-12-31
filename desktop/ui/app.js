@@ -2,7 +2,7 @@
 import {Call, Events} from '/wails/runtime.js';
 import {D, I, S, isAside, NOFILTER, POP, PART, SIDE, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, chansOfRole, projRoles, projOf, chTitle, sideOf, canWipe, joins, sender, oldSkills, between, asking, reach, link, apart} from './data.js';
 import {sentence} from './says.js';
-import {sidebar, FEW, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn, wsMap, projMap} from './views.js';
+import {sidebar, MAINS, FEW, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn, wsMap, projMap} from './views.js';
 import {vChats, chatting} from './chat.js';
 import {loadPics} from './pics.js';
 import {calls, callBar, ringCard, ringing, stage} from './call.js';
@@ -697,6 +697,9 @@ document.addEventListener('keydown', e => {
     if(key === 'k') open('palette', OPEN.palette()); else if(key === 'n') DO.compose(); else show('prefs');
     return;
   }
+  // An open dialog may hold something that was just written, so it stays.
+  const main = e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !SIDE && !S.ob && MAINS[/^Digit([1-9])$/.exec(e.code)?.[1] - 1];
+  if(main){ e.preventDefault(); if(!S.modal) DO.go(main); return; }
   if(pick.key(e)) return;
   if(e.key === 'Enter' && e.target.dataset?.enter && !e.isComposing) return document.querySelector(`[data-a="${e.target.dataset.enter}"]`)?.click();
   if(S.modal){
@@ -727,6 +730,12 @@ document.addEventListener('keydown', e => {
   const m = I.msg[S.sel] || (I.thread[S.sel] || []).find(needsMe);
   if(m && needsMe(m) && !I.wait[m.ID]){ e.preventDefault(); if(e.key === 'Enter') decide(true, m.ID); else if($('why-' + m.ID)) $('why-' + m.ID).focus(); else DO.no(m.ID); }
 });
+// While ⌘ is held for a moment the sidebar shows the keys of its pages. A quick ⌘C shows nothing.
+let held;
+const letCmd = () => { clearTimeout(held); delete document.documentElement.dataset.cmd; };
+document.addEventListener('keydown', e => { clearTimeout(held); if(e.key === 'Meta' && !SIDE && !S.modal) held = setTimeout(() => document.documentElement.dataset.cmd = 1, 300); });
+document.addEventListener('keyup', e => e.key === 'Meta' && letCmd());
+window.addEventListener('blur', letCmd);
 function trap(e){
   const all = [...$('modal').querySelectorAll('button:not(:disabled),input,textarea,select')].filter(x => x.offsetParent);
   const i = all.indexOf(document.activeElement), next = e.shiftKey ? i <= 0 ? all.length - 1 : -1 : i === all.length - 1 || i < 0 ? 0 : -1;

@@ -1,5 +1,5 @@
 // The short help next to what the pointer rests on or the keyboard reaches: the words of data-tip,
-// or the name of a button that shows only an icon.
+// the name of a button that shows only an icon, or that of a button with a key.
 const WAIT = 450, NEAR = 6;
 // tips gives a window its short help.
 export function tips(d){
@@ -10,7 +10,7 @@ export function tips(d){
   let of = null, timer = 0, left = 0;
   // A name that does not fit is shown whole.
   const cut = n => { const x = n.querySelector(':scope > .l,.cut'); return x && x.scrollWidth > x.clientWidth ? x.textContent.trim() : ''; };
-  const words = n => [cut(n), n.dataset.tip].filter(Boolean).join(' · ') || (n.matches('button:not([role=switch])') && !n.textContent.trim() && n.getAttribute('aria-label')) || '';
+  const words = n => [cut(n), n.dataset.tip].filter(Boolean).join(' · ') || (n.matches('button:not([role=switch])') && !n.textContent.trim() && n.getAttribute('aria-label')) || n.dataset.keys && n.querySelector(':scope > .l')?.textContent || '';
   function find(n){
     for(n = n.closest?.('[data-tip],button'); n; n = n.parentElement?.closest('[data-tip],button')) if(words(n)) return n;
     return null;

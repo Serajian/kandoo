@@ -3,11 +3,13 @@
     "Version": "1.0.21",
     "Fa": [
       "وقتی کندو باز می‌شود، همراه انیمیشن لوگو پیام‌ها و کارهای تازه را هم می‌گیرد. اگر تا آخر انیمیشن تمام نشود، حداکثر چهار ثانیهٔ دیگر صبر می‌کند.",
-      "انیمیشن لوگو روی گوشی هم هست. با لمس رد می‌شود و تماس را عقب نمی‌اندازد."
+      "انیمیشن لوگو روی گوشی هم هست. با لمس رد می‌شود و تماس را عقب نمی‌اندازد.",
+      "با ⌘1 تا ⌘4 از هر صفحه‌ای به «منتظر تأیید»، «همهٔ پیام‌ها»، «تختهٔ کارها» و «گفتگوها» برو. ⌘ را نگه دار تا منوی کناری کلیدها را نشان بدهد."
     ],
     "En": [
       "While the logo plays at the start, Kandoo fetches new messages and tasks. When that takes longer than the animation, it waits four more seconds at most.",
-      "The logo plays on the phone too. A tap skips it, and it never holds back a call."
+      "The logo plays on the phone too. A tap skips it, and it never holds back a call.",
+      "⌘1 to ⌘4 take you to “Needs you”, “All messages”, “Task board” and “Chats” from any page. Hold ⌘ and the sidebar shows the keys."
     ]
   },
   {

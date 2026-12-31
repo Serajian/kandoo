@@ -86,6 +86,9 @@ h1,h2,p{margin:0}
 .nav.in{font-weight:600} /* the project of the role that is open */
 .nav .l{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nav .n{font-size:var(--t2);color:var(--mut);font-variant-numeric:tabular-nums}
+.nav kbd{display:none;border:1px solid var(--line2);border-radius:3px;padding:0 5px;font-size:var(--t1);line-height:1.5;color:var(--sub)}
+[data-cmd] .nav kbd{display:block}
+[data-cmd] .nav:has(kbd) :is(.cnt,.n){display:none}
 .nav.sub{font-size:var(--t2)}
 /* a name is cut at its end, whatever its language, and stays on the side of the list */
 :is(.nav .l,.wbar .cut,.rttl,.jt,.checks li>span){text-align:right}

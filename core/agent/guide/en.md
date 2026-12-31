@@ -433,6 +433,7 @@ The news are system messages. You see them under “All messages” with the “
 > open|keys | Keyboard shortcuts
 - The field “Workspace, project or role” in the menu: it comes once you have more than five projects. Each group shows five, first those that wait for you, then those with the latest tasks. Below it stands how many more there are; press it to see them.
 - ⌘K: “Quick search”, go to any project, role, channel or message. The magnifier at the bottom of the menu does the same.
+- ⌘1 “Needs you”, ⌘2 “All messages”, ⌘3 “Task board” and ⌘4 “Chats”, from any page. Hold ⌘ and the sidebar shows the keys. They do nothing while a dialog is open.
 - ⌘N: new message
 - ⌘,: settings
 - ⇧⌘D: write by voice

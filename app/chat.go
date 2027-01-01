@@ -129,6 +129,28 @@ func (n *notifier) lookCall(in news) (notes []Note, gone []string) {
 	return notes, gone
 }
 
+// lookVoice tells that the microphone went away in a call, until it is back.
+func (n *notifier) lookVoice(in news) (notes []Note, gone []string) {
+	note := Note{}
+	if in.call != nil && in.call.Unheard != "" && !in.held[core.SnoozeAll] && on(in.settings, "notify_mac") {
+		note = Note{ID: "unheard:" + in.call.ID, Title: in.names.say("صدایت به %s نمی‌رسد", "%s does not hear you", in.caller()), Page: "chat:" + in.call.PeerID}
+		note.Body = in.names.say("میکروفون قطع شد. کندو را باز کن تا دوباره وصل شود.", "The microphone went away. Open Kandoo to connect it again.")
+		if in.call.Unheard == micNone {
+			note.Body = in.names.say("هیچ میکروفونی وصل نیست. یکی را وصل کن.", "No microphone is connected. Connect one.")
+		}
+	}
+	if note == n.deaf {
+		return nil, nil
+	}
+	if n.deaf.ID != "" {
+		gone = append(gone, n.deaf.ID)
+	}
+	if n.deaf = note; note.ID != "" {
+		notes = append(notes, note)
+	}
+	return notes, gone
+}
+
 // lookChats tells once for each person who wrote, and never what they wrote.
 func (n *notifier) lookChats(in news, first bool) (notes []Note, gone []string) {
 	if n.unread == nil {

@@ -315,6 +315,7 @@ You can clear all messages, only old ones, or only pictures, files and voice. It
 1. Open the chat with your colleague.
 2. At the top of the chat, press the voice call or the video call button. Their Kandoo has to be open.
 The first time, the Mac asks for the microphone, and for the camera once you turn it on. A call is for two people and is never recorded.
+When the microphone goes away during a call (headphones that come off, for example), Kandoo takes the next one by itself. When the window of Kandoo is not seen, or no other microphone is connected, a notification comes after a few seconds: they do not hear you. Click it to open the call, and your voice is back.
 ### screen | chats | How do I show my screen in a call?
 > go|chats | Chats
 1. During the call, share your screen and choose a screen or a window. Both of you can do this at the same time.

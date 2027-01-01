@@ -87,3 +87,47 @@ func TestLookAtFile_DrawsOnlyWhatAnAgentOfTheUserShows(t *testing.T) {
 		}
 	}
 }
+
+func TestLook_TellsThatNobodyHearsTheUserUntilTheMicrophoneIsBack(t *testing.T) {
+	t.Parallel()
+	in := func(why string, more ...string) news {
+		n := news{names: namesOf("en", nil, nil, []core.Peer{{ID: "x", Name: "Sara"}}), held: map[string]bool{}, settings: map[string]string{},
+			call: &CallView{ID: "c", PeerID: "x", Mine: true, Unheard: why}}
+		for _, m := range more {
+			n.held[m], n.settings[m] = true, "0"
+		}
+		return n
+	}
+	ended := in("")
+	ended.call = nil
+	const hidden, none = "The microphone went away. Open Kandoo to connect it again.", "No microphone is connected. Connect one."
+	var n notifier
+	n.look(in(""))
+	for _, step := range []struct {
+		name string
+		in   news
+		want string // the text of the one note
+		gone bool
+	}{
+		{"with notifications off", in(micHidden, "notify_mac"), "", false},
+		{"while snoozed", in(micHidden, core.SnoozeAll), "", false},
+		{"behind another window", in(micHidden), hidden, false},
+		{"the same again", in(micHidden), "", false},
+		{"no other microphone", in(micNone), none, true},
+		{"back", in(""), "", true},
+		{"still back", in(""), "", false},
+		{"gone again", in(micHidden), hidden, false},
+		{"the call is over", ended, "", true},
+	} {
+		notes, gone, _, _ := n.look(step.in)
+		if step.gone != (len(gone) == 1 && gone[0] == "unheard:c") {
+			t.Errorf("%s: withdrawn = %v, want the old note gone: %t", step.name, gone, step.gone)
+		}
+		switch {
+		case step.want == "" && len(notes) != 0:
+			t.Errorf("%s: want silence, got %+v", step.name, notes)
+		case step.want != "" && (len(notes) != 1 || notes[0].Body != step.want || notes[0].Title != "Sara does not hear you" || notes[0].Page != "chat:x"):
+			t.Errorf("%s: want %q about Sara, got %+v", step.name, step.want, notes)
+		}
+	}
+}

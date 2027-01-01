@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -171,6 +172,29 @@ func TestCall_EndsWhenOneOfThemQuits(t *testing.T) {
 	if m := sara.lastCall(); m.CallSecs == 0 {
 		t.Errorf("want the length of the call, got %+v", m)
 	}
+}
+
+func TestCall_TellsOnlyTheUserWhoseMicrophoneWentAway(t *testing.T) {
+	ali, sara := callers(t)
+	id := sara.ring(false)
+	eventually(t, "it rings", func() bool { return ali.state().Call.rings() })
+	must[any](ali, "call.answer", obj{"ID": id})
+	for name, bad := range map[string]obj{"another call": {"ID": "x", "Why": micNone}, "another reason": {"ID": id, "Why": "x"}} {
+		if _, err := call[any](ali, "call.unheard", bad); err == nil {
+			t.Errorf("%s: want it refused", name)
+		}
+	}
+	must[any](ali, "call.unheard", obj{"ID": id, "Why": micHidden})
+	eventually(t, "a note", func() bool { return ali.shell.noted("unheard:" + id) })
+	if sara.shell.noted("unheard:" + id) {
+		t.Error("want nothing at the other end")
+	}
+	must[any](ali, "call.end", obj{"ID": id})
+	eventually(t, "the note is taken back", func() bool {
+		ali.shell.mu.Lock()
+		defer ali.shell.mu.Unlock()
+		return slices.Contains(ali.shell.withdrawn, "unheard:"+id)
+	})
 }
 
 func TestCallReport_IsRefusedWhenItIsMoreThanNumbers(t *testing.T) {

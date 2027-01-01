@@ -320,6 +320,7 @@ func init() {
 		"call.answer":  {run: act((*App).answerCall)},
 		"call.say":     {run: act((*App).sayInCall)},
 		"call.end":     {run: act((*App).endCall)},
+		"call.unheard": {run: act((*App).unheard)},
 		"call.report":  {run: act((*App).reportCall)},
 		"chat.hand": {run: act(func(a *A, ctx C, in struct {
 			RoleID, Note string

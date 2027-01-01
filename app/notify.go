@@ -38,6 +38,7 @@ type notifier struct {
 	shown  map[string]bool
 	unread map[string]int // chat messages by person, as far as they were told
 	rang   string         // the call that was told
+	deaf   Note           // that nobody hears the user in a call
 	missed string         // the person whose missed call the phones were told of
 }
 
@@ -161,8 +162,9 @@ func (n *notifier) look(in news) (notes []Note, gone []string, waiting int, trou
 	}
 	words, aside := in.names, asideOf(in.settings)
 	ring, quiet := n.lookCall(in)
+	lost, back := n.lookVoice(in)
 	notes, gone = n.lookChats(in, first)
-	notes, gone = append(notes, ring...), append(gone, quiet...)
+	notes, gone = slices.Concat(notes, ring, lost), slices.Concat(gone, quiet, back)
 	// place says whether a side wants to be told, and whether it is held back.
 	place := func(channelID, roleID string) (notify, held bool) {
 		r := words.roles[roleID]

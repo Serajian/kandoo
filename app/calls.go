@@ -35,6 +35,12 @@ const (
 	whyElsewhere = "elsewhere" // another device of the same person has it
 )
 
+// Why the voice of the user does not go out.
+const (
+	micHidden = "hidden" // the Mac gives a new microphone only to a window that is seen
+	micNone   = "none"   // there is no other one
+)
+
 // liveCall is the one that rings or goes on. The sound and the picture are the work
 // of the page; Go rings, carries the packets and remembers.
 type liveCall struct {
@@ -58,6 +64,7 @@ type CallView struct {
 	Bridge  string    // where the packets go
 	Said    []string  // what the page at the other end said, in its order
 	Phone   string    // the phone of the user that has this call, empty for the Mac
+	Unheard string    // why nobody hears the user: micHidden, micNone, or empty while all is well
 }
 
 // CallOver is the last call that ended.
@@ -275,6 +282,23 @@ func (a *App) sayInCall(_ context.Context, in struct{ ID, Text string }) error {
 		return core.ErrWrongStatus
 	}
 	a.calling.tell(callSignal{Kind: "say", Text: in.Text})
+	return nil
+}
+
+// unheard is what the page says when the microphone went away, and with an empty
+// Why when it is back. The notifier tells the user.
+func (a *App) unheard(ctx context.Context, in struct{ ID, Why string }) error {
+	if in.Why != "" && in.Why != micHidden && in.Why != micNone {
+		return core.ErrInvalid
+	}
+	a.mu.Lock()
+	if a.calling == nil || a.calling.ID != in.ID {
+		a.mu.Unlock()
+		return core.ErrWrongStatus
+	}
+	a.calling.Unheard = in.Why
+	a.mu.Unlock()
+	a.callChanged(ctx)
 	return nil
 }
 

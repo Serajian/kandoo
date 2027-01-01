@@ -30,6 +30,7 @@ const UP = '<path d="m6 12 4-4 4 4"/>', CHECK = '<path d="m4.6 10.6 3.6 3.6 7.2-
 
 const TRIES = 10; // so often a microphone is taken anew until it gives a sound
 const EAR = 5; // seconds between two looks at the own voice
+const PATIENCE = 4e3; // the next microphone mostly comes sooner, and then nobody needs to know
 const HEARD = 30e3; // after this without a connection the call is over
 const name = id => I.peer[id]?.Name || '?';
 
@@ -186,6 +187,7 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
     try { return (await media().getUserMedia(wants)).getTracks()[0]; }
     catch(e){
       if(K) K.trouble = what + ' ' + e?.name;
+      if(K && what === 'Microphone') K.none = e?.name === 'NotFoundError';
       const it = settings[what](T), ways = S.phone ? T(`در تنظیمات گوشی، اجازهٔ ${it} را به کندو بده`, `Allow Kandoo the ${it.toLowerCase()} in the settings of the phone`)
         : T(`کندو اجازهٔ ${it} ندارد. در تنظیمات مک، بخش Privacy & Security، قسمت ${what}، کندو را روشن کن`, `Kandoo may not use the ${it.toLowerCase()}. Turn it on in System Settings, Privacy & Security, ${what}`);
       toast(e?.name === 'NotFoundError' ? T(`${it} پیدا نشد`, `No ${it.toLowerCase()} was found`) : ways, true);
@@ -226,7 +228,15 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
     return seen.some(x => x !== 0);
   }
   // A microphone ends with the headphones it is in, or when WebKit hears nothing from it for a while. The call takes the next one, or waits until there is one.
-  const keep = k => { k.mic.onended = () => { k.gone++; again(k); }; };
+  const keep = k => { k.mic.onended = () => { k.gone++; k.lost = Date.now(); again(k); }; };
+  // unheard has the Mac tell the user that the microphone is gone. Only a window that is seen gets the next one.
+  function unheard(k){
+    const unseen = document.hidden && (!k.win || k.win.document.hidden), long = k.lost && !K.muted && Date.now() - k.lost > PATIENCE;
+    const why = !long ? '' : k.none && !k.seeks ? 'none' : unseen ? 'hidden' : '';
+    if(S.phone || why === k.why) return;
+    k.why = why;
+    call('call.unheard', {ID:k.id, Why:why}, true);
+  }
   async function again(k){
     if(K !== k || k.seeks) return;
     k.seeks = true;
@@ -235,7 +245,8 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
     for(let n = 1; n < TRIES && K === k && mic && !await sounds(mic); n++){ mic.stop(); mic = await microphone(); }
     k.seeks = false;
     if(K !== k || !mic) return mic?.stop();
-    k.mic = mic; keep(k); voice(); // it stays closed when the user closed it
+    k.mic = mic; k.lost = 0; keep(k); voice(); // it stays closed when the user closed it
+    unheard(k);
     k.tidying = (k.tidying || Promise.resolve()).then(async () => { // the cleaning belongs to the one that ended
       const was = k.clean;
       k.clean = null;
@@ -247,6 +258,7 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
   if(!SIDE) navigator.mediaDevices?.addEventListener('devicechange', () => K?.mic?.readyState === 'ended' && again(K));
   // hearken counts the seconds that no sound went out, for the log. Nobody at this end hears that.
   async function hearken(k){
+    unheard(k);
     if(!k.mic.enabled){ k.energy = NaN; return; }
     const now = [...(await k.out[0].getStats()).values()].find(x => x.type === 'media-source')?.totalAudioEnergy;
     if(k.mic.muted || k.mic.readyState === 'ended' || now !== undefined && now === k.energy) k.quiet += EAR;
@@ -254,7 +266,7 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
   }
   // begin makes the call of this page once it has a voice. The camera may be missing.
   async function begin(k, video){
-    K = {id:'', since:'', up:false, read:0, work:Promise.resolve(), them:{}, mic:null, clean:null, cam:null, screen:null, sound:null, place:{}, ratio:{}, box:{w:900, h:640}, big:'', full:'', held:'', top:1, gone:0, quiet:0, energy:NaN, ...k};
+    K = {id:'', since:'', up:false, read:0, work:Promise.resolve(), them:{}, mic:null, clean:null, cam:null, screen:null, sound:null, place:{}, ratio:{}, box:{w:900, h:640}, big:'', full:'', held:'', top:1, gone:0, quiet:0, lost:0, none:false, why:'', energy:NaN, ...k};
     k = K;
     chime();
     if(S.phone) navigator.wakeLock?.request('screen').then(x => K === k ? k.lock = x : x.release()).catch(() => {}); // a dark screen would end the call
@@ -624,7 +636,7 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
     },
     callend:() => end(),
     callback:() => { S.peer = K.peer; show('chats'); },
-    callmic:() => { if(!K.mic) return; K.muted = !K.muted; K.talk = false; voice(); render(); },
+    callmic:() => { if(!K.mic) return; K.muted = !K.muted; K.talk = false; voice(); unheard(K); render(); },
     callcam:async () => {
       const k = K, was = k.cam;
       if(was){ k.cam = null; was.stop(); } else { const cam = await camera(); if(K !== k || k.cam) return cam?.stop(); k.cam = cam; }

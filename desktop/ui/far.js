@@ -49,10 +49,13 @@ export function shareWords(v){
 export const askWords = a => { const r = I.remote[a.RemoteID], mine = iso(esc(I.role[a.RoleID]?.Name || '?')); return T(`نقش ${iso(esc(r.Role))} می‌خواهد با نقش ${mine} تو کانال داشته باشد.`, `${iso(esc(r.Role))} asks for a channel with your role ${mine}.`); };
 export const accessWords = c => T('طرف مقابل فضای ذخیره‌سازی‌اش را به ' + STORES[c.AccessNew] + ' روی سرور دیگری عوض کرده. تا قبول نکنی پیام‌ها فقط مستقیم می‌روند.', 'They moved their storage to ' + STORES[c.AccessNew] + ' on another server. Until you accept, messages only go directly.');
 export const capWords = c => T('طرف مقابل سقف فایل ' + fa(c.CapAskedMB) + ' مگابایت می‌خواهد.', 'They ask for a file cap of ' + c.CapAskedMB + ' MB.');
+// told are the warnings that the user has seen. What is not among them is new.
+const told = () => JSON.parse(D.Settings.boards_seen || '[]');
 // behind is what the board cannot show as it is now, by its reason, and each colleague once. There may be very many
 // of them, so the board has one button for all and the names are in a dialog.
 export function behind(p){
-  const some = (id, title, note, fits, more = () => '') => ({id, title, note, all:[...new Map(inScope(p).filter(fits).map(s => [id === 'ask' ? s.ID : s.PeerID, {s, name:I.peer[s.PeerID]?.Name || '?', more:more(s)}])).values()]});
+  const known = new Set(told());
+  const some = (id, title, note, fits, more = () => '') => ({id, title, note, all:[...new Map(inScope(p).filter(fits).map(s => { const key = id + ':' + (id === 'ask' ? s.ID : s.PeerID); return [key, {s, key, name:I.peer[s.PeerID]?.Name || '?', more:more(s)}]; })).values()].filter(x => !known.has(x.key))});
   return [
     some('ask', T('جواب تو را می‌خواهد', 'Waits for your answer'), T('این همکارها تختهٔ تو را ببینند یا نه؟', 'May these colleagues see your board?'), s => undecided().includes(s), s => iso(sharedName(s) || '?')),
     some('off', T('مکشان خاموش است', 'Their Mac is off'), T('کارهایشان را آن‌طور می‌بینی که آخرین بار بود.', 'You see their tasks as they were last.'), s => s.TheirBoard === 'on' && !s.Online, s => zero(s.LastSeen) ? '' : T('آخرین بار ', 'Last seen ') + when(s.LastSeen)),
@@ -60,6 +63,8 @@ export function behind(p){
     some('shut', T('تخته‌شان را نشان نمی‌دهند', 'They do not show their board'), T('کارهایشان این‌جا نیست.', 'Their tasks are not here.'), s => p && s.TheirBoard && s.TheirBoard !== 'on'),
   ].filter(g => g.all.length);
 }
+// seenNow is what told becomes when the user has seen all of behind. Of people who are gone nothing is kept.
+export const seenNow = p => JSON.stringify([...told().filter(k => { const id = k.slice(k.indexOf(':') + 1); return I.peer[id] || I.share[id]; }), ...behind(p).flatMap(g => g.all.map(x => x.key))]);
 const WARN = '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.2 17.6 16.4H2.4Z"/><path d="M10 8.2v3.6M10 14.1v.1"/></svg>';
 export function behindBtn(p){
   const n = new Set(behind(p).flatMap(g => g.all.map(x => x.s.PeerID))).size, l = T(`وضعیت تختهٔ ${fa(n)} همکار`, n === 1 ? 'The board of 1 colleague' : `The boards of ${n} colleagues`);

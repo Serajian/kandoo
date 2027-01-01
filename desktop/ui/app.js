@@ -19,6 +19,7 @@ import {moving} from './map.js';
 import './tip.js';
 import {widths, settle as settleWidths} from './widths.js';
 import {modal, onboarding, paletteHits, spacePicked, first, homeOf} from './dialogs.js';
+import {seenNow} from './far.js';
 
 const $ = id => document.getElementById(id);
 const val = id => $(id)?.value.trim() ?? '';
@@ -490,6 +491,7 @@ const DO = {
 
   setting:(k, v) => call('setting', {Key:k, Value:v}),
   phoneanswer:(id, yes) => call('phone.answer', {ID:id, Yes:!!yes}), phoneremove:id => call('phone.remove', {ID:id}),
+  boardseen:async p => { if((await call('setting', {Key:'boards_seen', Value:seenNow(p)})).ok) close(); },
   aside:id => { const off = !isAside(id); if(off) S.open.aside = true; return call('setting', {Key:'aside', Value:JSON.stringify(off ? [...I.aside, id] : [...I.aside].filter(x => x !== id))}); },
   asideall:() => show('prefs', {prefTab:'jobs', asideOnly:'1', asideq:'', asideMax:0}),
   sidemore:key => { S.sideMore[key] = (S.sideMore[key] || FEW) + 20; render(); },

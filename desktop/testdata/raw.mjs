@@ -435,6 +435,14 @@ for(const [what, more, n, warns] of [['off', {}, 100, true], ['old', {TheirBoard
   safe('behind, ' + what, dialog('behind', {id:''}));
   want(rows() === 6 && rows({[what]:'26'}) === 26 && rows({q:'n42'}) === 1, 'behind: not a few at a time, ' + what + ': ' + [rows(), rows({[what]:'26'}), rows({q:'n42'})]);
 }
+// What the user has seen is not told again, but the next one is.
+const {seenNow} = await import(new URL('far.js', ui)), known = (n, seen, more) => { show(own, {...afar(n, more), Settings:{boards_seen:seen}}); S.view = 'tasks'; return vTasks().match(/data-a="open\|behind\|".*?<span>(\d+)<\/span>/)?.[1]; };
+known(3, ''); const seen3 = seenNow('');
+want(known(3, seen3) === undefined && !dialog('behind', {id:''}), 'seen: it is told again');
+want(known(4, seen3) === '1' && dialog('behind', {id:''}).split('class="bwho"').length === 2, 'seen: the new one is not told alone');
+want(JSON.parse(seenNow('')).length === 4, 'seen: what was seen before is lost');
+want(known(3, seen3, {TheirBoard:'', Online:true}) === '3', 'seen: another reason is not told');
+known(1, seen3); want(JSON.parse(seenNow('')).length === 1, 'seen: people who are gone are kept');
 S.modal = null; show(own);
 
 // The first run tells what was skipped from what was done.

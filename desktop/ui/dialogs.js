@@ -448,7 +448,8 @@ const DIALOGS = {
     return !n ? '' : box(T('وضعیت تختهٔ همکارها', 'The boards of your colleagues'), `${finder(n > SOME ? 2 : 1, m.q, 'mq', T('نام همکار', 'Name of a colleague'))}<div class="behinds">${seen.map(g => {
       const most = m.q?.trim() ? 50 : +m[g.id] || SOME, more = g.all.length - most;
       return `<div class="sect" data-key="ap-${g.id}">${g.title} · ${fa(g.all.length)}</div><p class="hint">${g.note}</p><div class="rows">${g.all.sort((a, b) => b.s.LastSeen.localeCompare(a.s.LastSeen)).slice(0, most).map(x => row(g, x)).join('')}</div>${more > 0 ? btn(T(`${fa(Math.min(more, 20))} نفر دیگر`, `${Math.min(more, 20)} more`), `m|${g.id}|${most + 20}`, 'quiet more') : ''}`;
-    }).join('') || none(T('کسی با این نام نیست', 'Nobody by that name'))}</div>`, {w:520});
+    }).join('') || none(T('کسی با این نام نیست', 'Nobody by that name'))}</div><div class="row2" style="margin-top:18px">${btn(T('دیدم، دیگر نشان نده', 'Seen, do not show again'), 'boardseen|' + (m.id || ''), 'pri')}</div>
+      <p class="hint" style="margin-top:10px">${T('دکمهٔ هشدار از بالای تخته می‌رود و فقط با خبر تازه برمی‌گردد.', 'The warning leaves the board and comes back only with something new.')}</p>`, {w:520});
   },
   boardask:m => { const s = I.share[m.id]; return s && !s.Board ? box(boardTitle(s), boardAsk(s), {w:480}) : ''; },
   task:m => taskForm(m, box, cancel), wiz:newChannel, share, sharein, remote, askin, invite, chanprefs:chanPrefs, compose, write, store:storeForm, space, look, hand, chatwipe:chatWipe,

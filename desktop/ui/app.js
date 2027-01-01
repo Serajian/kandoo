@@ -51,7 +51,9 @@ async function load(){
   try {
     do {
       again = false;
+      const first = !D;
       take(await go('State'));
+      if(first) JSON.parse(D.Settings.open || '[]').forEach(x => S.open[x] = true);
       if(D.Update.Ready || D.Update.Error || !D.Update.Version) S.dl = null;
       if(!SIDE && !S.zoom){ S.zoom = Number(D.Settings.zoom) || 1; if(S.zoom !== 1) go('Zoom', S.zoom); }
       arrived();
@@ -171,11 +173,18 @@ function close(){
   render();
   if(back){ document.querySelector(`#shell [data-a="${CSS.escape(back)}"]`)?.focus({preventScroll:true}); back = null; }
 }
+// spread opens or closes a row of the sidebar. It stays that way, also when Kandoo was closed, until the user changes it.
+function spread(id, on = true){
+  if(!!S.open[id] === on) return;
+  S.open[id] = on;
+  call('setting', {Key:'open', Value:JSON.stringify(Object.keys(S.open).filter(x => S.open[x] && (x === id || x === 'aside' || I.ws[x] || I.proj[x])))}, true);
+}
 function show(view, more = {}){
   if(PART){ Object.assign(S, {modal:null, nodeMenu:null}); return render(); } // it stays what it is
   Object.assign(S, {view, modal:null, nodeMenu:null, cardEdit:false, editName:false, sel:'', rq:'', sideq:'', msg:{}, job:'', jobRole:[], jobWho:[], jobMore:{}, pickOn:false, pickQ:'', lit:'', jobWord:'', jobPast:false, arch:null, past:0, fOpen:false, qOpen:false, ...NOFILTER(), ...(view === 'tasks' ? keptBoard() : {})}, more);
   const p = view === 'project' || view === 'role' ? I.proj[S.project] : null;
-  if(p?.WorkspaceID){ S.ws = p.WorkspaceID; S.open[S.ws] = true; }
+  if(p) spread(p.ID);
+  if(p?.WorkspaceID){ S.ws = p.WorkspaceID; spread(S.ws); }
   render();
   chat.refresh();
   if(view === 'prefs') access();
@@ -269,9 +278,10 @@ const DO = {
   close, open:(name, id) => open(name, OPEN[name]?.(id) || {id}), set:(k, v) => { S[k] = v; if(k === 'editName' && v) S.focus = 'pname'; if(k === 'cardEdit' && v) S.focus = 'card'; if(k.endsWith('Tab')){ S.msg = {}; S.rq = ''; if(k === 'pTab') S.look = 'win ' + windows().find(x => kindOf(x.w) === 'set')?.n; else S.sel = S.job = ''; } render(); },
   m:(k, v) => { S.m[k] = v; if(S.ob && !S.modal) S.ob[k] = v; render(); },
   go:view => show(view), prefs:(a, b) => show('prefs', {prefTab:a, connTab:b || 'ts'}), sysview:() => show('all', {fDir:'sys'}),
-  project:id => show('project', {project:id, pTab:projRoles(id).length ? S.pTab : 'role', chan:chansOf(id)[0]?.ID || ''}),
+  project:id => S.view === 'project' && S.project === id && !S.sideq && !S.modal ? DO.fold(id) : show('project', {project:id, pTab:projRoles(id).length ? S.pTab : 'role', chan:chansOf(id)[0]?.ID || ''}),
   role:id => show('role', {role:id, project:I.role[id].ProjectID}),
-  ws:id => { if(S.view === 'ws' && S.ws === id && !S.sideq){ S.open[id] = !S.open[id]; render(); } else { S.open[id] = true; show('ws', {ws:id, wsTab:S.view === 'ws' ? S.wsTab : 'map'}); } },
+  fold:id => { spread(id, !S.open[id]); render(); },
+  ws:id => { if(S.view === 'ws' && S.ws === id && !S.sideq) DO.fold(id); else { spread(id); show('ws', {ws:id, wsTab:S.view === 'ws' ? S.wsTab : 'map'}); } },
   look:async id => {
     const x = thing(id);
     open('look', {id});
@@ -435,7 +445,7 @@ const DO = {
       return toast(T('کانال ساخته شد', 'The channel is open'));
     }
     if(S.m === m && r.value.WorkspaceID) show('ws', {ws:r.value.WorkspaceID, wsTab:'map'}); else if(S.m === m) DO.project(r.value.ProjectID);
-    if(r.value.WorkspaceID) S.open[r.value.WorkspaceID] = true;
+    if(r.value.WorkspaceID) spread(r.value.WorkspaceID);
     render();
     toast(T('اضافه شد. پروژه را باز کن و نقش خودت را بساز', 'Added. Open the project and add your role'));
   },
@@ -452,7 +462,7 @@ const DO = {
   mkws:async () => {
     const r = await call('workspace.add', {Name:val('nw-name'), Note:''});
     if(!r.ok) return S.focus = 'nw-name';
-    await load(); show('ws', {ws:r.value.ID, wsTab:'map'}); S.open[r.value.ID] = true;
+    await load(); show('ws', {ws:r.value.ID, wsTab:'map'}); spread(r.value.ID);
   },
   mkproj:async () => {
     const r = await call('project.add', {Name:val('np-name'), WorkspaceID:S.m.ws});
@@ -500,10 +510,10 @@ const DO = {
   setting:(k, v) => call('setting', {Key:k, Value:v}),
   phoneanswer:(id, yes) => call('phone.answer', {ID:id, Yes:!!yes}), phoneremove:id => call('phone.remove', {ID:id}),
   boardseen:async p => { if((await call('setting', {Key:'boards_seen', Value:seenNow(p)})).ok) close(); },
-  aside:id => { const off = !isAside(id); if(off) S.open.aside = true; return call('setting', {Key:'aside', Value:JSON.stringify(off ? [...I.aside, id] : [...I.aside].filter(x => x !== id))}); },
+  aside:id => { const off = !isAside(id); if(off) spread('aside'); return call('setting', {Key:'aside', Value:JSON.stringify(off ? [...I.aside, id] : [...I.aside].filter(x => x !== id))}); },
   asideall:() => show('prefs', {prefTab:'jobs', asideOnly:'1', asideq:'', asideMax:0}),
   sidemore:key => { S.sideMore[key] = (S.sideMore[key] || FEW) + 20; render(); },
-  asideopen:() => { S.open.aside = !S.open.aside; render(); },
+  asideopen:() => DO.fold('aside'),
   savename:async () => { if((await call('profile.set', {Name:val('pname')})).ok){ S.editName = false; await load(); } },
   adddev:async () => { const m = {}; open('adddev', m); const r = await call('device.link'); if(r.ok){ m.link = r.value; render(); } else if(S.m === m) close(); },
   join:async () => {
@@ -573,7 +583,7 @@ const DO = {
     if(!w.ok) return;
     const p = await call('project.add', {Name:name, WorkspaceID:w.value.ID});
     if(!p.ok) return;
-    m.project = p.value.ID; S.open[w.value.ID] = true;
+    m.project = p.value.ID; spread(w.value.ID);
     DO.ob(4);
   },
   obname:async () => { if((await call('profile.set', {Name:val('ob-name')})).ok) DO.ob(3); },

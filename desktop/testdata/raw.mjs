@@ -322,7 +322,7 @@ want(projMap(data.I.proj['0a']).includes('lonely'), 'map of a project: a connect
 // Under a project in the sidebar is who belongs to it, whoever that is. A channel does not bring in a role of another project.
 const end = (ID, RoleID, Role) => ({ID, PeerID:'p', Open:true, Remote:{RoleID, Role}, Sides:[{RoleID:'0b'}]}), mate = (RoleID, Role) => ({RoleID, Role});
 show(own, {Shares:[{ID:'0h', PeerID:'p', ProjectID:'0a', Theirs:{projects:[{id:'0a', roles:[mate('m1', 'mate'), mate('m2', 'quiet')]}]}}], Channels:[end('c1', 'm1', 'mate'), end('c2', 'x1', 'stranger')]});
-Object.assign(S, {view:'project', project:'0a'}); page = sidebar();
+Object.assign(S, {view:'project', project:'0a', open:{'0a':true}}); page = sidebar();
 want(page.includes('role|0b') && page.includes('gochan|c1') && page.includes('remote|m2') && !page.includes('stranger'), 'sidebar: want the roles of the project and no others');
 const grounds = () => [...sidebar().matchAll(/class="nav[^"]* on" aria-current="page"[^>]*?data-a="([^"]+)"/g)].map(m => m[1]).join(' ');
 want(grounds() === 'project|0a', 'sidebar: want the ground under the project, got ' + grounds());
@@ -425,6 +425,17 @@ S.sideq = 'nothing'; want(side().includes('Nothing matches this search.'), 'side
 S.sideq = ''; show(own, {...crowded, Workspaces:spaces.slice(0, 5), Projects:shop.slice(16, 21)});
 want(!side().includes('find-sideq') && !side().includes('sidemore') && listed() === '016 017 018 019 020', 'sidebar: a few projects look different than before');
 S.sideMore = {};
+// A project with one role is one row that leads to it. The others stay open or closed as the user left them, with a few of their roles.
+const roled = {Projects:[{ID:'01', Name:'solo'}, {ID:'02', Name:'duo'}, {ID:'03', Name:'crowd'}, {ID:'04', Name:'bare'}], Roles:[{ID:'1r', ProjectID:'01', Name:X, Agents:[]}, ...['a', 'b'].map(x => ({ID:'2' + x, ProjectID:'02', Name:x, Agents:[]})), ...Array.from({length:60}, (_, i) => ({ID:'3r' + i, ProjectID:'03', Name:'r' + i, Agents:[]}))], Settings:{}, Jobs:[], Channels:[]};
+const rolesAt = () => [...side().matchAll(/data-a="role\|([^"]+)"/g)].map(m => m[1]).join(' ');
+show(own, roled); Object.assign(S, {view:'all', open:{}}); safe('sidebar, one role', side());
+want(listed() === '02 03 04' && rolesAt() === '1r', 'sidebar: want one row for a project with one role, have ' + listed() + ' / ' + rolesAt());
+want(side().includes('data-a="fold|02"') && !side().includes('data-a="fold|01"') && !side().includes('data-a="fold|04"'), 'sidebar: an arrow where nothing is to open, or none where there is');
+Object.assign(S, {view:'role', role:'3r59', project:'03', open:{'02':true, '03':true}});
+want(rolesAt() === '1r 2a 2b 3r0 3r1 3r2 3r3 3r4 3r59' && side().includes('54 more roles'), 'sidebar: want both open, with a few roles and the one that is read, have ' + rolesAt());
+S.open = {'02':true}; want(rolesAt() === '1r 2a 2b', 'sidebar: the project of the open role cannot be closed');
+want(vRole().includes('data-a="project|03"'), 'role: no way to the page of its project');
+Object.assign(S, {view:'all', open:{}});
 // Logos are asked for a few at a time, and not for what was set aside.
 const bare = n => Array.from({length:n}, (_, i) => ({ID:'0r' + i, ProjectID:i ? '0a' : '0z', Name:X, Agents:[], Logoless:true}));
 for(const [n, shut, word] of [[31, '', '30 roles have no logo yet'], [3, '', '2 roles have no logo yet'], [1, '', ''], [31, '1', '']]){

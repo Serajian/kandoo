@@ -23,7 +23,7 @@ brew install --cask serajian/tap/kandoo
 به macOS 13 یا تازه‌تر و مک Apple silicon نیاز دارد. بدون Homebrew، [آخرین نسخه را دانلود کن](https://github.com/Serajian/homebrew-tap/releases/latest). برنامه امضای اپل ندارد، برای همین قدم‌های اولین باز کردن در همان صفحه نوشته شده. نسخه‌های بعدی از داخل خود برنامه نصب می‌شوند.
 
 ## قدم‌های اول
-<!-- guide: what words tailscale project role channel -->
+<!-- guide: what words tailscale project sidebar role channel -->
 
 1. یک پروژه بساز و پوشه‌هایت را به آن اضافه کن. هر پوشه یک **نقش** است، مثل `backend` یا `frontend`.
 2. دو نقش را به هم وصل کن. این خط یک **کانال** است و بدون آن هیچ پیامی جایی نمی‌رود.

@@ -29,6 +29,11 @@ Without it, channels between your own roles on this Mac still work.
 1. In the menu at the side, press “+” next to “No workspace” and write the name of the project.
 2. If you want a workspace for it, type its name and choose it. You can also drag a project onto a workspace in the menu later.
 3. The settings of the project open. Add your folders under the “Roles” tab.
+### sidebar | all project role ws | How do I open and close what is in the sidebar?
+- Press a project to open its page and its roles. The arrow next to it, or a second press on the same project, closes and opens the roles. The arrow does not change the page.
+- As many projects and workspaces as you open stay open, also after Kandoo was closed.
+- A project with only one role is one row, and one click opens the page of that role. For the page of the project itself, press the name of the project under the name of the role.
+- Under a project are 5 roles. Those that wait for you come first, then those that had a task last. The last row opens the others.
 ### windows | project role all | How do the windows beside each other work in a project or role?
 Beside the list of messages of a project or role, everything opens in a window of its own, and several stand side by side.
 1. Press a message and it opens in place of the one before. With the icon of two columns on it (“Open beside the others”), or with a right click and “Open in a new window”, it opens beside them.

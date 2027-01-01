@@ -117,6 +117,10 @@ h1,h2,p{margin:0}
 .looks button:hover{background:var(--sel2)}
 .looks .on{border-color:var(--tint)}
 .withmk{display:flex;align-items:center;gap:12px;min-width:0}
+.nav .fold{align-self:stretch;display:grid;place-items:center;width:26px;margin:-6px -9px;font-size:13px;color:var(--sub);border-radius:var(--r1)}
+.nav .fold:hover{color:var(--ink);background:var(--sel2)}
+.sub .up{font:inherit;color:inherit;text-decoration:underline dotted var(--mut);text-underline-offset:3px}
+.sub .up:hover{color:var(--ink);text-decoration-style:solid}
 .nav .place{flex:0 1 auto;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--t1);color:var(--sub)}
 .nav .who{flex:0 1 auto;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--t1);color:var(--sub)}
 .nav .l small{display:block;font-size:var(--t1);color:var(--mut);line-height:1.4;overflow:hidden;text-overflow:ellipsis}

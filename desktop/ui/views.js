@@ -82,6 +82,8 @@ function sideFound(){
   return all.slice(0, HITS).map(([kind, x, where]) => `<button class="nav sub" data-a="${kind}|${x.ID}">${mark(x)}<span class="l" dir="auto">${esc(x.Name)}</span><span class="place" dir="auto">${esc(where)}</span></button>`).join('')
     + `<p class="hint" role="status" style="padding:6px 9px">${!all.length ? t('noHit') : rest > 0 ? T(`${fa(rest)} تای دیگر هم هست. دقیق‌تر بنویس.`, `${rest} more. Type more of the name.`) : ''}</p>`;
 }
+// arrow opens and closes a row of the sidebar without leaving the page. The keyboard does it with a second press on the row.
+const arrow = id => `<span class="fold" data-a="fold|${id}" aria-hidden="true">${S.open[id] ? '▾' : T('◂', '▸')}</span>`;
 export function sidebar(){
   // held counts the messages of a project that wait for the user, asked are the projects where anything does.
   const held = {}, wanting = new Set(D.Jobs.filter(needs).map(j => j.ProjectID)), asked = id => held[id] || wanting.has(id);
@@ -91,28 +93,31 @@ export function sidebar(){
   const chanAt = (p, cs) => S.view === 'project' && S.pTab === 'chan' && isOpen('set:' + p.ID) && cs.some(x => x.ID === S.chan);
   const projRow = p => {
     const on = (S.view === 'project' || S.view === 'role') && S.project === p.ID, n = held[p.ID] || 0, state = errP(p.ID) ? 'err' : projRoles(p.ID).some(r => sessions(r.ID).length) ? 'live' : '';
-    return `<button ${nav(on && S.view === 'project' && !mated(p).some(cs => chanAt(p, cs)), on ? 'sub in' : 'sub')} draggable="${!p.DeviceID}" data-drag="${p.ID}" data-a="project|${p.ID}" data-tip="${esc(elsewhere(p))}">
-      ${mark(p, '', state)}<span class="l" dir="auto">${esc(p.Name)}</span>${dotSays(state)}
-      ${n ? `<span class="cnt">${fa(n)}</span>` : ''}</button>` + (on ? `<div class="tree" data-key="in ${p.ID}">${projRoles(p.ID).map(r => `
+    const bell = r => r.CardNew || r.Skill ? '<span class="bell"></span>' + dotSays('wait') : '';
+    const all = [...projRoles(p.ID).map(r => ({ID:r.ID, waits:r.CardNew || r.Skill, html:`
       <button ${nav(S.view === 'role' && S.role === r.ID, 'sub')} data-a="role|${r.ID}">${roleMark(r)}<span class="l" dir="auto">${esc(r.Name)}</span>${dotSays(roleState(r))}
-        ${r.CardNew || r.Skill ? '<span class="bell"></span>' + dotSays('wait') : ''}</button>`).join('')}${theirs(p)}</div>` : '');
+        ${bell(r)}</button>`})), ...theirs(p)];
+    const sole = all.length === 1 && projRoles(p.ID)[0]; // a project with one role is that role: one click, nothing to open
+    return `<button ${nav(on && (sole || S.view === 'project') && !mated(p).some(cs => chanAt(p, cs)), on ? 'sub in' : 'sub')} draggable="${!p.DeviceID}" data-drag="${p.ID}" data-a="${sole ? 'role|' + sole.ID : 'project|' + p.ID}" data-tip="${esc(elsewhere(p))}" ${all.length > 1 || all.length && !sole ? `aria-expanded="${!!S.open[p.ID]}"` : ''}>
+      ${mark(p, '', state)}<span class="l" dir="auto">${esc(p.Name)}</span>${dotSays(state)}${sole && sole.Name !== p.Name ? `<span class="place" dir="auto">${esc(sole.Name)}</span>` : ''}
+      ${n ? `<span class="cnt">${fa(n)}</span>` : ''}${sole ? bell(sole) : all.length ? arrow(p.ID) : ''}</button>` + (all.length && !sole && S.open[p.ID] ? `<div class="tree" data-key="in ${p.ID}">${
+      short(p.ID, all, x => x.html, S.view === 'role' ? S.role : all.find(x => x.on)?.ID, id => all.find(x => x.ID === id).waits, j => j.RoleID, n => T(`${fa(n)} نقش دیگر`, `${n} more ${n === 1 ? 'role' : 'roles'}`))}</div>` : '');
   };
   // Only who belongs to the project. A role of another project that has a channel with it is under its channels.
   const theirs = p => { const mates = remotesOf(p.ID), all = mated(p); return all.map(cs => {
     const c = cs[0], who = peerName(c);
     const own = cs.map(x => roleName(sideOf(x, p.ID).RoleID)).join(T('، ', ', ')), tip = T(`نقش ${who}، کانال با ${own}`, `A role of ${who}, channel with ${own}`);
-    return `<button ${nav(chanAt(p, cs), 'sub')} data-a="gochan|${c.ID}" data-tip="${esc(tip)}"><span aria-hidden="true" style="display:flex">${theirFace(c.PeerID, c.Remote)}</span><span class="l" dir="auto">${esc(c.Remote.Role)}</span>
-      ${cs.some(chBad) ? '<span class="pdot err"></span>' + dotSays('err') : ''}<span class="who"><bdi>${esc(who)}</bdi></span></button>`; }).join('') + mates.filter(r => !all.some(cs => cs[0].Remote.RoleID === r.RoleID)).map(r => { // and those without a channel to this project
+    return {ID:cs[0].Remote.RoleID, on:chanAt(p, cs), waits:cs.some(chBad), html:`<button ${nav(chanAt(p, cs), 'sub')} data-a="gochan|${c.ID}" data-tip="${esc(tip)}"><span aria-hidden="true" style="display:flex">${theirFace(c.PeerID, c.Remote)}</span><span class="l" dir="auto">${esc(c.Remote.Role)}</span>
+      ${cs.some(chBad) ? '<span class="pdot err"></span>' + dotSays('err') : ''}<span class="who"><bdi>${esc(who)}</bdi></span></button>`}; }).concat(mates.filter(r => !all.some(cs => cs[0].Remote.RoleID === r.RoleID)).map(r => { // and those without a channel to this project
     const who = esc(I.peer[r.peer]?.Name || '?');
-    return `<button class="nav sub far" data-a="remote|${r.RoleID}" data-tip="${T(`نقش ${who} در این پروژه`, `A role of ${who} in this project`)}"><span aria-hidden="true" style="display:flex">${theirFace(r.peer, r)}</span><span class="l" dir="auto">${esc(r.Role)}<small><bdi>${who}</bdi> · ${linked(r) ? T('کانال باز', 'open channel') : T('بدون کانال', 'no channel')}</small></span></button>`; }).join(''); };
+    return {ID:r.RoleID, html:`<button class="nav sub far" data-a="remote|${r.RoleID}" data-tip="${T(`نقش ${who} در این پروژه`, `A role of ${who} in this project`)}"><span aria-hidden="true" style="display:flex">${theirFace(r.peer, r)}</span><span class="l" dir="auto">${esc(r.Role)}<small><bdi>${who}</bdi> · ${linked(r) ? T('کانال باز', 'open channel') : T('بدون کانال', 'no channel')}</small></span></button>`}; })); };
   const at = S.view === 'project' || S.view === 'role' ? I.proj[S.project] : null;
   const moreProjects = n => T(`${fa(n)} پروژهٔ دیگر`, `${n} more ${n === 1 ? 'project' : 'projects'}`);
   const wsWaits = id => wsProjects(id).reduce((sum, p) => sum + (held[p.ID] || 0), 0), wsWants = id => wsProjects(id).some(p => asked(p.ID));
   const wsBlock = w => {
     const ps = wsProjects(w.ID), n = wsWaits(w.ID);
     return `<button ${nav(S.view === 'ws' && S.ws === w.ID, 'ws')} data-a="ws|${w.ID}" data-drop="${w.ID}" aria-expanded="${!!S.open[w.ID]}">
-        ${mark(w)}<span class="l" dir="auto">${esc(w.Name)}</span>${n ? `<span class="cnt">${fa(n)}</span>` : ''}
-        <span style="font-size:9px;color:var(--mut)" aria-hidden="true">${S.open[w.ID] ? '▾' : T('◂', '▸')}</span>
+        ${mark(w)}<span class="l" dir="auto">${esc(w.Name)}</span>${n ? `<span class="cnt">${fa(n)}</span>` : ''}${arrow(w.ID)}
       </button>${S.open[w.ID] ? `<div class="tree" data-key="in ${w.ID}">${short(w.ID, ps, projRow, at?.ID, asked, j => j.ProjectID, moreProjects)}</div>` : ''}`;
   };
   const np = pending().length + asks().length, nAll = Object.keys(I.thread).length, loose = D.projects.filter(p => !I.ws[p.WorkspaceID]), away = D.Projects.filter(p => isAside(p.ID)), until = snoozed('all'), unread = D.Chats.reduce((n, r) => n + r.Unread, 0);
@@ -685,7 +690,7 @@ export function vRole(){
   first(ms.length ? 'msg:' + threads(ms)[0].id : 'card:' + r.ID);
   const beside = desk(openSome()); // before the rows, which mark the message that is read there
   const none = ms.length ? nothing() : emptied(msgsOfRole(r.ID, D.Gone)) || (cs.length ? empty(T('هنوز پیامی نیست.', 'No messages yet.'), btn(t('newMsg'), 'compose', 'pri')) : empty(t('emptyInbox'), r.DeviceID ? btn(t('newChannel'), 'wiz|' + r.ID, 'pri') : btn(t('newMsg'), 'compose', 'pri') + btn(t('newChannel'), 'wiz|' + r.ID)));
-  return `<section class="list"><div class="head"><div class="row2 htop"><h1 class="withmk">${lookBtn(r)}<span>${esc(r.Name)}</span></h1><span class="row2 icons">${cs.length || !r.DeviceID ? PEN() : ''}${winBtn(svg(PERSON, 18), T('پروفایل', 'Profile'), 'card')}${winBtn(GEAR, t('tabPrefs'), 'rset')}</span></div><p class="sub"><bdi>${esc(p?.Name)}</bdi> · ${agentsOf(r)}${r.DeviceID ? SEP() + esc(elsewhere(r)) : ''}</p></div>
+  return `<section class="list"><div class="head"><div class="row2 htop"><h1 class="withmk">${lookBtn(r)}<span>${esc(r.Name)}</span></h1><span class="row2 icons">${cs.length || !r.DeviceID ? PEN() : ''}${winBtn(svg(PERSON, 18), T('پروفایل', 'Profile'), 'card')}${winBtn(GEAR, t('tabPrefs'), 'rset')}</span></div><p class="sub"><button class="up" data-a="project|${p?.ID}" data-tip="${T('صفحهٔ پروژه', 'Page of the project')}"><bdi>${esc(p?.Name)}</bdi></button> · ${agentsOf(r)}${r.DeviceID ? SEP() + esc(elsewhere(r)) : ''}</p></div>
       ${sift(ms)}<div class="rows" style="margin-top:4px">${rowsOf(ms.filter(match), none)}</div></section>${grip('list')}${beside}`;
 }
 // CONTENT is what a window can show: its title and its page.

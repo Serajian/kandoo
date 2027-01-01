@@ -135,8 +135,9 @@ To block somebody, open “Channel settings”. The “Block” button is at the
 Usually the agent sends it. Tell it in Claude Code or Codex, for example: ask the backend role what type the price field has.
 To send one by hand:
 1. Press the yellow pen, “New message”. It is above the list of all messages, of a project and of a role, and on the card of each channel too.
-2. Type the name of a role, a project or a person and choose the channel among what is offered. Then the message type, a subject and the text. Without a channel you choose the role of a colleague, and the message goes out in your own name.
-3. Add a file or press “Urgent” if you need to.
+2. Type the name of a role, a project or a person and choose the channel among what is offered. Then the message type, a subject and the text. Without a channel you choose a role of yours or of a colleague, and the message goes out in your own name.
+3. On the page of a role, “New message” is always from you to that role, and needs no approval. To write on its channels, press “From this role to another one” at the bottom of the window.
+4. Add a file or press “Urgent” if you need to.
 ### find | all project role | How do I find a message, or filter them?
 > go|all | All messages
 1. Under “All messages”, or above the messages of a project or role, press “Filter”.

@@ -169,6 +169,16 @@ safe('message without a role', page);
 want(page.includes('First write the subject') && page.includes('Up to 7 MB') && !page.includes('m|kind|answer'), 'message without a role: want the missing subject, the limit of the project and no answer to nothing');
 want(dialog('write', {far:'', kind:'question', urgent:'', files:[]}).includes('pickadd|far|0d'), 'message without a role: does not offer the roles');
 
+// The user writes to each of their own roles, also where no channel is. One of another Mac of theirs has to have one.
+const to = far => dialog('write', {far, kind:'question', urgent:'', files:[]}), roleOn = more => { show(own, {Channels:[], ...more}); Object.assign(S, {view:'role', role:'0b', project:'0a', modal:null}); return vRole(); };
+want(roleOn().split('data-a="compose"').length === 3, 'own role: no way to write to it without a channel');
+want(to('').includes('pickadd|far|0b') && to('0b').includes('right away') && !to('0b').includes('data-a="onchan"'), 'own role: it cannot be chosen, or it seems to have a channel');
+S.view = 'project'; want(vProject().includes('data-a="compose"'), 'own role: no way to write to it from its project');
+S.view = 'all'; want(vAll().includes('data-a="compose"'), 'own role: no way to write to it from all messages');
+want(!roleOn({Roles:[{ID:'0b', ProjectID:'0a', Name:'api', Folder:'/w', Agents:['claude'], DeviceID:'mini'}]}).includes('data-a="compose"') && !to('').includes('pickadd|far|0b'), 'role of another Mac: offers what does not work');
+show(own); want(to('0b').includes('data-a="onchan"'), 'own role: its channels are out of reach');
+S.modal = null;
+
 // A new message asks for its channel: a few are picks, none is chosen before.
 const many = {Workspaces:Array.from({length:9}, (_, i) => ({ID:'s' + i, Name:X + i})), Channels:Array.from({length:30}, (_, i) => ({ID:'k' + i, PeerID:'p', Open:true, Remote:{Role:'far ' + i + X, Project:'shop'}, Sides:[{RoleID:'0b'}]}))};
 const picks = (out, key) => out.split(`data-a="pickadd|${key}|`).length - 1;
@@ -273,7 +283,7 @@ want(room({x:40, y:60}, [{x:40, y:20}]).x === 40, 'map: not the nearest free pla
 const proj = more => { show(own, more); Object.assign(S, {view:'project', project:'0a', desks:{}}); return vProject(); }, PEN = 'class="ico on" data-a="compose"';
 want(proj({}).includes(PEN), 'project: no pen above the messages');
 want(proj(lined).includes(PEN), 'project: no pen for somebody without a role');
-want(!proj({Channels:[]}).includes(PEN), 'project: a pen, but nobody to write to');
+want(!proj({Channels:[], Roles:[]}).includes(PEN), 'project: a pen, but nobody to write to');
 
 // Windows stand side by side. A message takes the place of the one that is read, and only what is asked for goes.
 const {put:opens, drop, windows, partName} = await import(new URL('desk.js', ui)), open = () => windows().map(x => x.w).join(' ');

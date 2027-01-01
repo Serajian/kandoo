@@ -3,7 +3,7 @@ import {grip} from './widths.js';
 import {D, I, S, T, t, fa, esc, txt, count, kind, zero, when, exact, bytes, SEP, iso, names, KINDS, AGENTS, GITS, STORES, LANG,
   roleName, projOf, projRoles, wsProjects, chansOf, chansOfRole, sessions, oldSkills, deviceName, chKind, sideOf, otherEnd, endName, chTitle, chState, chBad,
   sharesOf, sharedWith, isAside, few, remotesOf, apart, remoteName, theirRoles, between, linkedTo, peerName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, person, byHand, statusText, statusClass, threads, threadOf, pending, decided, msgsOf, msgsOfRole, msgsOfWs, pendP, waitsIn, errP, anyErr,
-  snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, HUSH, HELP, HEX, TALK, BOARD, homesOf, homeName, agentName, agentsOf, sessName, finds} from './data.js';
+  snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, HUSH, HELP, HEX, TALK, BOARD, homesOf, homeName, agentName, agentsOf, sessName, finds, ownRoles} from './data.js';
 import {helpOpen} from './help.js';
 import {filterLine, lately} from './pick.js';
 import {desk, first, isOpen} from './desk.js';
@@ -334,7 +334,7 @@ export function vAll(){
     rows = es.length ? es.map(eventRow).join('') : empty(t('emptySearch')); side = eventDetail(sel);
   } else [rows, side] = listOf(D.Messages.filter(match), D.Messages.length ? nothing() : emptied(D.Gone) || start());
   return `<section class="list"><div class="head"><div class="row2" style="justify-content:space-between"><h1>${t('all')}</h1>
-        <span class="row2" style="gap:2px"><button class="chip ${S.qOpen || S.q ? 'on' : ''}" data-a="qopen" aria-label="${t('search')}">${MAG}</button>${fbtn()}${D.chans.length || apart().length ? PEN() : ''}</span></div>
+        <span class="row2" style="gap:2px"><button class="chip ${S.qOpen || S.q ? 'on' : ''}" data-a="qopen" aria-label="${t('search')}">${MAG}</button>${fbtn()}${D.chans.length || apart().length || ownRoles().length ? PEN() : ''}</span></div>
       ${nAll ? `<p class="sub">${count(nAll, 'رشته پیام', nAll === 1 ? 'thread' : 'threads')} ${count(nIn, 'پروژه', nIn === 1 ? 'project' : 'projects').replace(/^/, T('در ', 'in '))}</p>` : ''}</div>
     ${filters()}<div class="rows" style="margin-top:8px">${rows}</div></section>${grip('list')}${side}`;
 }
@@ -571,7 +571,7 @@ const asideRow = p => `<div class="rows" style="margin-top:8px">${tog(T('در ج
 export function vProject(){
   const p = I.proj[S.project];
   if(!p) return vAll();
-  const w = I.ws[p.WorkspaceID], cs = chansOf(p.ID), rs = projRoles(p.ID), ms = msgsOf(p.ID), talks = cs.length || apart(p.ID).length;
+  const w = I.ws[p.WorkspaceID], cs = chansOf(p.ID), rs = projRoles(p.ID), ms = msgsOf(p.ID), talks = cs.length || apart(p.ID).length || ownRoles(p.ID).length;
   first(ms.length ? 'msg:' + threads(ms)[0].id : rs.length ? '' : 'set:' + p.ID);
   const beside = desk(openSome()); // before the rows, which mark the message that is read there
   const head = spaceHead(p, 'project', join(w ? iso(esc(w.Name)) : t('noSpace'), rolesIn(p.ID), cs.length && chans(cs.length), esc(elsewhere(p))), talks ? PEN() : '', winBtn(GEAR, t('tabPrefs'), 'set') + winMenu());
@@ -684,8 +684,8 @@ export function vRole(){
   const p = I.proj[r.ProjectID], ms = msgsOfRole(r.ID), cs = chansOfRole(r.ID);
   first(ms.length ? 'msg:' + threads(ms)[0].id : 'card:' + r.ID);
   const beside = desk(openSome()); // before the rows, which mark the message that is read there
-  const none = ms.length ? nothing() : emptied(msgsOfRole(r.ID, D.Gone)) || (cs.length ? empty(T('هنوز پیامی نیست.', 'No messages yet.'), btn(t('newMsg'), 'compose', 'pri')) : empty(t('emptyInbox'), btn(t('newChannel'), 'wiz|' + r.ID, 'pri')));
-  return `<section class="list"><div class="head"><div class="row2 htop"><h1 class="withmk">${lookBtn(r)}<span>${esc(r.Name)}</span></h1><span class="row2 icons">${cs.length ? PEN() : ''}${winBtn(svg(PERSON, 18), T('پروفایل', 'Profile'), 'card')}${winBtn(GEAR, t('tabPrefs'), 'rset')}</span></div><p class="sub"><bdi>${esc(p?.Name)}</bdi> · ${agentsOf(r)}${r.DeviceID ? SEP() + esc(elsewhere(r)) : ''}</p></div>
+  const none = ms.length ? nothing() : emptied(msgsOfRole(r.ID, D.Gone)) || (cs.length ? empty(T('هنوز پیامی نیست.', 'No messages yet.'), btn(t('newMsg'), 'compose', 'pri')) : empty(t('emptyInbox'), r.DeviceID ? btn(t('newChannel'), 'wiz|' + r.ID, 'pri') : btn(t('newMsg'), 'compose', 'pri') + btn(t('newChannel'), 'wiz|' + r.ID)));
+  return `<section class="list"><div class="head"><div class="row2 htop"><h1 class="withmk">${lookBtn(r)}<span>${esc(r.Name)}</span></h1><span class="row2 icons">${cs.length || !r.DeviceID ? PEN() : ''}${winBtn(svg(PERSON, 18), T('پروفایل', 'Profile'), 'card')}${winBtn(GEAR, t('tabPrefs'), 'rset')}</span></div><p class="sub"><bdi>${esc(p?.Name)}</bdi> · ${agentsOf(r)}${r.DeviceID ? SEP() + esc(elsewhere(r)) : ''}</p></div>
       ${sift(ms)}<div class="rows" style="margin-top:4px">${rowsOf(ms.filter(match), none)}</div></section>${grip('list')}${beside}`;
 }
 // CONTENT is what a window can show: its title and its page.

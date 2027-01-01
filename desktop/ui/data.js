@@ -151,6 +151,8 @@ export const few = who => who.length > 3 ? who.slice(0, 2).map(n => iso(esc(n)))
 export const sharedWith = id => [...new Set(sharesOf(id).map(s => I.peer[s.PeerID]?.Name || '?'))];
 export const remotesOf = id => Object.values(I.remote).filter(r => r.project === id && sharesOf(id).some(s => s.PeerID === r.peer));
 // apart are the roles of colleagues in projects where the user has none.
+// ownRoles are those of this Mac. The user can write to each, with or without a channel.
+export const ownRoles = id => D.roles.filter(r => !r.DeviceID && (!id || r.ProjectID === id));
 export const apart = id => Object.values(I.remote).filter(r => r.shares.length && I.proj[r.project] && (!id || r.project === id) && !projRoles(r.project).length);
 export const remoteName = r => names(I.peer[r.peer]?.Name || '?', r.Role);
 export const incoming = () => D.asks.filter(a => !a.Here);

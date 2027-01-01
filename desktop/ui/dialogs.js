@@ -1,7 +1,7 @@
 // The dialogs and the first run. S.m holds what the user chose inside the open one.
 import {D, I, S, T, t, fa, esc, txt, count, when, bytes, SEP, iso, names, KINDS, AGENTS, STORES, ARROW, kind,
   roleName, projOf, projRoles, chansOfRole, deviceName, chKind, otherEnd, endName, chTitle, chState, chBad,
-  sharesOf, sharedWith, invitedTo, few, apart, reach, link, asking, near, threadOf, pending, needsMe, snoozed, sizeOf, inStore, canWipe, staying, HEX, CLIP, homesOf, homeName, sessName, finds, sender} from './data.js';
+  sharesOf, sharedWith, invitedTo, few, apart, reach, link, asking, near, threadOf, pending, needsMe, snoozed, sizeOf, inStore, canWipe, staying, HEX, CLIP, homesOf, homeName, sessName, finds, sender, ownRoles} from './data.js';
 import {sw, seg, lrow, tog, btn, inp, face, diff, threadBody, tokenForm, theirFace, finder, homeSelect, chanName} from './views.js';
 import {C, roomName, quoted, CROSS, topicOf, ofTopic, fresh, written} from './chat.js';
 import {MARKS, markName, mark} from './marks.js';
@@ -335,11 +335,12 @@ function compose(m){
 const attached = (m, most) => m.files.map((f, i) => `<div class="att"><span style="color:var(--mut)">${CLIP}</span><span class="n"><bdi>${esc(f.split('/').pop())}</bdi></span>${btn(t('remove'), 'unfile|' + i, 'quiet', 'style="padding:4px 10px"')}</div>`).join('') +
   row2(btn(CLIP + ' ' + t('attach'), 'pickfiles') + `<span class="hint">${T('تا ', 'Up to ')}${fa(most)} ${T('مگابایت', 'MB')}</span>`, 12);
 
-// write is a message from the user themself, to a role in a project where they have none.
+// write is a message from the user themself: to a role of their own, or to one in a project where they have none.
 const WRITES = {question:['ایجنت این نقش جواب می‌دهد و جواب به خودت می‌رسد.', 'The agent of this role answers, and the answer comes to you.'],
   task:['روی تختهٔ کارها هم کارت می‌شود و پایانش به خودت خبر داده می‌شود.', 'It becomes a card on the board too, and you are told when it is done.'], notice:['فقط خبر است و جواب نمی‌خواهد.', 'It is only news and wants no answer.']};
 function write(m){
-  const all = apart(), r = I.remote[m.far]?.shares.length ? I.remote[m.far] : null;
+  const here = S.view === 'project' ? S.project : '', mine = ownRoles().map(r => ({RoleID:r.ID, Role:r.Name, project:r.ProjectID}));
+  const all = [...mine, ...apart()].sort((a, b) => (b.project === here) - (a.project === here)), me = mine.find(x => x.RoleID === m.far), r = !me && I.remote[m.far]?.shares.length ? I.remote[m.far] : null;
   if(!all.length) return box(t('composeTitle'), none(T('این نقش دیگر با تو مشترک نیست.', 'This role is not shared with you any more.')));
   const who = r && iso(esc(I.peer[r.peer]?.Name || '?')), many = new Set(all.map(x => x.project)).size > 1, bad = m.bad === 'title';
   return box(t('composeTitle'), `
@@ -352,7 +353,7 @@ function write(m){
     <p id="w-bad" class="badtxt" role="alert" style="font-size:var(--t2)">${bad ? T('اول عنوان را بنویس.', 'First write the subject.') : ''}</p>
     <div class="sect"><label for="c-body">${t('bodyLbl')}</label></div><textarea id="c-body" class="field" style="max-width:100%" dir="auto"></textarea>
     ${attached(m, r?.cap || 50)}
-    <p class="hint" style="margin-top:12px">${!r ? '' : I.share[r.share]?.OldLines ? T(`نسخهٔ کندوی ${who} قدیمی است. پیام در صف می‌ماند تا به‌روزش کند.`, `The Kandoo of ${who} is too old. The message waits until they update it.`) : T(`پیام اول به تأیید ${who} می‌رسد، بعد به ایجنت این نقش.`, `${who} allows the message first, then the agent of this role gets it.`)}</p>${row2(btn(t('send'), 'sendself', 'pri') + cancel())}`, {cls:'wide'});
+    <p class="hint" style="margin-top:12px">${me ? T('پیام بدون تأیید به ایجنت این نقش می‌رسد.', 'The agent of this role gets the message right away.') : !r ? '' : I.share[r.share]?.OldLines ? T(`نسخهٔ کندوی ${who} قدیمی است. پیام در صف می‌ماند تا به‌روزش کند.`, `The Kandoo of ${who} is too old. The message waits until they update it.`) : T(`پیام اول به تأیید ${who} می‌رسد، بعد به ایجنت این نقش.`, `${who} allows the message first, then the agent of this role gets it.`)}</p>${row2(btn(t('send'), 'sendself', 'pri') + cancel() + (me && chansOfRole(m.far).length ? btn(T('از طرف این نقش به نقشی دیگر', 'From this role to another one'), 'onchan', 'quiet') : ''))}`, {cls:'wide'});
 }
 
 /* ---------- storage ---------- */

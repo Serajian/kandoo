@@ -1,6 +1,6 @@
 // The window: asks Go for the state, draws it, and turns clicks into calls.
 import {Call, Events} from '/wails/runtime.js';
-import {D, I, S, isAside, NOFILTER, POP, PART, SIDE, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, chansOfRole, projRoles, projOf, chTitle, sideOf, canWipe, joins, sender, oldSkills, between, asking, reach, link, apart} from './data.js';
+import {D, I, S, isAside, NOFILTER, POP, PART, SIDE, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, chansOfRole, projRoles, projOf, chTitle, sideOf, canWipe, joins, sender, oldSkills, between, asking, reach, link, apart, ownRoles as mine} from './data.js';
 import {sentence} from './says.js';
 import {sidebar, MAINS, FEW, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn, wsMap, projMap} from './views.js';
 import {vChats, chatting} from './chat.js';
@@ -158,6 +158,7 @@ function draw(moving){
   }
 }
 
+const only = all => all.length === 1 ? all[0] : null;
 /* ---------- moving around ---------- */
 let back = null;
 function open(name, m = {}){
@@ -312,18 +313,25 @@ const DO = {
   wipe:async () => { const ids = I.thread[S.m.id].filter(canWipe).map(m => m.ID); if((await call('message.wipe', {IDs:ids})).ok) close(); },
 
   compose:id => {
-    const own = S.view === 'project' ? chansOf(S.project) : S.view === 'role' ? chansOfRole(S.role) : [], only = all => all.length === 1 ? all[0] : null, far = apart(S.view === 'project' ? S.project : '');
-    if(!id && far.length && (!D.chans.length || S.view === 'project')) return DO.write(only(far)?.RoleID);
+    if(id) return DO.onchan(id);
+    if(S.view === 'role' && mine().some(r => r.ID === S.role)) return DO.write(S.role);
+    const p = S.view === 'project' ? S.project : '', to = [...apart(p).map(r => r.RoleID), ...mine(p).map(r => r.ID)];
+    return to.length && !(p ? chansOf(p) : D.chans).length ? DO.write(only(to)) : DO.onchan();
+  },
+  // onchan is a message of one of the roles of the user.
+  onchan:id => {
+    const own = S.view === 'project' ? chansOf(S.project) : S.view === 'role' ? chansOfRole(S.role) : [];
     // Nothing is chosen for the user, unless there is only one.
     open('compose', {chan:id || only(own.length ? own : D.chans)?.ID || '', from:'', fixed:!!id, kind:'notice', urgent:'', files:[]});
   },
-  // write is a message to a role of a colleague from the user themself, who has no role there.
+  // write is a message from the user themself: to a role of their own, or to one of a colleague in a project where they have none.
   write:id => { if(id) S.focus = 'c-sub'; open('write', {far:id || '', kind:'question', urgent:'', files:[]}); },
   sendself:async () => {
     const m = S.m, Title = val('c-sub');
-    if(!I.remote[m.far]?.shares.length){ m.bad = 'far'; S.focus = 'c-far'; return render(); }
+    const own = mine().some(r => r.ID === m.far);
+    if(!own && !I.remote[m.far]?.shares.length){ m.bad = 'far'; S.focus = 'c-far'; return render(); }
     if(!Title){ m.bad = 'title'; S.focus = 'c-sub'; return render(); }
-    const r = await call('message.write', {RemoteID:m.far, Kind:m.kind, Urgent:!!m.urgent, Title, Body:$('c-body').value.trim(), Files:m.files});
+    const r = await call(own ? 'role.write' : 'message.write', {[own ? 'ID' : 'RemoteID']:m.far, Kind:m.kind, Urgent:!!m.urgent, Title, Body:$('c-body').value.trim(), Files:m.files});
     if(r.ok){ close(); toast(T('پیام در راه است', 'The message is on its way')); }
   },
   reply:id => { const m = I.msg[id]; open('compose', {chan:m.ChannelID, from:m.ToRole, fixed:true, replyTo:id, kind:{task:'result', question:'answer'}[m.Kind] || 'question', urgent:'', files:[]}); },

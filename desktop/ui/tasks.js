@@ -10,7 +10,7 @@ import {isOpen} from './desk.js';
 import {bare, commandOf} from './run.js';
 import {isPlan, planText, planWays} from './plan.js';
 import {agentAt, agentBtn, agentHint, agentWord, waking, wakeStrip} from './wake.js';
-import {above, about, checks as canCheck, doing, off, onWay, owner, people, picture, seenBy, wants, watchers, wishBox} from './far.js';
+import {behindBtn, about, checks as canCheck, doing, off, onWay, owner, people, picture, seenBy, wants, watchers, wishBox} from './far.js';
 
 export const COLS = ['inbox', 'ready', 'doing', 'waiting', 'review', 'done'];
 const STATE = {__proto__:null, inbox:['ورودی', 'Inbox'], ready:['آماده', 'Ready'], doing:['در حال انجام', 'In progress'], waiting:['منتظر', 'Waiting'], review:['بررسی', 'Review'],
@@ -159,7 +159,7 @@ function barOf(first, of, hint, p){
   const at = picked(first), who = picked(whose), fits = (list, id) => !list.length || list.some(x => x.ID === id);
   const only = at.length === 1 ? at[0].ID : '';
   if(S.arch) return [`<div class="row2 bbar">${archFind()}${filterLine([first, whose], hint)}${archKinds()}</div>`, []];
-  return [`<div class="row2 bbar">${filterLine([first, whose], hint)}<span class="row2 x"><button class="ico" data-a="jobprefs" data-tip="${T('تنظیمات کارها', 'Settings of tasks')}" aria-label="${T('تنظیمات کارها', 'Settings of tasks')}">${GEAR}</button>${newBtn(p || only, p ? only : '')}</span></div>`,
+  return [`<div class="row2 bbar">${filterLine([first, whose], hint)}<span class="row2 x">${behindBtn(p || only)}<button class="ico" data-a="jobprefs" data-tip="${T('تنظیمات کارها', 'Settings of tasks')}" aria-label="${T('تنظیمات کارها', 'Settings of tasks')}">${GEAR}</button>${newBtn(p || only, p ? only : '')}</span></div>`,
     D.Jobs.filter(j => (p ? j.ProjectID === p : onBoard(j)) && fits(at, of(j)) && fits(who, j.PeerID || 'me')), only,
     archBtn(p ? D.Archived[p] : Object.entries(D.Archived).reduce((n, [id, k]) => n + (!isAside(id) && fits(at, id) ? k : 0), 0), who.length || p && at.length)];
 }
@@ -196,15 +196,15 @@ function logoStrip(){
 }
 
 export function vTasks(){
-  const of = j => j.ProjectID, [bar, jobs, at, bin] = barOf({key:'jobProj', name:T('پروژه', 'Projects'), one:['پروژه', 'project', 'projects'], all:lately(D.projects, of)}, of, T('نام پروژه یا آدم', 'Name of a project or person'), '');
+  const of = j => j.ProjectID, [bar, jobs, , bin] = barOf({key:'jobProj', name:T('پروژه', 'Projects'), one:['پروژه', 'project', 'projects'], all:lately(D.projects, of)}, of, T('نام پروژه یا آدم', 'Name of a project or person'), '');
   if(S.arch) return `<section class="boardp"><div class="head">${archBack()}<h1>${T('بایگانی کارها', 'Archive of tasks')}</h1></div>${bar}${archive('')}</section>`;
-  return `<section class="boardp"><div class="head"><h1>${t('taskBoard')}</h1></div>${bar}${wakeStrip()}${logoStrip()}${above(at)}${board(jobs, bin)}</section>`;
+  return `<section class="boardp"><div class="head"><h1>${t('taskBoard')}</h1></div>${bar}${wakeStrip()}${logoStrip()}${board(jobs, bin)}</section>`;
 }
 // projTasks is the board of one project.
 export function projTasks(p){
   const of = j => j.RoleID, [bar, jobs, , bin] = barOf({key:'jobRole', name:T('نقش', 'Roles'), one:['نقش', 'role', 'roles'], all:lately(projRoles(p.ID), of)}, of, T('نام نقش یا آدم', 'Name of a role or person'), p.ID);
   if(S.arch) return `<div class="boardp" data-key="arch ${p.ID}"><div class="head">${archBack()}<h2>${T('بایگانی کارها', 'Archive of tasks')}</h2></div>${bar}${archive(p.ID)}</div>`;
-  return `<div class="boardp" data-key="jobs ${p.ID}">${bar}${wakeStrip(p.ID)}${above(p.ID)}${board(jobs, bin)}</div>`;
+  return `<div class="boardp" data-key="jobs ${p.ID}">${bar}${wakeStrip(p.ID)}${board(jobs, bin)}</div>`;
 }
 
 /* ---------- the drawer ---------- */

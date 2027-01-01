@@ -49,19 +49,21 @@ export function shareWords(v){
 export const askWords = a => { const r = I.remote[a.RemoteID], mine = iso(esc(I.role[a.RoleID]?.Name || '?')); return T(`نقش ${iso(esc(r.Role))} می‌خواهد با نقش ${mine} تو کانال داشته باشد.`, `${iso(esc(r.Role))} asks for a channel with your role ${mine}.`); };
 export const accessWords = c => T('طرف مقابل فضای ذخیره‌سازی‌اش را به ' + STORES[c.AccessNew] + ' روی سرور دیگری عوض کرده. تا قبول نکنی پیام‌ها فقط مستقیم می‌روند.', 'They moved their storage to ' + STORES[c.AccessNew] + ' on another server. Until you accept, messages only go directly.');
 export const capWords = c => T('طرف مقابل سقف فایل ' + fa(c.CapAskedMB) + ' مگابایت می‌خواهد.', 'They ask for a file cap of ' + c.CapAskedMB + ' MB.');
-export function above(p){
-  const said = inScope(p).map(s => {
-    const who = name(I.peer[s.PeerID]);
-    if(s.TheirBoard === 'on' && !s.Online) return zero(s.LastSeen) ? T(`مک ${who} خاموش است.`, `The Mac of ${who} is off.`)
-      : T(`مک ${who} خاموش است. کارهای ${who} را آن‌طور می‌بینی که آخرین بار بود: `, `The Mac of ${who} is off. You see their tasks as they were last: `) + when(s.LastSeen);
-    if(!s.TheirBoard && s.Online) return T(`کارهای ${who} این‌جا نیست، چون کندوی او قدیمی است. تختهٔ مشترک نسخهٔ 1.0.9 یا تازه‌تر می‌خواهد.`, `The tasks of ${who} are not here, because their Kandoo is old. A shared board needs version 1.0.9 or newer.`);
-    return p && s.TheirBoard && s.TheirBoard !== 'on' ? T(`${who} تخته‌اش را به تو نشان نمی‌دهد.`, `${who} does not show you their board.`) : '';
-  });
-  // Of very many colleagues only the number is said, so that the board stays where it is.
-  const away = [...new Set(inScope(p).filter(s => s.TheirBoard === 'on' && !s.Online).map(s => s.PeerID))].length;
-  const lines = away > 2 ? [T(`مک ${fa(away)} همکار خاموش است. کارهایشان را آن‌طور می‌بینی که آخرین بار بود.`, `The Macs of ${away} colleagues are off. You see their tasks as they were last.`), ...said.filter((_, i) => !(inScope(p)[i].TheirBoard === 'on' && !inScope(p)[i].Online))] : said;
-  return inScope(p).filter(s => undecided().includes(s)).map(s => `<div class="box bask" data-key="ask ${s.ID}"><b>${txt(boardTitle(s))}</b>${boardAsk(s)}</div>`).join('')
-    + [...new Set(lines)].filter(Boolean).map(x => `<p class="note bnote" role="status">${x}</p>`).join('');
+// behind is what the board cannot show as it is now, by its reason, and each colleague once. There may be very many
+// of them, so the board has one button for all and the names are in a dialog.
+export function behind(p){
+  const some = (id, title, note, fits, more = () => '') => ({id, title, note, all:[...new Map(inScope(p).filter(fits).map(s => [id === 'ask' ? s.ID : s.PeerID, {s, name:I.peer[s.PeerID]?.Name || '?', more:more(s)}])).values()]});
+  return [
+    some('ask', T('جواب تو را می‌خواهد', 'Waits for your answer'), T('این همکارها تختهٔ تو را ببینند یا نه؟', 'May these colleagues see your board?'), s => undecided().includes(s), s => iso(sharedName(s) || '?')),
+    some('off', T('مکشان خاموش است', 'Their Mac is off'), T('کارهایشان را آن‌طور می‌بینی که آخرین بار بود.', 'You see their tasks as they were last.'), s => s.TheirBoard === 'on' && !s.Online, s => zero(s.LastSeen) ? '' : T('آخرین بار ', 'Last seen ') + when(s.LastSeen)),
+    some('old', T('کندویشان قدیمی است', 'Their Kandoo is old'), T('کارهایشان این‌جا نیست. تختهٔ مشترک نسخهٔ 1.0.9 یا تازه‌تر می‌خواهد.', 'Their tasks are not here. A shared board needs version 1.0.9 or newer.'), s => !s.TheirBoard && s.Online),
+    some('shut', T('تخته‌شان را نشان نمی‌دهند', 'They do not show their board'), T('کارهایشان این‌جا نیست.', 'Their tasks are not here.'), s => p && s.TheirBoard && s.TheirBoard !== 'on'),
+  ].filter(g => g.all.length);
+}
+const WARN = '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.2 17.6 16.4H2.4Z"/><path d="M10 8.2v3.6M10 14.1v.1"/></svg>';
+export function behindBtn(p){
+  const n = new Set(behind(p).flatMap(g => g.all.map(x => x.s.PeerID))).size, l = T(`وضعیت تختهٔ ${fa(n)} همکار`, n === 1 ? 'The board of 1 colleague' : `The boards of ${n} colleagues`);
+  return n ? `<button class="ico bwarn" data-key="bwarn" data-a="open|behind|${p}" data-tip="${l}" aria-label="${l}">${WARN}<span>${fa(n)}</span></button>` : '';
 }
 export const boardSwitch = s => tog(T('تختهٔ کارها را ببیند', 'May see the board'), s.Board === 'on', `shareboard|${s.ID}|${s.Board === 'on' ? '' : 1}`,
   T('متن کارها، گزارش‌ها، یادداشت‌ها و پیوست‌ها. نه پوشهٔ پروژه، نه پیام‌ها', 'The text of tasks, reports, notes and attachments. Not the folder of the project, no messages'));

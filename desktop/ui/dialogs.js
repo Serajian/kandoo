@@ -10,13 +10,14 @@ import {taskForm, onBoard, stopping} from './tasks.js';
 import {filesOf, picSrc} from './pics.js';
 import {farWay} from './way.js';
 import {runBody, runFoot, runTitle} from './run.js';
-import {accessWords, askWords, boardAsk, boardSwitch, boardTitle, capWords, sees, shareWords, third} from './far.js';
+import {accessWords, askWords, behind, boardAsk, boardSwitch, boardTitle, capWords, sees, shareWords, third} from './far.js';
 import {screenAside, screenKeys, screenOf, screenText, screenWhose} from './screen.js';
 import {picked, hits, token, offers, field, lately} from './pick.js';
 
 // Every dialog closes with the cross at its top, Esc or a click beside it. One that does something has “Cancel” next to its button too.
 const cross = () => `<button class="ico cross" data-a="close" data-tip="${T('بستن', 'Close')}" aria-label="${T('بستن', 'Close')}">${CROSS}</button>`;
 const cancel = () => btn(t('cancel'), 'close');
+const SOME = 6; // of every reason at first
 const box = (title, body, o = {}) => `<div class="ovl ${o.top ? 'top' : ''}" data-close="1"><div class="modal ${o.cls || ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}" ${o.w ? `style="width:min(${o.w}px,100%)"` : ''}>
     ${o.bare ? '' : `<div class="mtop"><h2>${txt(title)}</h2>${cross()}</div>`}${body}</div></div>`;
 const ask = (title, text, yes, action, o = {}) => box(title, `<p class="quiet" style="margin-top:8px">${text}</p>${o.more || ''}<div class="row2" style="margin-top:20px">${btn(yes, action, o.bad ? 'del' : 'pri')}${cancel()}</div>`, {w:o.w || 480});
@@ -440,6 +441,15 @@ const DIALOGS = {
   endshare:m => { const s = I.share[m.id]; return s ? ask(T('پایان اشتراک', 'Stop sharing'), T(`«${esc((I.ws[s.WorkspaceID] || I.proj[s.ProjectID])?.Name)}» دیگر با ${esc(I.peer[s.PeerID]?.Name)} مشترک نیست. هر دو نسخهٔ خودتان را نگه می‌دارید و کانال‌های بازتان باز می‌مانند.`, `“${esc((I.ws[s.WorkspaceID] || I.proj[s.ProjectID])?.Name)}” is no longer shared with ${esc(I.peer[s.PeerID]?.Name)}. Both of you keep your own copy, and open channels stay open.`), T('پایان اشتراک', 'Stop sharing'), 'endshare', {bad:true}) : ''; },
   pair:m => box(t('newChannel'), `<p class="quiet" style="margin-top:8px">${T('کدام نقش با کدام نقش حرف بزند؟', 'Which role should talk to which?')}</p>
     <div class="rows" style="margin-top:12px;max-height:380px;overflow:auto">${m.pairs.map(([a, b]) => `<button class="lrow" data-a="pair|${a}|${b}"><span class="l"><b>${esc(iso(roleName(a)) + ' ↔ ' + iso(roleName(b)))}</b><span class="path" style="direction:inherit">${esc(iso(projOf(a)?.Name) + ' ↔ ' + iso(projOf(b)?.Name))}</span></span><span class="v">${t('make')}</span></button>`).join('')}</div>`),
+  // The ones of every reason that were seen last come first, a few at a time.
+  behind:m => {
+    const all = behind(m.id), n = all.reduce((n, g) => n + g.all.length, 0), seen = all.map(g => ({...g, all:g.all.filter(x => finds(m.q, x.name, x.more))})).filter(g => g.all.length);
+    const row = (g, x) => lrow(`<span class="bwho">${face(I.peer[x.s.PeerID])}<b><bdi>${esc(x.name)}</bdi></b></span>`, '', g.id === 'ask' ? `<span class="v">${esc(x.more)}</span>${btn(T('جواب بده', 'Answer'), 'open|boardask|' + x.s.ID)}` : `<span class="v">${x.more}</span>`);
+    return !n ? '' : box(T('وضعیت تختهٔ همکارها', 'The boards of your colleagues'), `${finder(n > SOME ? 2 : 1, m.q, 'mq', T('نام همکار', 'Name of a colleague'))}<div class="behinds">${seen.map(g => {
+      const most = m.q?.trim() ? 50 : +m[g.id] || SOME, more = g.all.length - most;
+      return `<div class="sect" data-key="ap-${g.id}">${g.title} · ${fa(g.all.length)}</div><p class="hint">${g.note}</p><div class="rows">${g.all.sort((a, b) => b.s.LastSeen.localeCompare(a.s.LastSeen)).slice(0, most).map(x => row(g, x)).join('')}</div>${more > 0 ? btn(T(`${fa(Math.min(more, 20))} نفر دیگر`, `${Math.min(more, 20)} more`), `m|${g.id}|${most + 20}`, 'quiet more') : ''}`;
+    }).join('') || none(T('کسی با این نام نیست', 'Nobody by that name'))}</div>`, {w:520});
+  },
   boardask:m => { const s = I.share[m.id]; return s && !s.Board ? box(boardTitle(s), boardAsk(s), {w:480}) : ''; },
   task:m => taskForm(m, box, cancel), wiz:newChannel, share, sharein, remote, askin, invite, chanprefs:chanPrefs, compose, write, store:storeForm, space, look, hand, chatwipe:chatWipe,
   shot:m => { const f = D.Jobs.flatMap(filesOf).find(f => f.ID === m.id); return f && picSrc(m.id) ? box(f.Name, `<img class="large" src="${picSrc(m.id)}" alt="${esc(f.Name)}">${row2(btn(T('نشان دادن در Finder', 'Show in Finder'), 'file|' + m.id), 14)}`, {cls:'wide'}) : ''; },

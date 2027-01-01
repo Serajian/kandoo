@@ -2,10 +2,12 @@
   {
     "Version": "1.0.23",
     "Fa": [
-      "در تماس روی گوشی، میکروفونت را ببند و باز کن، دوربین را روشن و خاموش کن، و با «چرخاندن» بین دوربین جلو و پشت جابه‌جا شو."
+      "در تماس روی گوشی، میکروفونت را ببند و باز کن، دوربین را روشن و خاموش کن، و با «چرخاندن» بین دوربین جلو و پشت جابه‌جا شو.",
+      "خط‌های «مک … خاموش است» دیگر بالای تختهٔ کارها ردیف نمی‌شوند. یک دکمهٔ هشدار تعداد همکارها را می‌گوید و با زدنش می‌بینی مک چه کسی خاموش است، کندوی چه کسی قدیمی است و چه کسی جواب تو را می‌خواهد."
     ],
     "En": [
-      "In a call on the phone, close and open your microphone, turn the camera on and off, and go between the front and the back camera with “Flip”."
+      "In a call on the phone, close and open your microphone, turn the camera on and off, and go between the front and the back camera with “Flip”.",
+      "Lines such as “The Mac of … is off” no longer pile up above the task board. One warning button says how many colleagues it is about, and opens a list: whose Mac is off, whose Kandoo is old and who waits for your answer."
     ]
   },
   {

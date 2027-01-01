@@ -419,10 +419,23 @@ S.sideMore = {};
 const bare = n => Array.from({length:n}, (_, i) => ({ID:'0r' + i, ProjectID:i ? '0a' : '0z', Name:X, Agents:[], Logoless:true}));
 for(const [n, shut, word] of [[31, '', '30 roles have no logo yet'], [3, '', '2 roles have no logo yet'], [1, '', ''], [31, '1', '']]){
   show(own, {...store, Roles:bare(n), Settings:{aside:'["0z"]', logos_shut:shut}}); S.view = 'tasks';
-  const board = all(); safe('logos', board);
+  const board = all(); want(!board.includes(RAW), 'logos: a button of somebody else is in the page');
   want(board.includes('data-a="logoask"') === !!word && board.includes(word) && board.includes('Ask the first 10') === (n === 31 && !shut), 'logos: wrong for ' + n + ' roles, shut ' + shut);
 }
 S.open = {}; show(own);
+
+// Of a hundred colleagues whose Mac is off the board says only how many there are. The dialog names a few, and more on request.
+const afar = (n, more) => ({Peers:Array.from({length:n}, (_, i) => ({ID:'p' + i, Name:'n' + i + X})), Shares:Array.from({length:n}, (_, i) => ({ID:'0h' + i, PeerID:'p' + i, ProjectID:'0a', Board:'on', TheirBoard:'on', Online:false, LastSeen:at, Theirs:{}, ...more}))});
+for(const [what, more, n, warns] of [['off', {}, 100, true], ['old', {TheirBoard:'', Online:true}, 100, true], ['ask', {Board:'', Online:true}, 100, true], ['fine', {Online:true}, 100, false]]){
+  show(own, afar(n, more)); S.view = 'tasks';
+  const board = vTasks(), rows = m => dialog('behind', {id:'', ...m}).split('class="bwho"').length - 1;
+  want(board.includes('data-a="open|behind|"') === warns && board.includes('>100</span>') === warns, 'behind: the button is wrong, ' + what);
+  want(!/n\d+x&quot;[^"]* is off/.test(board) && !board.includes('May n0'), 'behind: the board has a line for each, ' + what);
+  if(!warns){ want(!dialog('behind', {id:''}), 'behind: a dialog about nothing'); continue; }
+  safe('behind, ' + what, dialog('behind', {id:''}));
+  want(rows() === 6 && rows({[what]:'26'}) === 26 && rows({q:'n42'}) === 1, 'behind: not a few at a time, ' + what + ': ' + [rows(), rows({[what]:'26'}), rows({q:'n42'})]);
+}
+S.modal = null; show(own);
 
 // The first run tells what was skipped from what was done.
 S.ob = {step:5, folders:null, agent:'claude'};

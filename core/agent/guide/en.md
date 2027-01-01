@@ -216,6 +216,7 @@ In a project that you share with a colleague, the tasks of both of you are on on
 - If the project is shared with another colleague too, they see your tasks as well, only to look at.
 - When the channel needs approval, a note or a change of your colleague first waits on the card for your “Accept”. The agent does not see it before that.
 - While the Mac of a colleague is off, their tasks have a dashed edge and are shown as they were last. What you do is saved and arrives later.
+- The warning button beside the gear above the board says for how many colleagues something is not as usual. It opens “The boards of your colleagues”: whose Mac is off and when it was last on, whose Kandoo is old, and who still waits for your answer. When all is as usual, there is no button.
 - Both of you need Kandoo 1.0.9 or newer.
 For older shares, Kandoo asks once whether your colleague may see the board. You can change it later: open the project or workspace, press “Share” and use the switch “May see the board”.
 ### archive | tasks project | Where are old, cancelled or declined tasks?

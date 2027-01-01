@@ -620,7 +620,9 @@ button.tok{flex:none}
 .offer{max-width:170px;padding:4px 11px;background:var(--sel);color:var(--ink)}
 .offer:hover{background:var(--sel2)}
 .more{display:block;width:100%;margin-top:8px}
-.boardp>:is(.bask,.bnote){margin:0 26px 10px;flex-shrink:0}
+.bwarn{display:inline-flex;align-items:center;gap:5px;width:auto;padding-inline:9px;color:var(--accent-ink);background:var(--accent-soft);font-size:var(--t2);font-variant-numeric:tabular-nums}
+.behinds{padding-inline-end:12px;max-height:min(460px,60vh);overflow:auto;margin-top:12px}.behinds .lrow{padding:8px 0}.behinds .bwho{display:flex;align-items:center;gap:10px;min-width:0}
+.boardp>.bask{margin:0 26px 10px;flex-shrink:0}
 .boardp>.logos{display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:none;padding:8px 14px}
 .logos>span{flex:1;min-width:240px}
 .logos .hint{display:block;max-width:none}

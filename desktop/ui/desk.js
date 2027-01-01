@@ -1,5 +1,5 @@
 // The windows that stand side by side next to the list of a project or a role. What is open there waits until the user comes back to it.
-import {I, PART, S, T, esc} from './data.js';
+import {I, PART, WHOLE, S, T, esc, projOf} from './data.js';
 import {CONTENT, ico} from './views.js';
 import {APART, HOME, svg} from './call.js';
 
@@ -8,7 +8,7 @@ const CLOSE = '<path d="m5.4 5.4 9.2 9.2M14.6 5.4l-9.2 9.2"/>';
 let made = 0;
 const page = () => S.view === 'role' ? S.role : S.project;
 export const kindOf = w => w.split(':')[0], idOf = w => w.slice(w.indexOf(':') + 1);
-export const there = w => ({msg:I.thread, set:I.proj, jobs:I.proj}[kindOf(w)] || I.role)[idOf(w)];
+export const there = w => ({msg:I.thread, set:I.proj, jobs:I.proj, job:I.job, page:{...I.proj, ...I.role}}[kindOf(w)] || I.role)[idOf(w)];
 export const onDesk = () => S.view === 'project' || S.view === 'role';
 export const windows = () => onDesk() ? S.desks[page()] || [] : [];
 export const isOpen = w => windows().some(x => x.w === w);
@@ -38,7 +38,7 @@ export function desk(hint){
   return `<div class="desk">${all.map(({n, w}) => {
     const {title, body} = CONTENT[kindOf(w)](idOf(w));
     return `<section class="win ${kindOf(w)} ${msgs.length > 1 && w === 'msg:' + S.sel ? 'at' : ''}" data-key="win ${n}" data-win="${w}" aria-label="${esc(title)}">
-      <div class="wbar"><span class="cut" dir="auto">${esc(title)}</span>${PART ? ico(svg(HOME, 15), T('برگرداندن به کندو', 'Back into Kandoo'), 'winhome') : ico(svg(APART, 15), T('بردن به پنجرهٔ جدا', 'Move to a window of its own'), 'winapart|' + n) + ico(svg(CLOSE, 14), T('بستن', 'Close'), 'winclose|' + n)}</div>${body}</section>`;
+      <div class="wbar"><span class="cut" dir="auto">${esc(title)}</span>${PART && !WHOLE ? ico(svg(HOME, 15), T('برگرداندن به کندو', 'Back into Kandoo'), 'winhome') : ico(svg(APART, 15), T('بردن به پنجرهٔ جدا', 'Move to a window of its own'), 'winapart|' + n) + ico(svg(CLOSE, 14), T('بستن', 'Close'), 'winclose|' + n)}</div>${body}</section>`;
   }).join('') || `<p class="quiet nowin">${hint}</p>`}</div>`;
 }
 
@@ -48,23 +48,24 @@ export function desking({render, go, toast, show}){
     const w = e.target.closest?.('[data-win^="msg:"]')?.dataset.win;
     if(w && idOf(w) !== S.sel){ S.sel = idOf(w); render(); }
   });
-  document.addEventListener('contextmenu', e => {
-    const row = e.target.closest?.('.rbox');
-    if(!row) return;
-    e.preventDefault(); S.nodeMenu = row.dataset.key; render();
-  });
+  // home is the page that something belongs to, whatever page shows it now.
+  const home = w => {
+    const id = idOf(w), m = I.thread[id]?.[0], p = kindOf(w) === 'msg' ? (projOf(m.ToRole) || projOf(m.FromRole))?.ID : kindOf(w) === 'job' ? I.job[id].ProjectID : id;
+    return {view:I.role[p] ? 'role' : 'project', at:p};
+  };
   // leave gives something a window of the Mac.
-  async function leave(w){
-    try { await go('OpenWindow', partName({view:S.view, at:page(), w, tab:kindOf(w) === 'set' && S.pTab}), CONTENT[kindOf(w)](idOf(w)).title); return true; }
+  async function leave(w, from = {view:S.view, at:page()}){
+    try { await go('OpenWindow', partName({...from, w, tab:kindOf(w) === 'set' && S.pTab}), CONTENT[kindOf(w)](idOf(w)).title); return true; }
     catch(e){ console.error('window of its own', e); toast(T('پنجرهٔ جدا باز نشد', 'The window could not be opened'), true); }
   }
   return {DO:{
     win:kind => { const w = kind + ':' + page(), x = windows().find(x => x.w === w); S.nodeMenu = null; if(x) drop(x.n); else put(w); render(); },
     winapart:async n => { const x = windows().find(x => x.n === Number(n)); if(x && await leave(x.w)){ drop(n); render(); } },
-    rowapart:id => { S.nodeMenu = null; render(); return leave('msg:' + id); },
-    winhome:async () => { await go('ShowWindow', ['do:winback', PART.view, PART.at, PART.w, S.pTab].join('|')); go('CloseWindow', partName(PART)); },
+    apart:w => leave(w, home(w)),
+    putup:w => { put(w); render(); },
+    winhome:async () => { await go('ShowWindow', kindOf(PART.w) === 'job' ? 'do:gojob|' + idOf(PART.w) : ['do:winback', PART.view, PART.at, PART.w, S.pTab].join('|')); go('CloseWindow', partName(PART)); },
     winback:(view, at, w, tab) => { S.pTab = tab; put(w, {at, beside:true}); return show(view, at); },
     winclose:n => { drop(n); render(); },
-    beside:id => { S.nodeMenu = null; put('msg:' + id, {beside:true}); render(); },
+    beside:id => { put('msg:' + id, {beside:true}); render(); },
   }};
 }

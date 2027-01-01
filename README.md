@@ -52,7 +52,7 @@ A task that one agent asks of another becomes a card, and the agents keep it up 
 Text, files, voice messages, video calls and screen sharing, for two people. Hand any part of a chat to an agent, or turn it into a task. You can also speak instead of typing; the speech becomes text on your own Mac.
 
 ### Working together
-<!-- guide: invite token accept share aside colleague closechan map windows look remove -->
+<!-- guide: invite token accept share aside colleague closechan map windows rightclick look remove -->
 
 Invite a colleague with a link, or share a whole project or workspace. They see the names and cards of your roles and the tasks, never your folders or your other messages.
 

@@ -36,11 +36,18 @@ Without it, channels between your own roles on this Mac still work.
 - Under a project are 5 roles. Those that wait for you come first, then those that had a task last. The last row opens the others.
 ### windows | project role all | How do the windows beside each other work in a project or role?
 Beside the list of messages of a project or role, everything opens in a window of its own, and several stand side by side.
-1. Press a message and it opens in place of the one before. With the icon of two columns on it (“Open beside the others”), or with a right click and “Open in a new window”, it opens beside them.
+1. Press a message and it opens in place of the one before. With the icon of two columns on it, or with a right click and “Open beside the others”, it opens beside them.
 2. The gear above the list opens the settings in a window. A role has “Profile” next to it, and a project “Open a window”, with the board of tasks in it.
 3. “Close” at the top of a window closes only that one.
-4. “Move to a window of its own” next to “Close” opens it in a separate window of the Mac. A right click on a message has “Open in a window of the Mac” too. “Back into Kandoo” puts it back.
+4. “Move to a window of its own” next to “Close” opens it in a separate window of the Mac. From anywhere in Kandoo, a right click on a message, task, project or role has “Open in a window of the Mac” too. A project or role opens there as a whole page. “Back into Kandoo” puts it back.
 When they do not all fit, scroll sideways. Come back to a project or role later and its windows are still open.
+### rightclick | all pending tasks chats project role | What can I do with a right click?
+Right-click a message, project, role, workspace, task, channel, colleague or chat message to see what you can do with it. On an empty place you get the menu of that page.
+- Messages, projects, roles and tasks have “Open in a window of the Mac”.
+- The rest are the buttons of the thing itself, such as “New message”, “Edit” and “Copy the text”.
+- “Approve” and “Reject” of a message are not in the menu, so that nothing is approved unread.
+- Where you write, and on text you have selected, the menu of the Mac comes, with copy and paste.
+The up and down keys and Enter work too, and Esc closes it.
 ### role | role project | How do I add a role?
 1. Open the project from the menu, press the gear above it and go to the “Roles” tab.
 2. Press “Add a role” and choose its agent: Claude Code or Codex.

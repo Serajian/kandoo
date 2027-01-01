@@ -10,7 +10,7 @@ import {desk, first, isOpen} from './desk.js';
 import {mark} from './marks.js';
 import {arrange, hand, wire} from './map.js';
 import {speechPart} from './speech.js';
-import {checks, mine, needs, jobOf, projTasks, who} from './tasks.js';
+import {checks, inside, mine, needs, jobOf, projTasks, who} from './tasks.js';
 import {undecided, wants, offeredName} from './far.js';
 import {way} from './way.js';
 import {commandPart} from './run.js';
@@ -208,7 +208,7 @@ export function trail(m){
 }
 const cleared = m => m.Wiped ? `<p class="hint">${T('متن و پیوست‌های این پیام پاک شده است.', 'The body and files of this message were cleared.')}</p>` : '';
 
-function acts(m){
+export function acts(m){
   const c = I.chan[m.ChannelID], open = c?.Open, out = [];
   if(needsMe(m)) out.push(decide(m));
   else {
@@ -556,7 +556,7 @@ function chanCard(c, p){
 // rowsOf is the list beside the windows. A row opens in place of the message that is read, its small button beside it.
 function rowsOf(ms, none){
   const list = threads(ms); S.list = list.map(th => th.id);
-  return list.map(th => `<div class="rbox ${isOpen('msg:' + th.id) ? 'up' : ''}" data-key="row ${th.id}">${threadRow(th)}${ico(svg(BESIDE, 15), T('باز کردن کنار بقیه', 'Open beside the others'), 'beside|' + th.id)}${S.nodeMenu === 'row ' + th.id ? `<div class="nmenu" data-key="rowmenu" role="menu" style="inset-inline-start:12px;top:40px"><button class="mi" role="menuitem" data-a="beside|${th.id}">${svg(BESIDE, 15)}<span class="l">${T('باز کردن در پنجرهٔ تازه', 'Open in a new window')}</span></button><button class="mi" role="menuitem" data-a="rowapart|${th.id}">${svg(APART, 15)}<span class="l">${T('باز کردن در پنجرهٔ جدای مک', 'Open in a window of the Mac')}</span></button></div>` : ''}</div>`).join('') || none;
+  return list.map(th => `<div class="rbox ${isOpen('msg:' + th.id) ? 'up' : ''}" data-key="row ${th.id}">${threadRow(th)}${ico(svg(BESIDE, 15), T('باز کردن کنار بقیه', 'Open beside the others'), 'beside|' + th.id)}</div>`).join('') || none;
 }
 const WIRE = svg('<circle cx="4.6" cy="10" r="2.2"/><circle cx="15.4" cy="10" r="2.2"/><path d="M6.8 10h6.4"/>', 13);
 const BESIDE = '<rect x="3" y="4" width="14" height="12" rx="1.8"/><path d="M10 4v12"/>', WINDOW = '<rect x="2.8" y="4" width="14.4" height="12" rx="1.8"/><path d="M2.8 7.4h14.4M5.2 5.7h.1M7.2 5.7h.1"/>';
@@ -699,6 +699,8 @@ export const CONTENT = {
   set:id => ({title:t('tabPrefs') + ' · ' + I.proj[id].Name, body:projSet(I.proj[id])}),
   jobs:id => ({title:t('tasks') + ' · ' + I.proj[id].Name, body:projTasks(I.proj[id])}),
   card:id => ({title:T('پروفایل', 'Profile') + ' · ' + I.role[id].Name, body:roleCard(I.role[id])}),
+  job:id => ({title:I.job[id].Title, body:`<div class="din" data-key="in ${id}"><div class="dh"><h2 dir="auto">${txt(I.job[id].Title)}</h2></div>${inside(I.job[id])}</div>`}),
+  page:id => ({title:(I.proj[id] || I.role[id]).Name}), // all of a project or role, only in a window of its own
   rset:id => ({title:t('tabPrefs') + ' · ' + I.role[id].Name, body:roleSet(I.role[id])}),
 };
 

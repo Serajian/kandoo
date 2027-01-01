@@ -3,7 +3,7 @@
 const none = new Proxy(function(){}, {get:(_, k) => k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? [][Symbol.iterator].bind([]) : k === 'length' ? 0 : none, apply:() => none, construct:() => none, set:() => true});
 for(const k of ['document', 'window', 'localStorage', 'matchMedia', 'MutationObserver', 'ResizeObserver', 'IntersectionObserver', 'requestAnimationFrame', 'addEventListener', 'location', 'CSS', 'Audio', 'AudioContext', 'HTMLElement', 'customElements'])
   Object.defineProperty(globalThis, k, {value:none, configurable:true, writable:true});
-globalThis.innerWidth = 1400;
+Object.assign(globalThis, {innerWidth:1400, innerHeight:900});
 
 const ui = new URL('../ui/', import.meta.url);
 const data = await import(new URL('data.js', ui)), {take, S} = data, {vTasks, taskForm, turns} = await import(new URL('tasks.js', ui)), {threadBody, vPending, vAll, accessPart, vProject, vRole, vWs, vPrefs, popover} = await import(new URL('views.js', ui)), {modal, onboarding} = await import(new URL('dialogs.js', ui)), {boardAsk} = await import(new URL('far.js', ui)), {nearer} = await import(new URL('call.js', ui)), {placed, byPlace} = await import(new URL('sort.js', ui));
@@ -305,12 +305,29 @@ opens('rset:0b'); safe('role settings', vRole());
 Object.assign(S, {desks:{}, sel:''});
 
 // A window of its own reads from its address what the desk gave to Go.
-for(const part of ['project/0a/msg:w1', 'project/0a/set:0a/chan', 'role/0b/card:0b', 'prefs/0a/msg:w1', 'project/0a/msg:w1/a/b']){
+for(const part of ['project/0a/msg:w1', 'project/0a/set:0a/chan', 'role/0b/card:0b', 'role/0b/page:0b', 'project/0a/job:0c', 'prefs/0a/msg:w1', 'project/0a/msg:w1/a/b']){
   globalThis.location = {hash:'#win/' + part};
   const {PART, SIDE, POP} = await import(new URL('data.js?' + part, ui)), good = !/^prefs|\/a\/b$/.test(part);
   want(!!PART === good && SIDE === good && !POP && (!good || partName(PART) === part), 'a window of its own: ' + part);
 }
 globalThis.location = none;
+
+// The menu of a right click shows names as text, and everything in it is something Kandoo can do.
+const {MENU, tidy, ctxMenu} = await import(new URL('menu.js', ui)), {readFileSync, readdirSync} = await import('node:fs');
+const code = readdirSync(ui).filter(f => f.endsWith('.js')).map(f => readFileSync(new URL(f, ui), 'utf8')).join('\n');
+const menuOf = (kind, id) => { const [name, ...groups] = MENU[kind](id); S.nodeMenu = 'ctx'; S.ctx = {n:1, x:0, y:0, name, groups:tidy(groups)}; const out = ctxMenu(); S.nodeMenu = null; return out; };
+show(own, {Projects:[{ID:'0a', Name:X, WorkspaceID:'0s'}], Workspaces:[{ID:'0s', Name:X}], Roles:[{ID:'0b', ProjectID:'0a', Name:X, Folder:'/w/api', Agents:['claude']}], Messages:[msg]});
+Object.assign(S, {view:'all', sel:'', list:['0m']});
+for(const [kind, id, wanted] of [['msg', '0m', 'apart|msg:0m'], ['project', '0a', 'apart|page:0a'], ['role', '0b', 'apart|page:0b'], ['ws', '0s', 'setup|0s'], ['job', '0c', 'apart|job:0c'], ['chan', '0k', 'gochan|0k'], ['person', 'p', 'chat|p'], ['page', '', 'compose']]){
+  page = menuOf(kind, id);
+  if(kind !== 'page') safe('menu, ' + kind, page);
+  want(page.includes(`data-a="${wanted}"`), `menu, ${kind}: no ${wanted}`);
+  for(const [, name] of page.matchAll(/ data-a="(\w+)/g)) want(new RegExp(`[{,\\s]${name}(:|\\()`).test(code), `menu, ${kind}: nothing does ${name}`);
+}
+want(!/data-a="(ok|no)\|/.test(menuOf('msg', '0m')), 'menu: a message can be approved without being read');
+want(!menuOf('msg', '0m').includes('beside|'), 'menu: beside the others, where no others are');
+Object.assign(S, {view:'project', project:'0a', desks:{}});
+want(menuOf('msg', '0m').includes('beside|0m') && !menuOf('project', '0a').includes('"project|0a"'), 'menu: want beside on a project, and no way to where the user already is');
 
 // The map of a project has its own roles and those they are connected to. The others are in the dialog of a new channel.
 const {projMap, sidebar} = await import(new URL('views.js', ui)), shared = {Projects:[{ID:'0a', Name:'P'}, {ID:'0z', Name:'Z'}], Links:[{A:'0a', B:'0z'}], Roles:[{ID:'0b', ProjectID:'0a', Name:'api', Folder:'/w/api', Agents:['claude']}, {ID:'0y', ProjectID:'0z', Name:'lonely', Folder:'/w/z', Agents:['claude']}]};

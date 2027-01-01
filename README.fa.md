@@ -54,7 +54,7 @@ brew install --cask serajian/tap/kandoo
 متن، فایل، پیام صوتی، تماس تصویری و اشتراک صفحه، برای دو نفر. هر تکه از گفتگو را می‌شود به ایجنت داد یا از آن یک کار ساخت. به جای نوشتن حرف هم می‌توانی بزنی، و صدایت روی مک خودت متن می‌شود.
 
 ### کار با هم
-<!-- guide: invite token accept share aside colleague closechan map windows look remove -->
+<!-- guide: invite token accept share aside colleague closechan map windows rightclick look remove -->
 
 همکارت را با یک لینک دعوت کن، یا یک پروژه یا فضای کاری کامل را با او شریک شو. او نام و کارت نقش‌ها و کارها را می‌بیند، ولی پوشه‌ها و پیام‌های دیگرت را هیچ‌وقت.
 

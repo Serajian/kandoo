@@ -1,6 +1,6 @@
 // The window: asks Go for the state, draws it, and turns clicks into calls.
 import {Call, Events} from '/wails/runtime.js';
-import {D, I, S, isAside, NOFILTER, POP, PART, SIDE, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, chansOfRole, projRoles, projOf, chTitle, sideOf, canWipe, joins, sender, oldSkills, between, asking, reach, link, apart, ownRoles as mine} from './data.js';
+import {D, I, S, isAside, NOFILTER, POP, PART, WHOLE, SIDE, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, chansOfRole, projRoles, projOf, chTitle, sideOf, canWipe, joins, sender, oldSkills, between, asking, reach, link, apart, ownRoles as mine} from './data.js';
 import {sentence} from './says.js';
 import {sidebar, MAINS, FEW, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn, wsMap, projMap} from './views.js';
 import {vChats, chatting} from './chat.js';
@@ -13,7 +13,8 @@ import {choosing, followCommands, running as starting} from './run.js';
 import {screens} from './screen.js';
 import {picking, keptBoard} from './pick.js';
 import {helpDrawer, helping} from './help.js';
-import {desk, desking, kindOf, onDesk, partName, put, there, windows} from './desk.js';
+import {ctxMenu, menuing} from './menu.js';
+import {desk, desking, idOf, kindOf, onDesk, partName, put, there, windows} from './desk.js';
 import {morph, swap, play, canMove} from './motion.js';
 import {moving} from './map.js';
 import './tip.js';
@@ -68,7 +69,7 @@ async function load(){
 
 // What a new state changes in this window by itself.
 function arrived(){
-  if(PART){ if(S.view === 'role') S.project = I.role[S.role]?.ProjectID || ''; if(!windows().some(x => there(x.w))) go('CloseWindow', partName(PART)); } // what it showed is gone
+  if(PART){ if(S.view === 'role') S.project = I.role[S.role]?.ProjectID || ''; if(WHOLE ? !there(PART.w) : !windows().some(x => there(x.w))) go('CloseWindow', partName(PART)); } // what it showed is gone
   if(SIDE) return;
   phone.follow();
   speech.follow();
@@ -100,10 +101,10 @@ function crumb(){
 }
 function page(){
   if(POP) return popover();
-  if(PART) return `<div class="tbar"><span class="ttl">${esc(crumb())}</span></div><div class="body">${desk('')}</div>`;
+  if(PART) return `<div class="tbar"><span class="ttl">${esc(crumb())}</span></div><div class="body">${WHOLE ? VIEW[S.view]() : desk('')}</div>${ctxMenu()}`;
   const problem = D.Problem ? `<div class="testbar" role="alert" style="color:var(--bad)"><span>${T('ایجنت‌ها به کندو وصل نمی‌شوند: ', 'Agents cannot reach Kandoo: ')}<bdi>${esc(D.Problem)}</bdi></span></div>` : '';
   return `<div class="tbar"><span class="ttl">${t('brand')} · ${esc(crumb())}</span></div>${D.Test ? testBar() : ''}${problem}${speechBar()}${callBar()}
-    ${S.ob ? onboarding() : `<div class="body">${sidebar()}${(VIEW[S.view] || vAll)()}${helpDrawer()}</div>`}`;
+    ${S.ob ? onboarding() : `<div class="body">${sidebar()}${(VIEW[S.view] || vAll)()}${helpDrawer()}</div>${ctxMenu()}`}`;
 }
 
 const last = {};
@@ -177,7 +178,7 @@ function close(){
 function spread(id, on = true){
   if(!!S.open[id] === on) return;
   S.open[id] = on;
-  call('setting', {Key:'open', Value:JSON.stringify(Object.keys(S.open).filter(x => S.open[x] && (x === id || x === 'aside' || I.ws[x] || I.proj[x])))}, true);
+  if(!SIDE) call('setting', {Key:'open', Value:JSON.stringify(Object.keys(S.open).filter(x => S.open[x] && (x === id || x === 'aside' || I.ws[x] || I.proj[x])))}, true);
 }
 function show(view, more = {}){
   if(PART){ Object.assign(S, {modal:null, nodeMenu:null}); return render(); } // it stays what it is
@@ -307,6 +308,8 @@ const DO = {
     if((await call('project.unlink', {A:a, B:b})).ok) toast(T('از هم جدا شدند', 'They are parted'));
   },
   gochan:showChannel, gomsg:id => show('all', {sel:I.msg[id].ThreadID, scroll:true}),
+  // setup opens the settings of a project, role or workspace from anywhere.
+  setup:id => { if(I.ws[id]) return show('ws', {ws:id, wsTab:'prefs'}); if(I.proj[id]) return showTab(id, 'role'); put('rset:' + id, {at:id}); DO.role(id); },
   sel:id => { if(onDesk()) put('msg:' + id); else S.sel = id; render(); },
   rolecard:id => { put('card:' + id, {at:id}); DO.role(id); },
   chan:id => { S.chan = S.chan === id ? '' : id; if(S.chan) S.look = 'cc ' + id; render(); }, node:id => { S.nodeMenu = S.nodeMenu === id ? null : id; render(); },
@@ -628,15 +631,16 @@ const workOf = el => [el.dataset.a, S.serial, S.project, S.role].join(' ');
 const showBusy = () => [document, phone.page()?.doc].forEach(d => d?.querySelectorAll('[data-a]').forEach(x => x.classList.toggle('busy', !!running.get(workOf(x)))));
 
 // AWAY are the clicks that lead to another page. In a window of its own they go to the main one.
-const AWAY = new Set(['go', 'prefs', 'sysview', 'project', 'role', 'rolecard', 'ws', 'projchans', 'gochan', 'gomsg', 'gojob', 'jobprefs', 'asideall', 'chat', 'winback']);
+const AWAY = new Set(['go', 'prefs', 'sysview', 'project', 'role', 'rolecard', 'ws', 'projchans', 'gochan', 'gomsg', 'gojob', 'jobprefs', 'asideall', 'chat', 'winback', 'setup', 'remote', 'share', 'wiz']);
 async function clicked(e){
+  // What was pressed is read first: with the menu closed, its button may stand for something else. A click beside the menu only closes it.
+  const el = e.target.closest('[data-a]'), a = el?.dataset.a, key = el && workOf(el), inMenu = el?.matches('#ctx *');
+  if(menu.shut() && !inMenu) return;
   if(e.target.dataset?.close) return close();
-  const el = e.target.closest('[data-a]');
   if(!el){ if(S.nodeMenu){ S.nodeMenu = null; render(); } return; }
-  const key = workOf(el);
   if(running.has(key)) return;
-  const [name, ...args] = el.dataset.a.split('|');
-  if(PART && AWAY.has(name) && !(name === 'gojob' && PART.w === 'jobs:' + I.job[args[0]]?.ProjectID)){ if(S.modal) close(); return go('ShowWindow', 'do:' + el.dataset.a); }
+  const [name, ...args] = a.split('|');
+  if(PART && AWAY.has(name) && !(name === 'gojob' && PART.w === 'jobs:' + I.job[args[0]]?.ProjectID)){ if(S.modal) close(); return go('ShowWindow', 'do:' + a); }
   const work = DO[name]?.(...args);
   if(!(work instanceof Promise)) return;
   running.set(key, false);
@@ -709,7 +713,7 @@ document.addEventListener('keydown', e => {
   // On a Persian keyboard ⌘K may come as ⌘ن, so the place of the key counts then.
   const cmd = e.metaKey || e.ctrlKey, key = /^[^\x00-\x7f]$/.test(e.key) ? {KeyK:'k', KeyN:'n', Comma:','}[e.code] || e.key : e.key.toLowerCase(), typing = e.target.matches?.('input,textarea,select');
   if(e.key === 'Escape'){
-    if(S.sideq && e.target.id === 'find-sideq'){ S.sideq = ''; render(); } else if(maps.letGo()); else if(tasks.letGo()); else if(S.modal) close(); else if(S.no) keep(); else if(pick.back()); else if(help.back() || phone.back() || chat.back() || tasks.back()); else if(S.nodeMenu){ S.nodeMenu = null; render(); } else if(S.q || S.qOpen){ S.q = ''; S.qOpen = false; render(); } else if(POP) go('HidePopover'); else help.back(true);
+    if(S.sideq && e.target.id === 'find-sideq'){ S.sideq = ''; render(); } else if(menu.shut(true)); else if(maps.letGo()); else if(tasks.letGo()); else if(S.modal) close(); else if(S.no) keep(); else if(pick.back()); else if(help.back() || phone.back() || chat.back() || tasks.back()); else if(S.nodeMenu){ S.nodeMenu = null; render(); } else if(S.q || S.qOpen){ S.q = ''; S.qOpen = false; render(); } else if(POP) go('HidePopover'); else help.back(true);
     return;
   }
   const step = cmd && !SIDE && ZOOM[e.code];
@@ -722,7 +726,7 @@ document.addEventListener('keydown', e => {
   // An open dialog may hold something that was just written, so it stays.
   const main = e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !SIDE && !S.ob && MAINS[/^Digit([1-9])$/.exec(e.code)?.[1] - 1];
   if(main){ e.preventDefault(); if(!S.modal) DO.go(main); return; }
-  if(pick.key(e)) return;
+  if(menu.key(e) || pick.key(e)) return;
   if(e.key === 'Enter' && e.target.dataset?.enter && !e.isComposing) return document.querySelector(`[data-a="${e.target.dataset.enter}"]`)?.click();
   if(S.modal){
     if(e.key === 'Tab') return trap(e);
@@ -738,7 +742,7 @@ document.addEventListener('keydown', e => {
   if(['?', '؟'].includes(e.key)) return open('keys');
   if(!POP && tasks.key(e)) return;
   const at = e.target.dataset?.a || '', onRow = !at || /^(sel|open\|msg)\|/.test(at) || POP && !/^(ok|no)\|/.test(at) && !e.target.matches('button');
-  const list = POP ? pending().map(m => m.ID) : PART ? [S.sel].filter(Boolean) : ['all', 'pending'].includes(S.view) || S.view === 'ws' && S.wsTab === 'in' || onDesk() && !e.target.closest?.('.win:not(.msg)') ? S.list : [];
+  const list = POP ? pending().map(m => m.ID) : PART && !WHOLE ? [S.sel].filter(Boolean) : ['all', 'pending'].includes(S.view) || S.view === 'ws' && S.wsTab === 'in' || onDesk() && !e.target.closest?.('.win:not(.msg)') ? S.list : [];
   if(!list.length) return;
   if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){
     e.preventDefault();
@@ -797,10 +801,12 @@ function drawMap(){
 }
 const maps = moving({call, render, draw:drawMap, pairs:joins, join:joinCards});
 Object.assign(DO, maps.DO);
+const menu = menuing({call, render, toast});
+Object.assign(DO, menu.DO);
 
 /* ---------- start ---------- */
 if(POP) document.documentElement.classList.add('popover');
-if(PART){ Object.assign(S, {view:PART.view, [PART.view]:PART.at, pTab:PART.tab || 'role'}); put(PART.w); }
+if(PART){ Object.assign(S, {view:PART.view, [PART.view]:PART.at, pTab:PART.tab || 'role'}); if(kindOf(PART.w) === 'job') S.job = idOf(PART.w); if(!WHOLE) put(PART.w); }
 Events.On('changed', load);
 // The updater says by itself how far the download is, also when Kandoo started it on its own.
 const fetching = (got, size) => { S.dl = {got, size}; if(!SIDE && S.view === 'prefs') render(); };

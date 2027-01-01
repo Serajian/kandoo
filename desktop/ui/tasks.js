@@ -1,6 +1,6 @@
 // The board: the tasks of the agents as cards in columns, and the drawer with everything about one of them.
 import {grip} from './widths.js';
-import {D, I, S, T, t, fa, esc, txt, when, months, dayIn, count, names, iso, CLIP, GEAR, HELP, TALK, roleName, projRoles, otherEnd, remotesOf, isAside, sessions} from './data.js';
+import {D, I, PART, S, T, t, fa, esc, txt, when, months, dayIn, count, names, iso, CLIP, GEAR, HELP, TALK, roleName, projRoles, otherEnd, remotesOf, isAside, sessions} from './data.js';
 import {btn, inp} from './views.js';
 import {attached, base64, chosen, fileAt, MB, MOST} from './pics.js';
 import {unseen, steps, PAUSE} from './way.js';
@@ -293,7 +293,7 @@ export function acts(j){
   return (j.State === 'done' ? onward(j) : '') + ask('again');
 }
 const onward = j => S.phone ? '' : btn(T('کار دنباله‌دار', 'Follow-up task'), `newtask|${j.ProjectID}|${j.RoleID}||${j.ID}`);
-function rest(j){
+export function rest(j){
   if(j.PeerID) return j.Num && j.Direct && !j.AskedBy && !['done', 'dropped'].includes(j.State) && !(j.Wishes || []).some(w => w.Kind === 'drop' && w.Status !== 'refused') ? btn(T('لغو', 'Cancel it'), 'jobask|drop', 'quiet') : '';
   if(j.State === 'inbox' || j.State === 'done' || j.State === 'dropped') return '';
   // Work that a colleague asked for ends with a result, never by hand.
@@ -439,7 +439,8 @@ export function tasking({call, render, toast, open:dialog, close, show, setRole,
   const answer = async (j, a) => { const out = await call('job.answer', {ID:j.ID, Ask:asking(j).ID, ...a}); if(!S.phone && out.ok && j.Loose && S.job === j.ID) shut(); return out; };
   function shut(){
     const id = S.job;
-    S.job = ''; S.jobWord = ''; S.jobPast = false;
+    if(!PART?.w.startsWith('job:')) S.job = ''; // a window of its own always shows its task
+    S.jobWord = ''; S.jobPast = false;
     render();
     byKey(id)?.focus({preventScroll:true});
   }

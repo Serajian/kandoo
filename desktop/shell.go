@@ -132,7 +132,7 @@ func (s *shell) rest(closing string) {
 // more, with nothing else on it. The name of the window says which part it is.
 const partName = "part "
 
-var partPage = regexp.MustCompile(`^(project|role)/[\w-]+/(msg|set|jobs|card|rset):[\w-]+(/\w+)?$`)
+var partPage = regexp.MustCompile(`^(project|role)/[\w-]+/(msg|set|jobs|card|rset|job|page):[\w-]+(/\w+)?$`)
 
 func (s *shell) openPart(part, title string) error {
 	if !partPage.MatchString(part) {

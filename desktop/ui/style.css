@@ -319,6 +319,10 @@ button.tag:hover{background:var(--rail)}
 .nmenu .mh{font-size:var(--t1);color:var(--mut);padding:6px 9px 2px}
 .nmenu .mi .l{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nmenu .mi .v{font-size:var(--t1);color:var(--accent-ink)}
+.ctx{position:fixed;z-index:60;width:236px;max-height:calc(100vh - 12px);overflow:auto;outline:0}
+.ctx .mh{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ctx [role=group]+[role=group]{border-top:1px solid var(--line);margin-top:4px;padding-top:4px}
+.ctx .mi:focus{background:var(--sel);outline:0}
 .nmenu .chs{max-height:170px;overflow:auto;border-bottom:1px solid var(--line);margin-bottom:4px;padding-bottom:4px}
 /* the list of a new channel keeps its height, so that the button below never moves */
 .picklist{height:min(300px,36vh);transition:height .22s var(--ease);overflow:auto;margin:8px -10px 0;padding:0 10px}

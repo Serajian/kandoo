@@ -8,6 +8,8 @@ export const POP = location.hash === '#popover';
 // PART is what this window shows when it is one of its own, opened by desktop/shell.go: the page it came from and what stood there.
 const [, view, at, w, tab] = /^#win\/(project|role)\/([\w-]+)\/(\w+:[\w-]+)(?:\/(\w+))?$/.exec(location.hash) || [];
 export const PART = view && {view, at, w, tab};
+// WHOLE is such a window with a whole page in it.
+export const WHOLE = !!w?.startsWith('page:');
 // Beside the main window there are the popover and those of their own. They ring for nobody and have no menu.
 export const SIDE = POP || !!PART;
 

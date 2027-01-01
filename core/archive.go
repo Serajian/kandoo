@@ -54,10 +54,10 @@ func (c *Core) Archive(ctx context.Context, q ArchiveQuery) (Archive, error) {
 		return Archive{}, err
 	}
 	in := func(list []string, x string) bool { return len(list) == 0 || slices.Contains(list, x) }
-	words, now := strings.Fields(strings.ToLower(q.Text)), c.now()
+	now := c.now()
 	all = slices.DeleteFunc(all, func(j Job) bool {
 		return !j.Archived(now) || q.State != "" && j.State != q.State || !in(q.Projects, j.ProjectID) || slices.Contains(q.Without, j.ProjectID) ||
-			!in(q.Roles, j.RoleID) || !in(q.People, j.PeerID) || !j.has(words)
+			!in(q.Roles, j.RoleID) || !in(q.People, j.PeerID) || !j.Has(q.Text)
 	})
 	slices.SortStableFunc(all, func(a, b Job) int { return cmp.Or(b.DoneAt.Compare(a.DoneAt), cmp.Compare(b.ID, a.ID)) })
 	out := Archive{Jobs: []Job{}, Ends: make([]int64, len(all))}
@@ -70,8 +70,10 @@ func (c *Core) Archive(ctx context.Context, q ArchiveQuery) (Archive, error) {
 	return out, nil
 }
 
-// has says whether every word stands somewhere in a job.
-func (j Job) has(words []string) bool {
+// Has says whether every word of a search stands somewhere in a job: in the
+// title, the description, the reason, what was reported or the number.
+func (j Job) Has(search string) bool {
+	words := strings.Fields(strings.ToLower(search))
 	if len(words) == 0 {
 		return true
 	}

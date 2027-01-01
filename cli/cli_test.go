@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -667,6 +668,50 @@ func TestTask_GoesFromOneAgentToTheOtherAndBackForItsCheck(t *testing.T) {
 	do(w.web, []string{": done."}, "task", "ok", "1")
 	do(w.web, []string{"No such task."}, "tasks")
 	do(w.web, []string{"Make it fast"}, "tasks", "-search", "FAST")
+}
+
+func TestTasks_SearchFindsOldWorkByItsWordsAndItsReport(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	for _, x := range []struct{ title, body, report string }{{"Login by code", "Six digits", "The code lives for two minutes, see auth.go."}, {"Winter header", "Snow on top", "Drew it."}} {
+		j, err := w.core.AddJob(t.Context(), core.NewJob{ProjectID: w.api.ProjectID, RoleID: w.api.ID, FromRole: w.api.ID, Title: x.title, Body: x.body})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.core.FinishJob(t.Context(), j.ID, w.api.ID, "", x.report); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := w.core.AddJob(t.Context(), core.NewJob{ProjectID: w.api.ProjectID, RoleID: w.api.ID, Title: "Login page"}); err != nil {
+		t.Fatal(err)
+	}
+	today := time.Now().Format(time.DateOnly)
+	for _, c := range []struct {
+		name string
+		args []string
+		want []string // the titles, in this order
+	}{
+		{"words in another order", []string{"-search", "digits LOGIN"}, []string{"Login by code"}},
+		{"a word of the report", []string{"-search", "auth.go"}, []string{"Login by code"}},
+		{"open work first", []string{"-search", "login"}, []string{"Login page", "Login by code"}},
+		{"what ended last first", []string{"-state", "done"}, []string{"Winter header", "Login by code"}},
+		{"one word is missing", []string{"-search", "login email"}, nil},
+		{"only blanks are no search", []string{"-search", "  "}, []string{"Login page"}},
+	} {
+		_, out, errOut := w.run(t, w.api, "", append([]string{"tasks"}, c.args...)...)
+		var got []string
+		for line := range strings.Lines(out) {
+			if parts := strings.Split(line, `"`); len(parts) > 2 {
+				got = append(got, parts[1])
+			}
+			if strings.Contains(line, ": done") != strings.Contains(line, "on "+today) {
+				t.Errorf("%s: want the day on finished work only, got %q", c.name, line)
+			}
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: want %q, got %q %s", c.name, c.want, got, errOut)
+		}
+	}
 }
 
 func TestTaskOfTheUser_ReachesTheAgentAndSoDoesANoteWhileItWorks(t *testing.T) {

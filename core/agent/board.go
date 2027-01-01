@@ -111,6 +111,9 @@ func (n names) line(j core.Job, role core.Role) string {
 		who = cmp.Or(n.roles[j.RoleID].Name, j.Names[j.RoleID])
 	}
 	text := fmt.Sprintf("- %s, %q, for %s: %s", name, j.Title, who, stateOf(j))
+	if j.Over() && !j.DoneAt.IsZero() {
+		text += " on " + j.DoneAt.Format(time.DateOnly)
+	}
 	if j.Reason != "" {
 		text += ", because: " + reasonText(j)
 	}
@@ -381,7 +384,7 @@ func (s *Server) openTasks(ctx context.Context, role core.Role) (lines []string,
 }
 
 // tasks lists the board: what is open, or one state, or what a search finds
-// among all tasks.
+// among all tasks, those in the archive too.
 func (s *Server) tasks(ctx context.Context, role core.Role, r Request) (string, error) {
 	t := r.task()
 	if _, ok := stateText[core.JobState(t.State)]; t.State != "" && !ok {
@@ -395,14 +398,26 @@ func (s *Server) tasks(ctx context.Context, role core.Role, r Request) (string, 
 	if err != nil {
 		return "", err
 	}
-	find := strings.ToLower(strings.TrimSpace(t.Search))
+	find := strings.TrimSpace(t.Search)
+	// What is open stays in the order of the board, and what ended last comes before older work.
+	slices.SortStableFunc(all, func(a, b core.Job) int {
+		switch {
+		case a.Over() && b.Over():
+			return cmp.Or(b.DoneAt.Compare(a.DoneAt), cmp.Compare(b.ID, a.ID))
+		case a.Over():
+			return 1
+		case b.Over():
+			return -1
+		}
+		return 0
+	})
 	var lines []string
 	for _, j := range all {
 		switch {
 		case !mayRead(j, role),
 			t.State != "" && string(j.State) != t.State,
 			t.State == "" && find == "" && j.Over(),
-			find != "" && (hidden(j) || !strings.Contains(strings.ToLower(j.Title+"\n"+j.Body), find)):
+			find != "" && (hidden(j) || !j.Has(find)):
 			continue
 		}
 		lines = append(lines, n.line(j, role))

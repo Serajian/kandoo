@@ -42,7 +42,7 @@ type roleArgs struct {
 
 type tasksArgs struct {
 	State  string `json:"state,omitempty" jsonschema:"inbox, ready, doing, waiting, review, done or dropped; leave it out for everything that is open"`
-	Search string `json:"search,omitempty" jsonschema:"words from the title or the text; finds finished tasks too"`
+	Search string `json:"search,omitempty" jsonschema:"words that all stand in the title, the text, the report or the number, in any order; finds finished and dropped tasks too, however old"`
 }
 
 type taskArgs struct {
@@ -156,7 +156,7 @@ func serveMCP(ctx context.Context, client *agent.Client, folder string, t mcp.Tr
 			}
 			return run(ctx, "role", agent.Request{Name: a.Name, Avatar: a.Avatar, Photo: a.Photo, Project: a.Project})
 		})
-	mcp.AddTool(s, &mcp.Tool{Name: "list_tasks", Description: "The board of this project: the tasks of its roles, and those this role asked others for."},
+	mcp.AddTool(s, &mcp.Tool{Name: "list_tasks", Description: "The board of this project: the tasks of its roles, and those this role asked others for. With search also its archive: look there when you need to know how or why something was done before, then read_task."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, a tasksArgs) (*mcp.CallToolResult, any, error) {
 			return run(ctx, "tasks", agent.Request{Job: &agent.Task{State: a.State, Search: a.Search}})
 		})

@@ -226,6 +226,7 @@ Nothing is deleted. A task that ended more than a week ago is in the archive, an
 2. In “Search titles, descriptions and results” type a few words or the number of a task. Beside it you can choose a project or a person, or see only “Done” or “Cancelled and rejected”.
 3. Press one and its card opens beside the list, with its result and history.
 The tasks are arranged by month and come 50 at a time. Esc, or the button at the top of the page, brings you back to the board. The archive of one project is on its own board too. The phone has no archive.
+An agent can search the archive of its own project as well. Just ask it how something was done before.
 ### followup | tasks project | How do I go on from a finished task?
 > go|tasks | Task board
 Open the finished card, on the board or in the archive:

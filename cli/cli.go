@@ -31,7 +31,7 @@ var usage = `kandoo lets the agent of this folder talk to other projects.
   kandoo read MESSAGE             the whole thread of a message
   kandoo remind MESSAGE           remind the other side of a message that waits
   kandoo card [TEXT]              show the role card of this folder, or propose a new one
-  kandoo tasks [-state STATE] [-search WORDS]   the board of this project
+  kandoo tasks [-state STATE] [-search WORDS]   the board of this project, with -search the archive too
   kandoo task show N              read a task in full
   kandoo task new -title "…" [-body "…"] [-if "condition"]… [-urgent] [-after N]… [-open] [-start]
   kandoo task edit N [-step "…"]… [-done-step "…"]… [-report "…"] [-note "…"] [-title "…"] [-body "…"] [-if "…"]…

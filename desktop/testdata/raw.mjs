@@ -224,6 +224,18 @@ want(!vPending().includes(RAW), 'invite that waits: a button of somebody else is
 want(vPending().includes('open|sharein|i1'), 'invite: no way to answer it');
 show(own, {...crowd, Invites:[inv(1, {Here:false, ProjectID:'', WorkspaceID:'0s', Part:{name:X, projects:null}})]});
 safe('invite to an empty workspace', dialog('sharein', {id:'i1'}));
+
+// Moving a space says what goes and who will be asked, in one line however many they are.
+const stores = [{ID:'s1', Kind:'minio', Name:X, Endpoint:'https://a'}, {ID:'s2', Kind:'garage', Name:X, Endpoint:'https://b'}, {ID:'s3', Kind:'minio', Name:'same', Endpoint:'https://a'}];
+const over100 = {...crowd, Stores:stores, Kept:[{StoreID:'s1', ID:'k', ChannelID:'c0', Size:5}, {StoreID:'s2', ID:'l', ChannelID:'z', Size:5}], Channels:crowd.Peers.map((p, i) => ({ID:'c' + i, PeerID:p.ID, Open:true, StoreID:'s1', Sides:[{RoleID:'0b'}]}))};
+show(own, over100);
+const elsewhere = dialog('movestore', {id:'s1', to:'s2', drop:1});
+safe('move of a space', elsewhere);
+want(elsewhere.includes(crowd.Peers.length + ' channels') && elsewhere.includes('1 kept') && elsewhere.includes('and ' + (crowd.Peers.length - 2) + ' others'), 'move: does not say what goes, or names everybody');
+want(!dialog('movestore', {id:'s1', to:'s3'}).includes('accept the new space'), 'move: asks colleagues although the server stays the same');
+want(/data-a="movestore"[^>]*disabled|disabled[^>]*data-a="movestore"/.test(dialog('movestore', {id:'s1', to:''})), 'move: can start without a space to go to');
+show(own, {...over100, Stores:stores.slice(0, 1)});
+want(dialog('movestore', {id:'s1', to:''}).includes('data-a="editstore"'), 'move: no way to add a space when there is only one');
 show(own);
 
 // A closer look keeps the point under the fingers where it is, and never shows a gap at an edge.

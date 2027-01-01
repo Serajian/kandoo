@@ -340,6 +340,13 @@ func init() {
 
 		"store.put":    {run: do((*App).putStore)},
 		"store.remove": {run: act(func(a *A, ctx C, in byID) error { return a.stores.Remove(ctx, in.ID) })},
+		"store.move": {run: act(func(a *A, ctx C, in struct {
+			From, To string
+			Remove   bool
+		}) error {
+			// It can take long, and goes on when the window is closed.
+			return a.stores.Move(context.WithoutCancel(ctx), in.From, in.To, in.Remove)
+		})},
 
 		"avatar.set":   {about: "ID", run: act((*App).setAvatar)},
 		"avatar.photo": {run: act((*App).setPhoto)}, // only for what this device owns: the space is known here

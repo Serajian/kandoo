@@ -958,3 +958,6 @@ button.where:hover{background:var(--sel2);color:var(--ink)}
 .ways .btn{justify-content:center}
 .ways .flab{margin:0}
 .ways .row2>.btn{flex:1}
+
+.picklist.short{height:auto;max-height:min(190px,26vh)}
+progress.moved{width:150px;height:6px;accent-color:var(--tint)}

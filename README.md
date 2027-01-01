@@ -62,11 +62,11 @@ Invite a colleague with a link, or share a whole project or workspace. They see 
 Open Kandoo on your iPhone or Android phone, through your own Mac: answer your agents, follow the board, chat, call, and start the Claude Code commands you allowed. There is nothing to get from a store. Your Mac has to be on, and the phone needs Tailscale with the same account.
 
 ## Privacy
-<!-- guide: where storage addstorage device backup logs logout -->
+<!-- guide: where storage addstorage movestorage device backup logs logout -->
 
 - Kandoo has no server. Two Kandoos talk directly and encrypted, over Tailscale, and your colleague sees the Kandoo device only, nothing else on your network.
 - Messages stay on the two Macs. Keys and tokens are in the macOS Keychain.
-- If your Macs are rarely on at the same time, add a storage space of your own (Cloudflare R2, Amazon S3, Backblaze B2, MinIO or Garage). Messages wait there encrypted.
+- If your Macs are rarely on at the same time, add a storage space of your own (Cloudflare R2, Amazon S3, Backblaze B2, MinIO or Garage). Messages wait there encrypted. Going to another space later takes one button, and everything moves with you.
 
 ## Limits
 <!-- guide: limits -->

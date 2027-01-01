@@ -38,11 +38,14 @@ type Manager struct {
 	seen map[string]time.Time
 	last map[string]time.Time
 
+	moving sync.Mutex    // one move between spaces at a time
+	settle time.Duration // until a deleted key is refused everywhere
+
 	looked chan struct{} // closed after the first look into the own spaces
 }
 
 func NewManager(c *core.Core, online func(string) bool, log *slog.Logger) *Manager {
-	return &Manager{core: c, online: online, log: log, provider: providerOf, seen: map[string]time.Time{}, last: map[string]time.Time{}, looked: make(chan struct{})}
+	return &Manager{core: c, online: online, log: log, provider: providerOf, seen: map[string]time.Time{}, last: map[string]time.Time{}, settle: 2 * time.Second, looked: make(chan struct{})}
 }
 
 // Looked is closed once Run has looked into all own spaces.
@@ -351,14 +354,25 @@ func (m *Manager) leave(ctx context.Context, p provider, c *minio.Client, ch cor
 	return m.core.DropPlace(ctx, ch.ID, tell)
 }
 
-// Use lets channels receive over a space. A channel that used another one, or
-// needs a new key, first gets emptied and loses its old key.
+// Use lets channels receive over a space. A channel that used another one moves
+// with all it has there. One that needs a new key first gets emptied and loses
+// its old key.
 func (m *Manager) Use(ctx context.Context, storeID string, channelIDs ...string) error {
 	_, p, err := m.open(ctx, storeID)
 	if err != nil {
 		return err
 	}
 	for _, id := range channelIDs {
+		ch, err := m.core.Channel(ctx, id)
+		if err != nil {
+			return err
+		}
+		if ch.StoreID != "" && ch.StoreID != storeID {
+			if err := m.shift(ctx, ch, storeID); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := m.stop(ctx, id, false); err != nil {
 			return err
 		}
@@ -393,7 +407,7 @@ func (m *Manager) stop(ctx context.Context, channelID string, tell bool) error {
 	if err != nil {
 		return err
 	}
-	if err := m.pull(ctx, c, s, ch); err != nil {
+	if err := m.drain(ctx, p, c, s, ch); err != nil {
 		return err
 	}
 	return m.leave(ctx, p, c, ch, tell)
@@ -401,6 +415,10 @@ func (m *Manager) stop(ctx context.Context, channelID string, tell bool) error {
 
 // Remove empties a space and forgets it.
 func (m *Manager) Remove(ctx context.Context, storeID string) error {
+	if !m.moving.TryLock() { // it may be the one that everything goes to
+		return errMoving
+	}
+	defer m.moving.Unlock()
 	chs, err := m.channels(ctx, storeID)
 	if err != nil {
 		return err

@@ -143,7 +143,8 @@ func (c *Core) Place(ctx context.Context, channelID string) (Place, error) {
 	return p, fromJSON(raw, &p)
 }
 
-// GiveAccess lets the peer of a channel write to a space of the user.
+// GiveAccess lets the peer of a channel write to a space of the user. Copies
+// that lay in the space it used before count as moved with it.
 func (c *Core) GiveAccess(ctx context.Context, channelID, storeID string, p Place, a Access) error {
 	return c.inTx(ctx, func(tx *sql.Tx) error {
 		ch, err := channel(ctx, tx, channelID)
@@ -152,6 +153,13 @@ func (c *Core) GiveAccess(ctx context.Context, channelID, storeID string, p Plac
 		}
 		if ch.PeerID == "" || !ch.Open {
 			return fmt.Errorf("only an open channel with somebody else can use a space: %w", ErrInvalid)
+		}
+		if ch.StoreID != "" {
+			for _, table := range []string{"kept", "message"} {
+				if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET store_id = ? WHERE channel_id = ? AND store_id = ?`, storeID, channelID, ch.StoreID); err != nil {
+					return err
+				}
+			}
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE channel SET store_id = ?, store_place = ? WHERE id = ?`, storeID, toJSON(p), channelID); err != nil {
 			return err

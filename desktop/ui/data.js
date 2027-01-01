@@ -148,6 +148,8 @@ export const lent = id => sharesOf(id).some(s => !s.Own);
 // invitedTo are the own invites to a project or workspace that nobody has answered.
 export const invitedTo = id => D.Invites.filter(v => v.Here && (v.ProjectID === id || v.WorkspaceID && v.WorkspaceID === (I.ws[id]?.ID || I.proj[id]?.WorkspaceID)));
 // few names the first two, whatever their number.
+// inSpace is what lies in a space and can go to another one.
+export const inSpace = id => ({chans:D.chans.filter(c => c.StoreID === id), photos:[...D.Workspaces, ...D.Projects, ...D.roles].filter(x => x.Photo?.split('/')[0] === id), kept:D.Kept.filter(k => k.StoreID === id)});
 export const few = who => who.length > 3 ? who.slice(0, 2).map(n => iso(esc(n))).join(SEP()) + T(` و ${fa(who.length - 2)} نفر دیگر`, ` and ${who.length - 2} others`)
   : who.map(n => iso(esc(n))).join(who.length === 2 ? T(' و ', ' and ') : SEP());
 export const sharedWith = id => [...new Set(sharesOf(id).map(s => I.peer[s.PeerID]?.Name || '?'))];

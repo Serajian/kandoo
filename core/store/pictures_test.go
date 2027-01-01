@@ -14,29 +14,62 @@ import (
 	"github.com/Serajian/kandoo/core"
 )
 
-// space is a tiny S3 server without rights: enough to put, get and delete.
+// space is a tiny MinIO: put, get, list and delete, and keys that stop working
+// once they were deleted.
 type space struct {
 	mu      sync.Mutex
 	objects map[string][]byte
+	dead    map[string]bool // deleted keys
+	// before sees each request first and can refuse it.
+	before func(*http.Request) (refuse bool)
 }
 
 func (s *space) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if s.before != nil && s.before(r) {
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
+	// Before the lock: what is written may be read from here at the same time.
+	body, err := unchunk(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if strings.HasPrefix(r.URL.Path, "/minio/admin/") {
+		if old := r.URL.Query().Get("accessKey"); old != "" {
+			if s.dead == nil {
+				s.dead = map[string]bool{}
+			}
+			s.dead[old] = true
+		}
+		return
+	}
+	_, who, _ := strings.Cut(r.Header.Get("Authorization"), "Credential=")
+	if who, _, _ = strings.Cut(who, "/"); s.dead[who] {
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
+	if r.URL.Query().Get("list-type") == "2" {
+		io.WriteString(w, `<ListBucketResult>`)
+		for name, b := range s.objects {
+			if name, ok := strings.CutPrefix(name, r.URL.Path); ok && strings.HasPrefix(name, r.URL.Query().Get("prefix")) {
+				fmt.Fprintf(w, `<Contents><Key>%s</Key><Size>%d</Size></Contents>`, name, len(b))
+			}
+		}
+		io.WriteString(w, `</ListBucketResult>`)
+		return
+	}
 	if _, ok := r.URL.Query()["location"]; ok {
 		io.WriteString(w, `<LocationConstraint></LocationConstraint>`)
 		return
 	}
 	switch r.Method {
 	case http.MethodPut:
-		b, err := unchunk(r)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		s.objects[r.URL.Path] = b
+		s.objects[r.URL.Path] = body
 		w.Header().Set("ETag", `"x"`)
-	case http.MethodGet:
+	case http.MethodGet, http.MethodHead:
 		b, ok := s.objects[r.URL.Path]
 		if !ok {
 			w.WriteHeader(http.StatusNotFound)

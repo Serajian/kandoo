@@ -217,6 +217,18 @@ func (c *Core) Photos(ctx context.Context, storeID string) ([]string, error) {
 		WHERE substr(photo, 1, length(?1) + 1) = ?1 || '/'`, storeID)
 }
 
+// MovePhoto notes that a large picture lies somewhere else now, "" for nowhere.
+func (c *Core) MovePhoto(ctx context.Context, from, to string) error {
+	return c.inTx(ctx, func(tx *sql.Tx) error {
+		for _, table := range avatarTables {
+			if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET photo = ? WHERE photo = ?`, to, from); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // forgetPhotos is for a space that goes. The small pictures stay.
 func forgetPhotos(ctx context.Context, tx *sql.Tx, storeID string) error {
 	for _, table := range avatarTables {

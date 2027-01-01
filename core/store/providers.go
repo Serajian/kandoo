@@ -32,6 +32,8 @@ import (
 type provider interface {
 	// grant makes a place with a new name and a key for a peer.
 	grant(ctx context.Context) (core.Place, core.Access, error)
+	// shut deletes the key alone: what lies in the place can still be read.
+	shut(ctx context.Context, p core.Place) error
 	// revoke deletes the key, and the place when it was made for it alone.
 	revoke(ctx context.Context, p core.Place) error
 	// pictures is the bucket where the user keeps their own pictures.
@@ -185,6 +187,8 @@ func (a awsS3) grant(ctx context.Context) (core.Place, core.Access, error) {
 	return p, core.Access{Kind: a.Kind, Endpoint: a.endpoint(), Region: a.region(), Bucket: a.Bucket, Prefix: name, KeyID: key.ID, Secret: key.Secret}, nil
 }
 
+func (a awsS3) shut(ctx context.Context, p core.Place) error { return a.revoke(ctx, p) }
+
 func (a awsS3) revoke(ctx context.Context, p core.Place) error {
 	// The user carries the name of the prefix. IAM deletes it only when empty.
 	if p.KeyID != "" {
@@ -261,6 +265,8 @@ func (m minIO) grant(ctx context.Context) (core.Place, core.Access, error) {
 	}
 	return p, a, m.call(ctx, http.MethodPut, "add-service-account", nil, body)
 }
+
+func (m minIO) shut(ctx context.Context, p core.Place) error { return m.revoke(ctx, p) }
 
 func (m minIO) revoke(ctx context.Context, p core.Place) error {
 	return gone(m.call(ctx, http.MethodDelete, "delete-service-account", url.Values{"accessKey": {p.KeyID}}, nil))
@@ -385,6 +391,8 @@ func (b b2) grant(ctx context.Context) (core.Place, core.Access, error) {
 	return p, core.Access{Kind: b.Kind, Endpoint: s.API.Storage.S3, Region: s.region(), Bucket: b.Bucket, Prefix: name, KeyID: key.ID, Secret: key.Secret}, err
 }
 
+func (b b2) shut(ctx context.Context, p core.Place) error { return b.revoke(ctx, p) }
+
 func (b b2) revoke(ctx context.Context, p core.Place) error {
 	s, err := b.login(ctx)
 	if err != nil {
@@ -464,11 +472,16 @@ func (g garage) grant(ctx context.Context) (core.Place, core.Access, error) {
 	return p, core.Access{Kind: g.Kind, Endpoint: g.Endpoint, Region: garageRegion, Bucket: p.Bucket, KeyID: key.ID, Secret: key.Secret}, nil
 }
 
+func (g garage) shut(ctx context.Context, p core.Place) error {
+	if p.KeyID == "" {
+		return nil
+	}
+	return gone(g.call(ctx, http.MethodPost, "DeleteKey", url.Values{"id": {p.KeyID}}, nil, nil))
+}
+
 func (g garage) revoke(ctx context.Context, p core.Place) error {
-	if p.KeyID != "" {
-		if err := g.call(ctx, http.MethodPost, "DeleteKey", url.Values{"id": {p.KeyID}}, nil, nil); gone(err) != nil {
-			return err
-		}
+	if err := g.shut(ctx, p); err != nil {
+		return err
 	}
 	var bucket struct {
 		ID string `json:"id"`
@@ -555,11 +568,16 @@ func (r r2) grant(ctx context.Context) (core.Place, core.Access, error) {
 	return p, core.Access{Kind: r.Kind, Endpoint: r.Endpoint, Region: "auto", Bucket: p.Bucket, KeyID: token.ID, Secret: s3Key(token.Value)}, nil
 }
 
+func (r r2) shut(ctx context.Context, p core.Place) error {
+	if p.KeyID == "" {
+		return nil
+	}
+	return gone(r.call(ctx, http.MethodDelete, "/tokens/"+url.PathEscape(p.KeyID), nil, nil))
+}
+
 func (r r2) revoke(ctx context.Context, p core.Place) error {
-	if p.KeyID != "" {
-		if err := r.call(ctx, http.MethodDelete, "/tokens/"+url.PathEscape(p.KeyID), nil, nil); gone(err) != nil {
-			return err
-		}
+	if err := r.shut(ctx, p); err != nil {
+		return err
 	}
 	return gone(r.call(ctx, http.MethodDelete, "/r2/buckets/"+p.Bucket, nil, nil))
 }

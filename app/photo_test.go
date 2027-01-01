@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"image"
 	"image/png"
 	"io"
@@ -48,6 +49,11 @@ func TestAgentPhoto_LiesInTheSpaceOfTheUserOrIsOnlySmallWithoutOne(t *testing.T)
 			puts <- r.URL.Path
 		}
 		w.Header().Set("ETag", `"x"`)
+		w.Header().Set("Last-Modified", "Mon, 28 Dec 2026 10:00:00 GMT")
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			w.Header().Set("Content-Length", "6")
+			io.WriteString(w, "sealed")
+		}
 	}))
 	t.Cleanup(srv.Close)
 	space, err := d.app.core.PutStore(t.Context(), core.Store{Kind: "minio", Name: "home", Endpoint: srv.URL, Bucket: "mail", KeyID: "me"}, "secret")
@@ -63,5 +69,20 @@ func TestAgentPhoto_LiesInTheSpaceOfTheUserOrIsOnlySmallWithoutOne(t *testing.T)
 	got, err := d.app.core.Role(t.Context(), r.ID)
 	if err != nil || !strings.HasPrefix(got.Photo, space.ID+"/") || !strings.HasPrefix(got.Avatar, "data:image/jpeg") {
 		t.Errorf("want the small picture and where the large one is, got %.30q, %q, %v", got.Avatar, got.Photo, err)
+	}
+
+	// The picture goes along to another space of the user.
+	next, err := d.app.core.PutStore(t.Context(), core.Store{Kind: "minio", Name: "next", Endpoint: srv.URL, Bucket: "other", KeyID: "me"}, "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.app.Call(t.Context(), "store.move", fmt.Appendf(nil, `{"From":%q,"To":%q,"Remove":true}`, space.ID, next.ID)); err != nil {
+		t.Fatal(err)
+	}
+	if at := <-puts; !strings.HasPrefix(at, "/other/kandoo-pictures/") {
+		t.Errorf("the large picture moved to %s", at)
+	}
+	if all, err := d.app.core.Stores(t.Context()); err != nil || len(all) != 1 || all[0].ID != next.ID {
+		t.Errorf("want only the new space left, got %+v, %v", all, err)
 	}
 }

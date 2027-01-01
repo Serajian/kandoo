@@ -1,6 +1,6 @@
 // The window: asks Go for the state, draws it, and turns clicks into calls.
 import {Call, Events} from '/wails/runtime.js';
-import {D, I, S, isAside, NOFILTER, POP, PART, WHOLE, SIDE, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, chansOfRole, projRoles, projOf, chTitle, sideOf, canWipe, joins, sender, oldSkills, between, asking, reach, link, apart, ownRoles as mine} from './data.js';
+import {D, I, S, isAside, NOFILTER, POP, PART, WHOLE, SIDE, LANG, take, T, t, names, fa, esc, GITS, when, zero, HEX, needsMe, pending, chansOf, chansOfRole, projRoles, projOf, chTitle, sideOf, canWipe, joins, sender, oldSkills, between, asking, reach, link, apart, ownRoles as mine, inSpace, iso} from './data.js';
 import {sentence} from './says.js';
 import {sidebar, MAINS, FEW, vAll, vPending, vWs, vProject, vRole, vPrefs, popover, testBar, btn, wsMap, projMap} from './views.js';
 import {vChats, chatting} from './chat.js';
@@ -263,6 +263,7 @@ const afterChange = async (key, promise, good) => { const r = await promise; not
 const OPEN = { // what a dialog starts with
   task:id => tasks.edit(id),
   addroles:id => { const m = {folders:null, agent:'claude', project:id}; loadFolders(m); return m; },
+  movestore:id => { const to = D.Stores.filter(s => s.ID !== id); return {id, to:to.length === 1 ? to[0].ID : '', drop:1}; },
   newproj:() => { const ws = S.view === 'ws' ? S.ws : S.view === 'project' || S.view === 'role' ? I.proj[S.project]?.WorkspaceID : ''; return {ws:I.ws[ws] && !I.ws[ws].DeviceID ? ws : ''}; },
   askin:id => { const m = {id}; sideFor(m, D.asks.find(a => a.ID === id)?.RoleID).then(render); return m; },
   space:() => ({sel:{}, age:'all', q:''}), snooze:() => ({scope:'all'}), palette:() => ({q:'', at:0}),
@@ -529,6 +530,14 @@ const DO = {
   savestore:async () => {
     const m = S.m, r = await call('store.put', {Store:{ID:m.id || '', Kind:m.kind, Name:val('s-name'), Endpoint:val('s-end'), Admin:val('s-admin'), Bucket:val('s-bucket'), KeyID:val('s-key'), Keep:!!m.keep}, Secret:val('s-secret')});
     if(r.ok){ close(); toast(T('آزمایش شد و کار می‌کند', 'Tested, it works')); }
+  },
+  movestore:async () => {
+    const {id, to, drop} = S.m, {chans, photos} = inSpace(id), from = I.store[id]?.Name, into = I.store[to]?.Name;
+    S.moving = {from:id, to, all:chans.length + photos.length}; close();
+    const r = await call('store.move', {From:id, To:to, Remove:!!drop}, true);
+    S.moving = null; render();
+    if(!r.ok) toast(T('انتقال کامل نشد. چیزی گم نشده؛ دوباره بزن تا ادامه بدهد. ', 'The move did not finish. Nothing is lost; press again to go on. ') + r.text, true);
+    else toast(T(`همه چیز به ${iso(into)} رفت. ${iso(from)} خالی است و می‌توانی ببندی‌اش`, `Everything is in ${iso(into)} now. ${iso(from)} is empty and can be closed`));
   },
   rmstore:async () => { if((await call('store.remove', {ID:S.m.id})).ok) close(); },
   spacesel:k => { S.m.sel[k] = !S.m.sel[k]; render(); },

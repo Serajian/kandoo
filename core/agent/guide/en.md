@@ -380,6 +380,13 @@ It is optional. A picture of your own for an avatar also stays in this space.
 2. Take the address and the keys from that service and fill them in. The form says which kind of key it needs.
 3. Press “Test and save”.
 4. With “Add a channel”, say which channels use this space.
+### movestorage | prefs | How do I go from one space to another?
+> prefs|conn|store | Storage spaces
+1. If you do not have the new space yet, add it first with “Add a space”. It can be of any service, the same one too.
+2. Under the old space, press “Move…” and choose the new one.
+3. Press “Move everything” and keep Kandoo open until it is done.
+The channels with the messages that wait there, kept messages and files, and avatar pictures all go. Everything is written to the new space first and only then deleted from the old one. If it stops halfway nothing is lost: press again and it goes on.
+At the end the old space is taken out of Kandoo, unless you turn that off. If the new space has another address, each colleague has to accept it once. Until then their messages arrive while both Macs are on.
 ### where | prefs | Where are my messages kept, and who can see them?
 Messages stay on your own Mac and on that of the other side. Encryption keys and tokens are in the macOS Keychain.
 With a storage space, a message that waits for you stays there encrypted, and only your Kandoo can open it. Kandoo has no server of its own.

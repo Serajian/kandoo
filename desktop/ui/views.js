@@ -3,7 +3,7 @@ import {grip} from './widths.js';
 import {D, I, S, T, t, fa, esc, txt, count, kind, zero, when, exact, bytes, SEP, iso, names, KINDS, AGENTS, GITS, STORES, LANG,
   roleName, projOf, projRoles, wsProjects, chansOf, chansOfRole, sessions, oldSkills, deviceName, chKind, sideOf, otherEnd, endName, chTitle, chState, chBad,
   sharesOf, sharedWith, isAside, few, remotesOf, apart, remoteName, theirRoles, between, linkedTo, peerName, incoming, link, asking, isIn, isOut, needsMe, endOf, whoWrote, route, person, byHand, statusText, statusClass, threads, threadOf, pending, decided, msgsOf, msgsOfRole, msgsOfWs, pendP, waitsIn, errP, anyErr,
-  snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, HUSH, HELP, HEX, TALK, BOARD, homesOf, homeName, agentName, agentsOf, sessName, finds, ownRoles} from './data.js';
+  snoozed, sizeOf, inStore, canWipe, MAG, FLASK, CLIP, LAPTOP, CLOUD, TRASH, GEAR, HUSH, HELP, HEX, TALK, BOARD, homesOf, homeName, agentName, agentsOf, sessName, finds, ownRoles, inSpace} from './data.js';
 import {helpOpen} from './help.js';
 import {filterLine, lately} from './pick.js';
 import {desk, first, isOpen} from './desk.js';
@@ -786,6 +786,15 @@ const gitPart = () => `<p class="hint" style="margin-top:14px">${t('gitAccountsN
         <input id="g-${k}" type="password" class="field ltr" style="max-width:190px" autocomplete="off" placeholder="${D.Git[k] ? '••••••••' : ''}" aria-label="${GITS[k]}">${btn(t('save'), 'gittoken|' + k)}${D.Git[k] ? btn(t('gitTest'), 'gittest|' + k, 'quiet') + btn(t('remove'), 'gittoken|' + k + '|x', 'quiet') : ''}</div>`).join('')}</div>
     <p class="hint" style="margin-top:8px">${T('توکن فقط خواندن ریپو و پایپلاین لازم دارد. ', 'The token only has to read the repository and its pipelines. ')}${t('repoTokenNote')}</p>`;
 
+// While it moves, each channel and picture leaves the old space for good, so what is left there says how far it is.
+function moveRow(s){
+  const go = S.moving?.from === s.ID && S.moving, {chans, photos} = inSpace(s.ID), name = T('انتقال به فضای دیگر', 'Move to another space');
+  if(!go) return lrow(name, T('همه چیز این فضا را یک‌جا به فضای دیگرت می‌برد', 'Takes all that is in this space to another one of yours'), btn(T('انتقال…', 'Move…'), 'open|movestore|' + s.ID, '', S.moving ? 'disabled' : ''));
+  const done = Math.max(0, go.all - chans.length - photos.length);
+  return lrow(T(`در حال انتقال به ${iso(esc(I.store[go.to]?.Name))}`, `Moving to ${iso(esc(I.store[go.to]?.Name))}`), T(`${fa(done)} از ${fa(go.all)} · کندو را نبند`, `${done} of ${go.all} · keep Kandoo open`),
+    `<progress class="moved" max="${go.all || 1}" value="${done}" aria-label="${name}"></progress>`);
+}
+
 function storePart(){
   const here = D.Messages.filter(m => !m.Wiped && !I.chan[m.ChannelID]?.DeviceID), size = here.reduce((n, m) => n + sizeOf(m), 0), files = here.reduce((n, m) => n + m.Files.length, 0), nothingYet = T('هنوز چیزی ندارد', 'Nothing yet');
   return `<p class="hint" style="margin-top:14px">${t('storeNote')}</p>
@@ -798,7 +807,8 @@ function storePart(){
       <div class="rows">${lrow(`<bdi>${STORES[s.Kind]}</bdi>`, `<bdi>${esc(s.Endpoint)}${s.Bucket ? ' · ' + esc(s.Bucket) : ''}</bdi>`, btn(t('edit'), 'editstore|' + s.ID, 'quiet'))}
         ${lrow(t('usedBy'), cs.length ? '' : t('noChan'), btn(t('addChanToStore'), 'open|storechan|' + s.ID, 'quiet'))}
         ${cs.map(c => lrow(`<b>${esc(chTitle(c))}</b>`, '', btn(T('برداشتن', 'Take off'), 'chanstore|' + c.ID + '|', 'quiet'))).join('')}
-        ${lrow(t('rmStore'), t('rmStoreNote'), btn(t('remove'), 'open|rmstore|' + s.ID, 'del'))}</div>`; }).join('')}
+        ${moveRow(s)}
+        ${lrow(t('rmStore'), t('rmStoreNote'), btn(t('remove'), 'open|rmstore|' + s.ID, 'del', S.moving ? 'disabled' : ''))}</div>`; }).join('')}
     <div class="rows" style="margin-top:12px">${addRow(t('addStore'), 'editstore', `<bdi>${t('addStoreNote')}</bdi>`)}</div>`;
 }
 

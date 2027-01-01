@@ -1,5 +1,14 @@
 [
   {
+    "Version": "1.0.23",
+    "Fa": [
+      "در تماس روی گوشی، میکروفونت را ببند و باز کن، دوربین را روشن و خاموش کن، و با «چرخاندن» بین دوربین جلو و پشت جابه‌جا شو."
+    ],
+    "En": [
+      "In a call on the phone, close and open your microphone, turn the camera on and off, and go between the front and the back camera with “Flip”."
+    ]
+  },
+  {
     "Version": "1.0.22",
     "Fa": [
       "کندو روی گوشی از همان لحظهٔ اول با انیمیشن اصلی لوگو باز می‌شود، بدون لوگوی ساده و شش‌ضلعی پیش از آن. بقیهٔ کارها پشت همین انیمیشن انجام می‌شوند.",

@@ -151,6 +151,14 @@ button.pcard{flex:none;transition:background .15s var(--ease)}
 #v-them,#v-screen{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #v-screen{object-fit:contain}
 #v-me{position:absolute;z-index:1;top:14px;inset-inline-end:14px;width:104px;height:140px;object-fit:cover;border-radius:var(--r1);background:#111;transform:scaleX(-1)}
+#v-me.back{transform:none} /* only one's own face is seen as in a mirror */
+.pbtns{display:flex;justify-content:center;gap:min(18px,3.4vw);width:100%;margin-top:14px}
+.pbtns>span{display:flex;flex-direction:column;align-items:center;gap:6px;flex:0 1 64px;min-width:56px}
+.pbtns small{font-size:var(--t1);line-height:1.5;color:var(--sub);white-space:nowrap}
+.seen .pbtns small{color:#fff}
+.pbtns .cb{width:56px;height:56px;flex-basis:56px}
+.pbtns .cb svg{width:24px;height:24px}
+.pbtns .cb.shut{background:#fff;color:#16130C;box-shadow:0 0 0 1px rgb(0 0 0/.12)}
 .pwho .av.big{width:88px;height:88px;flex-basis:88px;margin-bottom:6px;font-size:34px}
 
 /* writing by voice: the button lies in the field that is written in */

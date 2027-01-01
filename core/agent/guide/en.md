@@ -393,6 +393,7 @@ Only devices of your own Tailscale account can reach it. If you lose the phone, 
 - Write to any role: in “Chats”, press “Roles”. Roles of projects you set aside are there too. A role of your own gets the message without approval, one of a colleague after they allow it. The answer of the agent comes in the same place.
 - Speak instead of typing: press the small microphone in the corner of a text field. The first time, the language installed on the Mac comes over to the phone once (about 30 to 40 MB). Your voice becomes text on the phone itself and goes nowhere.
 - Call your colleague from the top of the chat. If you leave the page of the call for more than 15 seconds, the call ends.
+- During the call, close and open your microphone with “Mic”, turn your picture on and off with “Camera”, and go between the front and the back camera with “Flip”. “Flip” is there while the camera is on, if the phone has two.
 - Switch on “Notifications” under “This phone” to hear when something waits for you. It does not say what is in the message, and it does not come while notifications are off on the Mac.
 - Answer the calls of your colleague on the phone too: the Mac and the phone ring together, and once you answer on one, the other stops. While Kandoo is closed on the phone, a notification with their name and “is calling” comes several times in a row; tap it. “Notifications” have to be on for this.
 The Mac has to be on, with Kandoo open. You can only show your screen from the Mac. A tap skips the logo at the start.

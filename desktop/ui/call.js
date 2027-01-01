@@ -24,6 +24,8 @@ const TIDY = '<rect x="3" y="3.4" width="4.2" height="5.6" rx="1"/><rect x="3" y
 export const APART = '<path d="M8.4 4H5a1.6 1.6 0 0 0-1.6 1.6V15A1.6 1.6 0 0 0 5 16.6h9.4A1.6 1.6 0 0 0 16 15v-3.4M11.6 3.4h5v5M16.2 3.8 9.4 10.6"/>';
 export const HOME = '<path d="M8.4 4H5a1.6 1.6 0 0 0-1.6 1.6V15A1.6 1.6 0 0 0 5 16.6h9.4A1.6 1.6 0 0 0 16 15v-3.4M14.6 10.6h-5v-5M10 10.2l6.8-6.8"/>';
 
+const TURN = '<path d="M4 8.2A6.4 6.4 0 0 1 15.6 7M16 11.8A6.4 6.4 0 0 1 4.4 13"/><path d="M15.9 3.6v3.6h-3.6M4.1 16.4v-3.6h3.6"/>';
+
 const UP = '<path d="m6 12 4-4 4 4"/>', CHECK = '<path d="m4.6 10.6 3.6 3.6 7.2-8"/>';
 
 const TRIES = 10; // so often a microphone is taken anew until it gives a sound
@@ -133,13 +135,18 @@ export const callBar = () => !K || SIDE || here() ? '' : `<div class="callbar" d
 
 // phoneCall is the call on a phone. It has the whole page, because it ends with it.
 export const inCall = () => !!K;
+// A phone shows no tips, so every button has its word under it.
+const named = (word, button) => `<span>${button}<small aria-hidden="true">${word}</small></span>`;
 export function phoneCall(){
   const id = K.them.screen ? 'screen' : K.them.cam ? 'them' : '', who = esc(name(K.peer));
-  const video = (id, label) => `<video id="v-${id}" data-key="v-${id}" autoplay playsinline muted aria-label="${label}"></video>`;
+  const video = (id, label, cls = '') => `<video id="v-${id}" data-key="v-${id}" class="${cls}" autoplay playsinline muted aria-label="${label}"></video>`;
   return `<section class="pcallp ${id && 'seen'}" data-key="call" aria-label="${T('تماس با ', 'Call with ')}${who}">
-    ${id ? video(id, id === 'screen' ? T(`صفحهٔ ${who}`, `The screen of ${who}`) : who) : ''}${K.cam ? video('me', T('تو', 'You')) : ''}
+    ${id ? video(id, id === 'screen' ? T(`صفحهٔ ${who}`, `The screen of ${who}`) : who) : ''}${K.cam ? video('me', T('تو', 'You'), K.back ? 'back' : '') : ''}
     <div class="pwho" data-key="who">${id ? '' : face(I.peer[K.peer], true)}<h1><bdi>${who}</bdi></h1><p>${time()}</p><p>${T('از این صفحه بیرون نرو، تماس قطع می‌شود', 'Stay on this page, or the call ends')}</p>
-    <button class="btn pend" data-a="callend">${svg(HANGUP, 20)}${T('تمام', 'End')}</button></div></section>`;
+    <div class="pbtns">${named(K.muted ? T('بسته است', 'Muted') : T('میکروفون', 'Mic'), round(K.muted ? MIC + OFF : MIC, 'callmic', K.muted ? T('روشن کردن میکروفون', 'Turn the microphone on') : T('بستن میکروفون', 'Mute the microphone'), K.muted ? 'shut' : '', K.muted))}${
+      named(T('دوربین', 'Camera'), round(K.cam ? CAM : CAM + OFF, 'callcam', K.cam ? T('خاموش کردن دوربین', 'Turn the camera off') : T('روشن کردن دوربین', 'Turn the camera on'), K.cam ? '' : 'shut', K.cam))}${
+      K.cam && K.turns ? named(T('چرخاندن', 'Flip'), round(TURN, 'callturn', K.back ? T('رفتن به دوربین جلو', 'Use the front camera') : T('رفتن به دوربین پشت', 'Use the back camera'))) : ''}${
+      named(T('تمام', 'End'), hang())}</div></div></section>`;
 }
 
 // ringing is the call that waits for an answer.
@@ -186,7 +193,12 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
     }
   }
   const microphone = () => source('Microphone', {audio:{echoCancellation:true, noiseSuppression:true, autoGainControl:true}});
-  const camera = () => source('Camera', {video:{width:{ideal:1280}, height:{ideal:720}, frameRate:{ideal:30}}});
+  // camera is the one of the Mac, or the front or the back one of a phone. Only a phone with both can turn.
+  async function camera(back = K?.back){
+    const cam = await source('Camera', {video:{width:{ideal:1280}, height:{ideal:720}, frameRate:{ideal:30}, ...(S.phone && {facingMode:back ? 'environment' : 'user'})}});
+    if(cam && S.phone && K) K.turns = (await media().enumerateDevices()).filter(d => d.kind === 'videoinput').length > 1;
+    return cam;
+  }
 
   // The voice goes out as it is until the cleaning runs, and again when that breaks off.
   const spoken = k => k.clean?.track || k.mic;
@@ -248,7 +260,7 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
     if(S.phone) navigator.wakeLock?.request('screen').then(x => K === k ? k.lock = x : x.release()).catch(() => {}); // a dark screen would end the call
     show('chats'); // the chat of this person becomes the stage
     k.mic = await microphone();
-    if(K === k && k.mic && video) k.cam = await camera();
+    if(K === k && k.mic && video){ const cam = await camera(); if(k.cam) cam?.stop(); else k.cam = cam; } // the user may have turned it on meanwhile
     if(K === k && k.mic){ keep(k); tidyVoice(k); return k; }
     [k.mic, k.cam].forEach(x => x?.stop());
     if(K === k) over();
@@ -617,6 +629,18 @@ export function calls({call, go, render, toast, show, quiet, clicked}){
       const k = K, was = k.cam;
       if(was){ k.cam = null; was.stop(); } else { const cam = await camera(); if(K !== k || k.cam) return cam?.stop(); k.cam = cam; }
       await swap(1, k.cam); tell(); render();
+    },
+    callturn:async () => {
+      const k = K, was = k.cam, still = () => K === k && k.cam === was;
+      if(!was || k.turning) return;
+      k.turning = true;
+      was.stop(); // many phones open only one camera at a time
+      let cam = await camera(!k.back);
+      if(cam && still()) k.back = !k.back; else if(still()) cam = await camera(); // back to the one that worked
+      k.turning = false;
+      if(!still()) return cam?.stop();
+      k.cam = cam;
+      await swap(1, cam); tell(); render();
     },
     callbig:id => { delete K.place[main(windows())]; delete K.place[id]; K.big = id; render(); },
     callwin:() => {

@@ -24,6 +24,17 @@ type glass struct { // what the user has before them
 func (g *glass) Write(b []byte) (int, error) { g.mu.Lock(); defer g.mu.Unlock(); return g.all.Write(b) }
 func (g *glass) String() string              { g.mu.Lock(); defer g.mu.Unlock(); return g.all.String() }
 
+// shows waits for a text: what was written is read a moment later.
+func (g *glass) shows(text string) bool {
+	for range 500 {
+		if strings.Contains(g.String(), text) {
+			return true
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return false
+}
+
 // terminal runs a script the way Kandoo opens an agent.
 func (w world) terminal(t *testing.T, script string) (keyboard *os.File, seen *glass, status <-chan int) {
 	t.Helper()
@@ -116,7 +127,7 @@ func TestScreen_LetsTheKeyboardAndTheEndThrough(t *testing.T) {
 	if _, err := io.WriteString(keyboard, "سلام\r"); err != nil {
 		t.Fatal(err)
 	}
-	if got := ends(t, status); got != 3 || !strings.Contains(seen.String(), "\x1b[31mhello سلام\x1b[0m") {
+	if got := ends(t, status); got != 3 || !seen.shows("\x1b[31mhello سلام\x1b[0m") {
 		t.Errorf("want status 3 and every byte of the agent, got %d, %q", got, seen)
 	}
 	w.waits(t, none)
@@ -150,7 +161,7 @@ func TestScreen_GoesOnWhenTheAgentStopsItself(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	_, seen, status := w.terminal(t, `kill -STOP $$; echo back; exit 3`)
-	if got := ends(t, status); got != 3 || !strings.Contains(seen.String(), "back") {
+	if got := ends(t, status); got != 3 || !seen.shows("back") {
 		t.Errorf("want ctrl-Z to leave no dead window, got %d, %q", got, seen)
 	}
 }
